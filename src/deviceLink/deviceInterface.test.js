@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildDeviceConfig } from "./deviceLinkContent.js";
 import { displayFromHello, displayWithAxes } from "./deviceDisplay.js";
 import { deviceInterfaceSize, displayWithInterfaceSize } from "./deviceInterface.js";
 
@@ -29,9 +30,40 @@ describe("display Interface Size", () => {
     expect(deviceInterfaceSize(size)).toEqual(expected);
   });
 
+  it.each([
+    ["small", 28],
+    ["default", 32],
+    ["large", 36],
+    ["extra-large", 40],
+  ])("aligns linked display plots with the %s desktop scale", (size, left) => {
+    const display = displayFromHello({ ...hello, interfaceSizing: true, chartStart: true });
+    const scaled = displayWithInterfaceSize(display, String(size));
+    for (const inset of Object.values(scaled.insets)) expect(inset[0]).toBe(left);
+    expect(displayWithAxes(scaled, false).insets.chart[0]).toBe(8);
+  });
+
+  it("sends the negotiated chart start only for labelled plots", () => {
+    const config = (chartStart, axes) => {
+      const base = displayFromHello({ ...hello, interfaceSizing: true, chartStart });
+      return buildDeviceConfig({
+        revision: 1,
+        resolveColor: () => 0,
+        channelLabels: [],
+        layout: { layout: null, panels: [] },
+        getControls: () => ({}),
+        interfaceSizes: deviceInterfaceSize("large"),
+        display: displayWithAxes(displayWithInterfaceSize(base, "large"), axes),
+        axes,
+      });
+    };
+    expect(config(true, true).chartStart).toBe(36);
+    expect(config(true, false)).not.toHaveProperty("chartStart");
+    expect(config(false, true)).not.toHaveProperty("chartStart");
+  });
+
   it("fits labels to the new board geometry and reserves space for the taller Header", () => {
     const display = displayFromHello({ ...hello, interfaceSizing: true });
-    const large = displayWithInterfaceSize(display, deviceInterfaceSize("large"));
+    const large = displayWithInterfaceSize(display, "large");
     expect(large.body).toEqual({ width: 1016, height: 536 });
     expect(large.insets.chartWithTopInset).toEqual([31, 8, 8, 24]);
     expect(large.insets.meterHorizontal).toEqual([31, 4, 8, 20]);
@@ -40,8 +72,8 @@ describe("display Interface Size", () => {
 
   it("preserves base geometry at Default and never changes a legacy peer's geometry", () => {
     const legacy = displayFromHello(hello);
-    expect(displayWithInterfaceSize(legacy, deviceInterfaceSize("extra-large"))).toBe(legacy);
+    expect(displayWithInterfaceSize(legacy, "extra-large")).toBe(legacy);
     const display = displayFromHello({ ...hello, interfaceSizing: true });
-    expect(displayWithInterfaceSize(display, deviceInterfaceSize("default"))).toEqual(display);
+    expect(displayWithInterfaceSize(display, "default")).toEqual(display);
   });
 });

@@ -578,7 +578,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     statsTouchRef.current.clear();
     const sizes = deviceInterfaceSize(now.interfaceSize);
     displayRef.current = displayWithAxes(
-      displayWithInterfaceSize(helloDisplayRef.current, sizes),
+      displayWithInterfaceSize(helloDisplayRef.current, now.interfaceSize),
       now.axes
     );
     const layout = resolveLayout(now);

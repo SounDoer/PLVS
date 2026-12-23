@@ -201,6 +201,13 @@ display's Default profile. The seven sizes are fixed by the display mapping in
 Height, while the axis rails and label spacing fit the requested Axis size. Older peers fall
 back to the display's built-in sizes.
 
+With Hello keys 22 and 24 (`chartStart`) both true, PLVS also sends Config key 9 for plots
+with axes. This unsigned value is the absolute left inset in display pixels, including panel
+padding. It follows the desktop plot start of 28, 32, 36 or 40 px from Small to Extra Large.
+Both sides use that inset when sizing history and live plots. Without a valid size tuple or
+an inset in the range 28–40, the display keeps the font-based rail. Hidden axes always use
+the bare insets from Hello key 19.
+
 Theme roles and the desktop colour PLVS resolves for each: `background` (`--background`), `panel`
 (`--card`), `text` (`--foreground`), `mutedText` (`--muted-foreground`), `accent` (`--primary`),
 `accentText` (`--primary-foreground`, falling back to `text` when omitted),

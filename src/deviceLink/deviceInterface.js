@@ -1,3 +1,4 @@
+import { interfaceScale } from "../preferences/interfaceScale.js";
 import { normalizeInterfaceSize } from "../settings/defaults.js";
 
 // P4 Hello assumes a 24px base control and 12px axis. These are display
@@ -17,19 +18,21 @@ export function deviceInterfaceSize(size) {
  * Apply the P4 size-dependent insets to the base geometry reported in Hello.
  * Fixed display margins and its minimum touch height are already reflected in that geometry.
  * @param {import("./deviceDisplay.js").DeviceDisplay} display
- * @param {ReturnType<typeof deviceInterfaceSize>} sizes
+ * @param {string} size
  * @returns {import("./deviceDisplay.js").DeviceDisplay}
  */
-export function displayWithInterfaceSize(display, sizes) {
+export function displayWithInterfaceSize(display, size) {
   if (!display.followsInterfaceSize) return display;
-  const [axis, , , , , , controlHeight] = sizes;
+  const [axis, , , , , , controlHeight] = deviceInterfaceSize(size);
   const chartRail = (size) => Math.max(20, Math.round(size * 1.65));
   const rowSize = (size) => Math.max(13, Math.round(size * 1.15));
+  // A negotiated plot start is absolute. Earlier displays size the rail from the axis font.
+  const chartStart = display.acceptsChartStart ? interfaceScale(size).chartStart : null;
   const railDelta = chartRail(axis) - chartRail(12);
   const rowDelta = rowSize(axis) - rowSize(12);
   const scaled = ([left, top, right, bottom], bottomDelta = rowDelta) =>
     /** @type {import("./deviceDisplay.js").Insets} */ ([
-      left + railDelta,
+      chartStart ?? left + railDelta,
       top,
       right,
       bottom + bottomDelta,

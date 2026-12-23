@@ -100,6 +100,8 @@ pub struct Hello {
   pub file_name_image_width: Option<u64>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub interface_sizing: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub chart_start: Option<bool>,
 }
 
 /// The device's once-a-second DeviceStatus, passed to the frontend for diagnostics.
@@ -202,6 +204,8 @@ pub enum Outgoing {
     axes: Option<bool>,
     #[serde(default)]
     interface_sizes: Option<[u8; 7]>,
+    #[serde(default)]
+    chart_start: Option<u8>,
   },
   State {
     generation: u32,
@@ -451,6 +455,7 @@ impl Outgoing {
         layout_error,
         axes,
         interface_sizes,
+        chart_start,
         ..
       } => {
         let theme = Value::Map(
@@ -481,6 +486,9 @@ impl Outgoing {
             8,
             Value::Array(sizes.iter().map(|n| int(u64::from(*n))).collect()),
           ));
+        }
+        if let Some(left) = chart_start {
+          body.push((9, int(u64::from(*left))));
         }
         (kind::CONFIG, int_map(body))
       }
@@ -790,6 +798,7 @@ pub fn parse_hello(body: &Value) -> Hello {
     protocol: uint(field(body, 0)).unwrap_or(0),
     firmware: text(field(body, 1)),
     interface_sizing: field(body, 22).and_then(Value::as_bool),
+    chart_start: field(body, 24).and_then(Value::as_bool),
     firmware_chunk_bytes: uint(field(body, 20)).filter(|n| (1..=2048).contains(n)),
     file_name_image_width: uint(field(body, 21))
       .filter(|n| (1..=FILE_NAME_IMAGE_MAX_WIDTH).contains(n)),
@@ -1153,6 +1162,7 @@ mod tests {
       "panels": [{ "id": 1, "module": "levelMeter", "controls": { "mode": "peak" } }],
       "channels": ["L", "R"],
       "notice": null,
+      "chartStart": 36,
       "interfaceSizes": [14, 14, 15, 16, 15, 21, 28]
     }))
     .unwrap();
@@ -1162,6 +1172,7 @@ mod tests {
       .iter()
       .any(|(k, v)| k == &Value::Text("split".into()) && v == &Value::Text("row".into())));
     assert!(field(&body, 5).is_none());
+    assert_eq!(field(&body, 9), Some(&int(36)));
     assert_eq!(uints(field(&body, 8)), Some([14, 14, 15, 16, 15, 21, 28]));
   }
 
@@ -1223,9 +1234,11 @@ mod tests {
       (18, Value::Map(vec![entry("waveform", int(8))])),
       (19, Value::Map(vec![entry("chart", ints(&[8, 8, 8, 8]))])),
       (22, Value::Bool(true)),
+      (24, Value::Bool(true)),
     ]));
     assert_eq!(parsed.body, Some([784, 416]));
     assert_eq!(parsed.interface_sizing, Some(true));
+    assert_eq!(parsed.chart_start, Some(true));
     assert_eq!(parsed.gap, Some(4));
     assert_eq!(
       parsed.insets,

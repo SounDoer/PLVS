@@ -358,6 +358,9 @@ export function buildDeviceConfig({
     notice,
     axes,
     ...(interfaceSizes && { interfaceSizes }),
+    ...(axes &&
+      interfaceSizes &&
+      display.acceptsChartStart && { chartStart: display.insets.chart[0] }),
   };
   if ("error" in layout) {
     return { ...base, layout: null, panels: [], layoutError: layout.error };
