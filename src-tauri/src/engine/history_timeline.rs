@@ -251,6 +251,20 @@ pub(super) struct Timeline {
 }
 
 impl Timeline {
+  #[cfg(all(windows, feature = "dev-identity"))]
+  pub(super) fn buffer_bytes(&self) -> usize {
+    let index = |rows: &Vec<Row>, packets: &Vec<Packet>| {
+      rows.capacity() * size_of::<Row>() + packets.capacity() * size_of::<Packet>()
+    };
+    self.tail.capacity()
+      + index(&self.rows, &self.packets)
+      + self
+        .sealed
+        .iter()
+        .map(|s| index(&s.rows, &s.packets))
+        .sum::<usize>()
+  }
+
   pub fn prepare(&self, file: &mut Blocks, bytes: &[u8]) -> io::Result<Option<Arc<Lease>>> {
     if self.rows.len() + 1 < SEGMENT_ROWS && self.tail.len() + bytes.len() < SEGMENT_BYTES {
       return Ok(None);

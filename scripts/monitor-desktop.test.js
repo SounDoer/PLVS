@@ -2,9 +2,15 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { historyStorage, monitorOptions, sampleDesktop } from "./monitor-desktop.mjs";
+import {
+  historyStorage,
+  monitorCommand,
+  monitorOptions,
+  sampleDesktop,
+} from "./monitor-desktop.mjs";
 import {
   monitorRows,
+  nativeMemorySummary,
   privateWorkingSetSummary,
   renderMonitorReport,
   storageSummary,
@@ -62,6 +68,18 @@ const renderer = {
 const sample = (t, rows = [renderer], read = () => null) =>
   sampleDesktop({ state: 4, protocol: 2, rows }, read, t, new Date(t * 1000).toISOString());
 
+it("targets only the dev identity when the optimized build has no adjacent CLI host", () => {
+  const release = join("src-tauri", "target", "release", "plvs.exe");
+  const debug = join("src-tauri", "target", "dev-identity", "debug");
+  const cli = join(debug, "plvs-cli.exe");
+  const files = new Set([cli, release]);
+  const exists = (path) => files.has(path);
+  expect(monitorCommand(exists)).toEqual([release, "--cli", "com.soundoer.plvs.dev"]);
+  files.add(join(debug, "plvs.exe"));
+  expect(monitorCommand(exists)).toEqual([cli]);
+  expect(() => monitorCommand(() => false)).toThrow();
+});
+
 it("defaults to overnight observation and rejects ambiguous durations", () => {
   expect(monitorOptions([])).toMatchObject({ seconds: 43200, every: 10 });
   expect(monitorOptions(["--hours", "0.5"]).seconds).toBe(1800);
@@ -90,6 +108,48 @@ it("retains disconnected sessions, audio errors and only the required diagnostic
   });
   expect(JSON.stringify(s)).not.toContain("secret");
   expect(sample(2).ui.droppedFrames).toBeNull();
+});
+
+it("separates live Rust bytes from heap capacity and keeps missing history distinct from Clear", () => {
+  const read = (timelineBufferBytes) => (cmd) =>
+    cmd === "dev"
+      ? {
+          native: {
+            memory: {
+              rustLiveBytes: 4 * 1048576,
+              heapAllocatedBytes: 6 * 1048576,
+              heapCommittedBytes: 10 * 1048576,
+              timelineBufferBytes,
+              spectrumBufferBytes: 0,
+              extra: "secret",
+            },
+          },
+        }
+      : null;
+  const samples = [
+    sample(0),
+    sample(10, [], read(1048576)),
+    sample(20, [], read(null)),
+    sample(30, [], read(0)),
+  ];
+  expect(JSON.stringify(samples)).not.toContain("secret");
+  expect(monitorRows(samples, 10).map((r) => r.native.timelineBuffer)).toEqual([null, 1, null, 0]);
+  expect(nativeMemorySummary(samples)).toEqual({
+    peak: {
+      rustLive: 4,
+      heapAllocated: 6,
+      heapCommitted: 10,
+      timelineBuffer: 1,
+      spectrumBuffer: 0,
+    },
+    end: { rustLive: 4, heapAllocated: 6, heapCommitted: 10, timelineBuffer: 0, spectrumBuffer: 0 },
+  });
+  const report = renderMonitorReport(samples, { interval: 10 });
+  expect(report).toContain("Rust live allocations");
+  expect(report).toContain("Spectrum buffers");
+  expect(renderMonitorReport([samples[0]], { interval: 10 })).not.toContain(
+    "Rust live allocations"
+  );
 });
 
 it("breaks CPU comparisons across missing observations and renderer replacement", () => {

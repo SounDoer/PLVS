@@ -55,6 +55,35 @@ export function privateWorkingSetSummary(samples) {
   return { peak, end };
 }
 
+const heapMetrics = {
+  rustLive: "Rust live allocations",
+  heapAllocated: "Default heap allocated",
+  heapCommitted: "Default heap committed",
+};
+const bufferMetrics = {
+  timelineBuffer: "Timeline buffers",
+  spectrumBuffer: "Spectrum buffers",
+};
+const nativeMetrics = { ...heapMetrics, ...bufferMetrics };
+
+function nativeMemory(sample) {
+  return Object.fromEntries(
+    Object.keys(nativeMetrics).map((key) => [key, mib(sample.nativeMemory?.[key + "Bytes"])])
+  );
+}
+
+export function nativeMemorySummary(samples) {
+  const peak = nativeMemory({});
+  let end = null;
+  for (const sample of samples) {
+    end = nativeMemory(sample);
+    for (const key of Object.keys(peak)) {
+      if (end[key] !== null) peak[key] = Math.max(peak[key] ?? 0, end[key]);
+    }
+  }
+  return { peak, end };
+}
+
 export function monitorRows(samples, every) {
   return samples.map((s, i) => {
     const prev = samples[i - 1];
@@ -99,6 +128,7 @@ export function monitorRows(samples, every) {
       gap,
       state,
       privateSet: privateWorkingSet(s.processes),
+      native: { ...nativeMemory(s), hostCommit: sum("host", "privateMb") },
       host: sum("host", "workingSetMb"),
       renderer: sum("renderer", "workingSetMb"),
       commit: sum("renderer", "privateMb"),
@@ -210,6 +240,20 @@ export function renderMonitorReport(samples, result) {
    ["host", "Host RAM"],
    ["candidate", "Possible Oilpan commit"],
  ])}
+ ${
+   rows.some((r) => r.s.nativeMemory)
+     ? `
+ ${chart(
+   "Host allocations · MiB",
+   [["hostCommit", "Host private commit"], ...Object.entries(heapMetrics)],
+   (r) => r.native
+ )}
+ <small>These measurements overlap. Rust counts requested bytes still live. The Windows default heap includes native libraries and can retain unused pages. Host private commit also covers memory outside that heap.</small>
+ ${chart("Live history buffers · MiB", Object.entries(bufferMetrics), (r) => r.native)}
+ <small>Selected buffer capacities in the current history index, included in Rust allocations. A busy or unavailable index leaves a gap.</small>
+ `
+     : ""
+ }
  ${chart("CPU · 100% per logical core", [
    ["webCpu", "Renderer"],
    ["appCpu", "Host"],

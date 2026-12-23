@@ -57,6 +57,15 @@ pub(super) struct Prepared {
 }
 
 impl Series {
+  #[cfg(all(windows, feature = "dev-identity"))]
+  pub(super) fn buffer_bytes(&self) -> usize {
+    let peaks = self.sealed.iter().map(|s| s.peak.capacity()).sum::<usize>();
+    (self.times.capacity() + self.sequences.capacity()) * size_of::<u64>()
+      + self.grid.capacity() * size_of::<f64>()
+      + (peaks + self.tail_peak.capacity()) * size_of::<i16>()
+      + self.tail.capacity()
+  }
+
   // Retired requests have the same measurement window as active requests.
   pub(super) fn keep(&mut self, time: u64, window: u64) -> bool {
     self.expire_before(time.saturating_sub(window));

@@ -191,6 +191,7 @@
  * @property {number} currentInflightFrames sent frames not yet acknowledged by the WebView
  * @property {number} maxInflightFrames highest in-flight count observed this session
  * @property {number} inflightLimit backlog cap at which new UI frames are dropped
+ * @property {{rustLiveBytes: number, heapAllocatedBytes: number|null, heapCommittedBytes: number|null, timelineBufferBytes: number|null, spectrumBufferBytes: number|null}} [memory] Windows dev host only. Measurements overlap.
  * @property {{invalidTimestamps: number, ingressQueueRejected: number, timelineOverflow: number, lateFrames: number, analysisQueueRejected: number}} [mixDrops] Mix loss counters by capture stage
  */
 

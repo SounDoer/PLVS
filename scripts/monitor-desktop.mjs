@@ -10,6 +10,7 @@ import { parseArgs } from "node:util";
 import { windowsProcessSamples } from "./webview-observability.mjs";
 import { desktopMemorySummary } from "./soak-desktop.mjs";
 import {
+  nativeMemorySummary,
   privateWorkingSetSummary,
   renderMonitorReport,
   storageSummary,
@@ -42,10 +43,23 @@ export function monitorOptions(args) {
   return { seconds, every, instance: values.instance };
 }
 
-function control(cli, args) {
+// An optimized-only checkout may have the staged CLI without a host beside it.
+// The optimized host checks the requested identity before it parses a command.
+export function monitorCommand(exists = existsSync) {
+  for (const profile of ["debug", "release"]) {
+    const dir = join("src-tauri", "target", "dev-identity", profile);
+    const cli = join(dir, "plvs-cli.exe");
+    if (exists(cli) && exists(join(dir, "plvs.exe"))) return [cli];
+  }
+  const host = join("src-tauri", "target", "release", "plvs.exe");
+  if (exists(host)) return [host, "--cli", "com.soundoer.plvs.dev"];
+  throw new Error("Build PLVS Dev before monitoring.");
+}
+
+function control([cli, ...prefix], args) {
   try {
     const data = JSON.parse(
-      execFileSync(cli, [...args, "--json"], {
+      execFileSync(cli, [...prefix, ...args, "--json"], {
         windowsHide: true,
         encoding: "utf8",
         timeout: 3000,
@@ -59,10 +73,7 @@ function control(cli, args) {
 }
 
 async function target(instance) {
-  const cli = ["debug", "release"]
-    .map((profile) => join("src-tauri", "target", "dev-identity", profile, "plvs-cli.exe"))
-    .find(existsSync);
-  if (!cli) throw new Error("Build the dev CLI before monitoring.");
+  const cli = monitorCommand();
   const list = control(cli, ["instances"])?.instances ?? [];
   const id = instance ?? (list.length === 1 ? list[0].instanceId : null);
   if (!id || !list.some((x) => x.instanceId === id) || !/^[-a-f0-9]{36}$/i.test(id))
@@ -119,6 +130,15 @@ export function sampleDesktop(os, read, t, at, history) {
     at,
     observerFailed: os.failed === true,
     processes,
+    nativeMemory: native?.memory
+      ? {
+          rustLiveBytes: counter(native.memory.rustLiveBytes),
+          heapAllocatedBytes: counter(native.memory.heapAllocatedBytes),
+          heapCommittedBytes: counter(native.memory.heapCommittedBytes),
+          timelineBufferBytes: counter(native.memory.timelineBufferBytes),
+          spectrumBufferBytes: counter(native.memory.spectrumBufferBytes),
+        }
+      : null,
     storage: {
       historyBytes: counter(history?.historyBytes),
       historyFiles: counter(history?.historyFiles),
@@ -240,6 +260,7 @@ async function record(options) {
         requestedSeconds: options.seconds,
         count: samples.length,
         storage: storageSummary(samples),
+        nativeMemoryMiB: nativeMemorySummary(samples),
         privateWorkingSetMiB: privateWorkingSetSummary(samples),
         ...desktopMemorySummary(samples, samples.at(-1).t),
       };

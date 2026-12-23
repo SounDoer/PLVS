@@ -365,6 +365,21 @@ pub(crate) struct Capture {
 }
 
 impl Session {
+  // Do not wait for publication or pin a Cut across an append. A pin would
+  // force the writer to copy the index that we are trying to measure.
+  #[cfg(all(windows, feature = "dev-identity"))]
+  pub(crate) fn buffer_bytes(&self) -> Option<(usize, usize)> {
+    let views = self.views.try_lock().ok()?;
+    let state = views.try_lock().ok()?;
+    Some(match &state.live {
+      None => (0, 0),
+      Some(cut) => (
+        cut.timeline.buffer_bytes(),
+        cut.keys.values().map(Series::buffer_bytes).sum(),
+      ),
+    })
+  }
+
   pub(crate) fn reload_history(&self) -> Result<serde_json::Value, String> {
     let views = self
       .views
@@ -1464,6 +1479,48 @@ mod tests {
     views.shorten(0);
     assert!(views.live.is_none());
     assert_eq!(before.keys["key"].times.len(), 3);
+  }
+
+  #[cfg(all(windows, feature = "dev-identity"))]
+  #[test]
+  fn dev_memory_observes_only_published_buffers_without_waiting_for_a_busy_writer() {
+    let session = Session::new(Default::default());
+    let views = session.views.lock().unwrap().clone();
+    let mut file = Blocks::new();
+    let mut timeline = Timeline::default();
+    let mut series = Series::default();
+    let entry = SpectrumVisualEntry {
+      smooth_db: vec![-10.],
+      smooth_db_b: vec![],
+    };
+    for frame in 1..=64 {
+      let time = frame * 40;
+      let data = [0; 8];
+      let lease = timeline.prepare(&mut file, &data).unwrap();
+      timeline.commit(time, frame, &data, lease, &[]);
+      series.append(&mut file, time, &[100.], &entry).unwrap();
+    }
+    let cut = Arc::new(Cut {
+      sample_rate: 48000,
+      grid: Arc::default(),
+      timeline,
+      file: Arc::new(file.file.try_clone().unwrap()),
+      _archive_pin: Arc::default(),
+      keys: Index::from([("key".into(), series)]),
+      sequence: 64,
+    });
+    {
+      let mut writer = views.lock().unwrap();
+      writer.live = Some(cut.clone());
+      assert_eq!(session.buffer_bytes(), None);
+    }
+    let (timeline, spectrum) = session.buffer_bytes().unwrap();
+    assert!(timeline >= 64 * 3 * 8);
+    assert!(spectrum >= 64 * 2 * 8);
+    assert_eq!(Arc::strong_count(&cut), 2);
+    views.lock().unwrap().shorten(0);
+    assert_eq!(session.buffer_bytes(), Some((0, 0)));
+    assert_eq!(Arc::strong_count(&cut), 1);
   }
 
   #[test]

@@ -353,6 +353,7 @@ describe("useAgentControlBridge", () => {
         sentFrames: 10,
         droppedFrames: 0,
         audioDroppedChunks: 0,
+        memory: { rustLiveBytes: 12544, timelineBufferBytes: null },
         mixDrops: {
           invalidTimestamps: 0,
           ingressQueueRejected: 0,
@@ -372,7 +373,11 @@ describe("useAgentControlBridge", () => {
 
     const inspection = await send(request("dev.performance.inspect", {}, "performance-inspect"));
     expect(inspection.result).toMatchObject({
-      native: { sentFrames: 10, mixDrops: { lateFrames: 23 } },
+      native: {
+        sentFrames: 10,
+        mixDrops: { lateFrames: 23 },
+        memory: { rustLiveBytes: 12544, timelineBufferBytes: null },
+      },
       renderer: { animationFrame: { count: 20 } },
     });
     expect(inspect).toHaveBeenCalledOnce();

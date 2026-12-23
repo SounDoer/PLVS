@@ -17,6 +17,8 @@ pub mod cli_probe;
 pub mod cli_report;
 pub mod coordinator;
 mod crash_report;
+#[cfg(all(windows, feature = "dev-identity"))]
+mod dev_memory;
 mod device_link;
 #[cfg(feature = "capture-harness")]
 pub mod dialogue_benchmark;

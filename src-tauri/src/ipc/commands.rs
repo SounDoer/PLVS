@@ -825,16 +825,36 @@ pub fn set_dialogue_vad_engine(engine: String, state: State<'_, AppState>) -> Re
   apply_dialogue_vad_engine(&state.inner().dialogue_vad_engine, &engine)
 }
 
-/// Hidden, read-only performance diagnostic. It is intentionally not wired to React or normal UI.
+fn frame_diagnostics(state: &AppState) -> UiFrameDiagnostics {
+  let inflight = state.live.readers.desktop_inflight();
+  state
+    .ui_frame_diagnostics
+    .snapshot(inflight, cpal_backend::MAX_FRAMES_INFLIGHT)
+}
+
+#[cfg(not(all(windows, feature = "dev-identity")))]
 #[tauri::command]
 pub fn get_ui_frame_diagnostics(state: State<'_, AppState>) -> Result<UiFrameDiagnostics, String> {
-  let inflight = state.live.readers.desktop_inflight();
-  Ok(
-    state
-      .inner()
-      .ui_frame_diagnostics
-      .snapshot(inflight, cpal_backend::MAX_FRAMES_INFLIGHT),
-  )
+  Ok(frame_diagnostics(&state))
+}
+
+#[cfg(all(windows, feature = "dev-identity"))]
+#[tauri::command]
+pub fn get_ui_frame_diagnostics(
+  app: AppHandle,
+  state: State<'_, AppState>,
+) -> Result<impl serde::Serialize, String> {
+  #[derive(serde::Serialize)]
+  struct Diagnostics {
+    #[serde(flatten)]
+    frames: UiFrameDiagnostics,
+    memory: crate::dev_memory::Memory,
+  }
+  let session = app.try_state::<crate::engine::live_history::Session>();
+  Ok(Diagnostics {
+    frames: frame_diagnostics(&state),
+    memory: crate::dev_memory::snapshot(session.as_deref()),
+  })
 }
 
 #[tauri::command]

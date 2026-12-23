@@ -31,6 +31,21 @@ The renderer is already included in the group. Each process in `samples.jsonl` r
 A missing counter leaves the corresponding group and total unknown. Older recordings
 cannot recover this value from the working set or private commit.
 
+Windows builds with `dev-identity` include internal host counters in both `desktop:dev` and
+`desktop:dev-optimized`. The Rust allocator maintains a live byte count even between inspections.
+Each inspection samples the default Windows heap and the published Live history index on demand.
+There is no background sampler or automatic log. Stable and preview builds omit the instrumentation.
+
+Compare the **Host allocations** and **Live history buffers** charts. These numbers overlap, so
+do not add them. Rust counts outstanding requested bytes. The default Windows heap also serves
+native libraries and can keep committed pages after their allocations are freed. Private commit
+includes other heaps and memory outside the default heap. The two history series count the capacity
+of timeline row, packet and tail buffers and spectrum time, sequence, frequency, peak and tail
+buffers. They exclude index metadata, file contents and older snapshots held only by readers.
+A busy index or unavailable heap produces a gap. Empty history reports zero.
+`samples.jsonl` stores bytes under `nativeMemory`. The `nativeMemoryMiB` summary reports peak
+and final values. Older builds cannot supply these measurements.
+
 The storage charts use three independent measurements. History size sums logical
 lengths of temporary files in the default dev cache across all instances. Reused
 blocks can leave the size flat while writes continue. Host writes use the selected
@@ -257,7 +272,8 @@ and Agent Control read for the Workbench driving the display.
 
 The link lists Espressif USB Serial/JTAG candidates (VID `303a`, PID `1001`) without opening
 ports. On the shared Espressif TinyUSB PID `4001`, the product string must match
-`PLVS Display P4` (Waveshare 7B) or `PLVS Display P4 10` (Guition 10.1-inch) exactly.
+`PLVS Display P4` (Waveshare 7B), `PLVS Display P4 7` (Guition 7-inch)
+or `PLVS Display P4 10` (Guition 10.1-inch) exactly.
 The S3 identity is shared by ordinary ESP32-S3 boards, so PLVS waits for a selection even
 when only one candidate is present. It reconnects by the selected USB serial number. After
 opening that port it lowers RTS before DTR, which leaves the display

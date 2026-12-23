@@ -169,6 +169,10 @@ methods stay absent from capabilities, generated reference, help and completion.
 The same private boundary has fixed `dev.performance.inspect` and `dev.performance.stall` methods
 for desktop-performance acceptance. Inspect combines the production native UI-frame diagnostics
 with a continuously maintained renderer animation-frame snapshot; it never waits for a new frame.
+Windows dev builds also return `native.memory` with `rustLiveBytes`, `heapAllocatedBytes`,
+`heapCommittedBytes`, `timelineBufferBytes` and `spectrumBufferBytes`. Unavailable heap or
+history counters are null. See [desktop monitoring](../desktop-development.md#observe-a-running-windows-dev-app)
+for scope and interpretation. This private diagnostic has no public capability or mutation.
 For Mix capture, `native.mixDrops` reports `invalidTimestamps`, `ingressQueueRejected`,
 `timelineOverflow`, `lateFrames`, and `analysisQueueRejected` separately. The first three count
 source packets, `lateFrames` counts source frames that missed the timeline deadline, and
