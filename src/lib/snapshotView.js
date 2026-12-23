@@ -1,6 +1,10 @@
 import { VISUAL_HIST_SAMPLE_SEC } from "./historyCadence.js";
 import { buildVectorscopeSvgFromPairs } from "../math/vectorscopeMath.js";
-import { buildPolarLevelMaxHoldTable, polarLevelMaxHoldAt } from "../math/vectorscopePolarMath.js";
+import {
+  buildPolarLevelMaxHoldTable,
+  polarEnvelopeAt,
+  polarLevelMaxHoldAt,
+} from "../math/vectorscopePolarMath.js";
 import { buildSpectrumMaxHoldTable, spectrumMaxHoldAt } from "../math/spectrumMaxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 import {
@@ -203,18 +207,31 @@ export function snapshotVisuals(
     }
     return polarLevelMaxHoldAt(table, index);
   };
-  const resolveVectorscopeSnapshotForKey = (key, { withMaxHold = false } = {}) => {
+  const resolveVectorscopeSnapshotForKey = (
+    key,
+    { withMaxHold = false, withPolarLevel = withMaxHold } = {}
+  ) => {
     const frozen = snapSource?.vectorscopeByKey?.[key];
     const entries = visualPages.get(frozen) ?? frozen;
     if (entries?.readState) return { missing: false, readState: entries.readState };
     const optionCache = snapSource
       ? resultCacheForKey(keyedResultCache.vectorscope, key, entries)
       : null;
-    if (optionCache?.has(withMaxHold)) return optionCache.get(withMaxHold);
+    const option = withMaxHold ? "hold" : withPolarLevel ? "fan" : "pairs";
+    if (optionCache?.has(option)) return optionCache.get(option);
 
     const { index, missing } = resolveKeyedVisualIndex(entries, matchTimeMs, keyToleranceMs);
     let result;
-    if (missing) {
+    const through = withPolarLevel ? prefixIndex(entries, index) : index;
+    // Hold and Off can share a fan for this cut. A missing prefix must
+    // never fall back to drawing the nearest (possibly later) row.
+    const envelope =
+      withPolarLevel && !missing
+        ? (optionCache?.get("fan")?.envelope ??
+          optionCache?.get("hold")?.envelope ??
+          polarEnvelopeAt(entries, through))
+        : null;
+    if (missing || (withPolarLevel && !envelope)) {
       result = {
         missing: true,
         path: "",
@@ -223,19 +240,19 @@ export function snapshotVisuals(
         maxHold: null,
       };
     } else {
-      const through = withMaxHold ? prefixIndex(entries, index) : -1;
       const snap = rowAt(entries, index);
       const pairs = snap?.pairs ?? [];
       result = {
         missing: false,
         path: buildVectorscopeSvgFromPairs(pairs),
         pairs,
-        maxHold: through < 0 ? null : maxHoldEnvelopeFor(entries, through),
+        ...(withPolarLevel && { envelope }),
+        maxHold: withMaxHold ? maxHoldEnvelopeFor(entries, through) : null,
         correlation: Number.isFinite(snap?.correlation) ? snap.correlation : -Infinity,
         hasSignal: vectorscopePairsHaveSignal(pairs),
       };
     }
-    optionCache?.set(withMaxHold, result);
+    optionCache?.set(option, result);
     return result;
   };
   // Stereo Map: select the primitive row for the request key with the same keyed/no-backfill

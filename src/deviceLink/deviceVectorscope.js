@@ -20,6 +20,8 @@ import {
   POLAR_LEVEL_WINDOW_MS,
   POLAR_SIGNAL_FLOOR_LINEAR,
   aggregatePolarLevel,
+  polarPeaks,
+  smoothPolarBins,
   polarRadiusFraction,
   projectPairToPolar,
   selectPolarWindow,
@@ -140,12 +142,17 @@ function polarLevelCurves(state, history, maxHold) {
     state.maxHold = state.decay.values;
   } else {
     state.decay = null;
-    state.maxHold = updatePolarMaxHold(state.maxHold, state.envelope, {
-      enabled: maxHold === "hold",
-    });
+    state.maxHold =
+      maxHold === "hold"
+        ? updatePolarMaxHold(state.maxHold, polarPeaks(rows.slice(-1)), { enabled: true })
+        : null;
   }
   const curves = { level: Array.from(state.envelope, radiusByte) };
-  if (state.maxHold) curves.hold = Array.from(state.maxHold, radiusByte);
+  if (state.maxHold)
+    curves.hold = Array.from(
+      maxHold === "hold" ? smoothPolarBins(state.maxHold) : state.maxHold,
+      radiusByte
+    );
   return curves;
 }
 
@@ -182,11 +189,12 @@ function polarSampleFrame(state, history, persistenceMs) {
   return { data, curves: { dots } };
 }
 
-/** A Snapshot's polar frame: the selected row settled, as VectorscopePolarPlot draws it. */
+/** A Snapshot's polar frame: the recovered Level fan or a single Sample row. */
 function polarSnapshotFrame(mode, resolved, maxHoldEnabled, persistenceMs) {
   const pairs = resolved.pairs ?? [];
   if (mode === "polarLevel") {
-    const envelope = aggregatePolarLevel([{ pairs, ageMs: 0, timestampMs: 0 }]);
+    const envelope =
+      resolved.envelope ?? aggregatePolarLevel([{ pairs, ageMs: 0, timestampMs: 0 }]);
     const held = maxHoldEnabled ? resolved.maxHold : null;
     return {
       data: {},
@@ -314,6 +322,7 @@ export function buildDeviceVectorscope({
       sampleState: polarState,
       channelLabels,
       resolved: resolveSnapshot(key, {
+        withPolarLevel: mode === "polarLevel",
         withMaxHold:
           controls.vectorscopeMode === "polarLevel" &&
           controls.vectorscopePolarLevelMaxHold === "hold",

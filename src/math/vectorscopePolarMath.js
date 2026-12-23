@@ -116,11 +116,16 @@ function accumulatePairsIntoBins(pairs, peak, binCount) {
   accumulatePairSourceIntoBins(pairs.length, (index) => pairs[index], peak, binCount);
 }
 
-export function aggregatePolarLevel(rows, binCount = POLAR_LEVEL_BIN_COUNT) {
+export function polarPeaks(rows, binCount = POLAR_LEVEL_BIN_COUNT) {
   const peak = new Float64Array(binCount);
   for (const row of rows ?? []) {
     accumulatePairsIntoBins(row?.pairs ?? [], peak, binCount);
   }
+  return peak;
+}
+
+export function aggregatePolarLevel(rows, binCount = POLAR_LEVEL_BIN_COUNT) {
+  const peak = polarPeaks(rows, binCount);
   // Per-direction peak amplitude: each bin is the loudest sample pointing that way in the window,
   // independent of the other directions. Paired with a full-scale reference (see Polar Scaling) this
   // is Ozone's model — a full-scale sample reaches the arc, real clipping (radius = sqrt(2)) hits it
@@ -128,13 +133,42 @@ export function aggregatePolarLevel(rows, binCount = POLAR_LEVEL_BIN_COUNT) {
   return smoothPolarBins(peak);
 }
 
-// Snapshot Max hold reconstruction. The live per-bin hold is a running maximum since Clear that is
-// never stored (design: runtime-only). To show what the hold looked like at a scrubbed historical
-// moment T, replay it from the frozen history: build the cumulative per-bin raw peak (a prefix
-// maximum), so a row index yields the hold accumulated up to that row. Built once per frozen slab
-// (Clear empties the slab, so row 0 is the reset point). Raw (pre-smooth) peaks are stored so the
-// smoothing matches aggregatePolarLevel.
-//
+// A difference in initial radius shrinks at least as fast as release.
+// After 40 time constants it is below 7e-18 at full scale. Include the
+// preceding window so the first target after that boundary is complete.
+const POLAR_REPLAY_MS = 40 * POLAR_LEVEL_RELEASE_MS + POLAR_LEVEL_WINDOW_MS;
+
+export function polarReplayStart(history, index) {
+  const startTime = history.timestampAt(index) - POLAR_REPLAY_MS;
+  let first = index;
+  while (first > 0 && history.timestampAt(first - 1) >= startTime) first--;
+  return first;
+}
+
+export function polarEnvelopeAt(history, index) {
+  if (index < 0) return null;
+  const first = polarReplayStart(history, index);
+  const window = [];
+  let envelope = null;
+  let previous = history.timestampAt(first);
+  for (let i = first; i <= index; i++) {
+    const time = history.timestampAt(i);
+    const row = history.rowAt(i);
+    if (!row?.pairs) return null;
+    while (window.length && time - window[0].time > POLAR_LEVEL_WINDOW_MS) window.shift();
+    window.push({ time, bins: polarPeaks([row]) });
+    const peak = new Float64Array(POLAR_LEVEL_BIN_COUNT);
+    for (const { bins } of window) {
+      for (let bin = 0; bin < peak.length; bin++) peak[bin] = Math.max(peak[bin], bins[bin]);
+    }
+    envelope = updatePolarLevelEnvelope(envelope, smoothPolarBins(peak), time - previous);
+    previous = time;
+  }
+  return envelope;
+}
+
+// Hold accumulates raw directional peaks over the available prefix.
+// Apply the same spatial smoothing as the moving fan only after merging.
 // Rows are bucketed into ~1s groups and one cumulative prefix is stored per completed bucket,
 // shrinking the table ~25x versus one entry per row. Lookup starts from the previous bucket's
 // prefix and replays at most one bucket, preserving exact selected-time semantics without storing
@@ -204,15 +238,15 @@ export function updatePolarLevelEnvelope(previous, target, elapsedMs, { settled 
 
 /**
  * @param {any} previous
- * @param {any} envelope
+ * @param {any} peaks
  * @param {{ enabled?: boolean, reset?: boolean }} [options]
  */
-export function updatePolarMaxHold(previous, envelope, { enabled, reset = false } = {}) {
+export function updatePolarMaxHold(previous, peaks, { enabled, reset = false } = {}) {
   if (!enabled) return null;
-  if (reset || !previous || previous.length !== envelope.length) return Float64Array.from(envelope);
+  if (reset || !previous || previous.length !== peaks.length) return Float64Array.from(peaks);
   const held = Float64Array.from(previous);
   for (let index = 0; index < held.length; index += 1) {
-    held[index] = Math.max(held[index], envelope[index]);
+    held[index] = Math.max(held[index], peaks[index]);
   }
   return held;
 }

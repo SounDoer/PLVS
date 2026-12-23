@@ -11,6 +11,8 @@ import { polarDecay, stereoPeaks } from "../math/maxHold.js";
 import { deriveStereoMapRow } from "../math/stereoMapMath.js";
 import {
   aggregatePolarLevel,
+  polarPeaks,
+  smoothPolarBins,
   selectPolarWindow,
   POLAR_LEVEL_WINDOW_MS,
   updatePolarLevelEnvelope,
@@ -176,7 +178,7 @@ export function createLivePanelPeaks() {
         rowAt: (i) => (i === index ? delayed : history.rowAt(i)),
       };
     }
-    let target, instant;
+    let rows, target, instant, raw;
     for (const entry of panels.values()) {
       const config = entry.config;
       if (config.kind !== "polar" || config.key !== key) continue;
@@ -185,19 +187,22 @@ export function createLivePanelPeaks() {
         if (entry.history) Object.assign(entry, createEntry(config));
         entry.history = history;
       }
-      target ??= aggregatePolarLevel(selectPolarWindow(window, POLAR_LEVEL_WINDOW_MS));
+      rows ??= selectPolarWindow(window, POLAR_LEVEL_WINDOW_MS);
+      target ??= aggregatePolarLevel(rows);
       const elapsed = entry.time === null ? 0 : Math.max(0, time - entry.time);
       entry.time = time;
       entry.envelope = updatePolarLevelEnvelope(entry.envelope, target, elapsed);
       if (config.choice === "decay") {
         // Only the current row starts timers. The wider fan window is visual.
-        instant ??= aggregatePolarLevel([window.rowAt(window.length - 1)]);
+        raw ??= polarPeaks(rows.slice(-1));
+        instant ??= smoothPolarBins(raw);
         entry.peaks = polarDecay(entry.peaks, instant, time);
         entry.held = entry.peaks.values.map((value, i) => Math.max(value, entry.envelope[i]));
-      } else {
-        entry.held = entry.peaks = updatePolarMaxHold(entry.peaks, entry.envelope, {
-          enabled: config.choice === "hold",
-        });
+      } else if (config.choice === "hold") {
+        // A local clear must not bring a pre-clear transient back from the 180 ms window.
+        raw ??= polarPeaks(rows.slice(-1));
+        entry.peaks = updatePolarMaxHold(entry.peaks, raw, { enabled: true });
+        entry.held = smoothPolarBins(entry.peaks);
       }
     }
   }
@@ -251,7 +256,8 @@ export function createLivePanelPeaks() {
         )
           continue;
         if (config.kind === "polar") {
-          entry.held = entry.peaks = peaks;
+          entry.peaks = peaks;
+          entry.held = smoothPolarBins(peaks);
         } else if (centers && sameGrid(grid, centers)) {
           entry.grid = centers;
           // A resumed stream can restart its local timestamps at zero.

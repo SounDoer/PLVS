@@ -951,10 +951,29 @@ The display mode never filters retained rows. Native Live keeps packed values fo
 newest chunks, sharing visibility and timestamps across modes. Older chunks retain timestamps
 and Hold summaries. Snapshot restores requested chunks from the same
 left power, right power and cross term, so changing mode needs no additional native read.
-Polar Level updates from each retained Vectorscope row. Its current fan uses the
-recent sample window, while only the newest row starts Decay timers. Both panels
-keep local clears separate from retained history. Neither needs a mounted canvas
-to keep measuring. Lissajous, Polar Sample and Spectrogram use retained data directly.
+
+Vectorscope and Stats use one 300 ms moving correlation coefficient for a given
+pair and observation. Each meter keeps the sums of L², R² and LR over incoming
+PCM at the pipeline sample rate and divides the cross sum by the geometric mean
+of the channel energies. Every full window renews the sums to limit drift.
+Store the pair, correlation and Side/Mid at each File meter checkpoint,
+including a partial final block. A delayed batch can span many different
+readings. Copying the last one onto earlier rows would make Stats disagree
+with the selected Vectorscope. Decimating the visual pairs for Lissajous
+or Snapshot must preserve the original correlation. The 4096-frame drawing buffer, Side/Mid and
+frequency-dependent Stereo Map readings retain their own time bases.
+
+Polar Level updates from each retained Vectorscope row. Its current fan uses
+directional maxima over 180 ms, spatial smoothing, then 20 ms attack and 220 ms
+release in linear radius. Only the newest row starts Decay timers or contributes
+to Hold. Apply spatial smoothing after merging raw Hold maxima so a brief peak
+survives attack and a Live clear cannot resurrect a peak from the rolling window.
+Snapshot uses the retained prefix for Hold. To reproduce the moving outline
+without scanning the whole recording, replay the final 40 release time constants
+plus one 180 ms window through the cursor, including adjacent archive chunks.
+This bounds the residual from older levels below floating-point precision at
+full scale. Stereo Map and Polar Level keep local clears separate from retained
+history. Neither needs a mounted canvas to keep measuring. Lissajous, Polar Sample and Spectrogram use retained data directly.
 
 ---
 
@@ -1452,8 +1471,8 @@ retains its last visible content until the next reveal so stopped Transport does
 
 Dock Stereo Map embeds `StereoMapPanel` with shared annotation visibility, sharing hover, frequency gestures,
 Snapshot selection and all control definitions, including Grid. Vectorscope embeds `VectorscopePanel` with Dock spacing and no panel minimum height. Its
-`useVectorscopeDisplay` controller provides keyed live/frozen data, correlation smoothing,
-Lissajous Hold Slow persistence and Polar Level Max Hold all use one controller. The plot and correlation rail use the same vertical layout at every height.
+`useVectorscopeDisplay` controller provides keyed live/frozen data, the current correlation reading,
+Lissajous Hold Slow persistence and Polar Level Max Hold. The plot and correlation rail use the same vertical layout at every height.
 
 Dock Level Meter embeds the normal panel, including its independently persisted orientation,
 readouts, colour policy and reset actions. Dock Loudness, Spectrogram and Waveform embed their normal

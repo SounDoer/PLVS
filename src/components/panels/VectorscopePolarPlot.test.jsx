@@ -94,6 +94,26 @@ describe("VectorscopePolarPlot", () => {
     expect(ctx.fill).toHaveBeenCalledTimes(1);
   });
 
+  it("redraws the final File fan when replay catches up after the last row arrived", () => {
+    const ctx = contextStub();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
+    const rows = [{ pairs: [0.1, 0.1], ageMs: 0, timestampMs: 5000 }];
+    const livePolar = { envelope: [0, 1, 0], held: [0, 1, 0] };
+    const plot = () => (
+      <VectorscopePolarPlot mode="polarLevel" rows={rows} livePolar={livePolar} maxHoldEnabled />
+    );
+    const { rerender } = render(plot());
+    const first = ctx.strokedPaths.at(-1);
+    const firstFill = ctx.filledPaths.at(-1);
+    livePolar.envelope = [0, 0.1, 0];
+    rerender(plot());
+    expect(ctx.strokedPaths.at(-1)).not.toEqual(first);
+    expect(ctx.filledPaths.at(-1)).toEqual(firstFill);
+    livePolar.held = [1, 1, 0];
+    rerender(plot());
+    expect(ctx.filledPaths.at(-1)).not.toEqual(firstFill);
+  });
+
   it("draws Polar Sample as points", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));

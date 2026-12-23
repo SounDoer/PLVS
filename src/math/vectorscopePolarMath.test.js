@@ -5,6 +5,7 @@ import {
   aggregatePolarLevel,
   buildPolarLevelMaxHoldTable,
   polarLevelMaxHoldAt,
+  polarEnvelopeAt,
   polarSampleAlpha,
   projectPairToPolar,
   selectPolarWindow,
@@ -133,6 +134,26 @@ describe("Polar Level", () => {
       }),
     ]).toEqual([0.1, 0.1]);
   });
+});
+
+it("reconstructs a late release without decoding the entire recording", () => {
+  const last = 300_000;
+  let reads = 0;
+  const history = {
+    timestampAt: (i) => i * 40,
+    rowAt(i) {
+      reads++;
+      return { pairs: i === last - 5 ? [1, 1] : [0, 0] };
+    },
+  };
+  const fan = polarEnvelopeAt(history, last);
+  // The impulse remains for five 40 ms attack steps, followed by one
+  // release step. Allow only rounding error in the linear radius.
+  expect(Math.max(...fan)).toBeCloseTo(
+    Math.SQRT2 * (1 - Math.exp(-200 / 20)) * Math.exp(-40 / 220),
+    12
+  );
+  expect(reads).toBeLessThan(250);
 });
 
 describe("polar level snapshot max-hold reconstruction", () => {

@@ -143,6 +143,30 @@ it("selects only the current spectral window and uses the host's Snapshot, inclu
   ).toEqual([-7]);
   expect(view.historyData.snapshotSpectrumByKey[spec.key].rowAt(0).bands).toEqual([100]);
 });
+it("delivers the historical fan without Hold alongside a Lissajous panel for the same pair", () => {
+  const f = fixture(["vectorscope", "vectorscope"]);
+  const [level, path] = f.setup.panels;
+  expect(level.key).toBeTruthy();
+  expect(path.key).toBe(level.key);
+  level.controls.vectorscopeMode = "polarLevel";
+  level.controls.vectorscopePolarLevelMaxHold = "off";
+  path.controls.vectorscopeMode = "lissajous";
+  const h = f.data.historyData;
+  h.selectedOffset = 1;
+  h.resolveVectorscopeSnapshotForKey = (_key, { withPolarLevel, withMaxHold }) => ({
+    correlation: 0.25,
+    pairs: [0, 0],
+    envelope: withPolarLevel ? new Float64Array(64).fill(0.75) : null,
+    maxHold: withMaxHold ? [1] : null,
+  });
+  const { wire } = publish(f);
+  const resolve = createViewReceiver()(wire).historyData.resolveVectorscopeSnapshotForKey;
+  const fan = resolve(level.key, { withPolarLevel: true });
+  expect(Array.from(fan.envelope)).toEqual(Array(64).fill(0.75));
+  expect(fan.correlation).toBe(0.25);
+  expect(fan.maxHold).toBeNull();
+  expect(resolve(path.key).envelope).toBeNull();
+});
 it("clips block queries to the waveform viewport", () => {
   const f = fixture(["waveform"]);
   const queryRange = vi.fn((start, end) => (end > start ? { mins: [-1], maxes: [1] } : null));

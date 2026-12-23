@@ -348,12 +348,21 @@ opacity gradient. Adjacent angles and 3D Surface are unaffected.
 Phase and correlation between a pair of channels, defaulting to Front L/R. Display it as
 **Lissajous**, **Polar Sample**, or **Polar Level**, with **Max Hold** available in Polar Level. **Decay** keeps each direction’s peak for one second, then accelerates smoothly toward 18 dB/s until it meets the current level. In Live, **Hold** keeps the peak until cleared.
 
-The outline shows current levels. The 16% fill extends from the centre to the current outline
+In **Polar Level**, the outline follows each direction’s loudest point in the last 180 ms.
+It rises quickly (20 ms attack) and recedes more gradually (220 ms release).
+**Hold** keeps the highest recorded point in each direction before that motion is applied.
+A brief peak can extend beyond the moving outline. These peaks come from the plotted
+stereo samples. Use Peak or True Peak for channel peak measurements.
+
+The 16% fill extends from the centre to the current outline
 when Max Hold is off, or to the recent or held levels when enabled. In Live, click the outer edge of the
 fill to clear this panel. Snapshot and File use the current outline for **Decay**.
-In Snapshot, **Hold** shows peaks through the selected time and cannot be cleared.
+Snapshot restores the moving outline through the selected time. **Hold** includes only the
+available peaks through that time and cannot be cleared. Leaving Snapshot restores the current view.
 
-The marker position and color update together without an animated transition.
+**Correlation** in Vectorscope and Stats measures the most recent 300 ms of audio at every
+sample rate. During the first 300 ms it uses the audio available so far. The marker follows
+the reading without an animated transition. Snapshot uses the recorded reading for the pair.
 The plot and correlation rail form one centered instrument in both the workspace and Dock.
 Lissajous fits a square; Polar fits a semicircle with a 2:1 plot area and labels below it. The
 correlation rail follows the plot width, with a minimum readable width for its three ticks when
@@ -369,7 +378,7 @@ Samples fade linearly from the Theme's full Trace colour to transparent over tha
 shows only the newest samples. A captured Snapshot uses the full Snapshot colour without an
 age-based fade. The setting is hidden in Lissajous and Polar Level, where it has no effect.
 
-The neutral correlation marker follows the current reading immediately. Lissajous **Hold Slow**
+Lissajous **Hold Slow**
 affects only the trail, which fades linearly from full strength to transparent. Persistence is a Polar Sample display
 choice only: changing it does not restart analysis or create another history.
 

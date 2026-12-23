@@ -170,6 +170,7 @@ export function VectorscopePanel({ compact = false, showAxes: axesOverride, clas
                       rows={polarRows}
                       history={polarHistory}
                       snapshotPairs={isSnapshot ? snapResolved?.pairs : null}
+                      snapshotEnvelope={isSnapshot ? snapResolved?.envelope : null}
                       snapshotMaxHold={isSnapshot ? snapResolved?.maxHold : null}
                       initialMaxHold={!isSnapshot ? liveVectorscopeResult?.initialMaxHold : null}
                       maxHoldEnabled={

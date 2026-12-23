@@ -135,6 +135,7 @@ fn stereo_map_visual_from_shared_output(
 }
 
 struct PendingFileLoudnessCheckpoint {
+  vectorscope: Option<(u16, u16, f64, f64)>,
   momentary: f64,
   short_term: f64,
   integrated: f64,
@@ -162,6 +163,7 @@ enum PcmArrival {
 }
 
 pub struct MeterPipeline {
+  sample_rate: u32,
   channels: u16,
   /// The frequency grid every spectrum row is sampled on, sent out of band. Fixed for the life of
   /// the pipeline: a different sample rate builds a new one.
@@ -188,6 +190,7 @@ pub struct MeterPipeline {
   frame_peak_abs: Vec<f64>,
   file_peaks_emitted: bool,
   last_file_samples: Option<(f64, f64)>,
+  last_file_vectorscope: Option<(u16, u16, f64, f64)>,
   rms_window: RmsWindow,
   t0: Instant,
   last_frame_emit: Instant,
@@ -274,6 +277,7 @@ impl MeterPipeline {
   pub fn new(sample_rate: u32, channels: u16) -> Self {
     let sr = sample_rate as f64;
     Self {
+      sample_rate,
       channels,
       band_grid: crate::dsp::spectrum_band_centers(sr),
       // Starts at 1 so a zero on the wire is always "no grid", never a real one.
@@ -283,7 +287,7 @@ impl MeterPipeline {
       loudness: LoudnessMeter::new(sr),
       shared_spectral_runtime: SharedSpectralRuntime::new(sr),
       vectorscope_by_key: HashMap::new(),
-      scalar_vectorscope: VectorscopeMeter::new(),
+      scalar_vectorscope: VectorscopeMeter::new(sample_rate),
       last_channel_selection: None,
       source_channel_roles: None,
       last_loudness: None,
@@ -295,6 +299,7 @@ impl MeterPipeline {
       frame_peak_abs: vec![0.0; channels.max(1) as usize],
       file_peaks_emitted: false,
       last_file_samples: None,
+      last_file_vectorscope: None,
       rms_window: RmsWindow::new(sample_rate, channels, RMS_WINDOW_MS),
       t0: Instant::now(),
       last_frame_emit: Instant::now(),
@@ -386,6 +391,7 @@ impl MeterPipeline {
     self.frame_peak_abs.fill(0.0);
     self.file_peaks_emitted = false;
     self.last_file_samples = None;
+    self.last_file_vectorscope = None;
     self.rms_window.reset();
     self.loudness.reset();
     self.shared_spectral_runtime.reset();
@@ -694,7 +700,7 @@ impl MeterPipeline {
       let meter = self
         .vectorscope_by_key
         .entry(request.key.clone())
-        .or_default();
+        .or_insert_with(|| VectorscopeMeter::new(self.sample_rate));
       let ctx = PcmContext {
         interleaved,
         channels: ch,
@@ -755,6 +761,9 @@ impl MeterPipeline {
       None
     };
     if self.is_file_mode() {
+      // Stats and the visual row must describe the same PCM, even when
+      // delivery batches several checkpoints or EOF adds a partial row.
+      self.last_file_vectorscope = primary_vectorscope_summary;
       let push_timestamp_ms = self.timestamp_ms();
       let timeline = self.file_timeline.as_mut().expect("file timeline");
       let checkpoint_ms = if draining_file {
@@ -1052,6 +1061,7 @@ impl MeterPipeline {
     let lb = self.last_loudness.as_ref();
     let unavailable = f64::NEG_INFINITY;
     let checkpoint = PendingFileLoudnessCheckpoint {
+      vectorscope: self.last_file_vectorscope,
       momentary: lb.map_or(unavailable, |l| l.momentary),
       short_term: lb.map_or(unavailable, |l| l.short_term),
       integrated: lb.map_or(unavailable, |l| l.integrated),
@@ -1338,6 +1348,10 @@ impl MeterPipeline {
             let magnitude = wave.min[channel].abs().max(wave.max[channel].abs());
             linear_peak_to_db(f64::from(magnitude))
           };
+          let (pair_x, pair_y, correlation, side_to_mid_db) =
+            checkpoint
+              .vectorscope
+              .unwrap_or((0, 1, f64::NEG_INFINITY, f64::NEG_INFINITY));
           loudness_batch.push(MeterHistoryEntry {
             timestamp_ms: checkpoint.timestamp_ms,
             rms_db: checkpoint.rms_db,
@@ -1361,7 +1375,7 @@ impl MeterPipeline {
             sample_peak_max_by_channel: checkpoint.sample_peak_max_by_channel,
             sample_peak_max_l,
             sample_peak_max_r,
-            correlation: corr,
+            correlation,
             side_to_mid_db,
             vectorscope_pair_x: pair_x,
             vectorscope_pair_y: pair_y,
@@ -2700,6 +2714,45 @@ mod tests {
   }
 
   #[test]
+  fn batched_file_stats_match_each_visual_correlation_including_the_partial_tail() {
+    let mut pipeline = MeterPipeline::new_for_file(48_000, 2);
+    let mut requests = AnalysisRequests::default();
+    let key = "vectorscope:pair:1:0";
+    requests
+      .vectorscope
+      .push(crate::ipc::types::VectorscopeAnalysisRequest {
+        key: key.into(),
+        x: 1,
+        y: 0,
+      });
+    defer_next_frame(&mut pipeline);
+    for (ms, right, frames) in [(100, 0.5, 4800), (200, -0.5, 4800), (250, -0.5, 2400)] {
+      assert!(pipeline
+        .push_pcm_f32_with_requests_at_media_time(
+          &[0.5_f32, right].repeat(frames),
+          &requests,
+          None,
+          false,
+          VadEngineKind::default(),
+          ms,
+        )
+        .is_none());
+    }
+    let frame = pipeline.flush_file_batch(&requests).unwrap();
+    assert_eq!(frame.loudness_hist_batch.len(), 3);
+    assert_eq!(frame.visual_hist_batch.len(), 3);
+    for (i, expected) in [1.0, 0.0, -0.2].into_iter().enumerate() {
+      let row = &frame.loudness_hist_batch[i];
+      let visual = &frame.visual_hist_batch[i];
+      assert_eq!(row.timestamp_ms, visual.timestamp_ms);
+      assert_eq!((row.vectorscope_pair_x, row.vectorscope_pair_y), (1, 0));
+      assert_eq!(row.correlation, expected);
+      assert_eq!(row.correlation, visual.vectorscope_by_key[key].correlation);
+      assert_eq!(row.side_to_mid_db, visual.side_to_mid_db);
+    }
+  }
+
+  #[test]
   fn file_tail_after_an_already_emitted_checkpoint_preserves_the_prefix() {
     let mut pipeline = MeterPipeline::new_for_file(48_000, 2);
     let requests = AnalysisRequests::default();
@@ -3213,6 +3266,48 @@ mod tests {
       frame.correlation
     );
     assert_eq!(frame.side_to_mid_db, 48.0);
+  }
+
+  #[test]
+  fn correlation_uses_the_same_last_300_ms_for_stats_scope_and_recorded_rows() {
+    for rate in [44_100, 48_000, 96_000, 192_000] {
+      let mut requests = AnalysisRequests::default();
+      let key = "vectorscope:pair:0:1";
+      requests
+        .vectorscope
+        .push(crate::ipc::types::VectorscopeAnalysisRequest {
+          key: key.to_string(),
+          x: 0,
+          y: 1,
+        });
+      let mut scoped = MeterPipeline::new(rate, 2);
+      let mut scalar = MeterPipeline::new(rate, 2);
+      // Each 100 ms block has the same energy. The oldest block drops
+      // out exactly as the fourth arrives, regardless of the sample rate.
+      for (right, expected) in [
+        (0.5, 1.0),
+        (0.5, 1.0),
+        (0.5, 1.0),
+        (-0.5, 1.0 / 3.0),
+        (-0.5, -1.0 / 3.0),
+        (-0.5, -1.0),
+      ] {
+        let pcm = [0.5_f32, right].repeat(rate as usize / 10);
+        scoped.expire_frame_throttle();
+        scalar.expire_frame_throttle();
+        let frame = scoped
+          .push_pcm_f32_with_requests(&pcm, &requests, None, false, VadEngineKind::default())
+          .unwrap();
+        let visual = frame.visual_hist_tick.unwrap();
+        assert_eq!(frame.correlation, expected, "rate {rate}");
+        assert_eq!(frame.vectorscope_results_by_key[key].correlation, expected);
+        assert_eq!(visual.vectorscope_by_key[key].correlation, expected);
+        assert_eq!(
+          push_without_requests(&mut scalar, &pcm).correlation,
+          expected
+        );
+      }
+    }
   }
 
   #[test]

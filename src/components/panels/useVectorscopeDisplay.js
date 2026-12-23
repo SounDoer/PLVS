@@ -154,6 +154,7 @@ export function useVectorscopeDisplay() {
     `${vectorscopeKey}:${vectorscopeMode}:${normalizedPanelControls.vectorscopePolarLevelMaxHold}`,
     isSnapshot
       ? resolveVectorscopeSnapshotForKey?.(vectorscopeKey, {
+          withPolarLevel: vectorscopeMode === "polarLevel",
           withMaxHold:
             vectorscopeMode === "polarLevel" &&
             normalizedPanelControls.vectorscopePolarLevelMaxHold === "hold",

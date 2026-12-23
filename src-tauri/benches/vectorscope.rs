@@ -49,7 +49,7 @@ fn push(meter: &mut VectorscopeMeter, pcm: &[f32]) {
 }
 
 fn filled_meter(window_pcm: &[f32]) -> VectorscopeMeter {
-  let mut meter = VectorscopeMeter::new();
+  let mut meter = VectorscopeMeter::new(48_000);
   push(&mut meter, window_pcm);
   meter
 }

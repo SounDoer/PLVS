@@ -232,8 +232,10 @@ export function createViewReceiver() {
         },
         resolveSpectrumSnapshotForKey: (key, { withMaxHold = false } = {}) =>
           selected[JSON.stringify([key, withMaxHold])],
-        resolveVectorscopeSnapshotForKey: (key, { withMaxHold = false } = {}) =>
-          selected[JSON.stringify([key, withMaxHold])],
+        resolveVectorscopeSnapshotForKey: (
+          key,
+          { withMaxHold = false, withPolarLevel = withMaxHold } = {}
+        ) => selected[JSON.stringify([key, withMaxHold, withPolarLevel])],
         resolveStereoMapSnapshotForKey: (key, mode, range, { withHold = false } = {}) =>
           selected[JSON.stringify([key, mode, range.lowerBound, range.upperBound, withHold])],
       },

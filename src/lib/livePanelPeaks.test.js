@@ -1,3 +1,4 @@
+import { createSnapshotTables, snapshotVisuals } from "./snapshotView.js";
 import { createFileViewInstruments } from "../runtime/fileViewInstruments.js";
 import { expect, it } from "vitest";
 import { FrameIntake } from "./FrameIntake.js";
@@ -118,6 +119,75 @@ it("updates Polar Level on every history tick without a mounted canvas", () => {
   expect(max("d")).toBeLessThan(held);
   intake.reset();
   expect(peaks.read("b", "xy").held).toBeNull();
+});
+
+it("keeps the full directional peak through attack, but never revives it from the fan after Clear", () => {
+  const intake = new FrameIntake({ live: true });
+  const peaks = intake.livePanelPeaks;
+  const config = { panelId: "scope", key: "xy", kind: "polar", choice: "hold" };
+  peaks.reconcile([config]);
+  const push = (timestampMs, value) =>
+    intake.pushVisualHistRow(
+      { timestampMs, vectorscopeByKey: { xy: { pairs: [value, value], correlation: 1 } } },
+      100,
+      48000
+    );
+  const fan = () => peaks.read("scope", "xy");
+  push(0, 0);
+  push(40, 1);
+  expect(Math.max(...fan().envelope)).toBeCloseTo(Math.SQRT2 * (1 - Math.exp(-2)), 12);
+  expect(Math.max(...fan().held)).toBeCloseTo(Math.SQRT2, 12);
+  const saved = peaks.saveHolds();
+  peaks.clear("scope", "xy");
+  push(80, 0);
+  expect(Math.max(...fan().envelope)).toBeGreaterThan(1);
+  expect(Math.max(...fan().held)).toBe(0);
+  peaks.restoreHolds(saved);
+  expect(Math.max(...fan().held)).toBeCloseTo(Math.SQRT2, 12);
+});
+
+it("restores File attack and release at the cursor without borrowing the next row or moving Result", () => {
+  const intake = new FrameIntake();
+  const config = { panelId: "scope", key: "xy", kind: "polar", choice: "hold" };
+  const instruments = createFileViewInstruments(intake, { peaks: [config], holds: [] });
+  const read = () => instruments.livePanelPeaks.read("scope", "xy");
+  const frames = new Map();
+  for (const [timestampMs, pairs] of [
+    [0, [0, 0]],
+    [40, [1, 1]],
+    [220, [0, 0]],
+    [260, [0, 0]],
+    [300, [0, 1]],
+  ]) {
+    intake.pushVisualHistRow(
+      { timestampMs, vectorscopeByKey: { xy: { pairs, correlation: 0.25 } } },
+      100,
+      48000
+    );
+    instruments.advance();
+    frames.set(timestampMs, { envelope: read().envelope, maxHold: read().held });
+  }
+  const view = intake.getVisualVectorscopeHistByKey("xy").freeze();
+  const source = { vectorscopeByKey: { xy: view } };
+  const at = (match, time, hold = true) =>
+    snapshotVisuals(
+      source,
+      match,
+      time,
+      0,
+      createSnapshotTables()
+    ).resolveVectorscopeSnapshotForKey("xy", { withPolarLevel: true, withMaxHold: hold });
+  for (const t of [300, 40, 260, 220]) {
+    const snap = at(t, t);
+    expect(snap.envelope).toEqual(frames.get(t).envelope);
+    expect(snap.maxHold).toEqual(frames.get(t).maxHold);
+  }
+  expect(at(300, 295).envelope).toEqual(frames.get(260).envelope);
+  expect(at(300, 295).maxHold).toEqual(frames.get(260).maxHold);
+  expect(at(260, 260, false).envelope).toEqual(frames.get(260).envelope);
+  expect(at(260, 260, false).maxHold).toBeNull();
+  expect(read().held).toEqual(frames.get(300).maxHold);
+  expect(read().envelope).toEqual(frames.get(300).envelope);
 });
 
 it("tracks markers without painting and forgets peaks outside a new viewport", () => {

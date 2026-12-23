@@ -1,7 +1,8 @@
+import { polarReplayStart } from "../math/vectorscopePolarMath.js";
 import { atOrBeforeTimestampIndex } from "./snapshotResolve.js";
 
 // Interior chunks contribute precomputed Hold summaries. Only the selected
-// row, its independent peak boundary and a partially expired first chunk
+// row, the recent fan, its peak boundary and a partially expired first chunk
 // can require raw points. Never scan the intervening history.
 export function visualDemand(source, time, through) {
   const wanted = new Map();
@@ -12,15 +13,19 @@ export function visualDemand(source, time, through) {
       const selected = atOrBeforeTimestampIndex(view, time);
       if (selected < 0 || view.timestampAt(selected) !== time) continue;
       const prefix = atOrBeforeTimestampIndex(view, through);
-      const indices = [selected, prefix];
-      if (view._chunks[0]?.sequenceStart < view._startSequence) indices.push(0);
-      for (const index of indices) {
-        if (index < 0) continue;
-        const sequence = view._startSequence + index;
-        const chunk = view._chunks.find(
-          (c) => c.sequenceStart <= sequence && sequence < c.sequenceStart + c.rowCount
-        );
-        if (!chunk?.archived) continue;
+      const selectedSequence = view._startSequence + selected;
+      const last = view._startSequence + prefix;
+      const first =
+        family === "vectorscopeByKey" && prefix >= 0
+          ? view._startSequence + polarReplayStart(view, prefix)
+          : last;
+      for (const chunk of view._chunks) {
+        if (!chunk.archived) continue;
+        const start = chunk.sequenceStart;
+        const end = start + chunk.rowCount;
+        const selectedHere = start <= selectedSequence && selectedSequence < end;
+        const prefixHere = prefix >= 0 && start <= last && first < end;
+        if (!selectedHere && !prefixHere && start >= view._startSequence) continue;
         wanted.set(chunk, { family, key, view });
       }
     }

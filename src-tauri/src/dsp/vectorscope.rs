@@ -1,4 +1,4 @@
-//! Lissajous path + Pearson correlation (matches `useAudioEngine` tick).
+//! Vectorscope geometry and full-band stereo correlation on independent time bases.
 
 use std::collections::VecDeque;
 use std::fmt::Write as _;
@@ -24,7 +24,76 @@ pub struct VectorscopeMetrics {
   pub side_energy: f64,
 }
 
+// Sum every PCM pair before any display subsampling. Rebuild the running
+// totals incrementally each revolution to bound round-off on long captures.
+struct CorrelationWindow {
+  pairs: VecDeque<[f32; 2]>,
+  frames: usize,
+  sums: [f64; 3],
+  fresh: [f64; 3],
+  count: usize,
+}
+
+impl CorrelationWindow {
+  fn new(sample_rate: u32) -> Self {
+    let frames = ((sample_rate as f64 * 0.300).round() as usize).max(1);
+    Self {
+      pairs: VecDeque::with_capacity(frames),
+      frames,
+      sums: [0.0; 3],
+      fresh: [0.0; 3],
+      count: 0,
+    }
+  }
+
+  fn push(&mut self, l: f32, r: f32) {
+    if self.pairs.len() == self.frames {
+      let [x, y] = self.pairs.pop_front().unwrap().map(f64::from);
+      self.sums[0] -= x * x;
+      self.sums[1] -= y * y;
+      self.sums[2] -= x * y;
+    }
+    let pair = [l, r].map(|v| {
+      if v.is_finite() {
+        v.clamp(-1.0, 1.0)
+      } else {
+        0.0
+      }
+    });
+    self.pairs.push_back(pair);
+    let [x, y] = pair.map(f64::from);
+    for (i, value) in [x * x, y * y, x * y].into_iter().enumerate() {
+      self.sums[i] += value;
+      self.fresh[i] += value;
+    }
+    self.count += 1;
+    if self.count == self.frames {
+      self.sums = self.fresh;
+      self.fresh = [0.0; 3];
+      self.count = 0;
+    }
+  }
+
+  fn value(&self) -> f64 {
+    let [left, right, cross] = self.sums;
+    let denominator = (left.max(0.0) * right.max(0.0)).sqrt();
+    if denominator > 1e-9 {
+      (cross / denominator).clamp(-1.0, 1.0)
+    } else {
+      0.0
+    }
+  }
+
+  fn reset(&mut self) {
+    self.pairs.clear();
+    self.sums = [0.0; 3];
+    self.fresh = [0.0; 3];
+    self.count = 0;
+  }
+}
+
 pub struct VectorscopeMeter {
+  correlation: CorrelationWindow,
   extent_hold: f64,
   pub(crate) vs_l: VecDeque<f32>,
   pub(crate) vs_r: VecDeque<f32>,
@@ -33,8 +102,9 @@ pub struct VectorscopeMeter {
 }
 
 impl VectorscopeMeter {
-  pub fn new() -> Self {
+  pub fn new(sample_rate: u32) -> Self {
     Self {
+      correlation: CorrelationWindow::new(sample_rate),
       extent_hold: 0.02,
       vs_l: VecDeque::with_capacity(VS_CAP),
       vs_r: VecDeque::with_capacity(VS_CAP),
@@ -44,6 +114,7 @@ impl VectorscopeMeter {
   }
 
   fn push_pair(&mut self, l: f32, r: f32) {
+    self.correlation.push(l, r);
     self.vs_l.push_back(l);
     self.vs_r.push_back(r);
     while self.vs_l.len() > VS_CAP {
@@ -85,18 +156,12 @@ impl VectorscopeMeter {
   /// The metrics `get_output` would report, without building the SVG path.
   pub fn metrics(&self) -> VectorscopeMetrics {
     let inv_sqrt2 = std::f64::consts::FRAC_1_SQRT_2;
-    let mut sum_l = 0.0_f64;
-    let mut sum_r = 0.0_f64;
-    let mut sum_lr = 0.0_f64;
     let mut sum_mid = 0.0_f64;
     let mut sum_side = 0.0_f64;
     let mut point_count = 0usize;
     for (&l, &r) in self.vs_l.iter().zip(self.vs_r.iter()).step_by(6) {
       let lf = l.clamp(-1.0, 1.0) as f64;
       let rf = r.clamp(-1.0, 1.0) as f64;
-      sum_l += lf * lf;
-      sum_r += rf * rf;
-      sum_lr += lf * rf;
       let side = (rf - lf) * inv_sqrt2;
       let mid = (lf + rf) * inv_sqrt2;
       sum_mid += mid * mid;
@@ -106,11 +171,11 @@ impl VectorscopeMeter {
     if point_count == 0 {
       return VectorscopeMetrics::default();
     }
-    metrics_from_sums(sum_l, sum_r, sum_lr, sum_mid, sum_side, point_count)
+    metrics_from_sums(self.correlation.value(), sum_mid, sum_side, point_count)
   }
 
   /// Returns interleaved [L0, R0, L1, R1, …] subsampled to `n` points,
-  /// and the Pearson correlation coefficient.
+  /// with the same full-rate correlation as the current meter.
   /// Used for visual history storage (no SVG allocation).
   pub fn get_history_pairs(&mut self, n: usize) -> (VectorscopeMetrics, Vec<f32>) {
     if self.vs_l.is_empty() || n == 0 {
@@ -124,9 +189,6 @@ impl VectorscopeMeter {
     let len = self.vs_flat_l.len().min(self.vs_flat_r.len());
     let step = (len as f64 / n as f64).max(1.0);
 
-    let mut sum_l = 0.0_f64;
-    let mut sum_r = 0.0_f64;
-    let mut sum_lr = 0.0_f64;
     let mut sum_mid = 0.0_f64;
     let mut sum_side = 0.0_f64;
     let mut pairs = Vec::with_capacity(n * 2);
@@ -136,9 +198,6 @@ impl VectorscopeMeter {
       let idx = ((i as f64 * step) as usize).min(len - 1);
       let l = self.vs_flat_l[idx] as f64;
       let r = self.vs_flat_r[idx] as f64;
-      sum_l += l * l;
-      sum_r += r * r;
-      sum_lr += l * r;
       let side = (r - l) * inv_sqrt2;
       let mid = (l + r) * inv_sqrt2;
       sum_mid += mid * mid;
@@ -148,7 +207,7 @@ impl VectorscopeMeter {
     }
 
     (
-      metrics_from_sums(sum_l, sum_r, sum_lr, sum_mid, sum_side, n),
+      metrics_from_sums(self.correlation.value(), sum_mid, sum_side, n),
       pairs,
     )
   }
@@ -184,9 +243,6 @@ impl VectorscopeMeter {
     }
     self.extent_hold = self.extent_hold.max(vs_extent_floor);
     let eff_plot_radius = base_plot_radius.min((vs_half - vs_safe_inset) / self.extent_hold);
-    let mut sum_l = 0.0_f64;
-    let mut sum_r = 0.0_f64;
-    let mut sum_lr = 0.0_f64;
     let mut sum_mid = 0.0_f64;
     let mut sum_side = 0.0_f64;
     let mut path = String::with_capacity(n.div_ceil(6) * 16);
@@ -195,9 +251,6 @@ impl VectorscopeMeter {
     while i < n {
       let lf = l[i].clamp(-1.0, 1.0) as f64;
       let rf = r[i].clamp(-1.0, 1.0) as f64;
-      sum_l += lf * lf;
-      sum_r += rf * rf;
-      sum_lr += lf * rf;
       let side = (rf - lf) * inv_sqrt2;
       let mid = (lf + rf) * inv_sqrt2;
       sum_mid += mid * mid;
@@ -208,25 +261,17 @@ impl VectorscopeMeter {
       point_count += 1;
       i += 6;
     }
-    let metrics = metrics_from_sums(sum_l, sum_r, sum_lr, sum_mid, sum_side, point_count);
+    let metrics = metrics_from_sums(self.correlation.value(), sum_mid, sum_side, point_count);
     (metrics, path)
   }
 }
 
 fn metrics_from_sums(
-  sum_l: f64,
-  sum_r: f64,
-  sum_lr: f64,
+  correlation: f64,
   sum_mid: f64,
   sum_side: f64,
   n: usize,
 ) -> VectorscopeMetrics {
-  let corr_den = (sum_l * sum_r).sqrt();
-  let correlation = if corr_den > 1e-9 {
-    (sum_lr / corr_den).clamp(-1.0, 1.0)
-  } else {
-    0.0
-  };
   let denom = n.max(1) as f64;
   let mid_energy = (sum_mid / denom).sqrt();
   let side_energy = (sum_side / denom).sqrt();
@@ -247,12 +292,6 @@ fn metrics_from_sums(
   }
 }
 
-impl Default for VectorscopeMeter {
-  fn default() -> Self {
-    Self::new()
-  }
-}
-
 impl Meter for VectorscopeMeter {
   fn push_pcm(&mut self, ctx: &PcmContext<'_>) {
     let (pair_x, pair_y) = ctx.vectorscope_pair;
@@ -265,6 +304,7 @@ impl Meter for VectorscopeMeter {
 
   fn reset(&mut self) {
     self.extent_hold = 0.02;
+    self.correlation.reset();
     self.vs_l.clear();
     self.vs_r.clear();
     self.vs_flat_l.clear();
@@ -308,7 +348,7 @@ mod tests {
 
   #[test]
   fn empty_gives_zero_corr_and_empty_path() {
-    let mut vs = VectorscopeMeter::new();
+    let mut vs = VectorscopeMeter::new(48_000);
     let (metrics, path) = vs.get_output();
     assert_eq!(metrics.correlation, 0.0);
     assert!(path.is_empty());
@@ -317,7 +357,7 @@ mod tests {
   #[test]
   fn in_phase_gives_correlation_one() {
     let signal: Vec<f32> = (0..48).map(|i| (i as f32 * 0.02).sin() * 0.5).collect();
-    let mut vs = VectorscopeMeter::new();
+    let mut vs = VectorscopeMeter::new(48_000);
     vs.feed_mono(&signal); // mono uses same signal for both channels
     let (metrics, path) = vs.get_output();
     assert!(
@@ -337,7 +377,7 @@ mod tests {
     let r: Vec<f32> = l.iter().map(|&x| -x).collect();
     // Feed as interleaved stereo
     let interleaved: Vec<f32> = l.iter().zip(r.iter()).flat_map(|(&a, &b)| [a, b]).collect();
-    let mut vs = VectorscopeMeter::new();
+    let mut vs = VectorscopeMeter::new(48_000);
     vs.feed_interleaved(&interleaved, 2, 0, 1);
     let (metrics, _) = vs.get_output();
     assert!(
@@ -351,7 +391,7 @@ mod tests {
   fn unity_mid_content_uses_safe_inset() {
     let sample = std::f32::consts::FRAC_1_SQRT_2;
     let interleaved: Vec<f32> = [sample, sample].repeat(6);
-    let mut vs = VectorscopeMeter::new();
+    let mut vs = VectorscopeMeter::new(48_000);
     vs.feed_interleaved(&interleaved, 2, 0, 1);
     let (_metrics, path) = vs.get_output();
 
@@ -361,7 +401,7 @@ mod tests {
   #[test]
   fn low_level_content_uses_true_display_scale() {
     let interleaved: Vec<f32> = [0.1, 0.1].repeat(6);
-    let mut vs = VectorscopeMeter::new();
+    let mut vs = VectorscopeMeter::new(48_000);
     vs.feed_interleaved(&interleaved, 2, 0, 1);
     let (_metrics, path) = vs.get_output();
 
@@ -371,7 +411,7 @@ mod tests {
   #[test]
   fn reset_clears_ring_and_extent() {
     let loud: Vec<f32> = vec![0.9; 12];
-    let mut vs = VectorscopeMeter::new();
+    let mut vs = VectorscopeMeter::new(48_000);
     vs.feed_mono(&loud);
     vs.reset();
     let (metrics, path) = vs.get_output();
@@ -381,7 +421,7 @@ mod tests {
 
   #[test]
   fn get_history_pairs_returns_n_pairs() {
-    let mut vm = VectorscopeMeter::new();
+    let mut vm = VectorscopeMeter::new(48_000);
     // Feed 1000 stereo frames using interleaved samples
     let l: Vec<f32> = (0..1000).map(|i| (i as f32 * 0.001).sin()).collect();
     let r: Vec<f32> = (0..1000).map(|i| (i as f32 * 0.001).cos()).collect();
@@ -399,7 +439,7 @@ mod tests {
         [t.sin() * 0.7, (t * 1.3).sin() * 0.4 + t.sin() * 0.3]
       })
       .collect();
-    let mut vm = VectorscopeMeter::new();
+    let mut vm = VectorscopeMeter::new(48_000);
     vm.feed_interleaved(&interleaved, 2, 0, 1);
 
     let direct = vm.metrics();
@@ -414,7 +454,7 @@ mod tests {
   #[test]
   fn history_metrics_match_known_mid_only_signal() {
     let interleaved = [0.5_f32, 0.5_f32].repeat(100);
-    let mut vm = VectorscopeMeter::new();
+    let mut vm = VectorscopeMeter::new(48_000);
     vm.feed_interleaved(&interleaved, 2, 0, 1);
 
     let (metrics, pairs) = vm.get_history_pairs(100);
@@ -429,7 +469,7 @@ mod tests {
   #[test]
   fn history_metrics_match_known_side_only_signal() {
     let interleaved = [0.5_f32, -0.5_f32].repeat(100);
-    let mut vm = VectorscopeMeter::new();
+    let mut vm = VectorscopeMeter::new(48_000);
     vm.feed_interleaved(&interleaved, 2, 0, 1);
 
     let (metrics, pairs) = vm.get_history_pairs(100);

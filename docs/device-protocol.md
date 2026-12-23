@@ -635,13 +635,15 @@ Vectorscope data, from what the desktop Vectorscope draws for the panel's effect
 | `reset`           | bool          | Polar Sample: clear buffered rows before adding this frame's rows                                           |
 
 The display draws the trace in a square plot with the desktop's dashed corner-to-corner guides,
-and below it the correlation rail from −1 to +1. The marker follows the latest gated reading. All three palette slots carry the same neutral foreground.
+and below it the correlation rail from −1 to +1. The marker follows the latest gated 300 ms correlation reading. All three palette slots carry the same neutral foreground.
 
 The polar modes draw on a half disc with the desktop's arc and baseline (`VectorscopePolarPlot`).
 Radii are on the panel's fixed dB scale (`polarRadiusFraction`: full scale of a clipped pair at
 the arc, −48 dB at the centre); angles run from −90° to +90° over 0..254. Polar Level's envelope
 (attack 20 ms, release 220 ms over the newest 180 ms of rows) and Max hold run on PLVS's side with
-the panel's functions and restart with the panel, mode, analysis key or generation. The display
+the panel's functions. Hold accumulates directional peaks before attack or release.
+A Snapshot sends the reconstructed moving envelope and the Hold through its cursor.
+The display
 strokes the current level and fills to the hold when present, otherwise to the level.
 Clearing or changing Max Hold preserves the live envelope. Polar Sample sends at most 18
 rows per message. A longer window uses a second message in the same epoch. The host keeps

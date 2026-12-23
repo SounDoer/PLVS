@@ -4,6 +4,8 @@ import { useLayoutEffect, useMemo, useRef } from "react";
 
 import {
   aggregatePolarLevel,
+  polarPeaks,
+  smoothPolarBins,
   polarSampleAlpha,
   POLAR_LEVEL_WINDOW_MS,
   POLAR_SAMPLE_WINDOW_MS,
@@ -185,6 +187,7 @@ export function VectorscopePolarPlot({
   rows = [],
   history = null,
   snapshotPairs = null,
+  snapshotEnvelope = null,
   snapshotMaxHold = null,
   initialMaxHold = null,
   livePolar = null,
@@ -204,12 +207,17 @@ export function VectorscopePolarPlot({
   const canvasRef = useRef(null);
   const envelopeRef = useRef(null);
   const maxHoldRef = useRef(null);
+  const rawHoldRef = useRef(null);
   const decayRef = useRef(null);
   const lastModeRef = useRef({ maxHoldEnabled, maxHoldDecay });
   const lastTimestampRef = useRef(null);
   const stateIdentityRef = useRef("");
   const fileIntakeRef = useRef(null);
   const maxHoldResetKeyRef = useRef(maxHoldResetKey);
+  // File replay replaces these arrays on a stable tracker. Its last
+  // publication can arrive after the final history row has been drawn.
+  const liveEnvelope = livePolar?.envelope;
+  const liveHeld = livePolar?.held;
   const snapshot = snapshotPairs != null;
   const effectiveRows = useMemo(
     () => (snapshot ? [{ pairs: snapshotPairs, ageMs: 0, timestampMs: 0 }] : rows),
@@ -218,7 +226,7 @@ export function VectorscopePolarPlot({
   const canvasSize = useCanvasBackingStoreSize(canvasRef, enabled);
   // Changing the fill source must not disturb the live envelope, and
   // updatePolarMaxHold already discards held values when disabled and reseeds from the current
-  // envelope when re-enabled. So it stays out of the state-reset identity (including it here would
+  // row when re-enabled. So it stays out of the state-reset identity (including it here would
   // wipe envelopeRef on every toggle and pop the live fill). It still affects the drawn output, so
   // it is part of the redraw signature below.
   const stateIdentity = `${mode}:${identityKey}:${resetEpoch}`;
@@ -237,14 +245,13 @@ export function VectorscopePolarPlot({
       fileIntakeRef.current = fileDisplayIntake;
       envelopeRef.current = null;
       decayRef.current = null;
-      maxHoldRef.current = initialMaxHold?.length ? Float64Array.from(initialMaxHold) : null;
+      rawHoldRef.current = null;
+      maxHoldRef.current = null;
       lastTimestampRef.current = null;
     }
 
     // A per-instance reset nonce clears only the Max Hold — the live envelope and timestamp are
-    // left alone so the fan does not jump. The live path's updatePolarMaxHold then reseeds the
-    // hold from the current envelope. In snapshot the hold is drawn from snapshotMaxHold, so this
-    // has no visible effect there.
+    // left alone so the fan does not jump. Only new observations can seed Hold.
     if (
       !snapshot &&
       (maxHoldResetKeyRef.current !== maxHoldResetKey ||
@@ -254,6 +261,7 @@ export function VectorscopePolarPlot({
       lastModeRef.current = { maxHoldEnabled, maxHoldDecay };
       decayRef.current = null;
       maxHoldResetKeyRef.current = maxHoldResetKey;
+      rawHoldRef.current = null;
       maxHoldRef.current = null;
     }
 
@@ -268,8 +276,7 @@ export function VectorscopePolarPlot({
     drawGrid(ctx, geometry, guideColor, chartGuideWidth(canvas) * dpr);
 
     // A remote follower receives the already accumulated fan without its source rows.
-    const preparedFan =
-      !snapshot && mode === "polarLevel" && livePolar?.prepared && livePolar.envelope;
+    const preparedFan = !snapshot && mode === "polarLevel" && livePolar?.prepared && liveEnvelope;
     if (effectiveRows.length === 0 && !preparedFan) return;
     if (mode === "polarSample") {
       drawPolarSample(ctx, effectiveRows, geometry, traceColor, dpr, snapshot, persistenceMs);
@@ -277,20 +284,17 @@ export function VectorscopePolarPlot({
     }
 
     if (snapshot) {
-      // A snapshot is a look-back at stored history, so it must not touch the live envelope or
-      // max-hold accumulators (which represent the live period since Clear) — leaving them frozen
-      // lets both resume seamlessly on return to live. Draw the selected row's settled fan directly
-      // and fill to the Max Hold reconstructed for the scrubbed moment (grows/recedes with the
-      // history up to that row), supplied by the panel; the live runtime hold is not shown here.
-      const snapshotEnvelope = aggregatePolarLevel(effectiveRows);
+      // A historical fan never advances the live instrument. Static preview
+      // fixtures may provide only a single pair row.
+      const fan = snapshotEnvelope ?? aggregatePolarLevel(effectiveRows);
       const held = maxHoldEnabled ? (snapshotMaxHold ?? null) : null;
-      drawPolarLevel(ctx, snapshotEnvelope, held, geometry, traceColor, lineWidth);
+      drawPolarLevel(ctx, fan, held, geometry, traceColor, lineWidth);
       return;
     }
 
     if (livePolar) {
-      maxHoldRef.current = maxHoldEnabled ? livePolar.held : null;
-      drawPolarLevel(ctx, livePolar.envelope, maxHoldRef.current, geometry, traceColor, lineWidth);
+      maxHoldRef.current = maxHoldEnabled ? liveHeld : null;
+      drawPolarLevel(ctx, liveEnvelope, maxHoldRef.current, geometry, traceColor, lineWidth);
       return;
     }
 
@@ -315,9 +319,14 @@ export function VectorscopePolarPlot({
       );
       maxHoldRef.current = decayRef.current.values;
     } else {
-      maxHoldRef.current = updatePolarMaxHold(maxHoldRef.current, envelopeRef.current, {
-        enabled: maxHoldEnabled,
-      });
+      rawHoldRef.current = maxHoldEnabled
+        ? updatePolarMaxHold(rawHoldRef.current, polarPeaks(levelRows.slice(-1)), { enabled: true })
+        : null;
+      const held = rawHoldRef.current ? smoothPolarBins(rawHoldRef.current) : null;
+      maxHoldRef.current =
+        held && initialMaxHold?.length
+          ? updatePolarMaxHold(held, initialMaxHold, { enabled: true })
+          : held;
     }
     drawPolarLevel(ctx, envelopeRef.current, maxHoldRef.current, geometry, traceColor, lineWidth);
   }, [
@@ -328,12 +337,15 @@ export function VectorscopePolarPlot({
     enabled,
     initialMaxHold,
     livePolar,
+    liveEnvelope,
+    liveHeld,
     maxHoldEnabled,
     maxHoldDecay,
     maxHoldResetKey,
     mode,
     persistenceMs,
     snapshot,
+    snapshotEnvelope,
     snapshotMaxHold,
     stateIdentity,
     fileDisplayIntake,

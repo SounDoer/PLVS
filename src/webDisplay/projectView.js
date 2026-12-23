@@ -100,9 +100,10 @@ export function projectView({ config, panels }, data) {
           withMaxHold: hold,
         });
       } else if (moduleId === "vectorscope") {
-        const hold =
-          c.vectorscopeMode === "polarLevel" && c.vectorscopePolarLevelMaxHold === "hold";
-        selected[JSON.stringify([key, hold])] = h.resolveVectorscopeSnapshotForKey?.(key, {
+        const level = c.vectorscopeMode === "polarLevel";
+        const hold = level && c.vectorscopePolarLevelMaxHold === "hold";
+        selected[JSON.stringify([key, hold, level])] = h.resolveVectorscopeSnapshotForKey?.(key, {
+          withPolarLevel: level,
           withMaxHold: hold,
         });
       } else {

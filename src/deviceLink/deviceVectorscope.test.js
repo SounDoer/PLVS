@@ -150,7 +150,9 @@ describe("buildDeviceVectorscope, polar modes", () => {
     states.clearHold(9);
     const after = hold(quiet, states).curves;
     expect(after.level).toEqual(before.level);
-    expect(after.hold).toEqual(before.level);
+    // The quiet row is below the plot floor. The earlier peak remains in the
+    // moving outline, but Clear prevents it from seeding the new Hold.
+    expect(after.hold).toEqual(Array(64).fill(0));
     const off = polar("polarLevel", { vectorscopePolarLevelMaxHold: "off" })(quiet, states);
     expect(off.curves.level).toEqual(before.level);
     expect(off.curves.hold).toBeUndefined();
@@ -268,6 +270,28 @@ describe("buildDeviceVectorscope in a Snapshot", () => {
       resolveSnapshot: () => resolved,
       ...extra,
     });
+
+  it("sends the recovered envelope independently of the selected pairs and raw Hold", () => {
+    const frame = snap(
+      "polarLevel",
+      {
+        ...row,
+        envelope: new Float64Array(64).fill(0),
+        maxHold: new Float64Array(64).fill(Math.SQRT2),
+        hasSignal: true,
+      },
+      {
+        effectivePanelControls: {
+          ...controls,
+          vectorscopeMode: "polarLevel",
+          vectorscopePolarLevelMaxHold: "hold",
+        },
+      }
+    );
+    expect(frame.curves.level).toEqual(Array(64).fill(0));
+    expect(frame.curves.hold).toEqual(Array(64).fill(254));
+    expect(frame.data.correlation).toBe(0.4);
+  });
 
   it("keeps only the current Polar Level fan for Snapshot Decay", () => {
     const frame = snap(

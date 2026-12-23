@@ -3,6 +3,7 @@ import { renderHook, waitFor, cleanup } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { useArchivedVisuals } from "./useArchivedVisuals.js";
 import { readLiveHistoryRange } from "../ipc/commands.js";
+import { polarEnvelopeAt } from "../math/vectorscopePolarMath.js";
 import { VectorscopeHistorySlab } from "../lib/VectorscopeHistorySlab.js";
 import { StereoMapModeHistorySlab } from "../lib/StereoMapModeHistorySlab.js";
 import { VISUAL_HISTORY_CHUNK_ROWS as N } from "../lib/historyChunkConfig.js";
@@ -75,6 +76,14 @@ it("rebuilds only demanded chunks, shares reads, and preserves prior cuts and Ho
   rerender((N + 8) * 40);
   await waitFor(() => expect(result.current.get(v)?.rowAt).toBeTypeOf("function"));
   expect(result.current.get(v).rowAt(N + 6).pairs).toEqual(cut.vector.rowAt(N + 8).pairs);
+  expect(readLiveHistoryRange).toHaveBeenCalledTimes(2);
+  // The selected row is resident. The preceding attack and release are
+  // in a different archived chunk from the partial oldest Hold chunk.
+  rerender(2 * N * 40);
+  await waitFor(() => expect(result.current.get(v)?.rowAt).toBeTypeOf("function"));
+  const restored = result.current.get(v);
+  expect(restored.rowAt(2 * N - 3).pairs).toEqual(cut.vector.rowAt(2 * N - 1).pairs);
+  expect(polarEnvelopeAt(restored, 2 * N - 2)).not.toBeNull();
   expect(readLiveHistoryRange).toHaveBeenCalledTimes(2);
 });
 it("fails closed on missing rows without manufacturing a silent sample", async () => {
