@@ -52,6 +52,82 @@ it("measures writes independently of file growth and excludes activity before sa
   expect(monitorRows([samples[0], capture(40, 20480)], 10)[1].hostRate).toBeNull();
   expect(storageSummary([samples[0], capture(11, 1)]).hostWrittenBytes).toBeNull();
   expect(capture(12, -1).storage.volumeWriteBytes).toBeNull();
+  expect(storageSummary(samples).historyWrittenBytes).toBeNull();
+});
+
+it("measures successful history writes across reuse and Clear without guessing missing values", () => {
+  const capture = (t, timelineBytes, spectrumBytes, historyBytes = 9000) =>
+    sampleDesktop(
+      {},
+      () => ({ native: { historyWrites: { timelineBytes, spectrumBytes, extra: "secret" } } }),
+      t,
+      new Date(t * 1000).toISOString(),
+      { historyBytes }
+    );
+  const start = capture(0, 1024, 4096);
+  const end = capture(10, 11264, 24576);
+  const samples = [start, end, capture(20, 11264, 24576, 0)];
+  expect(JSON.stringify(samples)).not.toContain("secret");
+  expect(storageSummary(samples)).toMatchObject({
+    endHistoryBytes: 0,
+    timelineWrittenBytes: 10240,
+    spectrumWrittenBytes: 20480,
+    historyWrittenBytes: 30720,
+    historyBytesPerHour: 5529600,
+  });
+  const rows = monitorRows(samples, 10);
+  expect(rows[1]).toMatchObject({ timelineRate: 1, spectrumRate: 2, historyRate: 3 });
+  expect(rows[2].historyRate).toBe(0);
+  expect(monitorRows([start, end], 2)[1].historyRate).toBeNull();
+  expect(storageSummary([start, capture(10, 0, 9000)]).historyWrittenBytes).toBeNull();
+  expect(storageSummary([start, capture(10, 2048, null)]).historyWrittenBytes).toBeNull();
+  expect(storageSummary([start]).historyBytesPerHour).toBeNull();
+  expect(renderMonitorReport(samples, { interval: 10 })).toContain("Live history writes · KiB/s");
+  expect(renderMonitorReport(samples, { interval: 10 })).not.toContain(
+    "History writes by category"
+  );
+});
+
+it("reconciles five history categories without adding the timeline subtotal twice", () => {
+  const capture = (t, factor) =>
+    sampleDesktop(
+      {},
+      () => ({
+        native: {
+          historyWrites: {
+            waveformBytes: factor * 1048576,
+            spectrumBytes: factor * 2097152,
+            stereoMapBytes: factor * 4194304,
+            vectorscopeBytes: factor * 1048576,
+            otherBytes: factor * 2097152,
+            timelineBytes: factor * 8388608,
+          },
+        },
+      }),
+      t,
+      new Date(t * 1000).toISOString()
+    );
+  const samples = [capture(2, 1), capture(3602, 2)];
+  const summary = storageSummary(samples);
+  expect(summary.historyWrittenBytes).toBe(10 * 1048576);
+  expect(
+    summary.waveformWrittenBytes +
+      summary.spectrumWrittenBytes +
+      summary.stereoMapWrittenBytes +
+      summary.vectorscopeWrittenBytes +
+      summary.otherWrittenBytes
+  ).toBe(summary.historyWrittenBytes);
+  const row = monitorRows(samples, 3600)[1];
+  expect(row.stereoMapRate).toBeCloseTo(4096 / 3600);
+  expect(
+    row.waveformRate + row.spectrumRate + row.stereoMapRate + row.vectorscopeRate + row.otherRate
+  ).toBeCloseTo(row.historyRate);
+  const result = { interval: 3600, reason: "Completed", missingRendererSamples: 0 };
+  const html = renderMonitorReport(samples, result);
+  expect(html).toContain("<td>Stereo Map</td><td>4.0</td><td>4.0</td><td>40.0</td>");
+  expect(html).not.toContain("undefined");
+  const idle = renderMonitorReport([samples[0], capture(3602, 1)], result);
+  expect(idle).toContain("<td>Waveform</td><td>0.0</td><td>0.0</td><td>—</td>");
 });
 
 const renderer = {

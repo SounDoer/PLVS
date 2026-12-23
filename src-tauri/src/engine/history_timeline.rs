@@ -1,6 +1,10 @@
 //! Completed meter observations in arrival order. A segment becomes immutable
 //! after publication. Readers share its lease, never the writer's file cursor.
-use super::history_file::{read_at, write_at, Blocks, Lease};
+#[cfg(not(all(windows, feature = "dev-identity")))]
+use super::history_file::write_at;
+use super::history_file::{read_at, Blocks, Lease};
+#[cfg(all(windows, feature = "dev-identity"))]
+use super::history_writes::{seal_timeline, Layout};
 use crate::ipc::{
   types::{AudioFramePayload, MeterHistoryEntry, VisualHistEntry, WaveformBlockBatch},
   wire::{FrameWire, WireSection, FRAME_WIRE_VERSION},
@@ -240,6 +244,8 @@ struct Segment {
 
 #[derive(Clone, Default)]
 pub(super) struct Timeline {
+  #[cfg(all(windows, feature = "dev-identity"))]
+  layouts: Vec<Layout>,
   pub processed_sequence: u64,
   latest: u64,
   visible_first: u64,
@@ -252,11 +258,19 @@ pub(super) struct Timeline {
 
 impl Timeline {
   #[cfg(all(windows, feature = "dev-identity"))]
+  pub(super) fn stage_layout(&mut self, layout: Layout) {
+    // A failed append may have staged a row without committing it.
+    self.layouts.truncate(self.rows.len());
+    self.layouts.push(layout);
+  }
+
+  #[cfg(all(windows, feature = "dev-identity"))]
   pub(super) fn buffer_bytes(&self) -> usize {
     let index = |rows: &Vec<Row>, packets: &Vec<Packet>| {
       rows.capacity() * size_of::<Row>() + packets.capacity() * size_of::<Packet>()
     };
     self.tail.capacity()
+      + self.layouts.capacity() * size_of::<Layout>()
       + index(&self.rows, &self.packets)
       + self
         .sealed
@@ -272,7 +286,11 @@ impl Timeline {
     let mut block = Vec::with_capacity(self.tail.len() + bytes.len());
     block.extend_from_slice(&self.tail);
     block.extend_from_slice(bytes);
-    file.seal(&block, write_at).map(Some)
+    #[cfg(all(windows, feature = "dev-identity"))]
+    let result = seal_timeline(file, &block, &self.layouts);
+    #[cfg(not(all(windows, feature = "dev-identity")))]
+    let result = file.seal(&block, write_at);
+    result.map(Some)
   }
 
   pub fn commit(
@@ -315,6 +333,8 @@ impl Timeline {
         data,
       }));
       self.tail.clear();
+      #[cfg(all(windows, feature = "dev-identity"))]
+      self.layouts.clear();
     } else {
       self.tail.extend_from_slice(bytes);
     }

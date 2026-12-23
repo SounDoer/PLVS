@@ -12,8 +12,24 @@ function written(start, end, key) {
   return Number.isFinite(a) && Number.isFinite(b) && b >= a ? b - a : null;
 }
 
+function historyTotal(timeline, spectrum) {
+  return Number.isFinite(timeline) && Number.isFinite(spectrum) ? timeline + spectrum : null;
+}
+
+const historyCategories = [
+  ["waveform", "Waveform"],
+  ["spectrum", "Spectrum"],
+  ["stereoMap", "Stereo Map"],
+  ["vectorscope", "Vectorscope"],
+  ["other", "Other measurements and overhead"],
+];
+
 export function storageSummary(samples) {
   const last = samples.at(-1);
+  const timelineWrittenBytes = written(samples[0], last, "timelineWriteBytes");
+  const spectrumWrittenBytes = written(samples[0], last, "spectrumWriteBytes");
+  const historyWrittenBytes = historyTotal(timelineWrittenBytes, spectrumWrittenBytes);
+  const seconds = last.t - samples[0].t;
   let peakHistoryBytes = null;
   for (const s of samples) {
     const size = s.storage?.historyBytes;
@@ -22,6 +38,15 @@ export function storageSummary(samples) {
   return {
     peakHistoryBytes,
     endHistoryBytes: last.storage?.historyBytes ?? null,
+    timelineWrittenBytes,
+    spectrumWrittenBytes,
+    waveformWrittenBytes: written(samples[0], last, "waveformWriteBytes"),
+    stereoMapWrittenBytes: written(samples[0], last, "stereoMapWriteBytes"),
+    vectorscopeWrittenBytes: written(samples[0], last, "vectorscopeWriteBytes"),
+    otherWrittenBytes: written(samples[0], last, "otherWriteBytes"),
+    historyWrittenBytes,
+    historyBytesPerHour:
+      seconds > 0 && historyWrittenBytes !== null ? (historyWrittenBytes * 3600) / seconds : null,
     hostWrittenBytes: written(samples[0], last, "hostWriteBytes"),
     volumeWrittenBytes: written(samples[0], last, "volumeWriteBytes"),
   };
@@ -92,6 +117,8 @@ export function monitorRows(samples, every) {
       const bytes = written(prev, s, key);
       return bytes === null || gap || s.t <= prev.t ? null : bytes / 1024 / (s.t - prev.t);
     };
+    const timelineRate = writeRate("timelineWriteBytes");
+    const spectrumRate = writeRate("spectrumWriteBytes");
     const selected = (kind) => s.processes.filter((p) => p.kind === kind);
     const sum = (kind, key) => {
       const group = selected(kind);
@@ -136,6 +163,19 @@ export function monitorRows(samples, every) {
       appCpu: cpu("host"),
       webCpu: cpu("renderer"),
       history: mib(s.storage?.historyBytes),
+      historyWritten: mib(
+        historyTotal(
+          written(samples[0], s, "timelineWriteBytes"),
+          written(samples[0], s, "spectrumWriteBytes")
+        )
+      ),
+      timelineRate,
+      spectrumRate,
+      waveformRate: writeRate("waveformWriteBytes"),
+      stereoMapRate: writeRate("stereoMapWriteBytes"),
+      vectorscopeRate: writeRate("vectorscopeWriteBytes"),
+      otherRate: writeRate("otherWriteBytes"),
+      historyRate: historyTotal(timelineRate, spectrumRate),
       hostWritten: mib(written(samples[0], s, "hostWriteBytes")),
       volumeWritten: mib(written(samples[0], s, "volumeWriteBytes")),
       hostRate: writeRate("hostWriteBytes"),
@@ -167,7 +207,7 @@ export function renderMonitorReport(samples, result) {
       r.s.ui.audioDroppedChunks !== rows[i - 1].s.ui.audioDroppedChunks
   );
   const x = (r) => 60 + (920 * r.s.t) / Math.max(last.s.t, 1);
-  const colors = ["#13756c", "#b84b24", "#4356ae", "#9261a3"];
+  const colors = ["#13756c", "#b84b24", "#4356ae", "#9261a3", "#766017"];
   function chart(title, series, data = (r) => r) {
     let max = 1;
     for (const r of rows) for (const [key] of series) max = Math.max(max, data(r)[key] ?? 0);
@@ -210,6 +250,30 @@ export function renderMonitorReport(samples, result) {
   ];
   const table = (heads, values) =>
     `<table><tr>${heads.map((h) => "<th>" + h + "</th>").join("")}</tr>${values.map((row) => "<tr>" + row.map((v) => "<td>" + escapeText(v ?? "—") + "</td>").join("") + "</tr>").join("")}</table>`;
+  const elapsed = last.s.t - rows[0].s.t;
+  const breakdown = samples.some((s) => Number.isFinite(s.storage?.waveformWriteBytes))
+    ? `<section><h2>History writes by category</h2>${table(
+        ["Category", "Written (MiB)", "Average (MiB/h)", "Share (%)"],
+        historyCategories.map(([key, label]) => {
+          const bytes = storage[key + "WrittenBytes"];
+          const amount = mib(bytes);
+          return [
+            label,
+            fmt(amount),
+            fmt(amount !== null && elapsed > 0 ? (amount * 3600) / elapsed : null),
+            fmt(
+              bytes !== null && storage.historyWrittenBytes > 0
+                ? (bytes * 100) / storage.historyWrittenBytes
+                : null
+            ),
+          ];
+        })
+      )}<small>Timeline includes Waveform, Stereo Map, Vectorscope and Other. Other includes spatial bands, readings, timestamps, descriptors and alignment bytes.</small></section>
+    ${chart(
+      "History writes by category · KiB/s",
+      historyCategories.map(([key, label]) => [key + "Rate", label])
+    )}`
+    : "";
   return `<!doctype html><html lang="en"><meta charset="utf-8"><title>PLVS Desktop Monitor</title>
  <style>body{font:15px/1.5 system-ui;color:#203348;background:#f2f5f8;margin:3% auto;padding:0 3%;max-width:1100px;font-variant-numeric:tabular-nums}
  section{background:white;border-radius:14px;padding:20px;margin:18px 0;overflow:auto}h1,h2{margin:0 0 8px;letter-spacing:-.03em}h2{font-size:19px}b{margin-right:24px}svg{display:block;width:100%;min-width:600px;fill:#526278;font-size:13px}table{width:100%;border-collapse:collapse}td,th{padding:7px;text-align:left;border-bottom:1px solid #e6ebef;white-space:nowrap}small{color:#536780}</style>
@@ -261,7 +325,20 @@ export function renderMonitorReport(samples, result) {
  <small>RAM is the working set. Commit can stay high when pages leave RAM. The possible Oilpan region is an estimate within renderer commit. Do not add these lines together. Dashed lines mark events below. Missing values appear as gaps.</small>
  <section><h2>Storage during recording</h2>
  <p>Peak history size <strong>${fmt(mib(storage.peakHistoryBytes))} MiB</strong> · Host writes <strong>${fmt(last.hostWritten)} MiB</strong> · Entire volume writes <strong>${fmt(last.volumeWritten)} MiB</strong></p>
- <small>History size includes all dev sessions in the cache. Reusing a block can write data without increasing file size. Host I/O includes pipes and other files. Volume writes include every app on the drive. Neither counter isolates history writes.</small></section>
+ <small>History size includes all dev sessions in the cache. Host I/O includes pipes and other files. Volume writes include every app on the drive.</small></section>
+ ${
+   samples.some((s) => Number.isFinite(s.storage?.timelineWriteBytes))
+     ? `<section><h2>Live history writes</h2>
+ <p>Total <strong>${fmt(last.historyWritten)} MiB</strong> · Timeline <strong>${fmt(mib(storage.timelineWrittenBytes))} MiB</strong> · Spectrum <strong>${fmt(mib(storage.spectrumWrittenBytes))} MiB</strong> · Average <strong>${fmt(mib(storage.historyBytesPerHour))} MiB/h</strong></p>
+ <small>Successful file writes by this app instance include reused blocks. Windows caching and SSD behavior affect physical writes. These figures cannot measure SSD wear.</small></section>
+ ${chart("Live history writes · KiB/s", [
+   ["historyRate", "Total"],
+   ["timelineRate", "Timeline"],
+   ["spectrumRate", "Spectrum"],
+ ])}`
+     : ""
+ }
+ ${breakdown}
  ${chart("Live history · MiB", [["history", "Temporary file size"]])}
  ${chart("PLVS host writes · KiB/s", [["hostRate", "All write I/O"]])}
  ${chart("Cache volume writes · KiB/s", [["volumeRate", "All applications"]])}
@@ -274,15 +351,23 @@ export function renderMonitorReport(samples, result) {
      "Host RAM",
      "Possible Oilpan",
      "History size",
+     "History writes",
      "Host writes",
      "Volume writes",
    ],
    points.map((r) => [
      clock(r.s),
      (r.s.t / 3600).toFixed(3),
-     ...[r.renderer, r.commit, r.host, r.candidate, r.history, r.hostWritten, r.volumeWritten].map(
-       fmt
-     ),
+     ...[
+       r.renderer,
+       r.commit,
+       r.host,
+       r.candidate,
+       r.history,
+       r.historyWritten,
+       r.hostWritten,
+       r.volumeWritten,
+     ].map(fmt),
    ])
  )}</section>
  <section><h2>Changes and cumulative counters</h2>${table(

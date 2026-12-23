@@ -1,5 +1,9 @@
+#[cfg(not(all(windows, feature = "dev-identity")))]
+use super::history_file::write_at;
 pub(super) use super::history_file::Blocks;
-use super::history_file::{read_at, write_at, Lease};
+use super::history_file::{read_at, Lease};
+#[cfg(all(windows, feature = "dev-identity"))]
+use super::history_writes::write_spectrum as write_at;
 use crate::ipc::types::SpectrumVisualEntry;
 #[cfg(test)]
 use serde_json::{json, Value};

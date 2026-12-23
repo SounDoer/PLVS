@@ -818,6 +818,8 @@ impl Sink<Observation> for Writer {
       self.next_space_check = now + std::time::Duration::from_secs(1);
     }
     let encoded = observation.encode();
+    #[cfg(all(windows, feature = "dev-identity"))]
+    let layout = super::history_writes::Layout::new(observation, encoded.len());
     let empty = Rows::new();
     let time = observation
       .visual
@@ -845,6 +847,8 @@ impl Sink<Observation> for Writer {
     // Usually there is a single owner. Only the first append after a
     // freeze copies the live index. Sealed payloads remain shared.
     let live = Arc::make_mut(published);
+    #[cfg(all(windows, feature = "dev-identity"))]
+    live.timeline.stage_layout(layout);
     let status = record(
       &mut self.file,
       live,

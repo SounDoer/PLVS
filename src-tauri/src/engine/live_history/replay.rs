@@ -39,6 +39,85 @@ fn fixture() -> Writer {
   }
 }
 
+#[cfg(all(windows, feature = "dev-identity"))]
+#[test]
+fn dev_history_breakdown_tracks_the_real_writer() {
+  use crate::ipc::types::{StereoMapVisualEntry, WaveformBlockBatch};
+  let mut writer = fixture();
+  let mut frame = MeterPipeline::new(48000, 2)
+    .push_pcm_f32_with_requests(
+      &[0.1; 9600],
+      &Default::default(),
+      None,
+      false,
+      Default::default(),
+    )
+    .unwrap();
+  frame.waveform_blocks = vec![WaveformBlockBatch {
+    start_ms: 0.,
+    block_ms: 40.,
+    channels: 2,
+    pairs: vec![-0.1, 0.1, -0.2, 0.2],
+  }];
+  let visual = frame.visual_hist_tick.as_mut().unwrap();
+  visual.stereo_map_by_key.insert(
+    "pair".into(),
+    StereoMapVisualEntry {
+      pl: vec![0.; 2],
+      pr: vec![0.; 2],
+      c: vec![0.; 2],
+    },
+  );
+  visual.vectorscope_by_key.insert(
+    "pair".into(),
+    VectorscopeVisualEntry {
+      pairs: vec![0.; 2],
+      ..Default::default()
+    },
+  );
+  visual.spectrum_by_key.insert(
+    "pair".into(),
+    SpectrumVisualEntry {
+      smooth_db: vec![-10.; 2],
+      smooth_db_b: vec![],
+    },
+  );
+  let counters = || serde_json::to_value(crate::engine::history_writes::snapshot()).unwrap();
+  let before = counters();
+  let mut timeline = 0;
+  for sequence in 1..=64 {
+    let row = Observation::capture(&frame, sequence * 40);
+    timeline += row.encode().len() as u64;
+    assert!(writer.append(
+      Cursor {
+        generation: 0,
+        sequence
+      },
+      &row
+    ));
+  }
+  let after = counters();
+  let delta = |key: &str| after[key].as_u64().unwrap() - before[key].as_u64().unwrap();
+  // Concurrent tests can only increase the process-wide counters.
+  for (key, expected) in [
+    ("waveformBytes", 64 * 16),
+    ("stereoMapBytes", 64 * 24),
+    ("vectorscopeBytes", 64 * 8),
+    ("otherBytes", timeline - 64 * 48),
+    ("spectrumBytes", 64 * 5),
+    ("timelineBytes", timeline),
+  ] {
+    assert!(delta(key) >= expected, "{key}");
+  }
+  assert_eq!(
+    delta("timelineBytes"),
+    delta("waveformBytes")
+      + delta("stereoMapBytes")
+      + delta("vectorscopeBytes")
+      + delta("otherBytes")
+  );
+}
+
 #[test]
 fn clear_releases_the_archive_after_the_last_read_and_restarts_at_zero() {
   use crate::engine::history_file::{read_at, write_at};

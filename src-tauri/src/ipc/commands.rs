@@ -849,11 +849,14 @@ pub fn get_ui_frame_diagnostics(
     #[serde(flatten)]
     frames: UiFrameDiagnostics,
     memory: crate::dev_memory::Memory,
+    #[serde(rename = "historyWrites")]
+    history_writes: crate::engine::history_writes::HistoryWrites,
   }
   let session = app.try_state::<crate::engine::live_history::Session>();
   Ok(Diagnostics {
     frames: frame_diagnostics(&state),
     memory: crate::dev_memory::snapshot(session.as_deref()),
+    history_writes: crate::engine::history_writes::snapshot(),
   })
 }
 

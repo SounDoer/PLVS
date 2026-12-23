@@ -108,12 +108,22 @@ use std::os::unix::fs::FileExt;
 #[cfg(windows)]
 use std::os::windows::fs::FileExt;
 
-pub(super) fn write_at(file: &File, mut data: &[u8], mut offset: u64) -> io::Result<()> {
+#[cfg(any(test, not(all(windows, feature = "dev-identity"))))]
+pub(super) fn write_at(file: &File, data: &[u8], offset: u64) -> io::Result<()> {
+  #[cfg(unix)]
+  let write = |chunk: &[u8], pos| file.write_at(chunk, pos);
+  #[cfg(windows)]
+  let write = |chunk: &[u8], pos| file.seek_write(chunk, pos);
+  write_all_at(data, offset, write)
+}
+
+pub(super) fn write_all_at(
+  mut data: &[u8],
+  mut offset: u64,
+  mut write: impl FnMut(&[u8], u64) -> io::Result<usize>,
+) -> io::Result<()> {
   while !data.is_empty() {
-    #[cfg(unix)]
-    let n = file.write_at(data, offset)?;
-    #[cfg(windows)]
-    let n = file.seek_write(data, offset)?;
+    let n = write(data, offset)?;
     if n == 0 {
       return Err(io::ErrorKind::WriteZero.into());
     }

@@ -16,7 +16,7 @@ Keep the recorder in the same Windows session through Remote Desktop disconnects
 Signing out ends the session. Ctrl+C ends recording without closing PLVS.
 
 Open `report.html` under `artifacts/desktop-monitor/<timestamp>/` after recording.
-`samples.jsonl` contains one row per observation and `result.json` summarizes memory.
+`samples.jsonl` contains one row per observation and `result.json` summarizes memory and storage.
 The monitor does not start capture, change settings, read audio or trim memory.
 It continues across hidden windows, stopped capture and missing counters. Session,
 window and capture changes are sampled, so short transitions may be missed.
@@ -46,9 +46,24 @@ A busy index or unavailable heap produces a gap. Empty history reports zero.
 `samples.jsonl` stores bytes under `nativeMemory`. The `nativeMemoryMiB` summary reports peak
 and final values. Older builds cannot supply these measurements.
 
-The storage charts use three independent measurements. History size sums logical
+The storage charts use four measurements. History size sums logical
 lengths of temporary files in the default dev cache across all instances. Reused
-blocks can leave the size flat while writes continue. Host writes use the selected
+blocks can leave the size flat while writes continue.
+
+Live history writes count payload bytes Windows accepted from the selected dev
+process, including overwrites and successful portions of failed writes. Timeline
+includes four categories. Waveform counts the binary sample pairs, Stereo Map counts
+the three band arrays, and Vectorscope counts the plotted pairs. Other covers the
+remaining bytes, including loudness, spatial bands, scalar readings, descriptors
+and alignment within each encoded row. Spectrum counts its entire packed track.
+The five categories sum to the total. The timeline subtotal overlaps four of them.
+The category table shows each share of recorded writes and its hourly average.
+Reads, padding reserved without writing and truncation add nothing. Clear and Stop
+preserve the counters until process exit. The report shows their combined total
+and average MiB per hour over the observation, including idle time. Windows caching,
+filesystem metadata and internal SSD operations can change physical write volume.
+
+Host writes use the selected
 PLVS process's Windows WriteTransferCount, including pipes and unrelated files.
 The cache volume's disk counter includes every application on that volume. Neither
 counter measures physical SSD wear or writes attributable only to Live history.

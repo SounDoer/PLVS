@@ -142,6 +142,12 @@ export function sampleDesktop(os, read, t, at, history) {
     storage: {
       historyBytes: counter(history?.historyBytes),
       historyFiles: counter(history?.historyFiles),
+      timelineWriteBytes: counter(native?.historyWrites?.timelineBytes),
+      spectrumWriteBytes: counter(native?.historyWrites?.spectrumBytes),
+      waveformWriteBytes: counter(native?.historyWrites?.waveformBytes),
+      stereoMapWriteBytes: counter(native?.historyWrites?.stereoMapBytes),
+      vectorscopeWriteBytes: counter(native?.historyWrites?.vectorscopeBytes),
+      otherWriteBytes: counter(native?.historyWrites?.otherBytes),
       hostWriteBytes: counter(os.hostWriteBytes),
       volumeWriteBytes: counter(os.volumeWriteBytes),
     },

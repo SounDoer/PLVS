@@ -354,6 +354,14 @@ describe("useAgentControlBridge", () => {
         droppedFrames: 0,
         audioDroppedChunks: 0,
         memory: { rustLiveBytes: 12544, timelineBufferBytes: null },
+        historyWrites: {
+          timelineBytes: 4097,
+          spectrumBytes: 0,
+          waveformBytes: 512,
+          stereoMapBytes: 2048,
+          vectorscopeBytes: 1024,
+          otherBytes: 513,
+        },
         mixDrops: {
           invalidTimestamps: 0,
           ingressQueueRejected: 0,
@@ -377,6 +385,14 @@ describe("useAgentControlBridge", () => {
         sentFrames: 10,
         mixDrops: { lateFrames: 23 },
         memory: { rustLiveBytes: 12544, timelineBufferBytes: null },
+        historyWrites: {
+          timelineBytes: 4097,
+          spectrumBytes: 0,
+          waveformBytes: 512,
+          stereoMapBytes: 2048,
+          vectorscopeBytes: 1024,
+          otherBytes: 513,
+        },
       },
       renderer: { animationFrame: { count: 20 } },
     });

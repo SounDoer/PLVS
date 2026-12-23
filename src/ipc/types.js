@@ -185,6 +185,7 @@
 
 /**
  * @typedef {object} UiFrameDiagnostics
+ * @property {{timelineBytes: number, spectrumBytes: number, waveformBytes: number, stereoMapBytes: number, vectorscopeBytes: number, otherBytes: number}} [historyWrites] Windows dev host only. Successful history file writes since process start.
  * @property {number} sentFrames frames successfully handed to the primary WebView this session
  * @property {number} droppedFrames frames discarded because the WebView backlog reached its cap
  * @property {number} audioDroppedChunks audio chunks dropped before analysis this session
