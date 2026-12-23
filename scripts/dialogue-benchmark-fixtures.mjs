@@ -1,3 +1,5 @@
+import { Buffer } from "node:buffer";
+import process from "node:process";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -161,10 +163,19 @@ export async function generateDialogueBenchmarkFixtures({
   manifestPath = MANIFEST_PATH,
   outputRoot = OUTPUT_ROOT,
   ffmpeg = findFfmpeg(),
+  disjoint = false,
 } = {}) {
-  const manifestBytes = await readFile(manifestPath);
-  const manifest = validateDialogueBenchmarkManifest(JSON.parse(manifestBytes.toString("utf8")));
   const fixtureRoot = dirname(manifestPath);
+  let manifestBytes = await readFile(manifestPath);
+  if (disjoint) {
+    const { corpusId, cases } = JSON.parse(
+      await readFile(join(fixtureRoot, "disjoint-cases.json"), "utf8")
+    );
+    manifestBytes = Buffer.from(
+      JSON.stringify({ ...JSON.parse(manifestBytes.toString("utf8")), corpusId, cases })
+    );
+  }
+  const manifest = validateDialogueBenchmarkManifest(JSON.parse(manifestBytes.toString("utf8")));
   const sources = new Map();
   for (const source of manifest.sources) {
     const path = join(fixtureRoot, source.path);

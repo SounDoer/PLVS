@@ -1,0 +1,154 @@
+{
+  "corpusId": "plvs-dialogue-disjoint-v1",
+  "cases": [
+    {
+      "id": "quiet-mono",
+      "description": "Quiet mono with noise",
+      "durationMs": 16000,
+      "channelLabels": ["M"],
+      "peakDbfs": -3,
+      "sha256": "dff1c357302f3d1f41207a7fd15c861387b63725185d7f28efa0cc7d66cfd96a",
+      "validSpansMs": [[0, 16000]],
+      "dialogueSpans": [
+        {
+          "startMs": 10500,
+          "endMs": 12540,
+          "tags": ["quiet-speech"]
+        }
+      ],
+      "layers": [
+        {
+          "kind": "noise",
+          "startMs": 0,
+          "endMs": 16000,
+          "gainDb": -45,
+          "channels": [1]
+        },
+        {
+          "kind": "source",
+          "sourceId": "other-b",
+          "startMs": 10500,
+          "gainDb": -18,
+          "channels": [1]
+        }
+      ]
+    },
+    {
+      "id": "opposite-stereo",
+      "description": "Opposite stereo channels over music",
+      "durationMs": 16000,
+      "channelLabels": ["L", "R"],
+      "peakDbfs": -3,
+      "sha256": "a911e0447d55e13b2abe1c6f3811f382b0ecf27bda5a5ed0fd4e8c889901b40a",
+      "validSpansMs": [[0, 16000]],
+      "dialogueSpans": [
+        {
+          "startMs": 1000,
+          "endMs": 8835,
+          "tags": ["antiphase-speech", "music"]
+        }
+      ],
+      "layers": [
+        {
+          "kind": "music",
+          "startMs": 0,
+          "endMs": 16000,
+          "gainDb": -25,
+          "channels": [1, 0.85]
+        },
+        {
+          "kind": "source",
+          "sourceId": "clean-b",
+          "startMs": 1000,
+          "gainDb": -9,
+          "channels": [1, -1]
+        }
+      ]
+    },
+    {
+      "id": "off-centre-surround",
+      "description": "Off-centre speech with LFE interference",
+      "durationMs": 20000,
+      "channelLabels": ["L", "R", "C", "LFE", "Ls", "Rs"],
+      "peakDbfs": -3,
+      "sha256": "f3eaa6aa4a85ef678ac91af342e5b88d92c11c602c74a6cf633dd7a97b3a5175",
+      "validSpansMs": [[0, 20000]],
+      "dialogueSpans": [
+        {
+          "startMs": 6000,
+          "endMs": 8095,
+          "tags": ["off-centre-speech", "noise"]
+        }
+      ],
+      "layers": [
+        {
+          "kind": "music",
+          "startMs": 0,
+          "endMs": 20000,
+          "gainDb": -28,
+          "channels": [1, 0.9, 0, 0, 0.35, 0.3]
+        },
+        {
+          "kind": "noise",
+          "startMs": 0,
+          "endMs": 20000,
+          "gainDb": -40,
+          "channels": [0.5, 0.5, 0.2, 0, 1, 1]
+        },
+        {
+          "kind": "lfe",
+          "startMs": 0,
+          "endMs": 20000,
+          "gainDb": -13,
+          "channels": [0, 0, 0, 1, 0, 0]
+        },
+        {
+          "kind": "source",
+          "sourceId": "other-a",
+          "startMs": 6000,
+          "gainDb": -12,
+          "channels": [0.9, 0.45, 0, 0, 0, 0]
+        }
+      ]
+    },
+    {
+      "id": "voice-like-bed",
+      "description": "Centre speech and a synthetic vocal melody",
+      "durationMs": 14000,
+      "channelLabels": ["L", "R", "C", "LFE", "Ls", "Rs"],
+      "peakDbfs": -3,
+      "sha256": "c4d78668d75df4b0e51e019acdac0729d05c4c4978c5653317d0a4dcf438180c",
+      "validSpansMs": [[0, 14000]],
+      "dialogueSpans": [
+        {
+          "startMs": 1000,
+          "endMs": 4505,
+          "tags": ["centre-speech", "music"]
+        }
+      ],
+      "layers": [
+        {
+          "kind": "music",
+          "startMs": 0,
+          "endMs": 14000,
+          "gainDb": -27,
+          "channels": [0.55, 0.5, 0.8, 0, 0.2, 0.2]
+        },
+        {
+          "kind": "voiceMusic",
+          "startMs": 6500,
+          "endMs": 12500,
+          "gainDb": -10,
+          "channels": [0, 0, 0, 0, 1, 0.25]
+        },
+        {
+          "kind": "source",
+          "sourceId": "clean-a",
+          "startMs": 1000,
+          "gainDb": -9,
+          "channels": [0, 0, 1, 0, 0, 0]
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 
+import process from "node:process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -8,9 +9,8 @@ import { generateDialogueBenchmarkFixtures } from "./dialogue-benchmark-fixtures
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ARTIFACT_ROOT = join(ROOT, "artifacts/dialogue-benchmark");
-const RESULT_PATH = join(ARTIFACT_ROOT, "results.json");
-const SUMMARY_PATH = join(ARTIFACT_ROOT, "summary.md");
-const GENERATED_MANIFEST_PATH = join(ARTIFACT_ROOT, "corpus/manifest.resolved.json");
+const formatScore = (value) => (Number.isFinite(value) ? value.toFixed(3) : "—");
+
 export function aggregateDialogueBenchmark(report) {
   const groups = new Map();
   for (const run of report.runs) {
@@ -103,13 +103,29 @@ export function renderDialogueBenchmarkSummary(report) {
   ];
   for (const row of rows) {
     lines.push(
-      `| ${row.engine} | ${row.fusion} | ${row.f1.toFixed(3)} | ${row.precision.toFixed(3)} | ${row.recall.toFixed(3)} | ${row.falsePositiveDurationMs} | ${row.falseNegativeDurationMs} | ${row.meanBoundaryErrorMs?.toFixed(0) ?? "—"} | ${row.meanAbsoluteDialogueLoudnessErrorLu?.toFixed(2) ?? "—"} LU | ${row.meanAbsoluteLoudnessToDialogueRatioErrorLu?.toFixed(2) ?? "—"} LU | ${row.meanAbsoluteCoverageErrorPercentagePoints?.toFixed(1) ?? "—"} pp | ${row.meanAbsoluteDialogueRangeErrorLu?.toFixed(2) ?? "—"} LU | ${row.meanReadinessExcludedMs?.toFixed(0) ?? "—"} | ${row.meanRealtimeFactor.toFixed(3)} |`
+      `| ${row.engine} | ${row.fusion} | ${formatScore(row.f1)} | ${formatScore(row.precision)} | ${formatScore(row.recall)} | ${row.falsePositiveDurationMs} | ${row.falseNegativeDurationMs} | ${row.meanBoundaryErrorMs?.toFixed(0) ?? "—"} | ${row.meanAbsoluteDialogueLoudnessErrorLu?.toFixed(2) ?? "—"} LU | ${row.meanAbsoluteLoudnessToDialogueRatioErrorLu?.toFixed(2) ?? "—"} LU | ${row.meanAbsoluteCoverageErrorPercentagePoints?.toFixed(1) ?? "—"} pp | ${row.meanAbsoluteDialogueRangeErrorLu?.toFixed(2) ?? "—"} LU | ${row.meanReadinessExcludedMs?.toFixed(0) ?? "—"} | ${row.meanRealtimeFactor.toFixed(3)} |`
+    );
+  }
+  lines.push(
+    "",
+    "## Individual scenes",
+    "",
+    "| Scene | Engine | Fusion | F1 | Precision | Recall | FP ms | FN ms | Boundary ms |",
+    "| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"
+  );
+  for (const run of report.runs) {
+    lines.push(
+      `| ${run.caseId} | ${run.engine} | ${run.fusion} | ${formatScore(run.f1)} | ${formatScore(run.precision)} | ${formatScore(run.recall)} | ${run.falsePositiveDurationMs} | ${run.falseNegativeDurationMs} | ${run.meanBoundaryErrorMs?.toFixed(0) ?? "—"} |`
     );
   }
   return `${lines.join("\n")}\n`;
 }
 
 export function parseDialogueBenchmarkArgs(args) {
+  if (args.includes("--disjoint")) {
+    if (args.length !== 1) throw new Error("--disjoint must be used alone");
+    return { disjoint: true };
+  }
   let manifestPath = null;
   for (let index = 0; index < args.length; index += 1) {
     if (args[index] !== "--manifest") {
@@ -122,45 +138,76 @@ export function parseDialogueBenchmarkArgs(args) {
   return { manifestPath };
 }
 
+export function verifyDisjointRuns(corpus, report) {
+  const pairs = new Set();
+  const engines = report.engines.map(({ id }) => id);
+  if (
+    report.corpusId !== corpus.corpusId ||
+    report.corpusManifestSha256 !== corpus.manifestSha256 ||
+    engines.length !== 2 ||
+    new Set(engines).size !== 2 ||
+    corpus.cases.length !== 4
+  )
+    throw new Error("Unexpected dialogue corpus or engines");
+  for (const engine of engines) {
+    for (const fusion of [
+      "average-all-channels-v1",
+      "non-lfe-energy-weighted-v1",
+      "independent-non-lfe-max-v1",
+      "center-priority-fallback-v1",
+    ]) {
+      for (const scene of corpus.cases) pairs.add([scene.id, engine, fusion].join("/"));
+    }
+  }
+  for (const run of report.runs) {
+    if (
+      !pairs.delete([run.caseId, run.engine, run.fusion].join("/")) ||
+      !(run.evaluatedDurationMs > 0)
+    )
+      throw new Error("Unexpected, duplicate or empty dialogue result for " + run.caseId);
+  }
+  if (pairs.size) throw new Error("Missing dialogue runs for " + [...pairs].join(", "));
+}
+
 function isWithinRepository(path) {
   const pathFromRoot = relative(ROOT, path);
   return pathFromRoot === "" || (!pathFromRoot.startsWith("..") && !isAbsolute(pathFromRoot));
 }
 
-export async function runDialogueBenchmark({ manifestPath = null } = {}) {
-  let corpusId;
+export async function runDialogueBenchmark({ manifestPath = null, disjoint = false } = {}) {
+  if (disjoint && manifestPath) throw new Error("--disjoint must be used alone");
+  const root = disjoint ? join(ARTIFACT_ROOT, "disjoint") : ARTIFACT_ROOT;
+  const resultPath = join(root, "results.json");
+  const summaryPath = join(root, "summary.md");
+  let corpus;
   if (manifestPath) {
     manifestPath = resolve(manifestPath);
     if (isWithinRepository(manifestPath)) {
       throw new Error("A local programme manifest must stay outside the repository.");
     }
-    const localManifest = JSON.parse(await readFile(manifestPath, "utf8"));
-    corpusId = localManifest.corpusId;
+    corpus = JSON.parse(await readFile(manifestPath, "utf8"));
   } else {
-    const corpus = await generateDialogueBenchmarkFixtures();
-    corpusId = corpus.corpusId;
-    manifestPath = GENERATED_MANIFEST_PATH;
+    corpus = await generateDialogueBenchmarkFixtures({
+      disjoint,
+      outputRoot: join(root, "corpus"),
+    });
+    manifestPath = join(root, "corpus/manifest.resolved.json");
   }
   const harness = locateHarness();
-  await mkdir(ARTIFACT_ROOT, { recursive: true });
+  await mkdir(root, { recursive: true });
   const result = runCli(
     harness,
-    harnessArgs([
-      "dialogue-benchmark",
-      "--manifest",
-      manifestPath,
-      "--out",
-      RESULT_PATH,
-    ])
+    harnessArgs(["dialogue-benchmark", "--manifest", manifestPath, "--out", resultPath])
   );
   if (result.status !== 0) {
     throw new Error(result.stderr.trim() || `Dialogue benchmark exited ${result.status}.`);
   }
-  const report = JSON.parse(await readFile(RESULT_PATH, "utf8"));
+  const report = JSON.parse(await readFile(resultPath, "utf8"));
+  if (disjoint) verifyDisjointRuns(corpus, report);
   const summary = renderDialogueBenchmarkSummary(report);
-  await writeFile(SUMMARY_PATH, summary);
+  await writeFile(summaryPath, summary);
   process.stdout.write(
-    `${JSON.stringify({ corpusId, resultPath: RESULT_PATH, summaryPath: SUMMARY_PATH }, null, 2)}\n`
+    `${JSON.stringify({ corpusId: corpus.corpusId, resultPath, summaryPath }, null, 2)}\n`
   );
   process.stdout.write(summary);
 }

@@ -1,3 +1,4 @@
+import process from "node:process";
 import { copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
@@ -45,6 +46,32 @@ describe("dialogue benchmark fixtures", () => {
       "bff057f193f46cdf466f00968ac46a3ea6e4a4713ee8ef07d74a232fa8fbb8a5",
       "c4d78668d75df4b0e51e019acdac0729d05c4c4978c5653317d0a4dcf438180c",
     ]);
+  });
+
+  it("builds the labelled scenes with four different recordings and pinned programme bytes", async () => {
+    const result = await generateDialogueBenchmarkFixtures({
+      disjoint: true,
+      outputRoot: directory,
+      ffmpeg: join(directory, "no-decoder"),
+    });
+    expect(result.corpusId).toBe("plvs-dialogue-disjoint-v1");
+    expect(result.outputs).toHaveLength(4);
+    const hashes = new Set();
+    for (const scene of result.cases) {
+      const layers = scene.layers.filter((l) => l.kind === "source");
+      expect(layers).toHaveLength(1);
+      const [layer] = layers;
+      const source = result.sources.find((s) => s.id === layer.sourceId);
+      hashes.add(source.canonicalPcm.sha256);
+      expect(scene.dialogueSpans).toEqual([
+        expect.objectContaining({
+          startMs: layer.startMs,
+          endMs: layer.startMs + source.durationMs,
+        }),
+      ]);
+      expect(scene.dialogueSpans[0].endMs).toBeLessThanOrEqual(scene.durationMs);
+    }
+    expect(hashes.size).toBe(4);
   });
 
   async function modifiedManifest(mutate) {

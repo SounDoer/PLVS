@@ -11,12 +11,18 @@ import { decodeTiming, judgeTiming, timingCases } from "./metering/timing.mjs";
 import { main as ensureSidecars, TAG as decoder } from "./fetch-ffmpeg-sidecar.mjs";
 import { compareBaseline, evaluate, markdown, summarize } from "./metering/report.mjs";
 
-async function observe(suite, directory) {
+async function observe(suite, directory, analysis) {
   const tmp = await mkdtemp(join(tmpdir(), "plvs-metering-"));
   try {
     const file = join(tmp, "observations.json");
     const timing = suite === "timing";
     if (timing) await decodeTiming(resolve(directory), tmp);
+    if (analysis) await analysis.prepare(tmp);
+    const writers = {
+      core: "write_generated_observations",
+      timing: "write_timing_observations",
+      analysis: "analysis::write_analysis_frames",
+    };
     execFileSync(
       "cargo",
       [
@@ -24,9 +30,7 @@ async function observe(suite, directory) {
         "--manifest-path",
         "src-tauri/Cargo.toml",
         "--lib",
-        timing
-          ? "dsp::metering_observations::write_timing_observations"
-          : "dsp::metering_observations::write_generated_observations",
+        "dsp::metering_observations::" + writers[suite],
         "--",
         "--exact",
         "--ignored",
@@ -38,6 +42,7 @@ async function observe(suite, directory) {
     );
     // No matching test also exits successfully. Only accept fresh observations.
     const data = JSON.parse(await readFile(file, "utf8"));
+    if (analysis) return await analysis.judge(tmp, data);
     if (timing) return timingCases.map((item) => judgeTiming(item, data[item.number][item.path]));
     return coreCases.map((item) => evaluate(item, data[item.id]));
   } finally {
@@ -59,10 +64,18 @@ async function main() {
       baseline: { type: "string" },
     },
   });
-  const suites = { core: coreCases, official: officialCases, timing: timingCases };
-  if (!Object.hasOwn(suites, suite) || (suite === "core" && directory !== undefined))
+  const analysis =
+    suite === "analysis" ? (await import("./metering/analysis.mjs")).createAnalysis() : null;
+  const suites = {
+    core: coreCases,
+    official: officialCases,
+    timing: timingCases,
+    analysis: analysis?.cases,
+  };
+  const generated = suite === "core" || suite === "analysis";
+  if (!Object.hasOwn(suites, suite) || (generated && directory !== undefined))
     throw new Error(
-      "Usage: npm run verify:metering -- --suite core | --suite <official|timing> --media <directory> [--baseline <report.json>]"
+      "Usage: npm run verify:metering -- --suite <core|analysis> | --suite <official|timing> --media <directory> [--baseline <report.json>]"
     );
   const cases = suites[suite];
   const revision = output("git", "rev-parse", "HEAD");
@@ -83,25 +96,24 @@ async function main() {
   const dir = join("artifacts", "metering", revision, randomUUID());
   await mkdir(dir, { recursive: true });
   try {
-    if (suite !== "core" && !directory)
+    if (!generated && !directory)
       throw new Error("Provide the publisher media root with --media <directory>.");
     run.rust = output("rustc", "--version");
     await ensureSidecars();
     run.rows =
       suite === "official"
         ? await measureOfficial(resolve(directory))
-        : await observe(suite, directory);
+        : await observe(suite, directory, analysis);
   } catch (error) {
     console.error(error.message);
     // Keep local paths and child diagnostics in the terminal only.
-    const reason =
-      suite === "core"
-        ? "Generated observations unavailable"
-        : directory
-          ? suite === "timing"
-            ? "Check the EBU archive, decoder and replay test"
-            : "Check the harness and decoder prerequisites"
-          : "Missing --media directory";
+    const reason = generated
+      ? "Generated observations unavailable"
+      : directory
+        ? suite === "timing"
+          ? "Check the EBU archive, decoder and replay test"
+          : "Check the harness and decoder prerequisites"
+        : "Missing --media directory";
     run.rows = cases.map(({ id, source }) => ({
       id,
       source,

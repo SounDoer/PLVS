@@ -4,6 +4,7 @@ import {
   aggregateDialogueBenchmark,
   parseDialogueBenchmarkArgs,
   renderDialogueBenchmarkSummary,
+  verifyDisjointRuns,
 } from "./dialogue-benchmark.mjs";
 
 const report = {
@@ -12,6 +13,12 @@ const report = {
   blockDurationMs: 100,
   runs: [
     {
+      caseId: "opposite-stereo",
+      precision: 0.8,
+      recall: 0.8,
+      f1: 0.8,
+      falsePositiveDurationMs: 200,
+      falseNegativeDurationMs: 200,
       engine: "engine-a",
       fusion: "fusion-a",
       confusion: {
@@ -60,9 +67,44 @@ describe("dialogue benchmark report", () => {
     });
   });
 
+  it("keeps the disjoint corpus separate and rejects incomplete results", () => {
+    expect(parseDialogueBenchmarkArgs(["--disjoint"])).toEqual({ disjoint: true });
+    expect(() => parseDialogueBenchmarkArgs(["--manifest", "external.json", "--disjoint"])).toThrow(
+      /alone/
+    );
+    const data = { ...report, engines: [{ id: "a" }, { id: "b" }], runs: [] };
+    expect(() =>
+      verifyDisjointRuns(
+        {
+          corpusId: "fixture",
+          manifestSha256: "abc",
+          cases: ["one", "two", "three", "four"].map((id) => ({ id })),
+        },
+        data
+      )
+    ).toThrow(/Missing/);
+  });
+
   it("renders the reproducibility identity and compact comparison table", () => {
     const summary = renderDialogueBenchmarkSummary(report);
     expect(summary).toContain("Corpus: `fixture`");
+    const missed = {
+      ...report.runs[0],
+      precision: null,
+      recall: 0,
+      f1: null,
+      meanBoundaryErrorMs: null,
+      falsePositiveDurationMs: 0,
+      confusion: {
+        truePositiveBlocks: 0,
+        falsePositiveBlocks: 0,
+        falseNegativeBlocks: 2,
+        trueNegativeBlocks: 18,
+      },
+    };
+    expect(renderDialogueBenchmarkSummary({ ...report, runs: [missed] })).toContain(
+      "| opposite-stereo | engine-a | fusion-a | — | — | 0.000 | 0 | 200 | — |"
+    );
     expect(summary).toContain("| engine-a | fusion-a | 0.800 | 0.800 | 0.800 |");
   });
 });

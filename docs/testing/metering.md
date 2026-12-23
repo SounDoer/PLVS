@@ -24,6 +24,21 @@ Measure the channels supplied to the meter. One Mono channel contributes its wei
 
 Run `npm run verify:loudness-reference` with a full FFmpeg. The independent Mono reference is `ebur128=dualmono=0`. The `dualmono=1` control reads about 3.01 LU higher when the same blocks survive gating. Near the absolute gate the selected blocks can change, so remeasure the source instead of applying a fixed correction to old results.
 
+## Analysis signals
+
+```sh
+npm run verify:metering -- --suite analysis
+```
+
+The [generated cases](../../scripts/metering/analysisSignals.mjs) send interleaved Float32 PCM through the Rust meter and frame encoder. The runner decodes the first and final observations with the app's wire reader and applies the frontend calculations. The sample clock drives DSP time and frame emission is forced at chunk boundaries. This isolates calculation and transport from real-time scheduling. The [scalar references](../../scripts/metering/analysisReference.mjs) use the original samples independently of the app FFT and display code.
+
+- **Spectrum** uses Speed 0, no octave smoothing and zero tilt. At 44.1 and 48 kHz, symmetric Hann windows have 16,384, 4,096 and 1,024 samples. Double and quadruple the lengths at the corresponding higher rates through 192 kHz. Divide squared one-sided amplitudes by bin width, blend densities across one third octave around 200 and 2,000 Hz, then add 16.5 dB after log conversion. Compare selected frequencies within 0.01 dB, including 20 Hz and 20 kHz. Sum nine midrange bins in linear units after reversing the display conversion. For a coherent sine of peak A, check against both the DFT sum and A² × 3/8 × (1 − 1/N). Peak candidates must land within 0.05 local bins on the selected tones. The off-bin tones have a 0.375-bin offset. Noise checks use seeded finite records.
+- **Vectorscope and Stereo Map** use the requested pair with a decoy channel. Compare the scope's 4,096-frame window at stride six, its rounded path coordinate and the active band's complex powers separately. Check the four derived modes before and after history packing. Allow the live arithmetic budget plus half a 12-bit code step for history (0.00027 in ratios and 0.029 dB overall). Opacity uses 13 ramp codes with a 0.039 allowance. Hidden, fully opaque, undefined and infinite states are exact. A pan checks Hold and stale updates after Clear.
+- **Spatial Scope** uses 7.1.4 role bursts and sustained tones. Check 400 ms RMS, energy-weighted bed and height centres, visibility, spoke radii and the 40 ms overlay boundary. LFE contributes to its physical RMS only. The 1 kHz tone checks the dominant overlay band.
+- **Dialogue** injects a fixed speech mask into the Live and File integrator configurations. The first and last thirds of 90 blocks contain speech. Check dialogue loudness, programme-to-dialogue difference, coverage and range through the report builder within 0.01 of the stated unit.
+
+These are engineering limits for the selected signals. For separate detection results, build the harness as shown below and run `npm run benchmark:dialogue -- --disjoint`. Review the [corpus scope](../../fixtures/dialogue-benchmark/README.md) and the per-scene table in `artifacts/dialogue-benchmark/disjoint/summary.md`. Keep the original JSON for missing estimates and downstream measurement errors. A complete detector run carries no accuracy verdict.
+
 ## Official File signals
 
 Prepare the [original publisher inputs](../visual-and-capture-validation.md#file-layouts-and-official-audio-references) under a local media root. The full report verifies four SHA-256 hashes before decoding. Keep the source files outside Git and follow the publishers' terms. Build the current harness first.

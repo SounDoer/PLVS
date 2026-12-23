@@ -13,6 +13,18 @@ the complete generated programme WAV against its own pinned hash. It does not in
 host decoder or resampler. This reproduces the historical programme bytes across supported
 generation environments or fails explicitly instead of silently adopting a different input.
 
+With the current capture harness built, `npm run benchmark:dialogue -- --disjoint` runs
+[an alternate set of scenes](disjoint-cases.json) under `artifacts/dialogue-benchmark/disjoint/`.
+Quiet mono, opposite-polarity stereo, off-centre surround and speech followed by voice-like
+music each use a different source clip. All four recordings also occur in the standard corpus.
+The labels mark the inserted clip intervals, including any internal pauses. The scenes are
+synthetic and provide no held-out estimate for real programmes or other languages.
+
+Inspect each engine and fusion separately. The table reports precision, recall, F1, false
+positive and missed durations, and mean boundary error. A dash marks an unavailable estimate.
+Compare the missed duration even when no detection produced a score. The disjoint run requires
+all 32 combinations and keeps the standard preview outputs intact.
+
 Changing an original recording, canonical PCM, mixing layer or synthesis result requires an
 intentional manifest update and review. The preview command's `--write` does not bypass these
 input checks. Unpinned custom benchmark manifests retain the explicit decoder-based path;

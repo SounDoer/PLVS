@@ -169,6 +169,25 @@ export function markdown(run) {
       ""
     );
   }
+  if (run.suite === "analysis") {
+    const worst = new Map();
+    for (const row of rows) {
+      for (const check of row.checks) {
+        if (!Number.isFinite(check.delta)) continue;
+        const key = row.id.split("/")[0] + " · " + check.unit;
+        const error = Math.abs(check.delta);
+        if (!worst.has(key) || worst.get(key).error < error)
+          worst.set(key, { id: row.id, error, metric: check.metric });
+      }
+    }
+    lines.push(
+      "Largest absolute errors by group and unit. Dialogue uses fixed masks. Detection is measured separately.",
+      ""
+    );
+    for (const [key, { id, error, metric }] of worst)
+      lines.push(`- ${key} · ${display(error)} at ${id} / ${metric}`);
+    lines.push("");
+  }
   if (run.suite === "timing") {
     lines.push(
       "EBU Tech 3341 · 100 ms PCM replay through the Live meter and File history. Cases 11 and 14 specify Live maxima. File checks on those signals are additional regression evidence. EBU test sequences © EBU.",
@@ -202,7 +221,7 @@ export function markdown(run) {
   }
   for (const [reason, count] of blocked) lines.push(`- ${count} blocked · ${reason}`);
   if (!totals.comparisons) return lines.join("\n") + "\n";
-  if (run.suite === "core") {
+  if (run.suite === "core" || run.suite === "analysis") {
     for (const row of rows) if (row.reference) lines.push(`- ${row.id} · ${row.reference}`);
   }
   lines.push(
