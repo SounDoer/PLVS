@@ -184,6 +184,8 @@ In Live, this includes brief peaks between loudness updates. In File, seeking ba
 reconstructs Playback Max from the measurements up to the selected time.
 
 After a display stall, PLVS tries to restore missed readings from the retained Live history.
+If only the newest readings are missing from the display, Snapshot can retrieve them
+even when no further Live readings arrive.
 Capture continues during recovery. If a reading was never recorded, has expired, or cannot
 be loaded in time, a gap may remain. Clear starts a new history.
 

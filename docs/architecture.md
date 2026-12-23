@@ -763,9 +763,13 @@ asynchronous history reads hold delivery credit.
   Desktop and followers each freeze their own complete index at the exact native
   observation sequence. The cursor can arrive before the last Live frame. Allow
   up to 100 ms for delivery and freeze synchronously on append, before a later
-  row in the same batch can change the index. A stalled, incomplete, trimmed or
-  already advanced index falls back to paging the pinned archive. Both paths
-  keep the whole prefix for Playback Max and Hold and reuse it on seek.
+  row in the same batch can change the index. If delivery stalls with a complete
+  prefix, use the pinned sequence to request just the missing tail. No later
+  Live frame is needed to expose the gap. Append recovered rows only to the
+  review index and ignore overlap with Live or Stop delivery. A gap in the
+  archive, trimmed prefix, competing Live repair or already advanced index
+  still requires an independent reconstruction. Both paths keep the whole
+  prefix for Playback Max and Hold and reuse it on seek.
   `src/lib/snapshotView.js` supplies the same meter, Playback Max and keyed
   visual lookups as the desktop hook. Missing observations stay missing.
 - A stopped attachment can seed the last Live curves once, including behind

@@ -148,6 +148,36 @@ it.each([3, 4])(
   }
 );
 
+it.each([1, 3])(
+  "reads only the missing Snapshot tail when Live stops delivering after row %i",
+  async (count) => {
+    const s = session();
+    const r = await s.open();
+    s.record(observation(1, 100, -2), observation(2), observation(3), observation(4, 800, -3));
+    for (let i = 1; i <= count; i++) r.channel.send(i);
+    s.select(selection(1, 800));
+    await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.peakDb).toEqual([-3, -3]));
+    expect(r.read().snapshot.snapshotPlaybackMax("peak")).toEqual([-2, -2]);
+    expect(r.channel.readGap.mock.calls.map(([request]) => request.after)).toEqual(
+      count === 1 ? [1, 3] : [3]
+    );
+    expect(r.channel.readGap).toHaveBeenLastCalledWith({
+      after: 3,
+      before: 5,
+      generation: 10,
+      frozen: [22, 100, 800],
+      keys: [r.channel.requests.spectrum[0].key],
+    });
+    expect(r.read().intake.livePeakFrames.length).toBe(count);
+    s.select(selection(2));
+    expect(r.read().measurementTimeMs).toBe(count * 100);
+    r.channel.send(count + 1, 4);
+    r.channel.send(count + 2, 5, { timestampMs: 800, peakDb: [-1, -1] });
+    expect(r.read().intake.snapshotPlaybackHistory().length).toBe(5);
+    await r.detach();
+  }
+);
+
 it("freezes a repaired observation before the next Live frame in the same batch", async () => {
   const s = session();
   const r = await s.open();

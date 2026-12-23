@@ -193,6 +193,71 @@ it.each([1, 2, 3])(
   }
 );
 
+it.each(["recorded", "missing"])(
+  "handles a final frame that never arrives on Live and is %s in the pinned archive",
+  async (archive) => {
+    const { live, source } = liveFixture(1);
+    let revision = 0;
+    let position = null;
+    vi.mocked(onLiveSnapshot).mockResolvedValue(() => {});
+    vi.mocked(liveSnapshot).mockImplementation(async (expected, targetMs, offsetMs) => {
+      if (expected) {
+        revision++;
+        position =
+          offsetMs == null && targetMs == null
+            ? null
+            : {
+                token: 90,
+                firstSequence: 1,
+                sequence: 2,
+                startMs: 100,
+                endMs: 200,
+                targetMs: 200,
+                historyWindowSec: 600,
+                sampleRate: 48000,
+              };
+      }
+      return { stamp: { generation: 7, revision }, position };
+    });
+    vi.mocked(readHistoryGap)
+      .mockClear()
+      .mockResolvedValue({
+        through: 2,
+        rows:
+          archive === "recorded"
+            ? [{ sequence: 2, frame: { timestampMs: 200, peakDb: [-2] } }]
+            : [],
+      });
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useMeterDisplay(live, source));
+      await act(async () => result.current.selectSnapshot(0));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(readHistoryGap).toHaveBeenCalledExactlyOnceWith({
+        generation: 7,
+        after: 1,
+        before: 3,
+        keys: [],
+        frozen: [90, 100, 200],
+      });
+      if (archive === "recorded") {
+        expect(result.current.snapshotTargetMs).toBe(200);
+        expect(result.current.acceptedSource.playback.rowAt(1).peakDb).toEqual([-2]);
+        expect(result.current.frozenHistorySec).toBe(600);
+      } else {
+        expect(result.current.notice.text).toBe("Snapshot Unavailable");
+        expect(result.current.selectedOffset).toBe(-1);
+        expect(position).toBeNull();
+        expect(live.current.snapshotPlaybackHistory().length).toBe(1);
+      }
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+);
+
 it("releases an unreadable local cut so the next seek can reach newer audio", async () => {
   const { live, source, push } = liveFixture(3);
   let cut = null;

@@ -603,7 +603,7 @@ export class FrameIntake {
     });
   }
 
-  freezePublication({ stamp, position }, signal, freeze) {
+  freezePublication({ stamp, position }, signal, freeze, readPage) {
     // Only a complete prefix can be proven identical without a native read.
     // Once retention has advanced, rebuild from the exact pinned boundary.
     const recovery = this._recovery;
@@ -616,8 +616,11 @@ export class FrameIntake {
     )
       return null;
     if (recovery.last === position.sequence) return freeze();
-    return recovery.atSequence(position.sequence, signal, () =>
-      this._playbackHistory?.length === position.sequence ? freeze() : null
+    return recovery.atSequence(
+      position.sequence,
+      signal,
+      () => (this._playbackHistory?.length === position.sequence ? freeze() : null),
+      readPage
     );
   }
 

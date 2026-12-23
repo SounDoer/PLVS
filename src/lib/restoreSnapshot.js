@@ -1,9 +1,26 @@
 import { FrameIntake } from "./FrameIntake.js";
 import { freezeSnapshot } from "./freezeSnapshot.js";
 
+function readPage(state, keys, read, after) {
+  const { token, startMs, endMs, sequence } = state.position;
+  return read({
+    generation: state.stamp.generation,
+    after,
+    before: sequence + 1,
+    keys,
+    frozen: [token, Math.floor(startMs), Math.ceil(endMs)],
+  });
+}
+
 export async function loadSnapshot(live, state, keys, read, signal, audio = {}) {
-  const source = await live.freezePublication(state, signal, () => freezeSnapshot(live, audio));
-  if (signal.aborted) return null;
+  const generation = live.historyGeneration;
+  const source = await live.freezePublication(
+    state,
+    signal,
+    () => freezeSnapshot(live, audio),
+    (after) => readPage(state, keys, read, after)
+  );
+  if (signal.aborted || (generation != null && live.historyGeneration !== generation)) return null;
   if (source) return { token: state.position.token, source, intake: null };
   return restoreSnapshot(state, keys, read, signal, live.createReviewIndex());
 }
@@ -25,13 +42,7 @@ export async function restoreSnapshot(
   const visualCapacity = Math.ceil((end - start) / 40) + 2;
   let after = 0;
   while (!signal.aborted && after < sequence) {
-    const page = await read({
-      generation: state.stamp.generation,
-      after,
-      before: sequence + 1,
-      keys,
-      frozen: [token, start, end],
-    });
+    const page = await readPage(state, keys, read, after);
     if (signal.aborted) return null;
     if (page.through <= after) throw new Error("Missing Snapshot continuation");
     for (const { frame } of page.rows) {

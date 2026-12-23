@@ -1,5 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { FrameIntake } from "./FrameIntake.js";
+import { loadSnapshot } from "./restoreSnapshot.js";
 
 function fixture() {
   let resolve, reject;
@@ -142,6 +143,73 @@ it("keeps the in-flight Stop read through a positive retention change", async ()
   expect(intake.getLoudnessHistory().length).toBe(2);
   expect(intake.livePeakFrames.length).toBe(1);
 });
+
+it.each(["delivery", "cancel", "reset", "stop"])(
+  "keeps the exact review sequence when a Snapshot tail read races %s",
+  async (event) => {
+    vi.useFakeTimers();
+    try {
+      const { intake, push, readGap, gate } = fixture();
+      push(1);
+      const abort = new AbortController();
+      const selection = {
+        stamp: { generation: 7, revision: 1 },
+        position: { token: 9, firstSequence: 1, sequence: 2, startMs: 1040, endMs: 1080 },
+      };
+      let release;
+      const read = vi.fn(
+        () =>
+          new Promise((resolve) => {
+            release = resolve;
+          })
+      );
+      const loading = loadSnapshot(intake, selection, [], read, abort.signal);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(read).toHaveBeenCalledExactlyOnceWith({
+        generation: 7,
+        after: 1,
+        before: 3,
+        keys: [],
+        frozen: [9, 1040, 1080],
+      });
+      let stopping;
+      if (event === "delivery") {
+        push(2);
+        push(3);
+      } else if (event === "cancel") abort.abort();
+      else if (event === "reset") {
+        intake.reset();
+        push(1, 8);
+      } else {
+        stopping = intake.finishHistory();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(readGap).toHaveBeenCalledOnce();
+      }
+      const second = { sequence: 2, frame: { timestampMs: 1080, peakDb: [-1] } };
+      release({ through: 2, rows: [second] });
+      const view = await loading;
+      expect(read).toHaveBeenCalledOnce();
+      if (event === "cancel" || event === "reset") {
+        expect(view).toBeNull();
+        expect(intake.snapshotPlaybackHistory().length).toBe(1);
+        return;
+      }
+      expect(view.source.playback.length).toBe(2);
+      expect(view.source.playback.rowAt(1).peakDb).toEqual([event === "delivery" ? -32 : -1]);
+      if (stopping) {
+        const third = { sequence: 3, frame: { timestampMs: 1120, peakDb: [-4] } };
+        readGap.mockResolvedValue({ through: 3, rows: [] });
+        gate.resolve({ through: 3, rows: [second, third] });
+        await stopping;
+        expect(intake.snapshotPlaybackHistory().rowAt(2).peakDb).toEqual([-4]);
+      }
+      expect(intake.snapshotPlaybackHistory().length).toBe(3);
+      expect(intake.livePeakFrames.length).toBe(event === "delivery" ? 3 : 1);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+);
 
 it("recovers the stopped tail without a later Live frame or a Live peak", async () => {
   const { intake, push, complete, readGap } = fixture();

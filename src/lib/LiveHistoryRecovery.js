@@ -38,18 +38,21 @@ export class LiveHistoryRecovery {
 
   // The Snapshot reply can overtake the same observation on the Live channel.
   // Freeze inside append, even in the middle of a batch of repaired rows.
-  // A stopped or stalled channel must still fall back to the pinned archive.
-  atSequence(target, signal, freeze) {
+  atSequence(target, signal, freeze, readPage) {
     this.onAppend?.(null);
     if (signal.aborted) return Promise.resolve(null);
     return new Promise((resolve, reject) => {
       const cancel = () => finish(null);
-      const timer = setTimeout(cancel, 100);
-      const finish = (sequence) => {
+      const timer = setTimeout(() => {
+        this.fillSnapshotTail(target, readPage, finish).catch((error) => finish(null, error));
+      }, 100);
+      const finish = (sequence, error = null) => {
+        if (this.onAppend !== finish) return;
         if (sequence != null && sequence < target) return;
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
         this.onAppend = null;
+        if (error) return reject(error);
         try {
           resolve(sequence === target ? freeze() : null);
         } catch (error) {
@@ -59,6 +62,32 @@ export class LiveHistoryRecovery {
       signal.addEventListener("abort", cancel, { once: true });
       this.onAppend = finish;
     });
+  }
+
+  // The pinned sequence exposes a gap even if no subsequent frame arrives.
+  // Keep normal delivery free to win the race. Only extend the review index
+  // while this selection still owns the wait and no Live gap repair owns it.
+  async fillSnapshotTail(target, readPage, finish) {
+    while (this.onAppend === finish && this.context && !this.pending && this.last < target) {
+      const after = this.last;
+      const { through, rows } = await readPage(after);
+      if (this.onAppend !== finish) return;
+      if (!this.context || this.pending) break;
+      if (through <= after || through > target) throw new Error("Invalid Snapshot continuation");
+      if (through === target && rows.at(-1)?.sequence !== target)
+        throw new Error("Missing final Snapshot observation");
+      // A real gap needs the independent archive index. Never close it by
+      // renumbering observations or by treating equal timestamps as duplicates.
+      if (rows.length !== through - after || rows.some((row, i) => row.sequence !== after + i + 1))
+        break;
+      for (const { frame, sequence } of rows) {
+        if (sequence <= this.last) continue;
+        this.append({ ...this.context, frame, recovered: true }, sequence);
+        this.last = sequence;
+      }
+      this.onRecovered?.();
+    }
+    finish(null);
   }
 
   // Attach can land in a quiet interval. Read the published prefix once,
@@ -122,9 +151,13 @@ export class LiveHistoryRecovery {
           before: Number.MAX_SAFE_INTEGER,
           stopped: true,
         });
-        if (!current() || this.last !== after || through <= after) break;
-        for (const { frame, sequence } of rows)
+        if (!current() || through <= after) break;
+        // Snapshot may have repaired part of this page during the Stop barrier.
+        if (through <= this.last) continue;
+        for (const { frame, sequence } of rows) {
+          if (sequence <= this.last) continue;
           this.append({ ...context, frame, recovered: true }, sequence);
+        }
         this.last = through;
         if (!rows.length) break;
       }

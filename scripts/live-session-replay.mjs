@@ -8,6 +8,7 @@ import process from "node:process";
 import { setImmediate } from "node:timers/promises";
 import { openLiveReader } from "../src/runtime/liveReader.js";
 import { FrameIntake } from "../src/lib/FrameIntake.js";
+import { loadSnapshot } from "../src/lib/restoreSnapshot.js";
 import { frozenPlaybackMax } from "../src/lib/levelMeterPlaybackMax.js";
 import { decodeHistoryGap } from "../src/ipc/historyGap.js";
 import { prepareHistoryPage, selectHistoryPage } from "../src/hooks/spectrumPage.js";
@@ -80,6 +81,46 @@ try {
   assert.throws(() =>
     decodeHistoryGap(gap, { generation: early.generation + 1, after: 64, before: 81 })
   );
+  // Stop delivery at 64. The same native gap page must supply the rest
+  // of a cut at 80 without receiving frame 81 to expose the loss.
+  const stalled = new FrameIntake({ live: true, readGap: assert.fail });
+  for (const { sequence, frame } of first) {
+    stalled.pushFrame(
+      { ...frame, historyGeneration: early.generation, historySequence: sequence },
+      600,
+      48000,
+      false,
+      1500
+    );
+  }
+  const { source } = await loadSnapshot(
+    stalled,
+    {
+      stamp: { generation: early.generation, revision: 1 },
+      position: {
+        token: 7,
+        firstSequence: 1,
+        sequence: 80,
+        startMs: 0,
+        endMs: 3160,
+        sampleRate: 48000,
+      },
+    },
+    ["lr"],
+    async (request) => {
+      assert.equal(request.after, 64);
+      assert.equal(request.before, 81);
+      assert.deepEqual(request.frozen, [7, 0, 3160]);
+      return decodeHistoryGap(gap, request);
+    },
+    new AbortController().signal
+  );
+  assert.equal(source.playback.length, 80);
+  assert.equal(source.playback.timestampAt(64), source.playback.timestampAt(63));
+  assert.deepEqual(frozenPlaybackMax(source.playback, source.playback)("peak", 79), [-1, -48]);
+  assert.equal(source.spectrumByKey.lr.rowAt(10).dbList[0], -1);
+  assert.equal(stalled.livePeakFrames.length, 64);
+
   // Feed the real observer envelope and its writer pages through the
   // transport-neutral reader, with the first 64 records already published.
   const observer = read("observer");

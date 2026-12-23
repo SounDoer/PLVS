@@ -110,9 +110,11 @@ it.each(["stalled", "cancelled", "trimmed", "skipped"])(
         );
       push(1);
       push(2);
+      // Row 3 is also absent from the archive. Rebuild independently
+      // instead of appending row 4 to a supposedly complete Live prefix.
       const read = vi.fn(async () => ({
         through: 4,
-        rows: [{ frame: { timestampMs: 80, peakDb: [-9] } }],
+        rows: [{ sequence: 4, frame: { timestampMs: 80, peakDb: [-9] } }],
       }));
       const loading = loadSnapshot(live, selected, [], read, abort.signal);
       if (mode === "cancelled") abort.abort();
@@ -127,6 +129,11 @@ it.each(["stalled", "cancelled", "trimmed", "skipped"])(
         expect(read).not.toHaveBeenCalled();
       } else {
         expect(view.intake.snapshotPlaybackHistory().rowAt(0).peakDb).toEqual([-9]);
+        expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ after: 0 }));
+        if (mode === "stalled") {
+          expect(read).toHaveBeenNthCalledWith(1, expect.objectContaining({ after: 2 }));
+          expect(live.snapshotPlaybackHistory().length).toBe(2);
+        }
         expect(read).toHaveBeenCalledWith(expect.objectContaining({ frozen: [20, 0, 100000] }));
       }
     } finally {
