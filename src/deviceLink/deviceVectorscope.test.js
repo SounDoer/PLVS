@@ -88,10 +88,25 @@ describe("buildDeviceVectorscope, polar modes", () => {
     timestampAt: (i) => 1000 + i * 40,
     rowAt: (i) => ({ pairs: Array.from({ length: 200 }, () => 0.1 * (i + 1)) }),
   });
+  const readers = new WeakMap();
   const polar = (mode, extra = {}) => {
-    const panelControls = { ...controls, vectorscopeMode: mode, ...extra };
-    return (history, polarStates, panelId = "polar", livePanelPeaks = null) =>
-      buildDeviceVectorscope({
+    const panelControls = {
+      ...controls,
+      vectorscopeMode: mode,
+      vectorscopePolarLevelMaxHold: "off",
+      ...extra,
+    };
+    return (history, polarStates, panelId = "polar", livePanelPeaks = null) => {
+      if (mode === "polarLevel" && !livePanelPeaks) {
+        const key = vectorscopeRequestKeyFromControls(panelControls);
+        if (!readers.has(polarStates)) readers.set(polarStates, createLivePanelPeaks());
+        livePanelPeaks = readers.get(polarStates);
+        livePanelPeaks.reconcile([
+          { panelId, key, kind: "polar", choice: panelControls.vectorscopePolarLevelMaxHold },
+        ]);
+        livePanelPeaks.ingestPolar(key, history, history.timestampAt(history.length - 1));
+      }
+      return buildDeviceVectorscope({
         generation: 2,
         panel: 9,
         panelId,
@@ -109,6 +124,7 @@ describe("buildDeviceVectorscope, polar modes", () => {
         polarStates,
         livePanelPeaks,
       });
+    };
   };
 
   it("uses the panel fan and isolated Hold after the wire slot changes", () => {
@@ -139,15 +155,16 @@ describe("buildDeviceVectorscope, polar modes", () => {
   it("retains the live fan on a local clear or a Hold mode change", () => {
     const states = createPolarStates();
     const hold = polar("polarLevel", { vectorscopePolarLevelMaxHold: "hold" });
-    hold(slab(8), states);
-    const quiet = {
+    const quiet = slab(8);
+    hold(quiet, states);
+    Object.assign(quiet, {
       length: 1,
       timestampAt: () => 1320,
       rowAt: () => ({ pairs: Array(200).fill(0.001) }),
-    };
+    });
     const before = hold(quiet, states).curves;
     expect(before.hold).not.toEqual(before.level);
-    states.clearHold(9);
+    readers.get(states).clear("polar", vectorscopeRequestKeyFromControls(controls));
     const after = hold(quiet, states).curves;
     expect(after.level).toEqual(before.level);
     // The quiet row is below the plot floor. The earlier peak remains in the
@@ -211,6 +228,7 @@ describe("buildDeviceVectorscope, polar modes", () => {
     const states = createPolarStates();
     const buildPolar = polar("polarLevel", { vectorscopePolarLevelMaxHold: "hold" });
     const loud = buildPolar(slab(8), states);
+    readers.get(states).reconcile([]);
     build({ path: "M 0 0 L 1 1" }, { panelId: "polar", polarStates: states });
     const quiet = buildPolar(slab(1), states);
     expect(quiet.curves.hold).toEqual(quiet.curves.level);

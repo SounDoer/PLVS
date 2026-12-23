@@ -1,3 +1,4 @@
+import { createLivePanelPeaks } from "../lib/livePanelPeaks.js";
 import { notifyPanelHoldClear, subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { clearDeviceHold } from "./deviceHoldClear.js";
 import { describe, expect, it } from "vitest";
@@ -132,17 +133,42 @@ describe("buildDeviceStereoMapHold", () => {
     pr: [1, 1, 1, 1],
     c: [value, 0, -1, 0],
   });
-  const hold = (panelControls, frame, extra = {}) =>
-    buildDeviceStereoMapHold({
+  const owners = new WeakMap();
+  const hold = (panelControls, frame, extra = {}) => {
+    const {
+      panel = 5,
+      panelId = "map-" + panel,
+      holds = createStereoMapHolds(),
+      nowMs = 0,
+    } = extra;
+    const key = stereoMapRequestKeyFromControls(panelControls);
+    if (!owners.has(holds)) owners.set(holds, new Map());
+    const readers = owners.get(holds);
+    if (!readers.has(panelId)) readers.set(panelId, createLivePanelPeaks());
+    const reader = readers.get(panelId);
+    reader.reconcile([
+      {
+        panelId,
+        key,
+        kind: "stereo",
+        mode: panelControls.stereoMapMode ?? "position",
+        choice: panelControls.stereoMapMaxHold,
+      },
+    ]);
+    const stereoMapResultsByKey = { [key]: frame };
+    reader.ingest({ stereoMapResultsByKey }, nowMs);
+    return buildDeviceStereoMapHold({
       generation: 3,
-      panel: 5,
+      panel,
+      panelId,
       effectivePanelControls: panelControls,
-      stereoMapResultsByKey: { [stereoMapRequestKeyFromControls(panelControls)]: frame },
-      getHistory: () => null,
-      holds: createStereoMapHolds(),
-      nowMs: 0,
+      stereoMapResultsByKey,
+      livePanelPeaks: reader,
+      holds,
+      nowMs,
       ...extra,
     });
+  };
 
   it("clears both held planes when the slot loses its analysis", () => {
     const holds = createStereoMapHolds();
@@ -189,17 +215,15 @@ describe("buildDeviceStereoMapHold", () => {
     expect(next.curves).toEqual(hold(on, correlationRow(1)).curves);
   });
 
-  it("clears only the matching Polar Level slot before sending", () => {
+  it("refreshes Polar Level without a second local clear", () => {
     const events = [];
     clearDeviceHold(
       "v",
       [{ panelId: "v", moduleId: "vectorscope", id: 7 }],
       null,
-      null,
-      { clearHold: (id) => events.push(id) },
       ({ immediately }) => events.push(immediately)
     );
-    expect(events).toEqual([7, true]);
+    expect(events).toEqual([true]);
   });
 
   it("sends nothing while Max Hold is off", () => {
@@ -213,13 +237,14 @@ describe("buildDeviceStereoMapHold", () => {
     for (const { id } of slots) hold(on, correlationRow(-1), { holds, panel: id });
     const sent = [];
     const unsubscribe = subscribePanelHoldClear((id) =>
-      clearDeviceHold(id, slots, holds, null, null, ({ immediately }) => {
+      clearDeviceHold(id, slots, holds, ({ immediately }) => {
         expect(immediately).toBe(true);
         sent.push(hold(on, correlationRow(1), { holds, nowMs: 1 }).curves.holdA);
       })
     );
     try {
       notifyPanelHoldClear("unlinked");
+      owners.get(holds).get("map-5").clear("map-5", stereoMapRequestKeyFromControls(on));
       notifyPanelHoldClear("map-5");
     } finally {
       unsubscribe();
@@ -295,7 +320,6 @@ describe("buildDeviceStereoMap in a Snapshot", () => {
     effectivePanelControls: controls({ stereoMapMaxHold: "hold" }),
     themeColors,
     resolveSnapshot: () => value,
-    getHistory: () => null,
     holds: createStereoMapHolds(),
     nowMs: 0,
   });
@@ -383,7 +407,6 @@ it("projects Stereo Map, gaps and both Hold planes onto the linked log viewport"
     generation: 3,
     panel: 5,
     effectivePanelControls: c,
-    getHistory: () => null,
     holds: createStereoMapHolds(),
     nowMs: 0,
     resolveSnapshot,

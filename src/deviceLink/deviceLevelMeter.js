@@ -10,13 +10,6 @@ import {
   readLevelMeterChoices,
 } from "../lib/levelMeterReadouts.js";
 import { levelMeterMarkerStatus } from "../lib/levelMeterColors.js";
-import {
-  createChannelPlaybackMaxTracker,
-  createPlaybackMaxTracker,
-  hasPlaybackSignal,
-  updateChannelPlaybackMax,
-  updatePlaybackMax,
-} from "../lib/levelMeterPlaybackMax.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { fmtMetric } from "../math/formatMath.js";
 import { getPeakChannels } from "../math/peakChannelMath.js";
@@ -36,45 +29,15 @@ function markerColor(status, profileActive) {
   return MARKER_COLORS.neutral;
 }
 
-/** Playback Max per Level Meter panel, by workspace panel id. */
-export function createLevelMeterTrackers() {
-  /** @type {Map<string, { single: any, channels: any }>} */
-  const byPanel = new Map();
-  return {
-    /** @param {string} panelId */
-    get(panelId) {
-      let trackers = byPanel.get(panelId);
-      if (!trackers) {
-        trackers = {
-          single: createPlaybackMaxTracker(),
-          channels: createChannelPlaybackMaxTracker(),
-        };
-        byPanel.set(panelId, trackers);
-      }
-      return trackers;
-    },
-    /**
-     * Forgets panels that are no longer shown, as an unmounted panel forgets its own.
-     * @param {string[]} panelIds
-     */
-    keep(panelIds) {
-      const shown = new Set(panelIds);
-      for (const panelId of byPanel.keys()) if (!shown.has(panelId)) byPanel.delete(panelId);
-    },
-  };
-}
-
 /**
- * Advances a panel's Playback Max by one displayed frame and returns what its bars read out.
- * Call for every displayed frame, sent or not, as the desktop hooks run.
- * @param {{ panelControls: any, displayAudio: any, peakLabelContext: any, livePlayback?: (mode: string) => any, snapshotPlaybackMax?: (mode: string) => any, trackers: { single: any, channels: any } }} frame
+ * Use the reader maximum even if no USB frame saw the peak.
+ * @param {{ panelControls: any, displayAudio: any, peakLabelContext: any, livePlayback?: (mode: string) => any, snapshotPlaybackMax?: (mode: string) => any }} frame
  * @returns {number[]}
  */
 export function levelMeterReadings({
   panelControls,
   displayAudio,
   peakLabelContext,
-  trackers,
   snapshotPlaybackMax,
   livePlayback,
 }) {
@@ -85,38 +48,14 @@ export function levelMeterReadings({
   const isRms = mode === "rms";
   const isPeakFamily = isRms || mode === "peak";
   const channels = getPeakChannels(displayAudio, peakLabelContext, isRms ? "rmsDb" : "peakDb");
-  const nowMs = Date.now();
   const live = isPeakFamily ? undefined : displayAudio?.[mode];
   const playback = snapshotPlaybackMax ?? livePlayback;
-  if (playback) {
-    const max = showMax ? playback(mode) : null;
-    if (!isPeakFamily) return [max ?? live];
-    return levelMeterChannelReadouts(
-      readout,
-      channels,
-      max ?? [],
-      displayAudio?.truePeakMaxByChannel,
-      displayAudio?.samplePeakMaxByChannel
-    );
-  }
-  const playbackMax = updatePlaybackMax(trackers.single, {
-    enabled: !isPeakFamily && showMax,
-    mode,
-    audible: hasPlaybackSignal(displayAudio?.peakDb),
-    value: live,
-    nowMs,
-  });
-  const channelMax = updateChannelPlaybackMax(trackers.channels, {
-    enabled: isPeakFamily && showMax,
-    mode,
-    values: channels.map((channel) => channel.valueDb),
-    nowMs,
-  });
-  if (!isPeakFamily) return [showMax ? playbackMax : live];
+  const max = showMax ? playback?.(mode) : null;
+  if (!isPeakFamily) return [max ?? live];
   return levelMeterChannelReadouts(
     readout,
     channels,
-    channelMax,
+    max ?? [],
     displayAudio?.truePeakMaxByChannel,
     displayAudio?.samplePeakMaxByChannel
   );

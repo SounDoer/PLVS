@@ -1,10 +1,7 @@
+import { createLivePanelPeaks } from "../lib/livePanelPeaks.js";
 import { displayFromHello } from "./deviceDisplay.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  buildDeviceLevelMeter,
-  createLevelMeterTrackers,
-  levelMeterReadings,
-} from "./deviceLevelMeter.js";
+import { buildDeviceLevelMeter, levelMeterReadings } from "./deviceLevelMeter.js";
 
 const profile = {
   rules: [
@@ -14,16 +11,31 @@ const profile = {
 };
 
 function session(panelControls) {
-  const trackers = createLevelMeterTrackers().get("m");
-  return (displayAudio, profileDocument = null) =>
-    buildDeviceLevelMeter({
+  const reader = createLivePanelPeaks();
+  return (displayAudio, profileDocument = null) => {
+    reader.ingest(
+      {
+        ...displayAudio,
+        peakDb: displayAudio.peakDb ?? displayAudio.rmsDb,
+        lufsMomentary: displayAudio.momentary,
+        lufsShortTerm: displayAudio.shortTerm,
+      },
+      Date.now()
+    );
+    return buildDeviceLevelMeter({
       generation: 2,
       panel: 4,
       panelControls,
       displayAudio,
       profileDocument,
-      readings: levelMeterReadings({ panelControls, displayAudio, peakLabelContext: {}, trackers }),
+      readings: levelMeterReadings({
+        panelControls,
+        displayAudio,
+        peakLabelContext: {},
+        livePlayback: reader.playbackMax,
+      }),
     });
+  };
 }
 
 afterEach(() => vi.useRealTimers());
@@ -108,13 +120,12 @@ describe("buildDeviceLevelMeter", () => {
     expect(across({ peakDb: [-3], momentary: -8 }).data.readouts).toEqual(["-8.0"]);
   });
 
-  it("forgets the Playback Max of a panel no longer shown", () => {
-    const all = createLevelMeterTrackers();
-    const first = all.get("m");
-    all.keep(["m"]);
-    expect(all.get("m")).toBe(first);
-    all.keep([]);
-    expect(all.get("m")).not.toBe(first);
+  it("uses only the current reader after the previous owner is removed", () => {
+    const settings = { levelMeterMode: "momentary", levelMeterPlaybackMax: true };
+    const loud = session(settings);
+    const quiet = session(settings);
+    expect(loud({ peakDb: [-3], momentary: -10 }).data.readouts).toEqual(["-10.0"]);
+    expect(quiet({ peakDb: [-3], momentary: -25 }).data.readouts).toEqual(["-25.0"]);
   });
 });
 
@@ -172,11 +183,12 @@ it("limits held channels and the Readout marker while retaining all-channel TP M
 });
 
 it("uses the frozen Playback Max without feeding a scrub back to the Live tracker", () => {
-  const trackers = createLevelMeterTrackers().get("m");
+  const reader = createLivePanelPeaks();
+  reader.ingest({ peakDb: [-10], lufsMomentary: -14 }, 100);
   const frame = {
     panelControls: { levelMeterMode: "momentary", levelMeterPlaybackMax: true },
     peakLabelContext: {},
-    trackers,
+    livePlayback: reader.playbackMax,
     displayAudio: { peakDb: [-10], momentary: -14 },
   };
   expect(levelMeterReadings(frame)).toEqual([-14]);
@@ -196,7 +208,6 @@ it("resumes with the intake maximum accumulated while inspecting Snapshot", () =
   const frame = {
     panelControls: { levelMeterMode: "momentary", levelMeterPlaybackMax: true },
     peakLabelContext: {},
-    trackers: createLevelMeterTrackers().get("m"),
     displayAudio: { peakDb: [-30], momentary: -32 },
     livePlayback: () => -6,
   };

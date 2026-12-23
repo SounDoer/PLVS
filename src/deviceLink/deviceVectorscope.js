@@ -1,6 +1,5 @@
 import { readPanelPeaks } from "../lib/displayPeakControls.js";
 import { CHART_FILL_OPACITY } from "../lib/chartFill.js";
-import { livePolarDecay } from "../math/maxHold.js";
 /**
  * The Vectorscope panel's frames for the hardware display (device protocol, PanelData), built
  * from what the desktop Vectorscope draws (useVectorscopeDisplay, VectorscopePanel).
@@ -9,8 +8,7 @@ import { livePolarDecay } from "../math/maxHold.js";
  * 260-unit box, as one byte per coordinate. The correlation marker: the pair's correlation,
  * gated by signal and displayed immediately.
  *
- * Polar Level: the panel's 64-direction envelope and Max hold (VectorscopePolarPlot), kept per
- * panel with the same functions and reset rules, as one radius byte per direction. Polar Sample:
+ * Polar Level: the reader's envelope and Hold, as one radius byte per direction. Polar Sample:
  * each 40 ms history row once, as (angle, radius) bytes per pair; the display keeps the rows and
  * fades them by age as the panel does.
  */
@@ -18,16 +16,11 @@ import { vectorscopeRequestKeyFromControls } from "../analysis/analysisRequests.
 import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import {
-  POLAR_LEVEL_WINDOW_MS,
   POLAR_SIGNAL_FLOOR_LINEAR,
   aggregatePolarLevel,
-  polarPeaks,
-  smoothPolarBins,
   polarRadiusFraction,
   projectPairToPolar,
   selectPolarWindow,
-  updatePolarLevelEnvelope,
-  updatePolarMaxHold,
 } from "../math/vectorscopePolarMath.js";
 import {
   VS_HALF,
@@ -77,10 +70,7 @@ export function quantisePath(path) {
 }
 
 /**
- * Each Vectorscope panel's polar state, as VectorscopePolarPlot keeps it in refs: the Level
- * envelope and its last row time, the Max hold, and for Polar Sample the newest row sent. All of
- * it restarts when a different desktop panel takes the slot, or the mode, analysis key or
- * generation changes.
+ * USB delivery state for Polar Sample trails.
  */
 export function createPolarStates() {
   const states = new Map();
@@ -94,9 +84,6 @@ export function createPolarStates() {
       if (previous && previous.identity === identity) return previous;
       const fresh = {
         identity,
-        envelope: null,
-        maxHold: null,
-        lastTs: null,
         sentUntil: -Infinity,
         base: null,
         epoch: 0,
@@ -105,13 +92,6 @@ export function createPolarStates() {
       };
       states.set(panelId, fresh);
       return fresh;
-    },
-    clearHold(panel) {
-      const state = states.get(panel);
-      if (state) {
-        state.maxHold = null;
-        state.decay = null;
-      }
     },
     reject(panel, epoch) {
       if (states.get(panel)?.epoch === epoch) states.delete(panel);
@@ -123,39 +103,6 @@ export function createPolarStates() {
 }
 
 const radiusByte = (value) => Math.round(polarRadiusFraction(value) * TOP);
-
-function polarLevelCurves(state, history, maxHold) {
-  if (state.holdMode !== maxHold) {
-    state.maxHold = null;
-    state.decay = null;
-    state.holdMode = maxHold;
-  }
-  const rows = selectPolarWindow(history, POLAR_LEVEL_WINDOW_MS).filter(
-    (row) => !Number.isFinite(row.ageMs) || row.ageMs <= POLAR_LEVEL_WINDOW_MS
-  );
-  if (rows.length === 0) return {};
-  const newest = rows.at(-1).timestampMs;
-  const elapsedMs = Number.isFinite(state.lastTs) ? Math.max(0, newest - state.lastTs) : 0;
-  state.lastTs = newest;
-  state.envelope = updatePolarLevelEnvelope(state.envelope, aggregatePolarLevel(rows), elapsedMs);
-  if (maxHold === "decay") {
-    state.decay = livePolarDecay(state.decay, history, rows, state.envelope, newest);
-    state.maxHold = state.decay.values;
-  } else {
-    state.decay = null;
-    state.maxHold =
-      maxHold === "hold"
-        ? updatePolarMaxHold(state.maxHold, polarPeaks(rows.slice(-1)), { enabled: true })
-        : null;
-  }
-  const curves = { level: Array.from(state.envelope, radiusByte) };
-  if (state.maxHold)
-    curves.hold = Array.from(
-      maxHold === "hold" ? smoothPolarBins(state.maxHold) : state.maxHold,
-      radiusByte
-    );
-  return curves;
-}
 
 /** A history row's (angle, radius) bytes, padded to the display's 100 pairs a row. */
 function polarDots(row) {
@@ -346,7 +293,6 @@ export function buildDeviceVectorscope({
   if (mode === "lissajous") {
     curves.points = quantisePath(result.path);
   } else {
-    const history = getHistory(key);
     if (mode === "polarLevel") {
       const live = readPanelPeaks(livePanelPeaks, panelId, key);
       const choice = controls.vectorscopePolarLevelMaxHold;
@@ -354,8 +300,6 @@ export function buildDeviceVectorscope({
         if (live.envelope) curves.level = Array.from(live.envelope, radiusByte);
         if (choice !== "off" && live.config.choice === choice && live.held)
           curves.hold = Array.from(live.held, radiusByte);
-      } else {
-        curves = polarLevelCurves(polarState, history, choice);
       }
     } else {
       const persistenceMs = controls.vectorscopePolarSamplePersistenceMs;
@@ -367,7 +311,7 @@ export function buildDeviceVectorscope({
       }
       if (polarState.reset) polarState.epoch = polarStates.nextEpoch();
       polarEpoch = polarState.epoch;
-      const sample = polarSampleFrame(polarState, history, persistenceMs);
+      const sample = polarSampleFrame(polarState, getHistory(key), persistenceMs);
       curves = sample.curves;
       Object.assign(data, sample.data, { persistenceMs });
       if (data.rowTimes?.length > MAX_SAMPLE_ROWS && !data.reset) {

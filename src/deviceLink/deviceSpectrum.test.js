@@ -1,3 +1,4 @@
+import { createLivePanelPeaks } from "../lib/livePanelPeaks.js";
 import { createLiveSpectrumHolds } from "../lib/liveSpectrumHolds.js";
 import { describe, expect, it } from "vitest";
 import { spectrumRequestKeyFromControls } from "../analysis/analysisRequests.js";
@@ -5,7 +6,6 @@ import { SNAPSHOT_NO_DATA_MESSAGE } from "../lib/panelEmptyMessages.js";
 import { buildDeviceLayout } from "./deviceLayout.js";
 import {
   buildDeviceSpectrum,
-  createSpectrumHolds,
   createSpectrumPeaks,
   quantiseLevels,
   spectrumDeviceControls,
@@ -31,19 +31,23 @@ const results = (panelControls, result) => ({
 const build = (
   panelControls,
   result,
-  holds = createSpectrumHolds(),
+  holds = createLiveSpectrumHolds(),
   generation = 1,
   { id = 7, panelId = "spectrum", trackOnly = false } = {}
-) =>
-  buildDeviceSpectrum({
+) => {
+  const key = spectrumRequestKeyFromControls(panelControls);
+  holds.reconcile([{ panelId, key, mode: panelControls.spectrumMaxHold }]);
+  holds.ingest(results(panelControls, result), 100);
+  if (trackOnly) return null;
+  return buildDeviceSpectrum({
     generation,
     panel: id,
     panelId,
     effectivePanelControls: panelControls,
     spectrumResultsByKey: results(panelControls, result),
-    holds,
-    trackOnly,
+    liveSpectrumHolds: holds,
   });
+};
 
 it("uses the desktop panel peak even when no slot saw the loudest input", () => {
   const c = controls({ spectrumMaxHold: "hold" });
@@ -61,7 +65,6 @@ it("uses the desktop panel peak even when no slot saw the loudest input", () => 
       generation: 1,
       effectivePanelControls: c,
       spectrumResultsByKey: results(c, { smoothDb: centers.map(() => -65) }),
-      holds: createSpectrumHolds(),
       liveSpectrumHolds,
     });
   expect(send("B").curves.fill).toEqual(centers.map(() => 94));
@@ -78,6 +81,28 @@ describe("quantiseLevels", () => {
 
 describe("buildDeviceSpectrum", () => {
   const smoothDb = [-90, -54, -30, -60];
+
+  it("waits for the reader instead of seeding peaks and Hold from a USB frame", () => {
+    const c = controls({ spectrumPeakMarkers: true, spectrumMaxHold: "hold" });
+    const input = {
+      generation: 1,
+      panel: 7,
+      panelId: "spectrum",
+      effectivePanelControls: c,
+      peaks: createSpectrumPeaks(),
+      spectrumResultsByKey: results(c, { smoothDb }),
+    };
+    for (const owner of [null, { read: () => null }]) {
+      const { curves } = buildDeviceSpectrum({
+        ...input,
+        livePanelPeaks: owner,
+        liveSpectrumHolds: owner,
+      });
+      expect(curves.line).toBeDefined();
+      expect(curves.fill).toBeUndefined();
+      expect(curves.peaks).toBeUndefined();
+    }
+  });
 
   it("sends the panel's curve with band positions over its frequency range", () => {
     const sent = build(controls(), { smoothDb });
@@ -111,7 +136,7 @@ describe("buildDeviceSpectrum", () => {
   });
 
   it("sends the peak rows as fill edges with Max Decay, for both curves", () => {
-    const holds = createSpectrumHolds();
+    const holds = createLiveSpectrumHolds();
     const mode = controls({ spectrumMaxHold: "decay" });
     build(mode, { smoothDb: [-80, -40, -20, -50], smoothDbB: [-70, -45, -25, -55] }, holds, 1, {
       trackOnly: true,
@@ -123,17 +148,18 @@ describe("buildDeviceSpectrum", () => {
   });
 
   it("holds the running maximum with Max Hold until the generation changes", () => {
-    const holds = createSpectrumHolds();
+    const holds = createLiveSpectrumHolds();
     const hold = controls({ spectrumMaxHold: "hold" });
     build(hold, { smoothDb: [-50, -60, -70, -80] }, holds);
     const second = build(hold, { smoothDb: [-90, -40, -90, -90] }, holds);
     expect(second.curves.fill).toEqual(quantiseLevels([-50, -40, -70, -80], -96, -12));
+    holds.reset();
     const afterClear = build(hold, { smoothDb: [-90, -40, -90, -90] }, holds, 2);
     expect(afterClear.curves.fill).toEqual(quantiseLevels([-90, -40, -90, -90], -96, -12));
   });
 
   it("holds a peak from a displayed frame that was skipped for USB", () => {
-    const holds = createSpectrumHolds();
+    const holds = createLiveSpectrumHolds();
     const hold = controls({ spectrumMaxHold: "hold" });
     const quiet = { smoothDb: [-80, -80, -80, -80] };
     build(hold, quiet, holds);
@@ -146,7 +172,7 @@ describe("buildDeviceSpectrum", () => {
   });
 
   it("reshapes both preserved curves with the current tilt after Snapshot inspection", () => {
-    const holds = createSpectrumHolds();
+    const holds = createLiveSpectrumHolds();
     const hold = controls({ spectrumMaxHold: "hold" });
     build(hold, { smoothDb: [-40, -40, -40, -40], smoothDbB: [-50, -50, -50, -50] }, holds);
     buildDeviceSpectrum({
@@ -154,7 +180,6 @@ describe("buildDeviceSpectrum", () => {
       panel: 7,
       panelId: "spectrum",
       effectivePanelControls: hold,
-      holds,
       resolveSnapshot: () => ({ missing: true }),
     });
     const quiet = [-80, -80, -80, -80];
@@ -185,7 +210,7 @@ describe("buildDeviceSpectrum", () => {
     const first = activePanel("first");
     const second = activePanel("second");
     expect(first.id).toBe(second.id);
-    const holds = createSpectrumHolds();
+    const holds = createLiveSpectrumHolds();
     const hold = controls({ spectrumMaxHold: "hold" });
     build(hold, { smoothDb: [-50, -60, -70, -80] }, holds, 1, first);
     const smoothDb = [-90, -40, -90, -90];
@@ -201,14 +226,14 @@ describe("buildDeviceSpectrum", () => {
 
   it("keeps a Max fill while the live curve lies below the range, as the desktop does", () => {
     const below = [-120, -130, -140, -150];
-    const decays = createSpectrumHolds();
+    const decays = createLiveSpectrumHolds();
     const mode = controls({ spectrumMaxHold: "decay" });
     build(mode, { smoothDb: [-80, -40, -20, -50] }, decays);
     const decay = build(mode, { smoothDb: below }, decays);
     expect(decay.curves.line).toBeUndefined();
     expect(decay.curves.fill).toEqual(quantiseLevels([-80, -40, -20, -50], -96, -12));
 
-    const holds = createSpectrumHolds();
+    const holds = createLiveSpectrumHolds();
     const hold = controls({ spectrumMaxHold: "hold" });
     build(hold, { smoothDb: [-50, -60, -70, -80] }, holds);
     const held = build(hold, { smoothDb: below }, holds);
@@ -237,7 +262,6 @@ describe("buildDeviceSpectrum", () => {
         panelId: "spectrum",
         effectivePanelControls: controls(),
         spectrumResultsByKey: {},
-        holds: createSpectrumHolds(),
       })
     ).toMatchObject({ type: "panelData", data: {}, curves: {} });
   });
@@ -262,18 +286,27 @@ describe("Peak Markers", () => {
       panel: 7,
       panelId: "spectrum",
       effectivePanelControls: panelControls,
-      holds: createSpectrumHolds(),
       peaks: createSpectrumPeaks(),
     };
-    for (const frame of frames.slice(0, -1)) {
-      buildDeviceSpectrum({
-        ...input,
-        spectrumResultsByKey: results(panelControls, { smoothDb: frame }),
-        trackOnly: true,
-      });
-    }
+    const livePanelPeaks = createLivePanelPeaks();
+    livePanelPeaks.reconcile([
+      {
+        kind: "markers",
+        panelId: "spectrum",
+        key: spectrumRequestKeyFromControls(panelControls),
+        min: 250,
+        max: 2000,
+        tilt: 0,
+      },
+    ]);
+    for (const frame of frames)
+      livePanelPeaks.ingest(
+        { spectrumResultsByKey: results(panelControls, { smoothDb: frame }) },
+        100
+      );
     return buildDeviceSpectrum({
       ...input,
+      livePanelPeaks,
       spectrumResultsByKey: results(panelControls, { smoothDb: frames.at(-1) }),
     });
   };
@@ -286,7 +319,6 @@ describe("Peak Markers", () => {
       panelId: "spectrum",
       effectivePanelControls: panelControls,
       spectrumResultsByKey: results(panelControls, { smoothDb }),
-      holds: createSpectrumHolds(),
       peaks: createSpectrumPeaks(),
       livePanelPeaks: {
         read: () => ({
@@ -311,7 +343,6 @@ describe("Peak Markers", () => {
       panelId: "spectrum",
       effectivePanelControls: config,
       spectrumResultsByKey: results(config, { smoothDb: [-80, -60, -20, -4] }),
-      holds: createSpectrumHolds(),
       peaks: createSpectrumPeaks(),
       livePanelPeaks: {
         read: () => ({
@@ -337,8 +368,9 @@ describe("Peak Markers", () => {
       panel: 7,
       panelId: "spectrum",
       effectivePanelControls: panelControls,
-      spectrumResultsByKey: results(panelControls, { smoothDb }),
-      holds: createSpectrumHolds(),
+      resolveSnapshot: () => ({
+        data: { bands: centers.map((fCenter) => ({ fCenter })), dbList: smoothDb },
+      }),
       peaks: createSpectrumPeaks(),
     };
     const before = buildDeviceSpectrum(input);
@@ -384,7 +416,6 @@ describe("buildDeviceSpectrum in a Snapshot", () => {
       panel: 7,
       panelId: "spectrum",
       effectivePanelControls: panelControls,
-      holds: createSpectrumHolds(),
       resolveSnapshot: () => resolved,
     });
   const data = { bands, dbList: [-90, -54, -30, -60], dbListB: [] };
@@ -397,7 +428,6 @@ describe("buildDeviceSpectrum in a Snapshot", () => {
         panel: 7,
         panelId: "spectrum",
         effectivePanelControls: controls({ spectrumPeakMarkers: true, spectrumYMinDb: -60 }),
-        holds: createSpectrumHolds(),
         peaks,
         resolveSnapshot: () => ({ data: { bands, dbList } }),
       });
@@ -440,7 +470,7 @@ it("places a narrow native peak and Hold on the log axis inside the frame budget
   const c = controls({ spectrumXMinFreq: 20, spectrumXMaxFreq: 20000, spectrumMaxHold: "hold" });
   const bandCentersHz = Array.from({ length: 1999 }, (_, i) => 20 + i * 10);
   const smoothDb = bandCentersHz.map((hz) => (hz === 1000 ? -12 : -96));
-  const holds = createSpectrumHolds();
+  const holds = createLiveSpectrumHolds();
   const first = build(c, { bandCentersHz, smoothDb }, holds);
   const expected = Math.round((Math.log(50) / Math.log(1000)) * 957);
   expect(first.curves.line).toHaveLength(958);

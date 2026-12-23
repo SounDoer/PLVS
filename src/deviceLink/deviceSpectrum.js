@@ -23,8 +23,6 @@ import {
   spectrumPeakLabels,
   updateSpectrumPeakTracker,
 } from "../math/spectrumPeakMarkers.js";
-import { liveSpectrumDecay } from "../math/spectrumDecay.js";
-import { accumulateSpectrumMaxHold } from "../math/spectrumMaxHold.js";
 
 /** The highest byte value: 0 is the range's minimum, 254 its maximum. */
 const TOP = 254;
@@ -78,35 +76,6 @@ export function quantiseLevels(values, min, max) {
 }
 
 /**
- * Keeps each Spectrum panel's Max Hold as the panel keeps its own: folded with the same function
- * over untilted rows, reset when the panel's analysis key, Max Hold mode or the generation
- * changes. The bridge also drops this buffer on a desktop clear.
- */
-export function createSpectrumHolds() {
-  const holds = new Map();
-  return {
-    /** @returns {{ a: number[] | null, b: number[] | null }} */
-    fold(panelId, identity, primary, secondary) {
-      const previous = holds.get(panelId);
-      const current =
-        previous && previous.identity === identity ? previous : { identity, a: null, b: null };
-      current.a = accumulateSpectrumMaxHold(current.a, primary);
-      current.b = secondary ? accumulateSpectrumMaxHold(current.b, secondary) : null;
-      holds.set(panelId, current);
-      return current;
-    },
-    decay(panel, key, history, result, frameMs) {
-      const state = liveSpectrumDecay(holds.get(panel)?.decay, key, history, result, frameMs);
-      holds.set(panel, { decay: state });
-      return state;
-    },
-    drop(panelId) {
-      holds.delete(panelId);
-    },
-  };
-}
-
-/**
  * Each Spectrum panel's Peak Markers, by device panel id.
  * @returns {Map<number, { settingsKey: string, tracker: ReturnType<typeof createSpectrumPeakTracker>, result: any, centers: number[], bands: { fCenter: number }[] }>}
  */
@@ -138,39 +107,20 @@ function spectrumSource(key, spectrumResultsByKey, resolveSnapshot, mode) {
   };
 }
 
-/** Advances one displayed frame, or recomputes the labels when its viewing range changes. */
-function trackPeaks(
-  peaks,
-  panel,
-  settingsKey,
-  identity,
-  centers,
-  line,
-  range,
-  octaveSmoothing,
-  snapshot
-) {
+/** Cache a frozen marker calculation, never average across selections. */
+function trackPeaks(peaks, panel, settingsKey, identity, centers, line, range, octaveSmoothing) {
   const previous = peaks.get(panel);
-  const state =
-    previous?.settingsKey === settingsKey
-      ? previous
-      : { settingsKey, tracker: createSpectrumPeakTracker(), result: null, centers: [], bands: [] };
-  if (state.result === identity) return;
-  if (state.centers !== centers) {
-    state.centers = centers;
-    state.bands = Array.from(centers, (fCenter) => ({ fCenter }));
-  }
-  state.result = identity;
-  // Reuse a repeated frozen row, but never smooth across different selections.
-  if (snapshot) state.tracker = createSpectrumPeakTracker();
-  updateSpectrumPeakTracker(state.tracker, {
-    bands: state.bands,
+  if (previous?.settingsKey === settingsKey && previous.result === identity) return;
+  const tracker = createSpectrumPeakTracker();
+  const bands = Array.from(centers, (fCenter) => ({ fCenter }));
+  updateSpectrumPeakTracker(tracker, {
+    bands,
     octaveSmoothing,
     db: line,
     minHz: range.min,
     maxHz: range.max,
   });
-  peaks.set(panel, state);
+  peaks.set(panel, { settingsKey, tracker, result: identity, centers, bands });
 }
 
 /** Candidates in tracker priority order: 3 bytes each (x over 65535, then the level). */
@@ -191,8 +141,7 @@ function peakLabelFields(state, centers, line, range, min, max) {
 }
 
 /**
- * The PanelData message for one Spectrum panel, or null when there is nothing to send (no
- * result for its analysis key yet, or no band grid).
+ * Encode the reader curves and markers. A missing result clears old slot content.
  * @param {{
  *   generation: number,
  *   panel: number,
@@ -200,14 +149,10 @@ function peakLabelFields(state, centers, line, range, min, max) {
  *   effectivePanelControls: object,
  *   frequencyViewport?: Record<string, any> | null,
  *   spectrumResultsByKey?: Record<string, any> | null,
- *   getHistory?: (key: string) => any,
- *   frameMs?: number,
  *   liveSpectrumHolds?: Pick<ReturnType<typeof import("../lib/liveSpectrumHolds.js").createLiveSpectrumHolds>, "read"> | null,
  *   livePanelPeaks?: Pick<ReturnType<typeof import("../lib/livePanelPeaks.js").createLivePanelPeaks>, "read"> | null,
- *   holds: ReturnType<typeof createSpectrumHolds>,
  *   peaks?: ReturnType<typeof createSpectrumPeaks> | null,
  *   resolveSnapshot?: ((key: string, options?: object) => any) | null,
- *   trackOnly?: boolean,
  * }} input `resolveSnapshot` while a Snapshot is shown; a Snapshot without a row blanks the panel
  */
 export function buildDeviceSpectrum({
@@ -217,32 +162,24 @@ export function buildDeviceSpectrum({
   effectivePanelControls,
   frequencyViewport = null,
   spectrumResultsByKey,
-  getHistory,
-  frameMs,
-  holds,
   liveSpectrumHolds = null,
   livePanelPeaks = null,
   peaks = null,
   resolveSnapshot = null,
-  trackOnly = false,
 }) {
   const controls = normalizePanelControls(effectivePanelControls ?? DEFAULT_PANEL_CONTROLS);
   // As the panel keys its result: from the channels the source has, not only those requested.
   const key = spectrumRequestKeyFromControls(effectivePanelControls);
   const mode = controls.spectrumMaxHold;
   const managed = resolveSnapshot ? null : readSpectrumHold(liveSpectrumHolds, panelId, key, mode);
-  const liveHold = mode === "hold" && !resolveSnapshot && !managed;
   const trackLabels = peaks && controls.spectrumPeakMarkers;
-  const liveDecay = mode === "decay" && !resolveSnapshot && !managed;
-  if (mode === "off") holds.drop(panel);
   if (!trackLabels) peaks?.delete(panel);
-  if (trackOnly && !liveHold && !liveDecay && !trackLabels) return null;
 
   const { result, identity, maxHold } = spectrumSource(
     key,
     spectrumResultsByKey,
     resolveSnapshot,
-    trackOnly ? "off" : mode
+    mode
   );
   const centers = result?.bandCentersHz;
   const smooth = result?.smoothDb;
@@ -253,7 +190,6 @@ export function buildDeviceSpectrum({
     centers.length < 2
   ) {
     peaks?.delete(panel);
-    if (trackOnly) return null;
     return {
       type: "panelData",
       generation,
@@ -272,10 +208,8 @@ export function buildDeviceSpectrum({
   const range = spectrumFrequencyRange(controls, frequencyViewport);
   // A wire slot can be reassigned to another desktop panel without changing the analysis key.
   const panelKey = `${panelId}|${key}|${generation}`;
-  const held = liveHold ? holds.fold(panel, panelKey, smooth, result.smoothDbB) : null;
-  const decay = liveDecay ? holds.decay(panel, panelKey, getHistory?.(key), result, frameMs) : null;
   const markers = resolveSnapshot ? null : readPanelPeaks(livePanelPeaks, panelId, key);
-  if (trackLabels && line && !markers) {
+  if (trackLabels && line && resolveSnapshot) {
     const labelKey = `${panelKey}|${range.min}|${range.max}|${controls.spectrumTiltDbPerOctave}|${Boolean(resolveSnapshot)}`;
     trackPeaks(
       peaks,
@@ -285,11 +219,9 @@ export function buildDeviceSpectrum({
       centers,
       line,
       range,
-      controls.spectrumOctaveSmoothing,
-      Boolean(resolveSnapshot)
+      controls.spectrumOctaveSmoothing
     );
   }
-  if (trackOnly) return null;
 
   const { x, project } = deviceBandGrid(centers, range);
   const data = {
@@ -317,19 +249,13 @@ export function buildDeviceSpectrum({
   if (managed && mode !== "off") {
     addFill("fill", tilt(managed.primary));
     addFill("fillB", tilt(managed.secondary));
-  } else if (decay) {
-    addFill("fill", tilt(decay.a?.values));
-    addFill("fillB", tilt(decay.b?.values));
   } else if (mode === "hold" && resolveSnapshot) {
     addFill("fill", tilt(maxHold?.dbList));
     addFill("fillB", tilt(maxHold?.dbListB));
-  } else if (held) {
-    addFill("fill", tilt(held.a));
-    addFill("fillB", tilt(held.b));
   }
   // Only the primary line has an implicit fill on existing displays.
   if (!curves.fillB && curves.lineB) curves.fillB = curves.lineB;
-  const labelState = trackLabels && markers ? markers : peaks?.get(panel);
+  const labelState = resolveSnapshot ? peaks?.get(panel) : markers;
   if (trackLabels && labelState?.tracker && line) {
     const labels = peakLabelFields(labelState, centers, line, range, min, max);
     curves.peaks = labels.bytes;

@@ -22,7 +22,7 @@ import {
   createSpatialScopeScenes,
 } from "./deviceSpatialScope.js";
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
-import { buildDeviceSpectrum, createSpectrumHolds } from "./deviceSpectrum.js";
+import { buildDeviceSpectrum } from "./deviceSpectrum.js";
 import { buildDeviceStereoMap } from "./deviceStereoMap.js";
 import { buildDeviceVectorscope } from "./deviceVectorscope.js";
 import { buildDeviceWaveformRows, createWaveformStreams } from "./deviceWaveform.js";
@@ -166,7 +166,6 @@ function messages() {
           smoothDb: [-90, -54, -30, -60],
         },
       },
-      holds: createSpectrumHolds(),
     }),
     buildDeviceStereoMap({
       generation,

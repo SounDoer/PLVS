@@ -69,12 +69,8 @@ import {
 } from "./deviceLinkContent.js";
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./deviceSpectrogram.js";
 import { buildDeviceWaveformRows, createWaveformStreams } from "./deviceWaveform.js";
-import { buildDeviceSpectrum, createSpectrumHolds, createSpectrumPeaks } from "./deviceSpectrum.js";
-import {
-  buildDeviceLevelMeter,
-  createLevelMeterTrackers,
-  levelMeterReadings,
-} from "./deviceLevelMeter.js";
+import { buildDeviceSpectrum, createSpectrumPeaks } from "./deviceSpectrum.js";
+import { buildDeviceLevelMeter, levelMeterReadings } from "./deviceLevelMeter.js";
 import {
   buildDeviceStereoMap,
   buildDeviceStereoMapHold,
@@ -317,14 +313,11 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
   const lastStereoMapAtRef = useRef(0);
   const fastP4LinkRef = useRef(false);
   const spectrumPeaksRef = useRef(createSpectrumPeaks());
-  const spectrumHoldsRef = useRef(null);
-  if (spectrumHoldsRef.current === null) spectrumHoldsRef.current = createSpectrumHolds();
   // Spectrogram streams: recreated on every connection, so a fresh display gets a full backfill.
   const spectrogramStreamsRef = useRef(createSpectrogramStreams());
   const waveformStreamsRef = useRef(createWaveformStreams());
   const stereoMapHoldsRef = useRef(createStereoMapHolds());
   const spatialScopeScenesRef = useRef(createSpatialScopeScenes());
-  const levelMeterTrackersRef = useRef(createLevelMeterTrackers());
   const lastLevelMetersAtRef = useRef(0);
   /** @type {import("react").MutableRefObject<ReturnType<typeof setTimeout> | null>} */
   const levelMeterTimerRef = useRef(null);
@@ -695,7 +688,6 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     sendStatsViewports();
     for (const message of rows) send(message);
     // A control may have changed a readout or marker with nothing playing to send it.
-    levelMeterTrackersRef.current.keep(layoutPanelsRef.current.map(({ panelId }) => panelId));
     updateLevelMeters({ immediately: true });
     if (reconnecting || now.snapshotActive || !now.running || vectorscopeChanged)
       sendPanelData({ immediately: true, rowsSent: true });
@@ -785,7 +777,6 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
           panelControls,
           displayAudio: now.displayAudio,
           peakLabelContext: now.channelTopology.peakLabelContext,
-          trackers: levelMeterTrackersRef.current.get(panelId),
           snapshotPlaybackMax: now.snapshotPlaybackMax,
           livePlayback: now.instruments?.livePanelPeaks?.playbackMax,
         });
@@ -844,14 +835,9 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
       sending || (fastStereoMap && at - lastStereoMapAtRef.current >= P4_STEREO_MAP_INTERVAL_MS);
     if (sendingStereoMap) lastStereoMapAtRef.current = at;
     for (const { id, panelId, moduleId } of layoutPanelsRef.current) {
-      // Live holds belong to the intake. Keep view-local tracking for unmanaged sources.
       if (moduleId === "stereo-map") {
         if (!sendingStereoMap) continue;
-      } else if (
-        !sending &&
-        moduleId !== "spectrum" &&
-        !(moduleId === "waveform" && fastWaveform)
-      ) {
+      } else if (!sending && !(moduleId === "waveform" && fastWaveform)) {
         continue;
       }
       if (moduleId === "waveform" || moduleId === "spectrogram") {
@@ -911,7 +897,6 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
             panelId,
             ...input,
             // The panel's 40 ms history, which keeps its Max Hold (getStereoMapHistoryForKey).
-            getHistory: (key) => now.intake?.getVisualStereoMapHistByKey?.(key),
             holds: stereoMapHoldsRef.current,
             livePanelPeaks: now.instruments?.livePanelPeaks,
             nowMs: at,
@@ -967,14 +952,10 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
         ).controls,
         frequencyViewport: resolveAxisViewport(now.workspace, panelId, "frequency"),
         spectrumResultsByKey: now.displayAudio?.spectrumResultsByKey,
-        getHistory: (key) => now.intake?.getSpectrogramSnapsForKey?.(key),
-        frameMs: now.displayAudio?.frameElapsedMs,
-        holds: spectrumHoldsRef.current,
         liveSpectrumHolds: now.instruments?.liveSpectrumHolds,
         livePanelPeaks: now.instruments?.livePanelPeaks,
         peaks: spectrumPeaksRef.current,
         resolveSnapshot: now.resolveSpectrumSnapshot,
-        trackOnly: !sending,
       });
       if (message) send(message);
     }
@@ -1373,14 +1354,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     // immediately, even when stopped, without changing any reader's trackers.
     if (!followsDesktop) return;
     if (sourceMode === "live" && !snapshotActive) updateLevelMeters({ immediately: true });
-    clearDeviceHold(
-      panelId,
-      layoutPanelsRef.current,
-      stereoMapHoldsRef.current,
-      spectrumHoldsRef.current,
-      polarStatesRef.current,
-      sendPanelData
-    );
+    clearDeviceHold(panelId, layoutPanelsRef.current, stereoMapHoldsRef.current, sendPanelData);
   });
   useEffect(() => subscribePanelHoldClear((id) => clearPanelHold(id)), []);
 

@@ -605,6 +605,10 @@ panel's Color Blend) and its energy fade (`energyFadeOpacity`).
 The display draws the range over the plot's full height, a line in each band's colour at its
 opacity, and a fill from the line to the zero baseline at that opacity times `fillOpacity`.
 
+Live and File readers own Playback Max, Hold, Decay and live peak markers.
+USB sampling never advances a second accumulator. A selected Snapshot computes
+its markers from the frozen row. USB caches that result and delivery state.
+
 PLVS computes Decay and Hold on the host. Both use the existing enabled flag and curve
 payloads. The display strokes the live curve over the fill between each held edge and zero.
 The host clips each edge to its side of zero. Correlation keeps its lower edge first for
