@@ -145,18 +145,31 @@ export function polarReplayStart(history, index) {
   return first;
 }
 
-export function polarEnvelopeAt(history, index) {
+// File Result can resume from the preceding publication on the same history.
+// Rebuild only the window overlapping the first new row. A long gap uses the
+// same bounded reconstruction as a seek, without retaining any sample rows.
+export function polarEnvelopeAt(history, index, resume = null) {
   if (index < 0) return null;
-  const first = polarReplayStart(history, index);
+  const continuing =
+    resume?.envelope &&
+    resume.index < index &&
+    history.timestampAt(index) - history.timestampAt(resume.index) <= POLAR_REPLAY_MS;
+  const first = continuing ? resume.index + 1 : polarReplayStart(history, index);
   const window = [];
-  let envelope = null;
-  let previous = history.timestampAt(first);
-  for (let i = first; i <= index; i++) {
+  let envelope = continuing ? resume.envelope : null;
+  let previous = history.timestampAt(continuing ? resume.index : first);
+  let start = first;
+  if (continuing) {
+    const cutoff = history.timestampAt(first) - POLAR_LEVEL_WINDOW_MS;
+    while (start > 0 && history.timestampAt(start - 1) >= cutoff) start--;
+  }
+  for (let i = start; i <= index; i++) {
     const time = history.timestampAt(i);
     const row = history.rowAt(i);
     if (!row?.pairs) return null;
     while (window.length && time - window[0].time > POLAR_LEVEL_WINDOW_MS) window.shift();
     window.push({ time, bins: polarPeaks([row]) });
+    if (i < first) continue;
     const peak = new Float64Array(POLAR_LEVEL_BIN_COUNT);
     for (const { bins } of window) {
       for (let bin = 0; bin < peak.length; bin++) peak[bin] = Math.max(peak[bin], bins[bin]);

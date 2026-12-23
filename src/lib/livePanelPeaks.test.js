@@ -1,6 +1,6 @@
 import { createSnapshotTables, snapshotVisuals } from "./snapshotView.js";
 import { createFileViewInstruments } from "../runtime/fileViewInstruments.js";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { FrameIntake } from "./FrameIntake.js";
 import { normalizePanelControls } from "./panelControls.js";
 import { deriveAnalysisRequests, livePanelSubscriptions } from "../analysis/analysisRequests.js";
@@ -188,6 +188,95 @@ it("restores File attack and release at the cursor without borrowing the next ro
   expect(at(260, 260, false).maxHold).toBeNull();
   expect(read().held).toEqual(frames.get(300).maxHold);
   expect(read().envelope).toEqual(frames.get(300).envelope);
+});
+
+it("recovers a late File fan from recent rows, keeping the first peak and resuming on append", () => {
+  const intake = new FrameIntake();
+  const add = (i) =>
+    intake.pushVisualHistRow(
+      {
+        timestampMs: i * 100,
+        vectorscopeByKey: { xy: { pairs: i === 0 ? [1, 1] : [0.125, 0] } },
+      },
+      1100,
+      48000
+    );
+  for (let i = 0; i < 1000; i++) add(i);
+  const rows = intake.getVisualVectorscopeHistByKey("xy");
+  const reads = vi.spyOn(rows, "rowAt");
+  const holds = vi.spyOn(rows, "polarMaxHoldAt");
+  const open = (choice) => {
+    const instruments = createFileViewInstruments(intake, {
+      peaks: [{ kind: "polar", panelId: "scope", key: "xy", choice }],
+      holds: [],
+    });
+    return () => {
+      instruments.advance();
+      return instruments.livePanelPeaks.read("scope", "xy");
+    };
+  };
+  const moving = open("off")();
+  expect(Math.max(...moving.envelope)).toBeCloseTo(0.125);
+  expect(holds).not.toHaveBeenCalled();
+  expect(reads.mock.calls.length).toBeLessThan(100);
+  reads.mockClear();
+  const held = open("hold");
+  expect(Math.max(...held().held)).toBeCloseTo(Math.SQRT2);
+  expect(held().envelope).toEqual(moving.envelope);
+  expect(holds).toHaveBeenCalledTimes(1);
+  expect(reads).not.toHaveBeenCalled();
+  add(1000);
+  expect(held().envelope).toEqual(moving.envelope);
+  expect(reads.mock.calls.length).toBeLessThan(4);
+});
+
+it("keeps File markers identical to uninterrupted tracking through eviction and history rollover", () => {
+  const intake = new FrameIntake();
+  const bandCentersHz = [100, 200, 400, 800, 1600];
+  const config = { panelId: "s", kind: "markers", key: "f", min: 20, max: 20000, tilt: 3 };
+  const open = (options = {}) =>
+    createFileViewInstruments(intake, { peaks: [{ ...config, ...options }], holds: [] });
+  const tracker = (owner) => {
+    owner.advance();
+    return owner.livePanelPeaks.read("s", "f").tracker;
+  };
+  function append(i) {
+    const smoothDb = [-80, -65, i < 6 ? -14.27 : -60, i < 6 ? -70 : -10.39, -80];
+    intake.pushVisualHistRow(
+      { timestampMs: i * 100, spectrumByKey: { f: { bandCentersHz, smoothDb } } },
+      8,
+      48000
+    );
+  }
+  function reference() {
+    const live = new FrameIntake({ live: true }).livePanelPeaks;
+    live.reconcile([config]);
+    for (let i = 0; i < rows.length; i++) {
+      const { dbList, timestampMs } = rows.rowAt(i);
+      live.ingest(
+        { spectrumResultsByKey: { f: { bandCentersHz, smoothDb: dbList } } },
+        timestampMs
+      );
+    }
+    return live.read("s", "f").tracker;
+  }
+  for (let i = 0; i < 6; i++) append(i);
+  const rows = intake.getSpectrogramSnapsForKey("f");
+  const original = open();
+  const first = tracker(original);
+  const other = tracker(open());
+  append(6);
+  append(7);
+  expect(tracker(original)).toEqual(reference());
+  expect(other.detectDb).not.toEqual(first.detectDb);
+  const reads = vi.spyOn(rows, "rowAt");
+  for (let i = 0; i < 8; i++) tracker(open({ min: 30 + i }));
+  reads.mockClear();
+  expect(tracker(open())).toEqual(first);
+  expect(reads).toHaveBeenCalledTimes(8);
+  append(8);
+  expect(tracker(original)).toEqual(reference());
+  expect(tracker(open())).toEqual(reference());
 });
 
 it("tracks markers without painting and forgets peaks outside a new viewport", () => {

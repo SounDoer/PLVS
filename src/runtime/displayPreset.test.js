@@ -320,12 +320,32 @@ it("replays a late File view in batches, follows new rows and retires a replaced
     add(i, i < 3);
     early.advance();
   }
+  const spectrumReads = vi.spyOn(intake.getSpectrogramSnapsForKey(spec), "rowAt");
   const late = createFileViewInstruments(intake, subscriptions);
   const peak = (id, key) => late.livePanelPeaks.read(id, key);
-  expect(late.advance(() => true)).toBe(false);
-  expect(peak("spec", spec).tracker).toBeUndefined();
-  expect(peak("scope", polar).held).toBeUndefined();
-  expect(late.advance()).toBe(true);
+  expect(late.advance(() => true)).toBe(true);
+  expect(spectrumReads).not.toHaveBeenCalled();
+  expect(peak("spec", spec).tracker).not.toBe(early.livePanelPeaks.read("spec", spec).tracker);
+  // A different viewport must track its own labels. While it is catching up,
+  // the earlier fan and matching spectrum remain available.
+  const marker = subscriptions.peaks.find((p) => p.kind === "markers");
+  const narrow = { ...marker, panelId: "narrow", max: 600 };
+  const edited = createFileViewInstruments(intake, {
+    ...subscriptions,
+    peaks: [narrow, ...subscriptions.peaks],
+  });
+  expect(edited.advance(() => true)).toBe(false);
+  expect(edited.livePanelPeaks.read("narrow", spec).tracker).toBeUndefined();
+  expect(edited.livePanelPeaks.read("scope", polar).held).toEqual(peak("scope", polar).held);
+  expect(edited.livePanelPeaks.read("spec", spec).tracker.peaks[0].freq).toBe(1000);
+  const resumed = createFileViewInstruments(intake, {
+    peaks: [{ ...narrow, panelId: "spec" }],
+    holds: [],
+  });
+  expect(resumed.advance()).toBe(true);
+  expect(resumed.livePanelPeaks.read("spec", spec).tracker.peaks).toEqual([]);
+  expect(edited.advance()).toBe(true);
+  expect(spectrumReads).toHaveBeenCalledTimes(60);
   const fan = () => peak("scope", polar);
   const curve = () => late.liveSpectrumHolds.read("spec", spec, "hold");
   expect(fan().held).toEqual(early.livePanelPeaks.read("scope", polar).held);
@@ -345,6 +365,7 @@ it("replays a late File view in batches, follows new rows and retires a replaced
   expect(Math.max(...fan().held)).toBeGreaterThan(1);
   expect(peak("spec", spec).tracker.peaks[0].freq).toBe(1000);
   late.advance();
+  expect(spectrumReads).toHaveBeenCalledTimes(61);
   expect(fan().envelope).toEqual(early.livePanelPeaks.read("scope", polar).envelope);
   // Reusing the intake for another analysis must not expose the previous peaks.
   intake.reset();

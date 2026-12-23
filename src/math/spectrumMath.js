@@ -364,9 +364,10 @@ export function spectrumTiltOffsets(centers, tiltDbPerOctave) {
  * Add a tilt offset row to a dB row. Returns `values` unchanged when there is no tilt to apply,
  * so a zero tilt costs nothing and the caller can keep its identity-based memoization.
  *
- * @param {number[]|Float32Array|undefined} values
+ * @template {number[]|Float32Array|undefined} T
+ * @param {T} values
  * @param {Float64Array|null} offsets from spectrumTiltOffsets
- * @returns {number[]|Float32Array|undefined}
+ * @returns {number[]|T}
  */
 export function applySpectrumTilt(values, offsets) {
   if (!offsets || !values?.length || values.length !== offsets.length) return values;

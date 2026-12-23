@@ -300,6 +300,10 @@ the visible frequency and level ranges can appear. Higher-priority peaks get spa
 Labels sit above the dots or below them near the top edge. Each display skips markers that
 would overlap, so a smaller panel may show fewer labels.
 
+On a long file, markers may take a moment to appear the first time you turn them on
+or change the frequency range or Tilt. PLVS can reuse recent marker results when
+you return to the same settings. This does not analyze the audio again.
+
 **Grid** adds horizontal level guides and vertical frequency guides at the visible axis ticks. It
 is off by default and follows the same pan and zoom ranges as the axes.
 

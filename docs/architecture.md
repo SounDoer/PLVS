@@ -904,11 +904,20 @@ Each view uses the same effective panel settings and request keys as Live.
 File Hold covers the recorded prefix from the start, including rows before a
 panel opened or Hold was enabled. A clear would introduce a second start time,
 so File offers only the visibility setting. `runtime/fileViewInstruments.js`
-reads Spectrum and Stereo Map summaries and advances the existing marker and
-Polar Level trackers over ordered rows in bounded batches. The recording and
-effective subscriptions identify the owner. Unchanged views resume at their
-cursors after new rows or a Snapshot. Missing requests remain blank. A change
-of view never submits a File analysis job.
+reads the recorded Spectrum, Stereo Map and Polar Level Hold summaries.
+Polar Level uses the same bounded envelope reconstruction as Snapshot, then
+continues from the last computed envelope on append. Cache these read-only
+results by history and revision. Missing requests remain blank. A change of
+view never submits a File analysis job.
+
+Peak Markers depend on which labels survived earlier frames. File Result
+therefore advances the same detector as Live in ordered batches. Each panel
+owns its tracker. The history can supply a checkpoint for the same frequency
+range, Tilt and octave smoothing, even across Presets. Keep the latest progress
+for at most eight settings per Spectrum history, including interrupted work.
+The detector replaces both arrays on update, so a new tracker can start with
+those values without changing the original. Replacing the history or moving
+its retained start invalidates earlier progress. Eviction costs a replay only.
 
 Snapshot still resolves retained data at the selected time. Project the selection
 through each plot's time axis, including fractional row positions on index-based
