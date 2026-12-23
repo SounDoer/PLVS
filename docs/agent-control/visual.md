@@ -33,6 +33,14 @@ artifact. `recording.unavailable` is `null` while recording is available; otherw
   are screenshot-only and must currently exist, be ready, and be visible.
 - `tray` is the visible Tray panel and its picker on Windows and macOS. Use the revision and UI
   generation from `tray inspect` for optional guards. See [Tray Control](tray.md).
+- `hardware-display` (wire kind `hardwareDisplay`) captures a connected Guition 7 scanout.
+  This screenshot-only target follows Hardware Display availability. The owning Workbench
+  lists it in `visual.describe` under `runtime.availableScreenshotTargets` only after the
+  link is confirmed and Hello advertises [screenshot support](../device-protocol.md#screenshot-and-screenshotchunk).
+  A missing connection, a pending trial or unsupported firmware returns `targetUnavailable`.
+  No screenshot request opens a port or selects a display.
+  The app checks revision and UI generation before requesting the frame, without revealing
+  a window. The result omits `measurement` because the board cannot identify a desktop sample.
 - `dock` is recording-only on Windows and macOS: the screen region of the Dock strip extended
   toward the middle of the screen by the toolbar and the tallest editor, so the toolbar and an
   open editor appear in the same take. The region is fixed for the take; it is screen pixels, so
@@ -58,7 +66,7 @@ On macOS, Dock accessory screenshots use the actual native client bounds even wh
 constrains the editor's preferred size. Main-window, workspace, and Panel screenshots retain their
 DOM crop so native padding is excluded.
 
-On Linux, screenshots and recording frames use WebKitGTK's app-owned visible-WebView snapshot path.
+On Linux, window screenshots and recording frames use WebKitGTK's app-owned visible-WebView snapshot path.
 They require the PLVS window to remain visible in an unlocked display session, work under Wayland
 without a desktop-capture portal, and do not include native window chrome, the desktop, other
 applications, or the system pointer.
@@ -67,7 +75,7 @@ Screenshots and recordings do not increment the global revision. Optional `--exp
 is checked after render settlement and before native capture allocation, so a conflict creates no
 artifact. Screenshots also accept optional `--expected-ui-generation`; it protects the transient
 surface observed through [UI Navigation](ui.md) at the same settlement boundary. A stale UI token
-also creates no artifact. Screenshot results include the captured revision, UI generation, and
+also creates no artifact. Window screenshot results include the captured revision, UI generation, and
 coherent measurement generation and sequence. Recordings retain `startedRevision`,
 `currentRevision`, and `endedRevision` as correlation metadata. `endedRevision` records the first
 revision at which the app observed the terminal result. These fields do not lock the app against

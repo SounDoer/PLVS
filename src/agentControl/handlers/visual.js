@@ -58,6 +58,16 @@ async function pollRecording(visual, visualControl, active, clock) {
   }
 }
 
+async function displayConnection(visual) {
+  if (!visual.platformCapabilities.screenshot.targets?.includes("hardwareDisplay")) return null;
+  const { status } = await visual.getDeviceLinkInfo();
+  return status?.state === "connected" &&
+    status.trialId == null &&
+    status.hello?.screenshot === true
+    ? status.connectionId
+    : null;
+}
+
 /** @param {import("../bridge/types.js").BridgeContext} ctx */
 async function describe(ctx) {
   const { requestId, clock } = ctx;
@@ -66,6 +76,7 @@ async function describe(ctx) {
     throw visualSemanticFailure({ reason: "visualUnavailable" });
   }
   const runtime = visualControl.getRuntime();
+  const display = await displayConnection(visualControl);
   const tray = ctx.live().trayControl;
   const trayState = tray?.owner && tray.customPanel ? await tray.read() : null;
   return {
@@ -73,12 +84,14 @@ async function describe(ctx) {
     result: buildVisualDescription({
       revision: clock.current(),
       platform: visualControl.platformCapabilities,
-      runtime: trayState?.rendered
-        ? {
-            ...runtime,
-            availableScreenshotTargets: [...(runtime?.availableScreenshotTargets ?? []), "tray"],
-          }
-        : runtime,
+      runtime: {
+        ...runtime,
+        availableScreenshotTargets: [
+          ...(runtime?.availableScreenshotTargets ?? []),
+          ...(trayState?.rendered ? ["tray"] : []),
+          ...(display != null ? ["hardwareDisplay"] : []),
+        ],
+      },
     }),
   };
 }
@@ -94,9 +107,11 @@ async function screenshot(ctx) {
   const availableTargets = visualControl.getRuntime()?.availableScreenshotTargets ?? [];
   const surfaceKind = request.params.target.kind === "named" ? "main" : request.params.target.kind;
   const trayTarget = surfaceKind === "tray";
-  const available = trayTarget
-    ? visualControl.platformCapabilities.screenshot.targets?.includes("tray")
-    : availableTargets.includes(surfaceKind);
+  const displayTarget = surfaceKind === "hardwareDisplay";
+  const available =
+    trayTarget || displayTarget
+      ? visualControl.platformCapabilities.screenshot.targets?.includes(surfaceKind)
+      : availableTargets.includes(surfaceKind);
   if (!available) {
     throw visualSemanticFailure({ reason: "targetUnavailable" });
   }
@@ -107,6 +122,28 @@ async function screenshot(ctx) {
   visual.captureActive.current = true;
   visual.captures.set(requestId, controller);
   try {
+    if (displayTarget) {
+      const connection = await displayConnection(visualControl);
+      if (connection == null) throw { reason: "targetUnavailable" };
+      const revision = clock.current();
+      const uiGeneration = uiNavigation?.inspectUi?.().uiGeneration ?? 0;
+      const { expectedRevision, expectedUiGeneration, target } = request.params;
+      if (expectedRevision !== undefined && expectedRevision !== revision) {
+        throw {
+          reason: "revisionConflict",
+          details: { expectedRevision, currentRevision: revision },
+        };
+      }
+      if (expectedUiGeneration !== undefined && expectedUiGeneration !== uiGeneration) {
+        throw {
+          reason: "uiGenerationConflict",
+          details: { expectedUiGeneration, currentUiGeneration: uiGeneration },
+        };
+      }
+      const artifact = await visualControl.captureDisplayScreenshot(connection);
+      // The scanout does not identify a desktop measurement sequence.
+      return { requestId, result: { revision, uiGeneration, artifact, target } };
+    }
     const settled = trayTarget
       ? await settleTrayScreenshot(ctx)
       : await visualControl.settle(request.params.target, {

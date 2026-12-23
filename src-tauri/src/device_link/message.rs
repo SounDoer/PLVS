@@ -32,6 +32,8 @@ pub mod kind {
   pub const FIRMWARE_UPDATE: u64 = 16;
   pub const FIRMWARE_UPDATE_RESULT: u64 = 17;
   pub const STATS_SCROLL: u64 = 18;
+  pub const SCREENSHOT: u64 = 19;
+  pub const SCREENSHOT_CHUNK: u64 = 20;
 }
 
 /// Bytes of rows (and palette) per PanelRows message, within the 4 KB frame limit.
@@ -61,6 +63,8 @@ pub struct Envelope {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hello {
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub screenshot: Option<bool>,
   pub protocol: u64,
   pub firmware: String,
   pub model: String,
@@ -806,6 +810,11 @@ impl Hello {
 
 pub fn parse_hello(body: &Value) -> Hello {
   Hello {
+    screenshot: field(body, 28).and_then(Value::as_bool).filter(|enabled| {
+      *enabled
+        && field(body, 2).and_then(Value::as_text) == Some("guition-p4-7")
+        && uints(field(body, 4)) == Some([1024, 600])
+    }),
     reset_reason: uint(field(body, 23)),
     protocol: uint(field(body, 0)).unwrap_or(0),
     firmware: text(field(body, 1)),

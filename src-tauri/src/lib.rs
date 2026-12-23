@@ -422,6 +422,7 @@ pub fn run() {
       agent_control::toggle::set_agent_control_enabled,
       visual_capture::visual_capture_capabilities,
       visual_capture::visual_capture_screenshot,
+      visual_capture::visual_capture_display,
       visual_capture::visual_reveal_window,
       visual_capture::visual_recording_start,
       visual_capture::visual_recording_inspect,

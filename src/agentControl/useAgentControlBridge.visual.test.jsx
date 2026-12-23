@@ -79,6 +79,53 @@ describe("useAgentControlBridge", () => {
       expect(after.result.revision).toBe(0);
     });
 
+    it("captures only a negotiated display on the observed connection without revealing a window", async () => {
+      const target = { kind: "hardwareDisplay" };
+      const status = {
+        state: "connected",
+        connectionId: 42,
+        hello: { screenshot: false },
+        trialId: null,
+      };
+      const captureDisplayScreenshot = vi.fn().mockResolvedValue({ width: 1024, height: 600 });
+      const visual = visualControl({
+        getDeviceLinkInfo: async () => ({ status }),
+        captureDisplayScreenshot,
+      });
+      visual.platformCapabilities.screenshot.targets.push(target.kind);
+      mount({ agentVisual: visual });
+      await waitUntilReady();
+      const shot = (params, id) => send(request("visual.screenshot", { target, ...params }, id));
+      const old = await send(request("visual.describe", {}, "old-description"));
+      expect(old.result.runtime.availableScreenshotTargets).not.toContain(target.kind);
+      expect((await shot({}, "old")).error.data.reason).toBe("targetUnavailable");
+      status.hello.screenshot = true;
+      status.trialId = "pending";
+      expect((await shot({}, "trial")).error.data.reason).toBe("targetUnavailable");
+      status.trialId = null;
+      const description = await send(request("visual.describe", {}, "supported"));
+      expect(description.result.runtime.availableScreenshotTargets).toContain(target.kind);
+      expect((await shot({ expectedRevision: 8 }, "stale")).error.data.reason).toBe(
+        "revisionConflict"
+      );
+      expect((await shot({ expectedUiGeneration: 8 }, "stale-ui")).error.data.reason).toBe(
+        "uiGenerationConflict"
+      );
+      expect(captureDisplayScreenshot).not.toHaveBeenCalled();
+      expect((await shot({ expectedRevision: 0 }, "ok")).result).toMatchObject({
+        target,
+        artifact: { width: 1024, height: 600 },
+      });
+      expect(captureDisplayScreenshot).toHaveBeenCalledWith(42);
+      status.state = "disconnected";
+      const disconnected = await send(request("visual.describe", {}, "disconnected"));
+      expect(disconnected.result.runtime.availableScreenshotTargets).not.toContain(target.kind);
+      expect((await shot({}, "lost")).error.data.reason).toBe("targetUnavailable");
+      expect(captureDisplayScreenshot).toHaveBeenCalledTimes(1);
+      expect(visual.settle).not.toHaveBeenCalled();
+      expect(visual.captureScreenshot).not.toHaveBeenCalled();
+    });
+
     it("rejects a currently unavailable semantic target before settlement", async () => {
       const visual = visualControl({
         getRuntime: () => ({

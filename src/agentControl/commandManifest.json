@@ -8507,7 +8507,7 @@
       "id": "visual.screenshot",
       "family": "visual",
       "path": ["visual", "screenshot"],
-      "usage": "plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray> | --target-id <target-id>> [--panel-id <panel-id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file> --json",
+      "usage": "plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <panel-id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file> --json",
       "summary": "Capture a PLVS surface screenshot.",
       "execution": "runningApp",
       "operation": "action",
@@ -8533,7 +8533,8 @@
               "dock-editor",
               "dock-update",
               "dock-settings",
-              "tray"
+              "tray",
+              "hardware-display"
             ]
           },
           "mapsTo": "target.kind"

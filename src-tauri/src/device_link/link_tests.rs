@@ -116,6 +116,97 @@ struct Rig {
   conn: Option<u64>,
 }
 
+#[test]
+fn display_shot_requires_a_matching_hello_and_an_unbroken_frame() {
+  let ask = |rig: &Rig| {
+    let (result, rx) = mpsc::channel();
+    rig
+      .commands
+      .send(Command::Screenshot {
+        connection_id: rig.conn.unwrap(),
+        deadline: Instant::now() + Duration::from_secs(5),
+        result,
+      })
+      .unwrap();
+    rx
+  };
+  let hello = |model: &str, width, height, enabled| {
+    vec![
+      (2, Value::Text(model.into())),
+      (4, Value::Array(vec![int(width), int(height)])),
+      (28, Value::Bool(enabled)),
+    ]
+  };
+  for fields in [
+    vec![],
+    hello("guition-p4-7", 1024, 600, false),
+    hello("guition-p4-7", 600, 1024, true),
+    hello("guition-p4-10", 1024, 600, true),
+  ] {
+    let mut unsupported = Rig::connected(fields);
+    let refused = ask(&unsupported);
+    assert!(unsupported.tick().is_empty());
+    assert!(refused.try_recv().unwrap().is_err());
+  }
+
+  let mut rig = Rig::connected(hello("guition-p4-7", 1024, 600, true));
+  let rx = ask(&rig);
+  let sent = rig.tick();
+  assert_eq!(kinds(&sent), [kind::SCREENSHOT]);
+  let chunk = |seq, offset, byte| {
+    int_map(vec![
+      (0, int(seq)),
+      (1, int(offset)),
+      (2, Value::Bytes(vec![byte; 3072])),
+    ])
+  };
+  let request = sent[0].seq;
+  rig.say(kind::SCREENSHOT_CHUNK, chunk(request + 1, 0, 55));
+  rig.tick();
+  rig.say(kind::SCREENSHOT_CHUNK, chunk(request, 3072, 1));
+  rig.tick();
+  assert!(rx.try_recv().unwrap().is_err());
+
+  let timed_out = ask(&rig);
+  assert_eq!(kinds(&rig.tick()), [kind::SCREENSHOT]);
+  rig.session.screenshot.as_mut().unwrap().deadline = Instant::now();
+  rig.tick();
+  assert_eq!(timed_out.try_recv(), Err(mpsc::TryRecvError::Disconnected));
+
+  let rx = ask(&rig);
+  let request = rig.tick()[0].seq;
+  for i in 0..400 {
+    rig.say(kind::SCREENSHOT_CHUNK, chunk(request, 3072 * i, i as u8));
+    if i == 20 {
+      rig.idle(250);
+    }
+    let sent = rig.tick();
+    if i == 20 {
+      assert_eq!(kinds(&sent), [kind::KEEP_ALIVE]);
+    }
+  }
+  let frame = rx.try_recv().unwrap().unwrap();
+  assert_eq!(frame.len(), 1_228_800);
+  for (i, bytes) in frame.as_chunks::<3072>().0.iter().enumerate() {
+    assert!(bytes.iter().all(|&byte| byte == i as u8));
+  }
+
+  let interrupted = ask(&rig);
+  let request = rig.tick()[0].seq;
+  rig.say(kind::SCREENSHOT_CHUNK, chunk(request, 0, 77));
+  rig.tick();
+  rig.later(500);
+  rig.hello(vec![]);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  assert_eq!(
+    interrupted.try_recv(),
+    Err(mpsc::TryRecvError::Disconnected)
+  );
+  let refused = ask(&rig);
+  assert!(rig.tick().is_empty());
+  assert!(refused.try_recv().unwrap().is_err());
+}
+
 impl Rig {
   fn new() -> Self {
     let cable = Arc::new(Mutex::new(Cable::default()));

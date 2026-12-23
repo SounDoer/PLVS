@@ -107,6 +107,7 @@ hound = { version = "3.5.1", optional = true }
 # examples disagree, so upgrades are deliberate.
 rmcp = { version = "=3.15.0", default-features = false, features = ["server", "base64", "transport-io"] }
 tokio = { version = "1", features = ["rt", "macros", "time", "io-std"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
 # The MCP adapter saves CSV and recording outputs to the user's Downloads folder by default.
 dirs = "7"
@@ -123,7 +124,6 @@ window-vibrancy = "0.8"
 [target.'cfg(target_os = "linux")'.dependencies]
 cairo-rs = { version = "0.22.11", features = ["png"] }
 cpal = { version = "0.18.1", features = ["pulseaudio"] }
-image = { version = "0.25", default-features = false, features = ["png"] }
 libpulse-binding = "2.30"
 pulseaudio = "0.3"
 futures = "0.3"
@@ -132,7 +132,6 @@ webkit2gtk = { version = "3", features = ["v2_40"] }
 gtk = "0.19"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-image = { version = "0.25", default-features = false, features = ["png"] }
 infer = "0.22"
 webview2-com = "0.39.1"
 windows-capture = "2.0.1"

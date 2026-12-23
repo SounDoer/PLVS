@@ -281,7 +281,7 @@ each call.",
     tool(
       ToolKind::Screenshot,
       "Capture a PLVS surface as an image. params.target defaults to {\"kind\":\"main\"}; see \
-plvs_describe visual.screenshot for panels and Dock surfaces.",
+plvs_describe visual.screenshot for panels and Dock surfaces. Use target kind hardwareDisplay only when visual.describe lists it in runtime.availableScreenshotTargets.",
       schema(json!({
         "type": "object",
         "properties": {

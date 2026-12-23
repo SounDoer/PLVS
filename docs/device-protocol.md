@@ -109,6 +109,8 @@ one another on their way to the link.
 | 16   | FirmwareUpdate       | PLVS → display | One operation of a user-confirmed application update                                 |
 | 17   | FirmwareUpdateResult | display → PLVS | Acknowledges a firmware operation on the current connection                          |
 | 18   | StatsScroll          | display → PLVS | Requests a relative position for one Stats panel                                     |
+| 19   | Screenshot           | PLVS → display | Requests one screenshot on the current connection                                    |
+| 20   | ScreenshotChunk      | display → PLVS | A contiguous part of the requested RGB565 frame                                      |
 
 After 1 s without a valid message the display returns to Waiting for PLVS and resumes Hello.
 PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
@@ -143,6 +145,7 @@ side resumes a previous connection.
 | 23  | resetReason         | uint         | Optional ESP-IDF `esp_reset_reason_t` code for the current boot. Older hosts ignore it.                                    |
 | 26  | positionedTimeTicks | bool         | Accepts time labels with explicit positions for all three history panels.                                                  |
 | 27  | approximateStats    | bool         | Renders the Measure estimate mask as an approximation mark.                                                                |
+| 28  | screenshot          | bool         | Optional support for Screenshot on Guition 7 firmware.                                                                     |
 
 PLVS logs the reset reason alongside the frame counters on each connection. The same boot
 can span several USB connections, so a repeated reason alone cannot explain a disconnect.
@@ -814,6 +817,22 @@ The restart can interrupt the last acknowledgement. PLVS verifies success agains
 from the same USB serial and model with the
 expected firmware version. A different version after reconnect is an error. The display
 confirms the new application with its bootloader after the display has initialized and rendered.
+
+### Screenshot and ScreenshotChunk
+
+The connected Workbench sends type 19 with an empty map only on explicit request and only for
+`guition-p4-7` with Hello key 28 true and resolution [1024, 600]. Older hosts ignore
+this capability. Without it, hosts send no requests. There is no automatic capture.
+
+Copy the single scanout buffer once between completed LVGL refreshes. Return 400
+type 20 messages with key 0 the request envelope sequence, key 1 the byte offset
+from zero and key 2 a byte string of 3,072 bytes. Empty data indicates refusal or
+copy failure. Pixels are little-endian RGB565, top row first, left to right, no
+padding. Apply the usual framing and CRC to each message. Status, actions and Live
+traffic continue. The display tries at most one chunk per idle tick for up to 4 s.
+The host accepts one contiguous 1,228,800-byte frame within 5 s on the requesting
+connection. Discard incomplete frames, old requests and transfers interrupted by
+reconnection or firmware update. A retry always requests a fresh frame.
 
 ### DeviceStatus
 

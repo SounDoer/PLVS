@@ -4378,7 +4378,7 @@ Capture a PLVS surface screenshot.
 - Schema references: `visual.target`, `agentControl.revision`
 
 ```text
-plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray> | --target-id <target-id>> [--panel-id <panel-id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file> --json
+plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <panel-id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file> --json
 ```
 
 ### Positionals
@@ -4389,7 +4389,7 @@ None.
 
 | Name | Maps to | Required | Value |
 | --- | --- | --- | --- |
-| `--target` | `target.kind` | no | string; one of "main", "workspace", "panel", "dock-header", "dock-editor", "dock-update", "dock-settings", "tray" |
+| `--target` | `target.kind` | no | string; one of "main", "workspace", "panel", "dock-header", "dock-editor", "dock-update", "dock-settings", "tray", "hardware-display" |
 | `--target-id` | `target.targetId` | no | string |
 | `--panel-id` | `target.panelId` | no | string |
 | `--expected-revision` | `expectedRevision` | no | integer; 0 to inf |

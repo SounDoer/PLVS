@@ -2021,9 +2021,10 @@ fn parse_visual_args(args: &[String]) -> Result<ControlCommand, String> {
     Some("dock-update") => "dockUpdate",
     Some("dock-settings") => "dockSettings",
     Some("tray") => "tray",
+    Some("hardware-display") => "hardwareDisplay",
     Some(value) => {
       return Err(format!(
-        "Unknown visual screenshot target: {value}. Expected main, workspace, panel, dock-header, dock-editor, dock-update, dock-settings, or tray."
+        "Unknown visual screenshot target: {value}. Expected main, workspace, panel, dock-header, dock-editor, dock-update, dock-settings, tray, or hardware-display."
       ))
     }
     None if target_id.is_some() => "named",
@@ -10640,6 +10641,7 @@ mod tests {
       ("dock-update", "dockUpdate"),
       ("dock-settings", "dockSettings"),
       ("tray", "tray"),
+      ("hardware-display", "hardwareDisplay"),
     ] {
       let command = parse_control_args(&args(&[
         "visual",

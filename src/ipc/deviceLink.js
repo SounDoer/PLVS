@@ -18,6 +18,10 @@ export async function getDeviceLinkInfo() {
   return invoke("device_link_info");
 }
 
+export function captureDisplayScreenshot(connectionId) {
+  return invoke("visual_capture_display", { connectionId });
+}
+
 /**
  * The possible displays plugged in, listed without opening their ports: `id` is the USB serial
  * number (null when the board reports none). The USB descriptor supplies the model when known.

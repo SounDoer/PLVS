@@ -335,6 +335,7 @@ describe("normalizeAgentControlRequest", () => {
     it.each([
       [{ kind: "main" }],
       [{ kind: "workspace" }],
+      [{ kind: "hardwareDisplay" }],
       [{ kind: "panel", panelId: "spectrum-2" }],
       [{ kind: "dockHeader" }],
       [{ kind: "dockEditor" }],

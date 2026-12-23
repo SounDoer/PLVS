@@ -45,6 +45,7 @@ describe("visual control contract", () => {
       "dockUpdate",
       "dockSettings",
       "tray",
+      "hardwareDisplay",
     ]);
     expect(VISUAL_RECORDING_TARGET_KINDS).toEqual(["main", "workspace", "dock"]);
     expect(VISUAL_AUDIO_SOURCES).toEqual(["none", "measuredSource"]);

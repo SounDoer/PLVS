@@ -155,6 +155,11 @@ struct SentConfig {
 
 pub enum Command {
   Send(u64, Outgoing),
+  Screenshot {
+    connection_id: u64,
+    deadline: Instant,
+    result: Sender<Result<Vec<u8>, String>>,
+  },
   ScreenPower {
     connection_id: u64,
     on: bool,
@@ -647,7 +652,16 @@ impl PolarStream {
   }
 }
 
+struct Screenshot {
+  request: u64,
+  deadline: Instant,
+  bytes: Vec<u8>,
+  result: Sender<Result<Vec<u8>, String>>,
+}
+
 struct Session {
+  screenshot: Option<Screenshot>,
+  supports_screenshot: bool,
   port: Box<dyn Wire>,
   port_name: String,
   serial: String,
@@ -708,6 +722,8 @@ impl Session {
     recorder: Recorder,
   ) -> Self {
     Session {
+      screenshot: None,
+      supports_screenshot: false,
       port,
       port_name,
       serial,
@@ -785,6 +801,7 @@ impl Session {
       }
       if hello.protocol != message::PROTOCOL_VERSION {
         self.conn = None;
+        self.screenshot = None;
         self.handshake_deadline = Some(Instant::now() + DEVICE_TIMEOUT);
         self.write(
           kind::INCOMPATIBLE,
@@ -818,6 +835,8 @@ impl Session {
       let conn = connection_id();
       self.conn = Some(conn);
       self.seq = 0;
+      self.screenshot = None;
+      self.supports_screenshot = hello.screenshot == Some(true);
       self.firmware_pending = None;
       self.firmware_paused = false;
       self.firmware_reconnect = false;
@@ -863,6 +882,31 @@ impl Session {
     }
     self.last_received = Instant::now();
     match envelope.kind {
+      kind::SCREENSHOT_CHUNK => {
+        if let Some(mut shot) = self.screenshot.take() {
+          let body = &envelope.body;
+          if message::uint(message::field(body, 0)) != Some(shot.request) {
+            self.screenshot = Some(shot);
+            return Ok(());
+          }
+          let offset = message::uint(message::field(body, 1));
+          let data = message::field(body, 2).and_then(ciborium::Value::as_bytes);
+          if let Some(bytes) =
+            data.filter(|bytes| bytes.len() == 3072 && offset == Some(shot.bytes.len() as u64))
+          {
+            shot.bytes.extend_from_slice(bytes);
+            if shot.bytes.len() == super::SCREEN_BYTES {
+              let _ = shot.result.send(Ok(shot.bytes));
+            } else {
+              self.screenshot = Some(shot);
+            }
+          } else {
+            let _ = shot
+              .result
+              .send(Err("Invalid or refused display screenshot.".into()));
+          }
+        }
+      }
       kind::FIRMWARE_UPDATE_RESULT => {
         let request = message::uint(message::field(&envelope.body, 0));
         if self
@@ -1485,6 +1529,13 @@ impl Session {
   fn tick(&mut self, commands: &Receiver<Command>, sink: &dyn Sink) -> Result<bool, String> {
     let mut buffer = [0u8; 4096];
     let start = Instant::now();
+    if self
+      .screenshot
+      .as_ref()
+      .is_some_and(|s| start >= s.deadline)
+    {
+      self.screenshot = None;
+    }
     match self.port.read(&mut buffer) {
       Ok(0) => {}
       Ok(n) => {
@@ -1504,6 +1555,32 @@ impl Session {
           self.send(outgoing)?
         }
         Ok(Command::Send(..)) => {}
+        Ok(Command::Screenshot {
+          connection_id,
+          deadline,
+          result,
+        }) => {
+          if self.conn != Some(connection_id)
+            || !self.supports_screenshot
+            || self.firmware_paused
+            || self.screenshot.is_some()
+            || Instant::now() >= deadline
+            || self
+              .trial
+              .as_ref()
+              .is_some_and(|trial| !trial.accepts_actions())
+          {
+            let _ = result.send(Err("Display screenshot unavailable.".into()));
+          } else {
+            self.screenshot = Some(Screenshot {
+              request: self.seq,
+              deadline,
+              bytes: Vec::with_capacity(super::SCREEN_BYTES),
+              result,
+            });
+            self.write(kind::SCREENSHOT, self.conn, ciborium::Value::Map(vec![]))?;
+          }
+        }
         Ok(Command::ScreenPower { connection_id, on }) => {
           if self.conn == Some(connection_id) && !self.firmware_paused {
             self.write(
@@ -1524,6 +1601,7 @@ impl Session {
           } else if self.firmware_pending.is_some() && operation != 4 {
             let _ = result.send(Err("A firmware request is already pending.".into()));
           } else {
+            self.screenshot = None;
             self.firmware_paused = true;
             self.firmware_pending = Some((self.seq, result));
             self.write(kind::FIRMWARE_UPDATE, Some(connection_id), body)?;
@@ -1575,6 +1653,7 @@ impl Session {
       if self.last_received.elapsed() > DEVICE_TIMEOUT {
         log::info!("device link: no message from the display for {DEVICE_TIMEOUT:?}");
         self.conn = None;
+        self.screenshot = None;
         self.handshake_deadline = Some(asked + DEVICE_TIMEOUT);
         self.firmware_pending = None;
         self.recorder.add("silent", json!({}));
@@ -1605,8 +1684,12 @@ fn wait(commands: &Receiver<Command>, duration: Duration) -> bool {
       Ok(Command::Firmware { result, .. }) => {
         let _ = result.send(Err("The Hardware Display is reconnecting.".into()));
       }
-      Ok(Command::Send(..) | Command::ScreenPower { .. } | Command::ResumeAfterFirmware { .. }) => {
-      }
+      Ok(
+        Command::Send(..)
+        | Command::Screenshot { .. }
+        | Command::ScreenPower { .. }
+        | Command::ResumeAfterFirmware { .. },
+      ) => {}
       Ok(Command::Stop) | Err(RecvTimeoutError::Disconnected) => return false,
       Err(RecvTimeoutError::Timeout) => return true,
     }

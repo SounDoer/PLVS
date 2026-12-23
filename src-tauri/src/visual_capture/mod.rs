@@ -104,6 +104,15 @@ impl From<CaptureError> for NativeCaptureError {
 }
 
 fn platform_capabilities() -> PlatformCapabilities {
+  let mut capabilities = window_capabilities();
+  // The connected Workbench further narrows this list using the display's Hello.
+  if crate::device_link::AVAILABLE && capabilities.screenshot.available {
+    capabilities.screenshot.targets.push("hardwareDisplay");
+  }
+  capabilities
+}
+
+fn window_capabilities() -> PlatformCapabilities {
   #[cfg(target_os = "windows")]
   {
     WindowsPlatform.capabilities()
@@ -141,6 +150,68 @@ pub fn visual_reveal_window(
     return Err("Only the main PLVS window can be revealed for capture.".to_string());
   }
   crate::window_reveal::reveal_without_focus(&window, raise.unwrap_or(true))
+}
+
+fn display_rgb(bytes: &[u8]) -> Vec<u8> {
+  bytes
+    .as_chunks::<2>()
+    .0
+    .iter()
+    .flat_map(|pair| {
+      let pixel = u16::from_le_bytes(*pair);
+      let r = (pixel >> 11) as u8;
+      let g = ((pixel >> 5) & 63) as u8;
+      let b = (pixel & 31) as u8;
+      [
+        (r << 3) | (r >> 2),
+        (g << 2) | (g >> 4),
+        (b << 3) | (b >> 2),
+      ]
+    })
+    .collect()
+}
+
+#[tauri::command]
+pub async fn visual_capture_display(
+  app: AppHandle,
+  artifact_store: State<'_, Result<ArtifactStore, String>>,
+  capture_state: State<'_, ScreenshotCaptureState>,
+  connection_id: u64,
+) -> Result<ArtifactMetadata, NativeCaptureError> {
+  use tauri::Manager;
+  let _permit = capture_state.acquire()?;
+  let store = artifact_store
+    .inner()
+    .as_ref()
+    .map_err(|_| {
+      NativeCaptureError::artifact("The visual capture staging directory is unavailable.")
+    })?
+    .clone();
+  let pending = store.begin(ArtifactKind::Screenshot).map_err(|_| {
+    NativeCaptureError::artifact("The screenshot staging file could not be created.")
+  })?;
+  let pending = tauri::async_runtime::spawn_blocking(move || {
+    let bytes = app
+      .state::<crate::device_link::DeviceLinkState>()
+      .screenshot(connection_id)
+      .map_err(|e| NativeCaptureError::new("captureFailed", e))?;
+    image::save_buffer_with_format(
+      pending.path(),
+      &display_rgb(&bytes),
+      1024,
+      600,
+      image::ColorType::Rgb8,
+      image::ImageFormat::Png,
+    )
+    .map_err(|e| NativeCaptureError::artifact(e.to_string()))?;
+    Ok::<_, NativeCaptureError>(pending)
+  })
+  .await
+  .map_err(|e| NativeCaptureError::new("captureFailed", e.to_string()))??;
+  store
+    .publish(pending, 1024, 600, SystemTime::now())
+    .await
+    .map_err(|_| NativeCaptureError::artifact("The screenshot artifact could not be published."))
 }
 
 #[tauri::command]
@@ -682,6 +753,14 @@ mod tests {
   use super::*;
 
   #[test]
+  fn display_preserves_rgb565_primaries_and_bit_replication() {
+    assert_eq!(
+      display_rgb(&[0, 248, 224, 7, 31, 0, 16, 132]),
+      [255, 0, 0, 0, 255, 0, 0, 0, 255, 132, 130, 132]
+    );
+  }
+
+  #[test]
   fn capture_permit_enforces_one_active_screenshot_and_releases_on_drop() {
     let state = ScreenshotCaptureState::default();
     let permit = state.acquire().unwrap();
@@ -702,6 +781,11 @@ mod tests {
         target_os = "linux"
       ))
     );
+    assert_eq!(
+      capabilities.screenshot.targets.contains(&"hardwareDisplay"),
+      crate::device_link::AVAILABLE && capabilities.screenshot.available
+    );
+    assert!(!capabilities.recording.targets.contains(&"hardwareDisplay"));
     // Linux recording depends on the host's distribution FFmpeg; its mapping is tested with
     // fixed probe results in `recording::system_ffmpeg`.
     if !cfg!(target_os = "linux") {

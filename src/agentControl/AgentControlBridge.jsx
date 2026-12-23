@@ -1,3 +1,4 @@
+import { captureDisplayScreenshot, getDeviceLinkInfo } from "../ipc/deviceLink.js";
 import { hardwarePresetPatch } from "../deviceLink/hardwarePreset.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { useCallback, useMemo, useRef } from "react";
@@ -895,6 +896,8 @@ export function AgentControlBridge() {
             updateVisualRecordingRenderState({ recordingId, rendering }).catch(() => undefined),
         }),
       captureScreenshot: captureVisualScreenshot,
+      captureDisplayScreenshot,
+      getDeviceLinkInfo,
       startRecording: startVisualRecording,
       inspectRecording: inspectVisualRecording,
       stopRecording: stopVisualRecording,

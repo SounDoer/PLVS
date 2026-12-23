@@ -493,10 +493,23 @@ Theme-only history, and the Cancel/discard workflow.
 Visual Capture saves the actual rendered pixels of the running app. To crop a visible main-window
 control or region, use
 `visual screenshot --target-id <id> --out <file> --json` with an ID from `ui targets`.
+
+To capture a Hardware Display, run `plvs-cli visual describe --json` on the Workbench
+driving it. When `runtime.availableScreenshotTargets` includes `hardwareDisplay`, run
+`plvs-cli visual screenshot --target hardware-display --out board.png --json`.
+This saves the Guition 7’s 1024 × 600 frame as a lossless PNG over the existing link.
+The same target is available through MCP with `params.target.kind` set to `hardwareDisplay`.
+
+Hardware Display is currently available in dev and preview builds. With no compatible
+connection or older firmware, the command returns `targetUnavailable`. It never opens a
+port or changes the display selection. Capture `--target workspace` separately for
+comparison. Live may advance between captures. A still image cannot measure physical
+brightness or motion quality.
+
 Dock accessory screenshots capture the complete visible client area, including when the screen
 constrains the editor's size.
 Agent Control never takes keyboard focus from the app you are using. When PLVS is covered, or
-minimized on macOS, a screenshot raises it into view without activating it; a recording restores a
+minimized on macOS, a window screenshot raises it into view without activating it; a recording restores a
 minimized window wherever the system allows it (not under Wayland). A hidden window reports `windowHidden` until `window show`. If you cover
 or minimize PLVS during a main-window or workspace recording, PLVS leaves the window in place.
 The recording repeats the last frame until new frames arrive. The agent can find the pause and
@@ -508,7 +521,7 @@ desktop visible behind transparent surfaces:
 
 ```powershell
 plvs-cli visual describe --json
-plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray> | --target-id <target-id>> [--panel-id <id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file.png> --json
+plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file.png> --json
 plvs-cli visual recording start --target <main|workspace|dock> [--audio <none|measured-source>] [--cursor <none|visible>] [--indicator <visible|hidden>] [--fps <15|30|60>] [--max-duration-seconds <1..1800>] [--expected-revision <n>] --json
 plvs-cli visual recording inspect <recording-id> --json
 plvs-cli visual recording wait <recording-id> [--timeout-ms <100..300000>] [--out <file.mp4>] --json

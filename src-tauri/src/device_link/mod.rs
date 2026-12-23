@@ -463,6 +463,32 @@ pub fn device_link_send(connection_id: u64, message: Outgoing, state: State<'_, 
   }
 }
 
+pub(crate) const SCREEN_BYTES: usize = 1024 * 600 * 2;
+
+impl DeviceLinkState {
+  pub(crate) fn screenshot(&self, connection_id: u64) -> Result<Vec<u8>, String> {
+    ensure_available()?;
+    let timeout = Duration::from_secs(5);
+    let (result, reply) = mpsc::channel();
+    self
+      .running
+      .lock()
+      .map_err(|e| e.to_string())?
+      .as_ref()
+      .ok_or("No connected Hardware Display.")?
+      .commands
+      .send(Command::Screenshot {
+        connection_id,
+        deadline: std::time::Instant::now() + timeout,
+        result,
+      })
+      .map_err(|_| "The Hardware Display disconnected.")?;
+    reply
+      .recv_timeout(timeout)
+      .map_err(|_| "The display screenshot did not complete.")?
+  }
+}
+
 /// Change the screen power for the connection the UI observed, and wait for the device's state.
 /// Requests from an earlier connection cannot affect the display after a reconnect or handover.
 #[tauri::command]
