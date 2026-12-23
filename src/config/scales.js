@@ -281,8 +281,6 @@ const DB_NICE_STEPS = [1, 2, 3, 6, 12, 24, 48, 96];
  */
 const FREQ_NICE_TIERS = [
   [1, 2, 5],
-  [1, 2, 3, 5],
-  [1, 1.5, 2, 3, 5, 7],
   [1, 1.25, 1.6, 2, 2.5, 3.15, 4, 5, 6.3, 8],
 ];
 
@@ -385,55 +383,47 @@ export function buildAdaptiveFreqTicks(minHz, maxHz, axisPx = 500, { wholeKilo =
     wholeKilo && maxHz > WHOLE_KILO_FROM_HZ
       ? [...FREQ_NICE_TIERS, WHOLE_KILO_TIER]
       : FREQ_NICE_TIERS;
-  const candidates = (/** @type {number[]} */ tier) => {
-    const freqs = niceFreqsInRange(tier, minHz, maxHz);
-    if (tier === WHOLE_KILO_TIER) {
-      // Filling the upper octave must not replace candidates below the whole-kilohertz threshold.
-      const lower = niceFreqsInRange(FREQ_NICE_TIERS.at(-1), minHz, maxHz).filter(
-        (f) => f < WHOLE_KILO_FROM_HZ
-      );
-      return [...lower, ...freqs.filter((f) => f >= WHOLE_KILO_FROM_HZ)];
-    }
-    return wholeKilo ? freqs.filter(fitsWholeKilo) : freqs;
-  };
-  const endLabel = (/** @type {number} */ hz) =>
-    wholeKilo && !fitsWholeKilo(hz) ? "" : formatFreqLabel(hz);
-  // Only range ends that carry a label count towards the density.
-  const namedEnds = [minHz, maxHz].filter((hz) => endLabel(hz) !== "").length;
-  // Pick the coarsest tier that reaches the desired density; fall through to the finest otherwise.
-  let chosen = candidates(tiers[0]);
+  const ends = [minHz, maxHz].map((v) => ({
+    v,
+    lb: wholeKilo && !fitsWholeKilo(v) ? "" : formatFreqLabel(v),
+  }));
+  const ticks = [...ends];
+  // Rank in log space independently of pixel length. Reserve the positions
+  // of higher priority labels even before they fit, so resizing can only
+  // add labels. Unnamed ends pin the range without taking label space.
+  const labels = new Set(ends.map((t) => t.lb).filter(Boolean));
+  const anchors = ends.filter((t) => t.lb).map((t) => rangedFreqToYFrac(t.v, minHz, maxHz));
   for (const tier of tiers) {
-    chosen = candidates(tier);
-    if (chosen.length + namedEnds >= minDesired) break;
+    const candidates = niceFreqsInRange(tier, minHz, maxHz)
+      .filter((v) =>
+        tier === WHOLE_KILO_TIER ? v >= WHOLE_KILO_FROM_HZ : !wholeKilo || fitsWholeKilo(v)
+      )
+      .map((v) => ({ v, lb: formatFreqLabel(v), pos: rangedFreqToYFrac(v, minHz, maxHz) }))
+      .filter((t) => !labels.has(t.lb))
+      .map((t) => ({
+        ...t,
+        gap: anchors.reduce((gap, a) => Math.min(gap, Math.abs(a - t.pos)), 1),
+      }));
+    while (candidates.length) {
+      let best = 0,
+        clearance = -1;
+      for (let i = 0; i < candidates.length; i++) {
+        const distance = candidates[i].gap;
+        if (distance > clearance + 1e-12) {
+          best = i;
+          clearance = distance;
+        }
+      }
+      const [{ v, lb, pos }] = candidates.splice(best, 1);
+      if (labels.has(lb)) continue;
+      for (const t of candidates) t.gap = Math.min(t.gap, Math.abs(t.pos - pos));
+      anchors.push(pos);
+      labels.add(lb);
+      if (clearance * axisPx >= ADAPTIVE_TICK_MIN_GAP_PX) ticks.push({ v, lb });
+    }
+    if (labels.size >= minDesired) break;
   }
-  const ticks = [
-    { v: minHz, lb: endLabel(minHz) },
-    ...chosen.map((f) => ({ v: f, lb: formatFreqLabel(f) })),
-    { v: maxHz, lb: endLabel(maxHz) },
-  ].sort((a, b) => a.v - b.v);
-  const spaced = filterTicksByPixelGap(
-    ticks,
-    axisPx,
-    (tick) => rangedFreqToYFrac(tick.v, minHz, maxHz) * axisPx
-  );
-  return dedupeAdjacentLabels(spaced);
-}
-
-/**
- * Drops interior ticks whose formatted label repeats a neighbour (both endpoints kept).
- * Narrow log ranges produce more pixel slots than distinct round labels, which otherwise
- * renders runs like "1k, 1k, 1.1k, 1.1k"; collapse those to one tick per label.
- */
-function dedupeAdjacentLabels(ticks) {
-  if (ticks.length <= 2) return ticks;
-  const kept = [ticks[0]];
-  for (const tick of ticks.slice(1, -1)) {
-    if (tick.lb !== kept.at(-1).lb) kept.push(tick);
-  }
-  const last = ticks.at(-1);
-  while (kept.length > 1 && kept.at(-1).lb === last.lb) kept.pop();
-  kept.push(last);
-  return kept;
+  return ticks.sort((a, b) => a.v - b.v);
 }
 
 /**

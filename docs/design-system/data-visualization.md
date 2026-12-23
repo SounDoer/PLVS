@@ -17,6 +17,11 @@ Use proportional Inter S and Tertiary for resting numeric ticks, including the d
 update text measurement, axis reserves and native geometry together. Check the same
 signal at full width and at the narrowest supported size.
 
+For adaptive 2D frequency axes, rank labels by their distance from higher-priority
+labels in log space. Keep named endpoints and prefer the 1–2–5 series. Reserve
+24px between interior labels and their neighbours. A longer axis may add labels
+without replacing earlier ones. Unlabelled endpoints take no label space.
+
 Leave 4px between ticks and plot. Prefer steps of 6 and 12 dB (6 LU for a 30 LU range) and adjust to available length. Keep the regular zero-based scale independent of the reference. See [panel alignment](layout.md#workspace-and-panels).
 
 Use the full selected duration for Live time rails, even with partial history. Apply the same time scale within the frozen range for Snapshot. Place point samples by timestamp and waveform blocks by their time bounds. Time rails choose natural time steps from the usable length. Place each label at its timestamp, including irregular file rows. Split complete vertical times into unit lines. Reduce density to preserve complete values.

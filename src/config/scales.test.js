@@ -218,6 +218,27 @@ describe("adaptive tick builders", () => {
     expect(tall.length).toBeGreaterThan(short.length);
   });
 
+  it("adds frequency labels without replacing earlier ones when the axis grows", () => {
+    for (const [min, max] of [
+      [20, 20000],
+      [5000, 20000],
+      [9300, 18700],
+      [211, 423],
+    ]) {
+      for (const wholeKilo of [true, false]) {
+        let previous = [];
+        for (let px = 60; px <= 1000; px++) {
+          const ticks = buildAdaptiveFreqTicks(min, max, px, { wholeKilo }).filter((t) => t.lb);
+          const labels = new Map(ticks.map((t) => [t.v, t.lb]));
+          if (previous.some((t) => labels.get(t.v) !== t.lb))
+            throw new Error(`Lost label at ${px}px in ${min}-${max}`);
+          previous = ticks;
+        }
+        expect(previous.length).toBeGreaterThan(2);
+      }
+    }
+  });
+
   it("keeps reduced frequency ticks spread out on a short log axis", () => {
     const ticks = buildAdaptiveFreqTicks(20, 20000, 160);
 

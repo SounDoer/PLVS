@@ -27,6 +27,8 @@ explains each metric through its own hover tip.
 
 Range settings show the unit once after the values. Time Range uses seconds even when axis
 labels show minutes. Frequency Range uses Hz even when the axis abbreviates thousands.
+At a fixed frequency range and orientation, growing the 2D axis adds labels as space
+allows and keeps the existing ones in place at their frequencies.
 
 Single-choice settings open floating dropdown menus, like System Settings, without moving the
 rows below them. Use the arrow keys to navigate, Enter to select, or Escape to dismiss the menu.
