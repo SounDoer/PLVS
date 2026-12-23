@@ -767,8 +767,10 @@ asynchronous history reads hold delivery credit.
   prefix, use the pinned sequence to request just the missing tail. No later
   Live frame is needed to expose the gap. Append recovered rows only to the
   review index and ignore overlap with Live or Stop delivery. Use the reader's
-  pair selection while the Snapshot waits, including when Stop supplies the
-  missing row first. A delayed Live tick still updates Polar Level
+  pair selection for observations after attachment while the Snapshot waits,
+  including when Stop supplies the missing row first. Rows already stored at
+  attachment keep their recorded labels throughout a multi-page replay.
+  A delayed Live tick still updates Polar Level
   with its own samples, excluding future rows already in the index. Both paths
   require the last stored sequence, since writer progress can include losses.
   A gap in the archive, trimmed prefix, competing Live repair or already advanced index

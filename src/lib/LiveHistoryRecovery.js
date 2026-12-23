@@ -12,8 +12,11 @@ export class LiveHistoryRecovery {
     this.joining = false;
     this.read = read;
     this.lastMeterSequence = 0;
+    this.attachedThrough = 0;
     this.append = (item, sequence = item.frame.historySequence) => {
-      append(item);
+      // Rows already stored at attachment predate this display's selection,
+      // even when a Snapshot starts partway through replaying those pages.
+      append(item, this.onAppend != null && sequence > this.attachedThrough);
       if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
       this.onAppend?.(sequence);
     };
@@ -27,6 +30,7 @@ export class LiveHistoryRecovery {
   reset() {
     this.onAppend?.(null);
     this.lastMeterSequence = 0;
+    this.attachedThrough = 0;
     this.joining = false;
     this.pending = null;
     this.reading = null;
@@ -34,10 +38,6 @@ export class LiveHistoryRecovery {
     this.last = 0;
     this.context = null;
     this.generation = null;
-  }
-
-  get awaitingSnapshot() {
-    return this.onAppend != null;
   }
 
   // The Snapshot reply can overtake the same observation on the Live channel.
@@ -99,6 +99,7 @@ export class LiveHistoryRecovery {
   prime(generation, through, context) {
     if (this.generation != null || !through) return;
     this.generation = generation;
+    this.attachedThrough = through;
     this.context = context;
     this.joining = true;
     this.pending = [];
@@ -107,9 +108,10 @@ export class LiveHistoryRecovery {
 
   // A reloaded stopped reader has no incoming frame to reveal its gap.
   // Rebuild the retained prefix, independently of the selected frozen cut.
-  async restoreStopped(generation, context) {
+  async restoreStopped(generation, context, through) {
     if (this.generation != null || !Number.isSafeInteger(generation)) return false;
     this.generation = generation;
+    this.attachedThrough = through;
     this.context = context;
     await this.readTail(context);
     return this.context === context && this.last > 0;

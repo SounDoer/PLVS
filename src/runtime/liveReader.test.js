@@ -417,6 +417,46 @@ it("keeps the latest Live frame during a long prefix read and stops at the retai
   await r.detach();
 });
 
+it.each([1, null])(
+  "keeps recorded pairs when Snapshot interrupts attachment to stream %s",
+  async (streamId) => {
+    const s = session();
+    s.control({ streamId });
+    const rows = [1, 2, 3, 4].map((n) => {
+      const item = observation(n, n === 4 ? 800 : n * 100);
+      Object.assign(item.frame.loudnessHistTick, { vectorscopePairX: 1, vectorscopePairY: 0 });
+      return item;
+    });
+    s.record(...rows);
+    let release;
+    const r = await openLiveReader({
+      attach: async (...args) => {
+        const client = await s.attach(args[0], args[1], args[2]);
+        client.readGap
+          .mockResolvedValueOnce({ through: 2, rows: rows.slice(0, 2) })
+          .mockImplementationOnce(
+            () =>
+              new Promise((resolve) => {
+                release = resolve;
+              })
+          );
+        return client;
+      },
+      settings: settings(2),
+      publish: vi.fn(),
+    });
+    await vi.waitFor(() => expect(release).toBeTypeOf("function"));
+    s.select(selection(1, 800));
+    release({ through: 4, rows: rows.slice(2) });
+    await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.integrated).toBe(-16));
+    expect(r.read().snapshot.channelMetadata.vectorscopePairLabel).toBe("R/L");
+    expect(
+      Array.from(r.read().intake.getChannelMetadataSnap(), (row) => row.vectorscopePairLabel)
+    ).toEqual(["R/L", "R/L", "R/L", "R/L"]);
+    await r.detach();
+  }
+);
+
 it("restores a stopped reader, keeps the shared selection through rollover and ignores an expired seek", async () => {
   const s = session();
   const first = observation(1);

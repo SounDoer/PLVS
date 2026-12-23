@@ -372,7 +372,13 @@ export async function openLiveReader({
       const stoppedGeneration = generation;
       const tail =
         intake.historyGeneration == null
-          ? intake.restoreStoppedHistory(generation, rate, scalarCapacity, visualCapacity)
+          ? intake.restoreStoppedHistory(
+              generation,
+              rate,
+              scalarCapacity,
+              visualCapacity,
+              history.processedSequence
+            )
           : intake.finishHistory();
       void tail.then(() => {
         if (closed || boundary !== next || stoppedGeneration !== intake.historyGeneration) return;

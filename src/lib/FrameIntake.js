@@ -180,7 +180,7 @@ export class FrameIntake {
                 return readGap({ ...page, stopped: true });
               });
             },
-            (item) => this._appendReview(item),
+            (item, snapshotTail) => this._appendReview(item, snapshotTail),
             () => {
               if (this._joiningLive && !this._recovery.joining) {
                 this._joiningLive = false;
@@ -534,21 +534,18 @@ export class FrameIntake {
     );
   }
 
-  _appendReview({
-    frame,
-    histMaxSamples,
-    visualMaxSamples,
-    defaultSampleRate,
-    metadata,
-    recovered,
-  }) {
+  _appendReview(
+    { frame, histMaxSamples, visualMaxSamples, defaultSampleRate, metadata, recovered },
+    snapshotTail = false
+  ) {
     const offset = recovered ? 0 : (frame.historyOffsetMs ?? 0);
     if (frame.timestampMs + offset < this._historyFloor) return;
     const oldVisual = this._visualTimestamp.offsetMs;
     const oldMeter = this._histTimestamp.offsetMs;
     const prior = this._currentChannelMetadata;
     const marker = this._pendingFrequencyMarker;
-    this._currentChannelMetadata = !recovered && metadata ? metadata : this._recordedLabels(frame);
+    this._currentChannelMetadata =
+      !recovered && metadata ? metadata : this._recordedLabels(frame, snapshotTail);
     if (recovered) this._pendingFrequencyMarker = null;
     this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
     try {
@@ -599,12 +596,12 @@ export class FrameIntake {
     return review;
   }
 
-  _recordedLabels(frame) {
+  _recordedLabels(frame, snapshotTail) {
     const tick = frame.loudnessHistTick;
     if (!tick) return {};
     // A pending Snapshot belongs to this display regardless of whether
     // Stop, a Live repair or the pinned read supplies its missing rows.
-    if (this._recovery?.awaitingSnapshot && this._snapshotPairLabel)
+    if (snapshotTail && this._snapshotPairLabel)
       return {
         ...this._currentChannelMetadata,
         vectorscopePairLabel: this._snapshotPairLabel(frame),
@@ -694,13 +691,23 @@ export class FrameIntake {
     }
   }
 
-  restoreStoppedHistory(generation, defaultSampleRate, histMaxSamples, visualMaxSamples) {
+  restoreStoppedHistory(
+    generation,
+    defaultSampleRate,
+    histMaxSamples,
+    visualMaxSamples,
+    through = 0
+  ) {
     if (!this._recovery || this._historyOff || !histMaxSamples) return Promise.resolve(false);
-    return this._recovery.restoreStopped(generation, {
-      histMaxSamples,
-      visualMaxSamples,
-      defaultSampleRate,
-    });
+    return this._recovery.restoreStopped(
+      generation,
+      {
+        histMaxSamples,
+        visualMaxSamples,
+        defaultSampleRate,
+      },
+      through
+    );
   }
 
   finishHistory() {
