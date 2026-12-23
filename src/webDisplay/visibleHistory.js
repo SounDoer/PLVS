@@ -44,16 +44,30 @@ export function visibleHistory(state, history, panels) {
       file ? count * HIST_SAMPLE_SEC : history.historyMaxWindowSec
     );
     const last = length - 1 - offset;
+    // The partial final interval can expose part of one more Waveform row.
+    const media =
+      file && !blocks?.length && length
+        ? mediaTimeAxisRangeSec(length, offset, width, HIST_SAMPLE_SEC, rows)
+        : null;
     const first = Math.max(0, last - width + 1);
+    const includePrevious =
+      moduleId === "waveform" &&
+      media &&
+      first > 0 &&
+      historyTimestampAt(rows, first - 1) > media.startSec * 1000;
     remember(0);
     remember(length - 1);
     remember(first);
     remember(last);
+    // A sparse receiver needs the preceding checkpoint to identify a partial tail.
+    if (file) remember(last - 1);
     if (moduleId === "waveform" && (controls.waveformFrequencyColor || controls.waveformCentroid)) {
       const visual = history.visualWaveformHist;
       const range = blocks?.length
         ? waveformBlockViewport(blocks, width, offset, sampleMs)
-        : { startMs: historyTimestampAt(rows, first), endMs: historyTimestampAt(rows, last) };
+        : media
+          ? { startMs: media.startSec * 1000, endMs: media.endSec * 1000 }
+          : { startMs: historyTimestampAt(rows, first), endMs: historyTimestampAt(rows, last) };
       if (visual?.length && Number.isFinite(range.startMs) && Number.isFinite(range.endMs)) {
         const { startIdx, endIdx } = inWindowRange(visual, range.startMs, range.endMs);
         const origin = historyStartSequence(visual);
@@ -89,9 +103,8 @@ export function visibleHistory(state, history, panels) {
           : history.getSpectrogramSnapsForKey?.(key);
       if (!slab?.length || !length) continue;
       let window = spectrogramTimeWindow(rows, offset, width, sampleMs);
-      if (file) {
-        const range = mediaTimeAxisRangeSec(length, offset, width, HIST_SAMPLE_SEC, rows);
-        window = { oldestMs: range.startSec * 1000, newestMs: range.endSec * 1000 };
+      if (media) {
+        window = { oldestMs: media.startSec * 1000, newestMs: media.endSec * 1000 };
       } else if (history.running && history.selectedOffset < 0 && offset === 0) {
         window = spectrogramRenderTimeWindow(window, slab, sampleMs);
       }
@@ -133,7 +146,7 @@ export function visibleHistory(state, history, panels) {
         id,
         kind: moduleId,
         source: rows,
-        first: base + first,
+        first: base + first - (includePrevious ? 1 : 0),
         last: base + last,
         read: (seq) => fields(rowAt(rows, seq - base), names),
       });

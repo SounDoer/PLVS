@@ -1,6 +1,5 @@
 import { historyWindowBounds } from "../lib/historyCadence.js";
 import { historyStartSequence, rowAt } from "../lib/historyRow.js";
-import { historyTimestampAt } from "../lib/historyTimestamps.js";
 
 const MAX_WAVEFORM_SUB_SAMPLES_PER_BUCKET = 16;
 
@@ -461,29 +460,6 @@ function projectBlocks(
     fracPhase: startPosition - kStart,
     gaps,
     timestampAtBucket: (column) => Math.min(endMs, startOfBucket(column + 1)),
-  };
-}
-
-// Standard File checkpoints close an interval. Only the last one can be
-// short. Keep coarser histories and fixtures on their own row-based grid.
-export function fileWaveformRange(rows, visibleSamples, offsetSamples, sampleMs) {
-  if (!rows?.length) return null;
-  const count = rows.length - offsetSamples;
-  const endMs = historyTimestampAt(rows, count - 1);
-  const previousMs = (count - 1) * sampleMs;
-  if (
-    !Number.isFinite(endMs) ||
-    endMs <= previousMs ||
-    endMs > previousMs + sampleMs ||
-    (count > 1 &&
-      (historyTimestampAt(rows, 0) !== sampleMs ||
-        historyTimestampAt(rows, count - 2) !== previousMs))
-  )
-    return null;
-  return {
-    startSec: (endMs - visibleSamples * sampleMs) / 1000,
-    endSec: endMs / 1000,
-    tailScale: (endMs - previousMs) / sampleMs,
   };
 }
 

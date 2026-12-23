@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { PANEL_MIN_HISTORY } from "@/lib/shellLayout";
 import { LoudnessHistoryChart } from "./LoudnessHistoryChart";
 import {
+  chartPeriodMs,
   buildHistoryPath,
   buildLoudnessHistoryPathsFromIndex,
   HISTORY_TIME_TICK_STEPS,
@@ -55,6 +56,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
     effectiveOffsetSec,
     histSourceList,
     sourceMode,
+    fileTimeRange,
     loudnessDisplayIndex,
     effectiveOffsetSamples,
     visibleSamples,
@@ -112,7 +114,10 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
   // and still avoids rebuilding the (decimated) path on unrelated re-renders (hover, sibling state).
   // The combined indexed builder shares each display-column query across M and ST.
   const latestSampleTimestampMs = historyTimestampAt(histSourceList, totalSamples - 1);
-  const liveSampleMs = sourceMode === "live" ? HIST_SAMPLE_SEC * 1000 : 0;
+  const liveSampleMs =
+    sourceMode === "live"
+      ? HIST_SAMPLE_SEC * 1000
+      : chartPeriodMs(fileTimeRange, visibleSamples, 0);
   const displayHistoryPathsForRange = useMemo(() => {
     const toY = (value) =>
       Number.isFinite(value)

@@ -73,6 +73,14 @@ describe("edgesFromViewport, file", () => {
 });
 
 describe("viewportFromEdges", () => {
+  it("starts a File window at the boundary before the first included row", () => {
+    const history = { length: 200, timestampAt: (i) => (i + 1) * 100 };
+    const v = { sourceMode: "file", ...viewport(10, 0, 200), history };
+    expect(viewportFromEdges({ ...v, left: 12, right: 19 })).toEqual({
+      windowSec: 7,
+      offsetSec: 1,
+    });
+  });
   it("round-trips a live viewport", () => {
     const v = viewport(20, 10, 600);
     const edges = edgesFromViewport({ sourceMode: "live", ...v });

@@ -163,6 +163,9 @@ time in the audio, so decoding the same file faster does not shorten a sound's
 effect on the curve. Set **Speed** to 0 before analysis for an unsmoothed time
 response. Frequency smoothing remains a separate control.
 
+Linked Waveform, Loudness and Spectrogram panels use the same media-time window and selection.
+A short final interval keeps its actual duration. Space before the file begins stays blank.
+
 The time axis, **Time Range** fields, and chart hover readouts use positions measured from the
 start of the file. Hover readouts show the file time in `HH:MM:SS.mmm`. Clicking or dragging in
 Spectrogram selects the time shown at that position, including when the file is shorter than the

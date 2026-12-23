@@ -12,7 +12,7 @@ import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
 import { STEREO_MAP_MODES, projectStereoHold } from "./stereoMapMath.js";
 import { chartTimestampMs, nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { rowAt } from "../lib/historyRow.js";
-import { fileHistoryTimeAtFractionMs } from "./historyMath.js";
+import { fileHistoryTimeAtFractionMs, filePanelRange } from "./historyMath.js";
 import { formatClock } from "../hooks/useSessionTimer.js";
 
 /**
@@ -123,7 +123,20 @@ export function computeHistoryHoverPoint(
   const newest = rowAt(histSourceList, histSourceList.length - 1);
   let hoverIndex;
   let offsetSec;
-  if (!fileMode && newest && Number.isFinite(newest.timestampMs)) {
+  if (fileMode && Number.isFinite(newest?.timestampMs)) {
+    const range = filePanelRange(histSourceList, visibleSamples, effectiveOffsetSamples, sampleSec);
+    const target = chartTimestampMs(range.startSec * 1000, range.endSec * 1000, xFrac);
+    // Limit the search to visible rows. Remote readers may omit all other pages.
+    const end = histSourceList.length - effectiveOffsetSamples;
+    const first = Math.max(0, end - visibleSamples);
+    if (target < rowAt(histSourceList, first)?.timestampMs) return null;
+    const index = nearestTimestampIndex(
+      { length: end - first, timestampAt: (i) => rowAt(histSourceList, first + i)?.timestampMs },
+      target
+    );
+    if (index < 0) return null;
+    hoverIndex = first + index;
+  } else if (!fileMode && newest && Number.isFinite(newest.timestampMs)) {
     // Hovering past the earliest sample (window wider than the data collected so far) has no row
     // to show, same as the plain index path below -- nearestTimestampIndex would otherwise clamp.
     const window = spectrogramTimeWindow(

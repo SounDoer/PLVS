@@ -12,13 +12,13 @@ import {
   historySampleCount,
   HISTORY_MAX_WINDOW_SEC,
   HISTORY_MIN_WINDOW_SEC,
-  mediaTimeAxisRangeSec,
+  filePanelRange,
 } from "../math/historyMath.js";
 import { usePanelSnapshotHistory } from "./usePanelSnapshotHistory.js";
 import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { useHistoryInteraction } from "./useHistoryInteraction.js";
 import { historySelection } from "../math/historySelection.js";
-import { fileWaveformRange, waveformBlockViewport } from "../math/waveformMath.js";
+import { waveformBlockViewport } from "../math/waveformMath.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 
@@ -120,23 +120,13 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     HIST_SAMPLE_SEC,
     historyMaxWindowSec
   );
-  const fileTimeRange =
-    fileHistory?.length && moduleId === "waveform"
-      ? fileWaveformRange(
-          fileHistory,
-          viewport.visibleSamples,
-          viewport.effectiveOffsetSamples,
-          HIST_SAMPLE_SEC * 1000
-        )
-      : fileHistory?.length && moduleId === "spectrogram"
-        ? mediaTimeAxisRangeSec(
-            totalSamples,
-            viewport.effectiveOffsetSamples,
-            viewport.visibleSamples,
-            HIST_SAMPLE_SEC,
-            fileHistory
-          )
-        : null;
+  const fileTimeRange = filePanelRange(
+    fileHistory,
+    viewport.visibleSamples,
+    viewport.effectiveOffsetSamples,
+    HIST_SAMPLE_SEC,
+    moduleId === "waveform"
+  );
 
   const waveformTime = waveformBlockViewport(
     waveformBlocks,
@@ -213,8 +203,8 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     active: historyData?.selectedOffset >= 0,
     totalSamples,
     targetMs,
-    startMs: moduleId === "waveform" && fileTimeRange ? fileTimeRange.startSec * 1000 : startMs,
-    endMs: moduleId === "waveform" && fileTimeRange ? fileTimeRange.endSec * 1000 : endMs,
+    startMs: fileTimeRange ? fileTimeRange.startSec * 1000 : startMs,
+    endMs: fileTimeRange ? fileTimeRange.endSec * 1000 : endMs,
     selectedHistSteps,
     viewport,
     fileTimeRange,

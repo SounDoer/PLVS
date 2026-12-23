@@ -86,6 +86,17 @@ describe("computeHistoryHoverPoint", () => {
     expect(read(-20)).toMatchObject({ topPct: 50, momentary: -65 });
     expect(read(1).topPct).toBeNull();
   });
+  it("matches the File cursor in a zoomed interval and skips empty leading space", () => {
+    const rows = Array.from({ length: 123 }, (_, i) => ({
+      timestampMs: (i + 1) * 100,
+      m: -i,
+      st: -i,
+    }));
+    expect(
+      computeHistoryHoverPoint(0.2, rows, 0, 50, 0.1, {}, ["momentary"], true)?.momentary
+    ).toBe(-82);
+    expect(computeHistoryHoverPoint(0, rows, 0, 50, 0.1, {}, ["momentary"], true)).toBeNull();
+  });
   it("uses the plotted checkpoint and its media time for File history", () => {
     const rows = [
       { timestampMs: 7100, m: -24, st: -24 },

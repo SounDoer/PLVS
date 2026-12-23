@@ -1,6 +1,7 @@
 import {
   HISTORY_MAX_WINDOW_SEC,
   HISTORY_MIN_WINDOW_SEC,
+  fileIntervalRange,
   mediaTimeAxisRangeSec,
 } from "./historyMath";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
@@ -32,7 +33,7 @@ export function edgesFromViewport({
       sampleSec,
       history
     );
-    return { left: Math.round(startSec), right: Math.round(endSec) };
+    return { left: Math.max(0, Math.round(startSec)), right: Math.round(endSec) };
   }
   const offsetSec = effectiveOffsetSamples * sampleSec;
   return {
@@ -67,7 +68,19 @@ export function viewportFromEdges({
     });
     const start = Math.min(left, right);
     const end = Math.max(left, right);
-    const first = start === current.left ? oldLeft : nearestTimestampIndex(history, start * 1000);
+    // The left edge precedes the first complete interval in the window.
+    const intervals = fileIntervalRange(
+      history,
+      visibleSamples,
+      effectiveOffsetSamples,
+      sampleSec * 1000
+    );
+    const first =
+      start === current.left
+        ? oldLeft
+        : intervals
+          ? Math.round(start / sampleSec)
+          : nearestTimestampIndex(history, start * 1000);
     const last = end === current.right ? oldRight : nearestTimestampIndex(history, end * 1000);
     if (first >= 0 && last >= first) {
       const samples = Math.min(

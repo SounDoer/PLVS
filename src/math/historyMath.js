@@ -122,6 +122,43 @@ export function fileAxisClock(history, offsetSamples, visibleSamples, sampleSec)
   };
 }
 
+// Standard File checkpoints close an interval. Only the last one can be
+// short. Keep coarser histories and fixtures on their own row-based grid.
+export function fileIntervalRange(rows, visibleSamples, offsetSamples, sampleMs) {
+  if (!rows?.length) return null;
+  const count = rows.length - offsetSamples;
+  const endMs = historyTimestampAt(rows, count - 1);
+  const previousMs = (count - 1) * sampleMs;
+  if (
+    !Number.isFinite(endMs) ||
+    endMs <= previousMs ||
+    endMs > previousMs + sampleMs ||
+    (count > 1 &&
+      (historyTimestampAt(rows, 0) !== sampleMs ||
+        historyTimestampAt(rows, count - 2) !== previousMs))
+  )
+    return null;
+  return {
+    startSec: (endMs - visibleSamples * sampleMs) / 1000,
+    endSec: endMs / 1000,
+    tailScale: (endMs - previousMs) / sampleMs,
+  };
+}
+
+// One clock across linked panels. Waveform also needs the duration of the last block.
+export function filePanelRange(rows, visibleSamples, offsetSamples, sampleSec, waveform = false) {
+  if (!rows?.length) return null;
+  if (waveform) {
+    const interval = fileIntervalRange(rows, visibleSamples, offsetSamples, sampleSec * 1000);
+    if (interval) return interval;
+  }
+  return mediaTimeAxisRangeSec(rows.length, offsetSamples, visibleSamples, sampleSec, rows);
+}
+
+export function chartPeriodMs(range, samples, fallback) {
+  return range && samples ? ((range.endSec - range.startSec) * 1000) / samples : fallback;
+}
+
 /**
  * Media-time range (seconds) covered by the visible window. Use the nominal cadence for data
  * without timestamps.
@@ -140,6 +177,15 @@ export function mediaTimeAxisRangeSec(
   history
 ) {
   if (history?.length) {
+    // Regular File rows represent intervals ending at the recorded timestamp.
+    // Preserve the final partial interval, including blank space before zero.
+    const range = fileIntervalRange(
+      history,
+      visibleSamples,
+      effectiveOffsetSamples,
+      sampleSec * 1000
+    );
+    if (range) return { startSec: range.startSec, endSec: range.endSec };
     const start = fileHistoryTimeAtFractionMs(history, effectiveOffsetSamples, visibleSamples, 0);
     const end = fileHistoryTimeAtFractionMs(history, effectiveOffsetSamples, visibleSamples, 1);
     if (Number.isFinite(start) && Number.isFinite(end)) {
@@ -207,7 +253,7 @@ export function buildLoudnessYAxisTicks(targetLufs, baseTicks) {
 }
 
 // Preserve the timestamp of each Live point, including the midpoint of a
-// decimation bucket. File paths retain their row-indexed media clock.
+// decimation bucket. Use the effective File interval when a media span is available.
 export function historyRowFraction(rows, index, end, samples, liveSampleMs) {
   if (!liveSampleMs) return (index - (end - samples + 1)) / Math.max(1, samples - 1);
   const last = historyTimestampAt(rows, end);

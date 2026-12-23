@@ -1,6 +1,6 @@
+import { fileIntervalRange as fileWaveformRange } from "./historyMath.js";
 import { describe, it, expect } from "vitest";
 import {
-  fileWaveformRange,
   sliceWaveformViewport,
   sliceWaveformSubHistory,
   sliceWaveformSubHistoryFromIndex,

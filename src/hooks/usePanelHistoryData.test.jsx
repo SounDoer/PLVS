@@ -211,7 +211,7 @@ describe("usePanelHistoryData", () => {
         }
       );
 
-      expect(result.current.fileTimeRange).toEqual({ startSec: 0, endSec: 3 });
+      expect(result.current.fileTimeRange).toEqual({ startSec: -2, endSec: 3 });
       const event = {
         button: 0,
         clientX: x,
@@ -222,10 +222,10 @@ describe("usePanelHistoryData", () => {
         },
       };
       act(() => result.current.onHistoryPointerDown(event));
-      expect(selectSnapshot).toHaveBeenLastCalledWith(2.25);
+      expect(selectSnapshot).toHaveBeenLastCalledWith(3);
       if (orientation === "right-to-left") {
         act(() => result.current.onHistoryPointerMove({ ...event, clientX: 700 }));
-        expect(selectSnapshot).toHaveBeenLastCalledWith(0.9);
+        expect(selectSnapshot).toHaveBeenLastCalledWith(1.5);
       }
       act(() =>
         result.current.onHistoryPointerMove({ ...event, clientX: oldestX, clientY: oldestY })

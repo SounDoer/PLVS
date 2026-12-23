@@ -48,14 +48,16 @@ describe("positioned time ticks", () => {
     }
   });
 
-  it("keeps uneven file timestamps at their plotted row positions", () => {
+  it("places uneven File ticks at elapsed media times across all panels", () => {
     const rows = Array.from({ length: 50 }, (_, i) => ({
       timestampMs: i <= 24 ? (1000 * i) / 24 : 1000 + (i - 24) * 160,
     }));
-    const view = fileDeviceTimeViewport("loudness", {}, { windowSec: 5 }, rows, null);
-    const ticks = deviceTimeTicks("loudness", {}, view, size, display, 12);
-    const at = ticks.timeTicks.indexOf("1s");
-    expect(ticks.timePositions[at]).toBe(Math.round((24 * 65535) / 49));
+    for (const id of ["loudness", "spectrogram", "waveform"]) {
+      const view = fileDeviceTimeViewport(id, {}, { windowSec: 5 }, rows, null);
+      const ticks = deviceTimeTicks(id, {}, view, size, display, 12);
+      const at = ticks.timeTicks.indexOf("1s");
+      expect(ticks.timePositions[at]).toBe(Math.round(65535 / 5));
+    }
   });
 
   it("positions the short file's last whole second before the end", () => {
@@ -236,8 +238,8 @@ it("retains sub-row File positions through a short final interval", () => {
     );
   expect(selection(4940)).toEqual([
     [0, 9],
-    [1, 996001],
-    [2, 996001],
+    [1, 997981],
+    [2, 997981],
     [3, 997981],
   ]);
   expect(selection(4950)).toEqual([
@@ -269,5 +271,43 @@ it("places a 5 s marker on the same partial-tail grid as the desktop Waveform", 
   expect(positions).toEqual([
     [0, 9],
     [1, 586601],
+  ]);
+});
+
+it.each([12300, 12243])("aligns all three File timelines through %i ms", (end) => {
+  const history = Array.from({ length: 123 }, (_, i) => ({
+    timestampMs: i === 122 ? end : 100 * (i + 1),
+  }));
+  const panels = ["waveform", "loudness", "spectrogram"].map((moduleId, i) => ({
+    id: i + 1,
+    panelId: moduleId,
+    moduleId,
+  }));
+  const times = new Map(
+    panels.map(({ moduleId }) => {
+      const time = fileDeviceTimeViewport(moduleId, {}, { windowSec: 5 }, history, null);
+      expect(time.clock(0)).toBeCloseTo((end - 5000) / 1000, 9);
+      expect(time.clock(1)).toBeCloseTo(end / 1000, 9);
+      return [moduleId, { moduleId, time }];
+    })
+  );
+  expect(
+    deviceSelectionPositions(
+      {
+        snapshotActive: true,
+        sourceMode: "file",
+        histSourceList: history,
+        targetTimestampMs: end - 5000,
+        selectedHistSteps: 50,
+      },
+      panels,
+      times,
+      1
+    )
+  ).toEqual([
+    [0, 1],
+    [1, 1],
+    [2, 1],
+    [3, 1],
   ]);
 });
