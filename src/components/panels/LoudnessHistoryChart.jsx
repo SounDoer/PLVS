@@ -11,6 +11,7 @@ import { useAxisInteraction } from "../../hooks/useAxisInteraction";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
 import { AxisRail, TimeAxisRail, timeAxisInteraction } from "./AxisRail.jsx";
 import { ChartCrosshair } from "./ChartCrosshair.jsx";
+import { TimelineGuideLine } from "./TimelineGuideLine.jsx";
 import { TimelineLatestEdgeHint } from "./TimelineLatestEdgeHint.jsx";
 import { TimelineSelectionEdgeHint } from "./TimelineSelectionEdgeHint.jsx";
 import { ChartGrid } from "./ChartGrid.jsx";
@@ -444,19 +445,17 @@ export function LoudnessHistoryChart({
                 vectorEffect="non-scaling-stroke"
               />
             )}
-            {selectedOffset >= 0 && showSelLine ? (
-              <line
-                x1={selLineX}
-                x2={selLineX}
-                y1={0}
-                y2={220}
-                stroke="var(--ui-loudness-selection)"
-                strokeWidth="var(--ui-chart-guide-width)"
-                strokeDasharray="var(--ui-chart-dash)"
-                vectorEffect="non-scaling-stroke"
-              />
-            ) : null}
           </g>
+          {selectedOffset >= 0 && showSelLine ? (
+            <TimelineGuideLine
+              data-time-selection=""
+              geometry={geometry}
+              fraction={selLineX / 600}
+              width={600}
+              height={220}
+              stroke="var(--ui-loudness-selection)"
+            />
+          ) : null}
         </svg>
 
         {/* Overlays: hover crosshair and inspect HUD */}

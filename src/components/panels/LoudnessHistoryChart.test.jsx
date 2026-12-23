@@ -74,6 +74,19 @@ function renderChart(loudnessHistoryVisibleLayerIds, overrides = {}) {
 }
 
 describe("LoudnessHistoryChart", () => {
+  it("places a vertical timeline's Snapshot guide across the full loudness range", () => {
+    const { container } = renderChart(["momentary"], {
+      orientation: "bottom-to-top",
+      selectedOffset: 1,
+      showSelLine: true,
+      selLineX: 150,
+    });
+    const line = container.querySelector("line[data-time-selection]");
+    expect(line.getAttribute("y1")).toBe("55");
+    expect(line.getAttribute("y2")).toBe("55");
+    expect(line.getAttribute("x2")).toBe("600");
+  });
+
   it("renders only interior Y-axis Grid lines when enabled", () => {
     const { container } = renderChart(["momentary"], {
       gridVisible: true,

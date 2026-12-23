@@ -4,7 +4,8 @@ The meter panels read the same signal at once. Each panel's settings menu holds 
 here.
 
 Main traces, including Spectral Centroid, use a 1.5 px line. Waveform edges use 1 px, as do grid lines, reference lines and selection markers.
-Changing Interface Size leaves these widths unchanged. Spectrogram 3D Lines keeps its dense
+Changing Interface Size leaves these widths unchanged. Rotating a Waveform, Loudness or 2D
+Spectrogram panel preserves the Snapshot marker's width and dash spacing. Spectrogram 3D Lines keeps its dense
 mesh at one device pixel for performance.
 
 The question mark sits immediately left of **Close Panel**. In fullscreen, it sits immediately right of **Exit Fullscreen**.

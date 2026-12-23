@@ -1,7 +1,7 @@
 import { PanelNotice } from "./PanelNotice.jsx";
 import { useHistoryColumns } from "../../hooks/useHistoryColumns.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
-import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
+import { panelOrientation } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { useCallback, useEffect, useRef, useMemo, useState } from "react";
 import {
@@ -40,6 +40,7 @@ import {
 import { inspectChart, useChartHover } from "../../hooks/useChartHover";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
 import { computeSpectrogramHoverPoint } from "../../math/hoverMath";
+import { TimelineGuideLine } from "./TimelineGuideLine.jsx";
 import { TimelineLatestEdgeHint } from "./TimelineLatestEdgeHint.jsx";
 import { TimelineSelectionEdgeHint } from "./TimelineSelectionEdgeHint.jsx";
 import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "../../hooks/useLoudnessHistory.js";
@@ -290,8 +291,6 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     }),
     [getSpectrogramSnapsForKey, spectrogramKey]
   );
-
-  const selLineSvgX = (selLineX / 600) * 1000;
 
   let visibleFrequencyMarkers = [];
   const showFrequencyMarkers = channelCount > 2 && (spectrumChannelOptions?.length ?? 0) > 0;
@@ -684,37 +683,29 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
                   preserveAspectRatio="none"
                   className="pointer-events-none absolute inset-0 h-full w-full"
                 >
-                  <g transform={orientationSvgTransform(orientation, 1000, 1000)}>
-                    {visibleFrequencyMarkers.map(({ marker, x }) => (
-                      <line
-                        key={`${x}-${marker.from}-${marker.to}`}
-                        x1={x}
-                        x2={x}
-                        y1={0}
-                        y2={1000}
-                        data-frequency-change=""
-                        stroke="var(--muted-foreground)"
-                        strokeWidth="var(--ui-chart-guide-width)"
-                        strokeDasharray="var(--ui-chart-dash)"
-                        vectorEffect="non-scaling-stroke"
-                      >
-                        <title>{`Frequency channel changed: ${marker.from} -> ${marker.to}`}</title>
-                      </line>
-                    ))}
-                    {selectedOffset >= 0 && showSelLine ? (
-                      <line
-                        x1={selLineSvgX}
-                        x2={selLineSvgX}
-                        y1={0}
-                        y2={1000}
-                        data-time-selection=""
-                        stroke={spectrogramTheme.selection}
-                        strokeWidth="var(--ui-chart-guide-width)"
-                        strokeDasharray="var(--ui-chart-dash)"
-                        vectorEffect="non-scaling-stroke"
-                      />
-                    ) : null}
-                  </g>
+                  {visibleFrequencyMarkers.map(({ marker, x }) => (
+                    <TimelineGuideLine
+                      key={`${x}-${marker.from}-${marker.to}`}
+                      data-frequency-change=""
+                      geometry={geometry}
+                      fraction={x / 1000}
+                      width={1000}
+                      height={1000}
+                      stroke="var(--muted-foreground)"
+                    >
+                      <title>{`Frequency channel changed: ${marker.from} -> ${marker.to}`}</title>
+                    </TimelineGuideLine>
+                  ))}
+                  {selectedOffset >= 0 && showSelLine ? (
+                    <TimelineGuideLine
+                      data-time-selection=""
+                      geometry={geometry}
+                      fraction={selLineX / 600}
+                      width={1000}
+                      height={1000}
+                      stroke={spectrogramTheme.selection}
+                    />
+                  ) : null}
                 </svg>
               ) : null}
               <TimelineLatestEdgeHint

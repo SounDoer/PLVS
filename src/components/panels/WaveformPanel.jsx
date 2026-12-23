@@ -3,7 +3,7 @@ import { useHistoryColumns } from "../../hooks/useHistoryColumns.js";
 import { WaveformSurface } from "./WaveformSurface.jsx";
 import { waveformColorScale } from "./waveformColorScale.js";
 import { ChartHoverHud } from "./ChartHoverHud.jsx";
-import { panelOrientation, orientationSvgTransform } from "../../math/panelOrientation.js";
+import { panelOrientation } from "../../math/panelOrientation.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { CHART_FILL_OPACITY } from "@/lib/chartFill.js";
 import {
@@ -49,6 +49,7 @@ import { useAxisActivePulse } from "../../hooks/useAxisActivePulse";
 import { useCtrlHoverState } from "../../hooks/useCtrlHoverState";
 import { computeWaveformHoverPoint } from "../../math/hoverMath";
 import { HIST_SAMPLE_SEC } from "../../hooks/useLoudnessHistory.js";
+import { TimelineGuideLine } from "./TimelineGuideLine.jsx";
 import { TimelineLatestEdgeHint } from "./TimelineLatestEdgeHint.jsx";
 import { TimelineSelectionEdgeHint } from "./TimelineSelectionEdgeHint.jsx";
 import { normalizePanelControls } from "../../lib/panelControls.js";
@@ -751,16 +752,13 @@ function WaveformPanelContent({
         {selectedOffset >= 0 && showSelLine && (
           <div className="pointer-events-none absolute inset-0 z-20" style={plotInsets}>
             <svg viewBox="0 0 600 1" preserveAspectRatio="none" className="h-full w-full">
-              <line
-                transform={orientationSvgTransform(orientation, 600, 1)}
-                x1={selLineX}
-                x2={selLineX}
-                y1={0}
-                y2={1}
+              <TimelineGuideLine
+                data-time-selection=""
+                geometry={geometry}
+                fraction={selLineX / 600}
+                width={600}
+                height={1}
                 stroke={themeColors.selection}
-                strokeWidth="var(--ui-chart-guide-width)"
-                strokeDasharray="var(--ui-chart-dash)"
-                vectorEffect="non-scaling-stroke"
               />
             </svg>
           </div>

@@ -981,11 +981,16 @@ describe("WaveformPanel", () => {
         waveformBlocks,
         channelCount: 1,
         visibleSamples: 10,
+        selectedOffset: 1,
+        showSelLine: true,
+        selLineX: 150,
         panelControls: { waveformOrientation, waveformFrequencyColor: true },
       });
     vi.useFakeTimers();
     try {
-      const { rerender } = render(view("right-to-left"));
+      const { container, rerender } = render(view("right-to-left"));
+      const guide = () => container.querySelector("line[data-time-selection]");
+      expect(guide().getAttribute("x1")).toBe("150");
       act(() => vi.advanceTimersToNextFrame());
       expect(context.clearRect).toHaveBeenLastCalledWith(0, 0, 100, 80);
       context.stroke.mockClear();
@@ -993,6 +998,8 @@ describe("WaveformPanel", () => {
       width.mockReturnValue(30);
       height.mockReturnValue(75);
       rerender(view("top-to-bottom"));
+      expect(guide().getAttribute("y1")).toBe("0.75");
+      expect(guide().getAttribute("x2")).toBe("600");
       // No frame has fired since the rotation. A blank canvas here is already visible.
       expect(context.clearRect).toHaveBeenCalledExactlyOnceWith(0, 0, 60, 75);
       expect(context.stroke).toHaveBeenCalledTimes(76);

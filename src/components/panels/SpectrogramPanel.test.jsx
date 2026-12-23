@@ -553,7 +553,7 @@ describe("SpectrogramPanel", () => {
     }
   });
 
-  it("hides the selection overlay in 3D even though 2D draws it", () => {
+  it("rotates the 2D Snapshot guide endpoints with time and hides the overlay in 3D", () => {
     const panelControls = { spectrumChannel: { type: "single", ch: 1 } };
     const key = spectrumRequestKeyFromControls(panelControls);
     const frames = [];
@@ -573,7 +573,25 @@ describe("SpectrogramPanel", () => {
     };
 
     const twoD = renderPanel({ ...commonProps, panelControls });
-    expect(twoD.container.querySelector("line[data-time-selection]")).toBeTruthy();
+    for (const [spectrogramOrientation, expected] of [
+      ["top-to-bottom", [0, 750, 1000, 750]],
+      ["bottom-to-top", [0, 250, 1000, 250]],
+      ["left-to-right", [750, 0, 750, 1000]],
+      ["right-to-left", [250, 0, 250, 1000]],
+    ]) {
+      twoD.rerender(
+        spectrogramPanelTree({
+          ...commonProps,
+          selLineX: 150,
+          panelControls: { ...panelControls, spectrogramOrientation },
+        })
+      );
+      const line = twoD.container.querySelector("line[data-time-selection]");
+      expect(["x1", "y1", "x2", "y2"].map((attr) => Number(line.getAttribute(attr)))).toEqual(
+        expected
+      );
+      expect(line.getAttribute("vector-effect")).toBe("non-scaling-stroke");
+    }
     twoD.unmount();
 
     const threeD = renderPanel({
