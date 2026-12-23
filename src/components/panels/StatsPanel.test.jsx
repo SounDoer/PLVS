@@ -223,15 +223,16 @@ describe("StatsPanel", () => {
     expect(screen.getByText("Momentary")).toBeTruthy();
   });
 
-  it("fits names independently before and after removing the shared unit column and protects the number in very narrow panels", () => {
+  it("keeps all names short while units are hidden and restores per-row fitting when widened", () => {
     let width = 170;
+    let unitWidth = 40;
     let frame;
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(170);
     vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function () {
       if (this.hasAttribute("data-stats-row")) return new DOMRect(0, 0, width, 24);
       if (this.hasAttribute("data-stats-label-box")) return new DOMRect(4, 0, 0, 24);
       if (this.hasAttribute("data-stat-value")) return new DOMRect(0, 0, 60, 24);
-      if (this.hasAttribute("data-stats-unit-text")) return new DOMRect(0, 0, 40, 24);
+      if (this.hasAttribute("data-stats-unit-text")) return new DOMRect(0, 0, unitWidth, 24);
       if (this.hasAttribute("data-stats-full"))
         return new DOMRect(0, 0, this.textContent === "Integrated" ? 50 : 65, 24);
       if (this.hasAttribute("data-stats-short")) return new DOMRect(0, 0, 22, 24);
@@ -261,8 +262,18 @@ describe("StatsPanel", () => {
       expect(labels()).toEqual(["M", "Integrated"]);
       check(150, "short");
       expect(labels()).toEqual(["M", "I"]);
+      check(126, "short");
+      expect(labels()).toEqual(["M", "I"]);
+      check(125, "no-unit");
+      expect(labels()).toEqual(["M", "I"]);
       check(115, "no-unit");
+      expect(labels()).toEqual(["M", "I"]);
+      check(155, "short");
       expect(labels()).toEqual(["M", "Integrated"]);
+      unitWidth = 0;
+      check(115, "short");
+      expect(labels()).toEqual(["M", "Integrated"]);
+      unitWidth = 40;
       check(70, "too-small");
       expect(screen.getByRole("status").textContent).toBe("Panel Too Small");
       expect(list.getAttribute("aria-hidden")).toBe("true");

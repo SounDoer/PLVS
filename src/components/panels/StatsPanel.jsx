@@ -41,8 +41,8 @@ export const LAYOUT_DEPENDENT_STAT_IDS = new Set([
 ]);
 
 function measureLabelMode(list) {
-  const widths = [];
-  let shortFits = true;
+  const shortIds = [];
+  let hideUnits = false;
   const rows = [...list.querySelectorAll("[data-stats-row]")];
   const unitWidth = Math.ceil(
     Math.max(
@@ -76,19 +76,13 @@ function measureLabelMode(list) {
     if (withoutUnit < Math.min(12, shortWidth) + markerWidth)
       return { mode: "too-small", shortIds: [] };
     const withUnit = withoutUnit - (unitWidth > 0 ? unitWidth + gap : 0);
-    widths.push({
-      id: row.dataset.statsRow,
-      full: full.getBoundingClientRect().width + markerWidth,
-      withUnit,
-      withoutUnit,
-    });
-    shortFits &&= shortWidth + markerWidth <= withUnit;
+    if (full.getBoundingClientRect().width + markerWidth > withUnit)
+      shortIds.push(row.dataset.statsRow);
+    if (unitWidth > 0 && shortWidth + markerWidth > withUnit) hideUnits = true;
   }
-  // The unit column is shared. Refit every name after deciding whether it stays.
-  const shortIds = widths
-    .filter((row) => row.full > (shortFits ? row.withUnit : row.withoutUnit))
-    .map((row) => row.id);
-  return { mode: !shortFits ? "no-unit" : shortIds.length ? "short" : "full", shortIds };
+  // Dropping units must never expand names as the panel narrows.
+  if (hideUnits) return { mode: "no-unit", shortIds: [] };
+  return { mode: shortIds.length ? "short" : "full", shortIds };
 }
 
 /**
@@ -306,7 +300,7 @@ export function StatsPanel() {
                 {...metric}
                 panelId={panelId}
                 offHint={DIALOGUE_STAT_IDS.has(metric.id) ? dialogueOffHint : undefined}
-                full={!shortIds.includes(metric.id)}
+                full={mode !== "no-unit" && !shortIds.includes(metric.id)}
                 mode={mode}
                 hasUnits={hasUnits}
                 status={statuses[metric.id]}

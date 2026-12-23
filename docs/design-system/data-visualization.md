@@ -29,7 +29,9 @@ presentation locally until it fits again. Preserve the saved Views choice and th
 - Level Meter uses M for readouts. When channels narrow, step down together
   to S and then hide the optional readout if necessary. Keep the bars.
 - Workspace Stats fits each full label independently. If any short label
-  needs more room, hide the shared unit column and fit each full label again.
+  needs more room, hide the shared unit column and keep all names abbreviated
+  until the units fit again. Metrics without units still fit names individually
+  when the list has no unit column to begin with.
   Preserve the number column and vertical scrolling. Show Panel Too Small when
   even a minimum identifying label and number cannot fit. Off uses M like units,
   including in Dock Stats.
