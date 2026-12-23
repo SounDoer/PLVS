@@ -53,7 +53,7 @@
     },
     {
       "path": "scripts/fetch-ffmpeg-sidecar.mjs",
-      "sha256": "9263e6e6418a3f15b3b0a5e6dbcd762c93794e15871868e5eeaa908169ce3138"
+      "sha256": "bb37945f5f46d912d1fcd3ad85aac72c188f87db2a3a55e04b3f741d8135399b"
     },
     {
       "path": "scripts/build-ffmpeg-sidecars.sh",
