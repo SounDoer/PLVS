@@ -17,6 +17,14 @@ function sourceFiles(dir) {
 }
 
 describe("normal-mode typography contract", () => {
+  it("uses the shared Font M Off label in Stats and Dock Stats", () => {
+    const label = readFileSync(join(srcDir, "components/StatsOff.jsx"), "utf8");
+    expect(label).toContain("text-[length:var(--ui-font-m)]");
+    for (const file of ["components/panels/StatsPanel.jsx", "dock/modules/DockStats.jsx"]) {
+      expect(readFileSync(join(srcDir, file), "utf8"), file).toMatch(/<StatsOff\b/);
+    }
+  });
+
   it("routes fixed interface font sizes through semantic tokens", () => {
     const violations = roots.flatMap((root) =>
       sourceFiles(join(srcDir, root)).flatMap((path) => {

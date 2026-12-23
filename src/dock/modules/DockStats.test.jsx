@@ -227,7 +227,6 @@ describe("DockStats", () => {
       expect(values).toHaveLength(2);
       for (const value of values) {
         expect(value.textContent).toBe("Off");
-        expect(value.firstElementChild.className).toContain("var(--ui-font-m)");
         expect(value.getAttribute("data-loudness-status")).toBe("off");
       }
     }
