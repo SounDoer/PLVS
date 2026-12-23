@@ -172,8 +172,9 @@ that requires a reset still clears the previous measurement.
 Switch back to Live Mode to see it again.
 
 Clearing the measurement or turning history off returns all following displays to Live.
-If a display cannot load a Snapshot, it reports **Snapshot Unavailable**. Select a moment
-again to try with the latest history. If a seek fails while you are returning to Live,
+If the desktop cannot load a Snapshot, it reports **Snapshot Unavailable**. Select a moment
+again to try with the latest history. The notice clears when a Snapshot opens successfully.
+If a seek fails while you are returning to Live,
 PLVS completes the return unless another display has changed the shared selection.
 
 Click or drag on a Live history chart to inspect a moment. The cursor stays where you placed it,

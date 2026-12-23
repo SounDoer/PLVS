@@ -290,8 +290,15 @@ it("releases an unreadable local cut so the next seek can reach newer audio", as
   expect(readHistoryGap).toHaveBeenCalledOnce();
   expect(result.current.selectedOffset).toBe(-1);
   expect(cut).toBeNull();
+  expect(result.current.notice?.text).toBe("Snapshot Unavailable");
   edge = 400;
   push(4);
+  expect(result.current.notice?.text).toBe("Snapshot Unavailable");
   await act(async () => result.current.selectSnapshot(0, { timestampMs: 400 }));
   expect(result.current.snapshotTargetMs).toBe(400);
+  expect(result.current.notice).toBeNull();
+  await act(async () => result.current.raiseNotice("error", "Input unavailable"));
+  await act(async () => result.current.selectSnapshot(0, { timestampMs: 300 }));
+  expect(result.current.snapshotTargetMs).toBe(300);
+  expect(result.current.notice?.text).toBe("Input unavailable");
 });

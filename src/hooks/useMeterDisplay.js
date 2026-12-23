@@ -7,6 +7,8 @@ import { createSnapshotController } from "../lib/snapshotController.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 import { useSessionTimer } from "./useSessionTimer.js";
 
+const SNAPSHOT_UNAVAILABLE = "Snapshot Unavailable";
+
 /**
  * Owner of the shared metering display layer: the meter frame snapshot, history
  * scrub offset, transport notice, session clock, and frame counter. Both engines
@@ -276,6 +278,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
         const { token, targetMs, startMs, endMs } = state.position;
         anchor.current = { generation, first: startMs, edge: endMs, elapsedMs: endMs };
         const show = (intake) => {
+          setNotice((current) => (current?.text === SNAPSHOT_UNAVAILABLE ? null : current));
           commitOffset(intent?.relative ? intent.offset : Math.max(0, endMs - targetMs) / 1000, {
             timestampMs: intent?.relative ? null : targetMs,
             targetMs,
@@ -316,7 +319,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
             restored.current = null;
             anchor.current = null;
             commitOffset(-1);
-            raiseNotice("error", "Snapshot Unavailable", String(error));
+            raiseNotice("error", SNAPSHOT_UNAVAILABLE, String(error));
             void instance.restoreFailed(selection);
           })
           .finally(() => {
@@ -325,7 +328,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
       },
       failed(error) {
         anchor.current = null;
-        raiseNotice("error", "Snapshot Unavailable", String(error));
+        raiseNotice("error", SNAPSHOT_UNAVAILABLE, String(error));
       },
     });
     controller.current = instance;
