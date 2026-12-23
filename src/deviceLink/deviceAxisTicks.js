@@ -113,7 +113,12 @@ export function deviceAxisTicks(
   const freq = controls.freqRange;
   const values = (length) => deviceTicks(buildAdaptiveDbTicks(range.min, range.max, length));
   const freqs = (length, horizontal) =>
-    deviceTicks(buildAdaptiveFreqTicks(freq.min, freq.max, length, { wholeKilo: !horizontal }));
+    deviceTicks(
+      buildAdaptiveFreqTicks(freq.min, freq.max, length, {
+        wholeKilo: !horizontal,
+        capacity: MAX_AXIS_TICKS,
+      })
+    );
   if (moduleId === "levelMeter") {
     const horizontal =
       controls.orientation === "left-to-right" || controls.orientation === "right-to-left";

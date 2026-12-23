@@ -371,11 +371,16 @@ function fitsWholeKilo(hz) {
  * @param {number} minHz
  * @param {number} maxHz
  * @param {number} [axisPx]
- * @param {{ wholeKilo?: boolean }} [options] `wholeKilo`: for the y-axis label rail. Above 10 kHz
+ * @param {{ wholeKilo?: boolean, capacity?: number }} [options] `wholeKilo`: for the y-axis label rail. Above 10 kHz
  *   only whole kilohertz values are labelled, so every label fits the rail; a range end that is
  *   not one keeps its tick (it pins the edge) with an empty label.
  */
-export function buildAdaptiveFreqTicks(minHz, maxHz, axisPx = 500, { wholeKilo = false } = {}) {
+export function buildAdaptiveFreqTicks(
+  minHz,
+  maxHz,
+  axisPx = 500,
+  { wholeKilo = false, capacity = Infinity } = {}
+) {
   if (!(maxHz > minHz)) return [{ v: maxHz, lb: formatFreqLabel(maxHz) }];
   const maxTicks = Math.max(2, Math.floor(axisPx / 40));
   const minDesired = Math.max(3, Math.floor(maxTicks * 0.6));
@@ -423,7 +428,8 @@ export function buildAdaptiveFreqTicks(minHz, maxHz, axisPx = 500, { wholeKilo =
     }
     if (labels.size >= minDesired) break;
   }
-  return ticks.sort((a, b) => a.v - b.v);
+  // Bound the priority list before sorting. Index sampling would discard major ticks.
+  return ticks.slice(0, Math.max(2, capacity)).sort((a, b) => a.v - b.v);
 }
 
 /**

@@ -144,6 +144,20 @@ describe("deviceAxisTicks", () => {
     expect(wide.freqTicks.length).toBeGreaterThan(ticks.freqTicks.length);
   });
 
+  it.each(["spectrum", "stereo-map"])(
+    "keeps major %s ticks when the dense tier exceeds capacity",
+    (moduleId) => {
+      const controls = { range: { min: -84, max: -12 }, freqRange: { min: 20, max: 20000 } };
+      const values = (width) =>
+        deviceAxisTicks(moduleId, controls, { width, height: 180 }, {}, []).freqTicks.map(
+          (t) => t.v
+        );
+      const dense = values(812);
+      expect(dense).toHaveLength(24);
+      expect(dense).toEqual(expect.arrayContaining([...values(811), 100, 10000]));
+    }
+  );
+
   it("limits a dense frequency axis and preserves both range boundaries", () => {
     const controls = { range: { min: -84, max: -12 }, freqRange: { min: 20, max: 20000 } };
     const { freqTicks } = deviceAxisTicks(
