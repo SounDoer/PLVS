@@ -47,12 +47,13 @@ export function density(samples, rate, hz) {
 }
 
 // A finite time-domain scope can disagree with an ideal infinite-duration cosine.
-// Compare the actual 4096-frame window and its six-frame point spacing.
-export function scopeReference(left, right) {
+// Correlation includes every pair in the last 300 ms, independently of SVG point spacing.
+export function scopeReference(left, right, rate) {
   let ll = 0,
     rr = 0,
     lr = 0;
-  for (let i = left.length - 4096; i < left.length; i += 6) {
+  const start = Math.max(0, left.length - Math.round(0.3 * rate));
+  for (let i = start; i < left.length; i++) {
     ll += left[i] ** 2;
     rr += right[i] ** 2;
     lr += left[i] * right[i];

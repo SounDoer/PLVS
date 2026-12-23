@@ -26,9 +26,9 @@ fn stereo(frames: u32, hz: f64, gain: f64, offset: f64) -> Vec<f32> {
 }
 
 fn correlation(offset: f64) -> f64 {
-  // 126 periods cover whole cycles both at full rate and at the scope's 6-frame stride.
+  // 126 whole periods fit within the 300 ms correlation window.
   let pcm = stereo(4032, 1500.0, 0.5, offset);
-  let mut scope = VectorscopeMeter::new();
+  let mut scope = VectorscopeMeter::new(RATE);
   scope.push_pcm(&PcmContext {
     interleaved: &pcm,
     channels: 2,

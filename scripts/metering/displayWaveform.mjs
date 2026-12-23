@@ -1,8 +1,8 @@
 import { WaveformBlockHistory } from "../../src/lib/WaveformBlockHistory.js";
 import { WaveformHistoryIndex } from "../../src/math/waveformHistoryIndex.js";
+import { fileIntervalRange } from "../../src/math/historyMath.js";
 import {
   createWaveformBlockProjector,
-  fileWaveformRange,
   sliceWaveformViewport,
 } from "../../src/math/waveformMath.js";
 import { resolveSnapshotTime } from "../../src/lib/snapshotResolve.js";
@@ -122,7 +122,7 @@ function file(samples, name, visible, offset, intervals, first = 0) {
         requestedTimestampMs: target,
       });
       const back = rows.length - 1 - cursor.snapIdx;
-      const range = fileWaveformRange(rows, visible, back, 100);
+      const range = fileIntervalRange(rows, visible, back, 100);
       const view = sliceWaveformViewport(rows, index, visible, back, 2, visible, range);
       const peak = pulses.summary.maximaLocations.samplePeakMax;
       return {

@@ -202,7 +202,7 @@ function stereo(
   const chunks = pan ? [frames, frames] : [frames - 2049, 1, 2048];
   const checks = [
     exact("pair", pair.join(",")),
-    near("scopeCorrelation", scopeReference(a, b), "ratio", 1e-6),
+    near("scopeCorrelation", scopeReference(a, b, rate), "ratio", 1e-6),
     near("energyDb", ref.energyDb, "dB", 0.002),
   ];
   // Relative power and cross-power errors use the same peak scale even around C=0.
@@ -265,7 +265,8 @@ function stereo(
     signals,
     checks,
     input: { rate, hz, chunks, pair, left, right, phase, delay, pan, random, fadeDb },
-    reference: "Selected pair, six-frame scope stride and independent complex DFT at " + hz + " Hz",
+    reference:
+      "Selected pair, 300 ms correlation, six-frame SVG stride and complex DFT at " + hz + " Hz",
     measure(last, first) {
       const grid = last.bandGridCentersHz ?? first.bandGridCentersHz;
       const index = indexOfBand(grid, hz);

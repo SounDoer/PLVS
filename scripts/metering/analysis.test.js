@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAnalysis } from "./analysis.mjs";
-import { dft, power, stereoReference } from "./analysisReference.mjs";
+import { dft, power, scopeReference, stereoReference } from "./analysisReference.mjs";
 import { evaluate, summarize } from "./report.mjs";
 
 describe("analysis references", () => {
@@ -11,6 +11,14 @@ describe("analysis references", () => {
     expect(dft(impulse, 4, 1).re).toBeCloseTo(-3 / 8, 12);
     expect(power(dft(impulse, 4, 2))).toBeCloseTo((3 / 16) ** 2, 12);
     expect(() => dft([], 4, 0)).toThrow(/Incomplete/);
+  });
+
+  it.each([44100, 48000])("uses every pair in the last 300 ms for correlation at %i Hz", (rate) => {
+    const frames = 0.3 * rate;
+    const left = new Float32Array(frames + 1).fill(1);
+    const right = left.map((_, i) => (i % 2 ? -1 : 1));
+    expect(scopeReference(left, right, rate)).toBe(0);
+    expect(scopeReference(left.subarray(0, 3), right.subarray(0, 3), rate)).toBeCloseTo(1 / 3, 12);
   });
 
   it("distinguishes left dominance from phase cancellation at the active frequency", () => {
