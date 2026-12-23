@@ -211,7 +211,15 @@ describe("audio engine command seam", () => {
 
   it("reconciles the final cumulative loss count only once across Clear and delayed reports", async () => {
     const onLossTotal = vi.fn();
-    const meter = await startAudioCapture({ deviceId: "default", onFrame: vi.fn(), onLossTotal });
+    const onInterruptionTotal = vi.fn();
+    const meter = await startAudioCapture({
+      deviceId: "default",
+      onFrame: vi.fn(),
+      onLossTotal,
+      onInterruptionTotal,
+    });
+    meter.reconcileLoss({ measurementId: 3, droppedChunks: 0, possibleInterruptions: 1 });
+    expect(onLossTotal).not.toHaveBeenCalled();
     for (const [measurementId, droppedChunks] of [
       [3, 4],
       [3, 4],
@@ -220,9 +228,19 @@ describe("audio engine command seam", () => {
       [3, 8],
       [4, 1],
     ]) {
-      meter.reconcileLoss({ measurementId, droppedChunks });
+      meter.reconcileLoss({
+        measurementId,
+        droppedChunks,
+        possibleInterruptions: droppedChunks > 0 ? droppedChunks : undefined,
+      });
     }
     expect(onLossTotal.mock.calls).toEqual([[4], [6], [1]]);
+    expect(onInterruptionTotal.mock.calls).toEqual([
+      [1, 3],
+      [4, 3],
+      [6, 3],
+      [1, 4],
+    ]);
   });
 
   it("never opens a stale or invalid reservation", async () => {

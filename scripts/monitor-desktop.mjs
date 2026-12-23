@@ -130,6 +130,16 @@ export function sampleDesktop(os, read, t, at, history) {
     at,
     observerFailed: os.failed === true,
     processes,
+    inputTiming: native?.inputTiming
+      ? {
+          startupXruns: counter(native.inputTiming.startupXruns),
+          runtimeXruns: counter(native.inputTiming.runtimeXruns),
+          lateDeliveries: counter(native.inputTiming.lateDeliveries),
+          captureGaps: counter(native.inputTiming.captureGaps),
+          invalidTimestamps: counter(native.inputTiming.invalidTimestamps),
+          possibleInterruptions: counter(native.inputTiming.possibleInterruptions),
+        }
+      : null,
     nativeMemory: native?.memory
       ? {
           rustLiveBytes: counter(native.memory.rustLiveBytes),

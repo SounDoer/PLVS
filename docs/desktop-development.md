@@ -46,6 +46,17 @@ A busy index or unavailable heap produces a gap. Empty history reports zero.
 `samples.jsonl` stores bytes under `nativeMemory`. The `nativeMemoryMiB` summary reports peak
 and final values. Older builds cannot supply these measurements.
 
+Windows capture timing records process totals at each observation. It covers CPAL
+inputs and system loopback with an active silence stream. The first packet establishes
+the capture clock. A runtime xrun must coincide with a forward jump of at least 2 ms
+beyond the previous packet's duration. The next packet must follow the new clock
+within 2 ms to count a possible interruption. These provisional thresholds need
+device validation. CPAL exposes capture and callback times but does not expose
+the native timestamp error flag or packet position to the application.
+Late deliveries count increases of at least 10 ms in delivery delay while the
+capture clock stays continuous. A zero, reversed or inconsistent clock can prevent
+detection. The categories overlap. None specifies how many samples went missing.
+
 The storage charts use four measurements. History size sums logical
 lengths of temporary files in the default dev cache across all instances. Reused
 blocks can leave the size flat while writes continue.

@@ -22,7 +22,7 @@ function setup() {
 describe("useCaptureTransport lifecycle", () => {
   it("restores recorded loss for stopped review even when native carry is unavailable", async () => {
     const attachment = {
-      boundary: { streamId: null, droppedChunks: 7 },
+      boundary: { streamId: null, droppedChunks: 7, measurementId: 5, possibleInterruptions: 2 },
       continuable: false,
       history: { sampleRate: 48000, generation: 3, retentionSec: 60 },
     };
@@ -31,6 +31,7 @@ describe("useCaptureTransport lifecycle", () => {
     await act(async () => {});
     expect(intake.restoreStoppedHistory).toHaveBeenCalledOnce();
     expect(result.current.audioDrop?.chunks).toBe(7);
+    expect(result.current.interruption).toEqual({ measurementId: 5, count: 2 });
     expect(result.current.rejoinRef.current).toBeNull();
     expect(result.current.running).toBe(false);
   });
@@ -312,6 +313,26 @@ describe("useCaptureTransport lifecycle", () => {
     act(() => current(3));
     act(() => old(9));
     expect(result.current.audioDrop.chunks).toBe(3);
+  });
+
+  it("keeps possible interruptions separate through Stop and rejects stale reports after Clear", () => {
+    const { result } = setup();
+    const first = result.current.beginAudioDropStream();
+    act(() => first.interruptions(1, 4));
+    act(() => result.current.markStarted());
+    expect(result.current.audioDrop).toBeNull();
+    expect(result.current.interruption).toEqual({ count: 1, measurementId: 4 });
+    act(() => result.current.markStopped());
+    const resumed = result.current.beginAudioDropStream(true);
+    act(() => result.current.markStarted());
+    act(() => first.interruptions(8, 4));
+    expect(result.current.interruption.count).toBe(1);
+    act(() => resumed.interruptions(2, 4));
+    expect(result.current.interruption.count).toBe(2);
+    act(() => result.current.markStopped());
+    act(() => result.current.clearAudioDrop());
+    act(() => resumed.interruptions(9, 4));
+    expect(result.current.interruption).toBeNull();
   });
 
   it("keeps dropped-audio evidence until a new session starts or Live is cleared", () => {

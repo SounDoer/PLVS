@@ -46,7 +46,7 @@ export function statusActionTarget(item) {
 
 /**
  * Current conditions, rather than a history of old notifications.
- * @param {{ notice?: {kind?: string, text: string, details?: string, helpTopic?: string, requiresAttention?: boolean}, mixCapture?: {unavailable: string[], total: number, incomplete: boolean, episode?: number}, layoutUnknown?: boolean, layoutInferred?: { name: string, channelCount: number } | null, autoChannelRoles?: string[], audioDrop?: {chunks: number, since: number, version?: number}, dismissed?: { [id: string]: string }, update?: {phase: string, text: string, action?: string}, configurationRestart?: "required" | "restarting" | null }} input
+ * @param {{ notice?: {kind?: string, text: string, details?: string, helpTopic?: string, requiresAttention?: boolean}, mixCapture?: {unavailable: string[], total: number, incomplete: boolean, episode?: number}, layoutUnknown?: boolean, layoutInferred?: { name: string, channelCount: number } | null, autoChannelRoles?: string[], interruption?: {count: number, measurementId: number} | null, audioDrop?: {chunks: number, since: number, version?: number}, dismissed?: { [id: string]: string }, update?: {phase: string, text: string, action?: string}, configurationRestart?: "required" | "restarting" | null }} input
  */
 export function buildAppStatusItems({
   notice = null,
@@ -55,6 +55,7 @@ export function buildAppStatusItems({
   layoutInferred = null,
   autoChannelRoles = null,
   audioDrop = null,
+  interruption = null,
   dismissed = {},
   update = null,
   configurationRestart = null,
@@ -90,6 +91,14 @@ export function buildAppStatusItems({
       helpTopic: "audio-dropped",
       details: describeAudioDrop(audioDrop),
       dismissKey: String(audioDrop.version ?? `${audioDrop.since}:${audioDrop.chunks}`),
+    });
+  if (interruption?.count > 0)
+    items.push({
+      id: "audio-interruption",
+      kind: "warning",
+      text: "Possible Audio Interruption",
+      details: `Windows reported a break in the audio stream and the capture timestamps show a gap. Some audio may be missing. PLVS detected ${interruption.count} possible ${interruption.count === 1 ? "interruption" : "interruptions"} in this measurement. Check the device and repeat the measurement if needed.`,
+      dismissKey: `${interruption.measurementId}:${interruption.count}`,
     });
   if (mixCapture?.unavailable.length) {
     const explanation =

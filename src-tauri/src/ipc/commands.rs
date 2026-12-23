@@ -851,12 +851,15 @@ pub fn get_ui_frame_diagnostics(
     memory: crate::dev_memory::Memory,
     #[serde(rename = "historyWrites")]
     history_writes: crate::engine::history_writes::HistoryWrites,
+    #[serde(rename = "inputTiming")]
+    input_timing: serde_json::Value,
   }
   let session = app.try_state::<crate::engine::live_history::Session>();
   Ok(Diagnostics {
     frames: frame_diagnostics(&state),
     memory: crate::dev_memory::snapshot(session.as_deref()),
     history_writes: crate::engine::history_writes::snapshot(),
+    input_timing: crate::audio::input_timing::snapshot(),
   })
 }
 

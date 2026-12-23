@@ -294,6 +294,7 @@ describe("Status projection", () => {
     const items = buildAppStatusItems({
       layoutInferred: { name: "7.1", channelCount: 8 },
       audioDrop: { chunks: 1, since: 0 },
+      interruption: { count: 1, measurementId: 2 },
       mixCapture: { unavailable: ["Player"], total: 2, incomplete: false },
     });
     expect(
@@ -301,6 +302,7 @@ describe("Status projection", () => {
     ).toEqual([{ id: "panel-placement", kind: "warning" }]);
     expect(projectUiStatus(items)).toEqual([
       expect.objectContaining({ id: "audio-drop", kind: "warning" }),
+      { id: "audio-interruption", kind: "warning" },
       { id: "mix-capture", kind: "warning" },
       {
         id: "channel-layout-inferred",

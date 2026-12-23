@@ -197,6 +197,11 @@ export function renderMonitorReport(samples, result) {
       : "";
     return day + date.toLocaleTimeString("en-GB", { hour12: false });
   };
+  const timing = rows.filter(
+    (r, i) =>
+      r.s.inputTiming &&
+      (!i || JSON.stringify(r.s.inputTiming) !== JSON.stringify(rows[i - 1].s.inputTiming))
+  );
   const events = rows.filter(
     (r, i) =>
       !i ||
@@ -370,6 +375,30 @@ export function renderMonitorReport(samples, result) {
      ].map(fmt),
    ])
  )}</section>
+ ${
+   timing.length
+     ? `<section><h2>Windows capture timing</h2>${table(
+         [
+           "Local time",
+           "Startup xruns",
+           "Runtime xruns",
+           "Late deliveries",
+           "Capture gaps",
+           "Invalid timestamps",
+           "Possible interruptions",
+         ],
+         timing.map(({ s }) => [
+           clock(s),
+           s.inputTiming.startupXruns,
+           s.inputTiming.runtimeXruns,
+           s.inputTiming.lateDeliveries,
+           s.inputTiming.captureGaps,
+           s.inputTiming.invalidTimestamps,
+           s.inputTiming.possibleInterruptions,
+         ])
+       )}<small>Process totals at observation time. Categories can overlap. A late delivery or a driver flag alone cannot establish missing audio.</small></section>`
+     : ""
+ }
  <section><h2>Changes and cumulative counters</h2>${table(
    ["Local time", "Session", "Window", "Source state", "Renderer PID", "UI drops", "Audio drops"],
    events.map((r) => [

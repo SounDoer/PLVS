@@ -86,6 +86,25 @@ describe("status details", () => {
     expect(onHelp).toHaveBeenCalledWith("channel-layout-unknown");
   });
 
+  it("shows a possible interruption only in Status and dismisses it without clearing", () => {
+    const onDismiss = vi.fn();
+    const onClear = vi.fn();
+    render(
+      <AppStatusPopover
+        items={buildAppStatusItems({ interruption: { count: 1, measurementId: 7 } })}
+        onDismiss={onDismiss}
+        onClear={onClear}
+      />
+    );
+    expect(screen.queryByRole("region", { name: "status details" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "status: Possible Audio Interruption" }));
+    expect(screen.getByText(/Some audio may be missing/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Clear Measurement" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    expect(onDismiss).toHaveBeenCalledWith("audio-interruption", "7:1");
+    expect(onClear).not.toHaveBeenCalled();
+  });
+
   it("closes Status after the last dismissal without clearing the measurement", () => {
     const audioDrop = { chunks: 5, since: 0, version: 1 };
     const onDismiss = vi.fn();

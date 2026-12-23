@@ -232,6 +232,7 @@ export const UI_STATUS_IDS = Object.freeze([
   "notice",
   "configuration-restart",
   "audio-drop",
+  "audio-interruption",
   "mix-capture",
   "channel-layout",
   "channel-layout-inferred",

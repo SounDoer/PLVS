@@ -19,6 +19,8 @@ pub struct Boundary {
   pub stream_id: Option<u32>,
   pub measurement_id: u64,
   pub dropped_chunks: u64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub possible_interruptions: Option<u64>,
   pub reset_version: u64,
   // Coalesced notifications can span both kinds of peak reset in silence.
   // Readers compare each stamp to their last applied reset version.
@@ -97,6 +99,18 @@ impl Control {
 
   pub fn report_loss(&mut self, chunks: u64) -> Boundary {
     self.current.dropped_chunks = self.current.dropped_chunks.saturating_add(chunks);
+    self.current
+  }
+
+  #[cfg(windows)]
+  pub fn report_interruptions(&mut self, count: u64) -> Boundary {
+    self.current.possible_interruptions = Some(
+      self
+        .current
+        .possible_interruptions
+        .unwrap_or_default()
+        .saturating_add(count),
+    );
     self.current
   }
 
@@ -195,6 +209,7 @@ impl Control {
           self.true_peak_after = 0;
           self.current.measurement_id += 1;
           self.current.dropped_chunks = 0;
+          self.current.possible_interruptions = None;
           self.current.true_peak_reset = None;
           self.current.sample_peak_reset = None;
         }
@@ -240,6 +255,33 @@ mod tests {
         .dropped_chunks,
       0
     );
+  }
+
+  #[cfg(windows)]
+  #[test]
+  fn possible_interruptions_do_not_inflate_loss_and_follow_the_measurement() {
+    let mut state = Control::default();
+    state.open(1, false);
+    assert_eq!(state.report_interruptions(2).dropped_chunks, 0);
+    state.close(1);
+    assert_eq!(state.open(2, true).possible_interruptions, Some(2));
+    assert_eq!(
+      state
+        .reset(2, 1, TruePeakMax, 0, |_| Ok(0))
+        .unwrap()
+        .possible_interruptions,
+      Some(2)
+    );
+    assert_eq!(
+      state
+        .reset(2, 2, History, 0, |_| Ok(0))
+        .unwrap()
+        .possible_interruptions,
+      None
+    );
+    state.report_interruptions(1);
+    state.close(2);
+    assert_eq!(state.open(3, false).possible_interruptions, None);
   }
 
   #[test]

@@ -898,6 +898,8 @@ struct RunCaptureArgs {
 // Lifetime totals avoid pairing separate callback counter updates across a report boundary.
 #[derive(Default)]
 struct PoolLosses {
+  #[cfg(windows)]
+  timing: super::input_timing::Events,
   empty: AtomicU64,
   oversized: AtomicU64,
   rejected: AtomicU64,
@@ -1283,6 +1285,22 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let mut last_report = Instant::now();
   let mut measurement_start = None;
   let report_losses = |timing: &mut super::performance::MeterWindow, readers: &mut Delivery| {
+    #[cfg(windows)]
+    {
+      let count = pcm_pool
+        .losses
+        .timing
+        .interruptions
+        .swap(0, Ordering::Relaxed);
+      let reports = pcm_pool.losses.timing.reports.swap(0, Ordering::Relaxed);
+      if reports > 0 {
+        log::warn!("WASAPI reported {reports} runtime discontinuities. Sample loss is unknown.");
+      }
+      if count > 0 && !progress.slept() {
+        boundary.set(control().report_interruptions(count));
+        log::warn!("Windows reported a discontinuity with a capture timestamp gap on {count} occasion(s). Sample loss is unknown.");
+      }
+    }
     let (dropped, cutoff) = take_losses_at(&dropped_chunks, Instant::now);
     if let Some((depth, age, samples, p95, p99, max)) = timing.finish(dropped > 0) {
       ui_frame_diagnostics.record_audio_dropped_chunks(dropped);
@@ -1302,7 +1320,12 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   let mut asleep_logged = false;
   loop {
     // Poll independently of successful deliveries. Oversized callbacks may all be rejected.
-    if dropped_chunks.load(Ordering::Relaxed) != 0
+    #[cfg(windows)]
+    let interrupted = pcm_pool.losses.timing.interruptions.load(Ordering::Relaxed) != 0
+      || pcm_pool.losses.timing.reports.load(Ordering::Relaxed) != 0;
+    #[cfg(not(windows))]
+    let interrupted = false;
+    if (interrupted || dropped_chunks.load(Ordering::Relaxed) != 0)
       && last_report.elapsed() >= Duration::from_secs(1)
     {
       report_losses(&mut timing, &mut readers);
@@ -1348,6 +1371,14 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
           },
         );
         if let Ok(committed) = result.as_ref() {
+          #[cfg(windows)]
+          if committed.measurement_id != boundary.get().measurement_id {
+            pcm_pool
+              .losses
+              .timing
+              .generation
+              .fetch_add(1, Ordering::Relaxed);
+          }
           boundary.set(*committed);
         }
         let _ = request.completion.try_send(result);
@@ -1625,10 +1656,39 @@ where
   let last_input_error_activity = matches!(stream_kind, CaptureStreamKind::WasapiInput)
     .then(|| Arc::new(AtomicU64::new(u64::MAX)));
   let mut report_error = record_stream_error(stream_error.clone(), stream_kind);
+  #[cfg(windows)]
+  let monitor_timing = !wasapi_loopback || _silence_stream.is_some();
+  #[cfg(windows)]
+  let mut observe = {
+    let losses = pcm_pool.losses.clone();
+    let mut clock = super::input_timing::Clock::default();
+    move |samples: usize, info: &cpal::InputCallbackInfo| {
+      if monitor_timing {
+        let stamp = info.timestamp();
+        clock.packet(
+          stamp.capture.as_nanos() as u64,
+          stamp.callback.as_nanos() as u64,
+          samples / usize::from(channels.max(1)),
+          sample_rate,
+          &losses.timing,
+        );
+      }
+    }
+  };
   let on_error = {
+    #[cfg(windows)]
+    let losses = pcm_pool.losses.clone();
     let activity = activity.clone();
     let last_input_error_activity = last_input_error_activity.clone();
     move |error: cpal::Error| {
+      #[cfg(windows)]
+      if monitor_timing && error.kind() == cpal::ErrorKind::Xrun {
+        losses.timing.xrun(activity.count() == 0);
+        if let Some(last_error) = &last_input_error_activity {
+          activity.note_input_error(last_error, error.kind());
+        }
+        return;
+      }
       if let Some(last_error) = &last_input_error_activity {
         if activity.note_input_error(last_error, error.kind()) {
           return;
@@ -1652,7 +1712,9 @@ where
     SampleFormat::F32 => device
       .build_input_stream(
         stream_config,
-        move |data: &[f32], _: &cpal::InputCallbackInfo| {
+        move |data: &[f32], _info: &cpal::InputCallbackInfo| {
+          #[cfg(windows)]
+          observe(data.len(), _info);
           forwarder.forward_f32(data);
         },
         on_error,
@@ -1662,7 +1724,9 @@ where
     SampleFormat::I16 => device
       .build_input_stream(
         stream_config,
-        move |data: &[i16], _: &cpal::InputCallbackInfo| {
+        move |data: &[i16], _info: &cpal::InputCallbackInfo| {
+          #[cfg(windows)]
+          observe(data.len(), _info);
           forwarder.forward_i16(data);
         },
         on_error,
@@ -1672,7 +1736,9 @@ where
     SampleFormat::U16 => device
       .build_input_stream(
         stream_config,
-        move |data: &[u16], _: &cpal::InputCallbackInfo| {
+        move |data: &[u16], _info: &cpal::InputCallbackInfo| {
+          #[cfg(windows)]
+          observe(data.len(), _info);
           forwarder.forward_u16(data);
         },
         on_error,
@@ -1718,6 +1784,14 @@ where
   }
   delivery.stop_producer();
   let _ = consumer_thread.join();
+  // Capture summaries have no meter bridge to drain runtime diagnostics.
+  #[cfg(windows)]
+  {
+    let reports = pcm_pool.losses.timing.reports.swap(0, Ordering::Relaxed);
+    if reports > 0 {
+      log::warn!("WASAPI reported {reports} runtime discontinuities. Sample loss is unknown.");
+    }
+  }
   outcome
 }
 

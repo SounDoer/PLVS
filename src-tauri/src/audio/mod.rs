@@ -8,6 +8,8 @@ pub mod cpal_backend;
 pub mod device;
 pub mod device_enum;
 pub mod device_id;
+#[cfg(windows)]
+pub(crate) mod input_timing;
 #[cfg(target_os = "linux")]
 mod linux_capture;
 #[cfg(target_os = "linux")]

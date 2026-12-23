@@ -174,6 +174,8 @@ Windows dev builds also return `native.memory` with `rustLiveBytes`, `heapAlloca
 history buffer counters are null. On Windows, dev builds also expose `native.historyWrites`
 with process-lifetime `timelineBytes` and `spectrumBytes` for successful Live history file writes.
 The timeline subtotal equals `waveformBytes` + `stereoMapBytes` + `vectorscopeBytes` + `otherBytes`.
+The same builds expose `native.inputTiming` with process totals for `startupXruns`,
+`runtimeXruns`, `lateDeliveries`, `captureGaps`, `invalidTimestamps` and `possibleInterruptions`.
 See [desktop monitoring](../desktop-development.md#observe-a-running-windows-dev-app)
 for scope and interpretation. This private diagnostic has no public capability or mutation.
 For Mix capture, `native.mixDrops` reports `invalidTimestamps`, `ingressQueueRejected`,

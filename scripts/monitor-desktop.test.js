@@ -167,6 +167,29 @@ it("defaults to overnight observation and rejects ambiguous durations", () => {
     expect(() => monitorOptions(args)).toThrow();
 });
 
+it("keeps device timing separate from confirmed audio drops and omits raw device details", () => {
+  const current = sample(10, [], () => ({
+    native: {
+      audioDroppedChunks: 0,
+      inputTiming: {
+        startupXruns: 1,
+        runtimeXruns: 2,
+        lateDeliveries: 3,
+        captureGaps: 4,
+        invalidTimestamps: -1,
+        possibleInterruptions: 1,
+        device: "secret",
+      },
+    },
+  }));
+  expect(current.inputTiming).toMatchObject({ possibleInterruptions: 1, invalidTimestamps: null });
+  expect(current.ui.audioDroppedChunks).toBe(0);
+  expect(JSON.stringify(current)).not.toContain("secret");
+  expect(renderMonitorReport([sample(0), current], { interval: 10 })).toContain(
+    "Windows capture timing"
+  );
+});
+
 it("retains disconnected sessions, audio errors and only the required diagnostics", () => {
   const read = (cmd) =>
     ({

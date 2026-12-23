@@ -76,7 +76,7 @@
  * @property {boolean} loudnessLayoutKnown
  * @property {boolean} [historySkipped] Live delivery continues across unavailable archive rows.
  * @property {number} [historyFloorMs] Earliest surviving measurement after a storage eviction.
- * @property {{ streamId: number | null, measurementId: number, resetVersion: number, afterMessages: number, requestId: number, droppedChunks: number }} [liveBoundary]
+ * @property {{ streamId: number | null, measurementId: number, resetVersion: number, afterMessages: number, requestId: number, droppedChunks: number, possibleInterruptions?: number }} [liveBoundary]
  * @property {number} [readerVersion] Accepted configuration for this delivery.
  * @property {number} [historyGeneration] Archive identity, renewed on Clear.
  * @property {number} [historySequence] Observation sequence before archive admission.
@@ -185,6 +185,7 @@
 
 /**
  * @typedef {object} UiFrameDiagnostics
+ * @property {{startupXruns: number, runtimeXruns: number, lateDeliveries: number, captureGaps: number, invalidTimestamps: number, possibleInterruptions: number}} [inputTiming] Windows dev CPAL counters since process start.
  * @property {{timelineBytes: number, spectrumBytes: number, waveformBytes: number, stereoMapBytes: number, vectorscopeBytes: number, otherBytes: number}} [historyWrites] Windows dev host only. Successful history file writes since process start.
  * @property {number} sentFrames frames successfully handed to the primary WebView this session
  * @property {number} droppedFrames frames discarded because the WebView backlog reached its cap

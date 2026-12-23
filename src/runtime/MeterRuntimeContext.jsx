@@ -803,6 +803,7 @@ export function MeterRuntimeProvider({ children }) {
       liveLastError: transport.lastError,
       liveStopReason: transport.stopReason,
       liveAudioDrop: transport.audioDrop,
+      liveInterruption: transport.interruption,
       // Stable handles for source actions and analysis configuration. Read their
       // current contents at the point of use without subscribing to every frame.
       liveIntakeRef,
@@ -829,6 +830,7 @@ export function MeterRuntimeProvider({ children }) {
       transport.lastError,
       transport.stopReason,
       transport.audioDrop,
+      transport.interruption,
       fileSessions,
       activeFileSession,
       analyzingFileSession,

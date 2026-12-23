@@ -15,7 +15,7 @@ supported close/cancel actions, and only the state needed to navigate it safely.
 feedback text, diagnostics, DOM details, geometry, and other authored content are never returned.
 
 `status` lists the conditions behind the toolbar status entry, in the order it shows them, by
-`id` (`panel-placement`, `notice`, `configuration-restart`, `audio-drop`, `mix-capture`, `channel-layout`, `channel-layout-inferred`,
+`id` (`panel-placement`, `notice`, `configuration-restart`, `audio-drop`, `audio-interruption`, `mix-capture`, `channel-layout`, `channel-layout-inferred`,
 `update`) and `kind`.
 Where available, entries also
 include `helpTopic`, `helpTarget`, `action`, and `actionTarget`. Notice wording and details stay

@@ -29,6 +29,10 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   // Audio dropped before analysis in the current Live session. It taints the session's accumulated
   // readings, so it stays until a new session starts or Live is cleared, and survives STOP.
   const [audioDrop, setAudioDrop] = useState(null);
+  const [interruption, setInterruption] = useState(null);
+  const recordInterruption = (count, measurementId) => {
+    if (Number.isSafeInteger(count) && count > 0) setInterruption({ count, measurementId });
+  };
   const audioDropVersionRef = useRef(0);
   const dropStreamRef = useRef(null);
   const lifecycleRef = useRef("stopped");
@@ -95,6 +99,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     const { boundary, continuable, history } = attachment;
     if (boundary.streamId == null) {
       recordAudioDrop(boundary.droppedChunks);
+      recordInterruption(boundary.possibleInterruptions, boundary.measurementId);
       restoreStoppedHistory(history);
       if (!continuable) return;
     }
@@ -167,11 +172,13 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   const resetDropCount = () => {
     ++audioDropVersionRef.current;
     setAudioDrop(null);
+    setInterruption(null);
   };
   const clearAudioDrop = (fromStop = false) => {
     if (!running) rejoinRef.current = null;
     if (dropStreamRef.current) {
       dropStreamRef.current.pending = 0;
+      dropStreamRef.current.interruption = null;
       if (fromStop) dropStreamRef.current.recovering = false;
     }
     // A Stop receipt can include losses from after a committed Clear.
@@ -186,8 +193,10 @@ export function useCaptureTransport({ display, getLiveIntake }) {
   const beginAudioDropStream = (continueSession = false, recovering = false) => {
     const stream = {
       preserveCount: continueSession || recovering,
+      preserveInterruption: continueSession && !recovering,
       recovering,
       pending: 0,
+      interruption: null,
       since: 0,
     };
     dropStreamRef.current = stream;
@@ -223,8 +232,16 @@ export function useCaptureTransport({ display, getLiveIntake }) {
         version,
       }));
     };
+    report.interruptions = (count, measurementId) => {
+      if (dropStreamRef.current !== stream || !Number.isSafeInteger(count) || count <= 0) return;
+      stream.interruption = { count, measurementId };
+      recordInterruption(count, measurementId);
+    };
     report.restart = () => {
-      if (dropStreamRef.current === stream) resetDropCount();
+      if (dropStreamRef.current === stream) {
+        stream.interruption = null;
+        resetDropCount();
+      }
     };
     return report;
   };
@@ -236,6 +253,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     setLastError(null);
     // Recovery can lose every callback before it produces the first usable frame.
     const stream = dropStreamRef.current;
+    const replaceInterruption = !stream?.preserveInterruption;
     if (stream?.recovering) {
       stream.recovering = false;
       if (stream.pending) {
@@ -246,6 +264,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
         });
       } else resetDropCount();
     } else if (!stream?.preserveCount) resetDropCount();
+    if (replaceInterruption) setInterruption(stream?.interruption ?? null);
     publishLifecycle("running");
     deviceTransitionRef.current = null;
     setDeviceTransition(null);
@@ -383,6 +402,7 @@ export function useCaptureTransport({ display, getLiveIntake }) {
     startedAt,
     lastError,
     audioDrop,
+    interruption,
     isCurrentAudioDrop,
     recordAudioDrop,
     beginAudioDropStream,

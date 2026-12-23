@@ -159,7 +159,7 @@ export function DockAccessoriesProvider({ children }) {
     refreshInventory,
     onSelectCaptureDevice,
   } = useSource();
-  const { sourceMode, liveAudioDrop, running } = useMeterRuntime();
+  const { sourceMode, liveAudioDrop, liveInterruption, running } = useMeterRuntime();
   const {
     notice: displayNotice,
     mixCaptureStatus,
@@ -544,6 +544,7 @@ export function DockAccessoriesProvider({ children }) {
               : null,
           autoChannelRoles,
           audioDrop: sourceMode === "live" ? liveAudioDrop : null,
+          interruption: sourceMode === "live" ? liveInterruption : null,
           dismissed: dismissedStatus,
           update: dockUpdate,
           configurationRestart,

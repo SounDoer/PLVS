@@ -146,11 +146,19 @@ If the device format changes while stopped, the new measurement starts with a fr
 During automatic reconnection, the count includes losses from retry attempts until the first
 usable frame arrives. It then shows only losses from the successful connection.
 
-Use **Dismiss** on **Audio Dropped** or **Incomplete Mix Measurement** to hide that warning
+On Windows, **Possible Audio Interruption** means Windows reported a break and
+the capture timestamps also show a gap. Some audio may be missing. A startup
+notice or late delivery alone does not trigger this warning. Live keeps measuring.
+Check the device connection and repeat the measurement if the result is critical.
+The warning applies to Windows device inputs and continuously active system
+loopback capture. It does not monitor individual application streams or Mix.
+The event count survives Stop and resume. Clear starts a fresh count.
+
+Use **Dismiss** on **Audio Dropped**, **Possible Audio Interruption** or **Incomplete Mix Measurement** to hide that warning
 from the toolbar. If other notices remain, **Status** still shows details of the dismissed warning.
 Dismissing the last notice closes **Status** and removes it from the toolbar. PLVS retains readings,
 history, and recorded drops.
-Another drop or Mix outage brings the relevant warning back. **Clear Measurement** in **Audio
+Another drop, possible interruption or Mix outage brings the relevant warning back. **Clear Measurement** in **Audio
 Dropped** does the same thing as the toolbar's **Clear** and starts a fresh measurement.
 
 ## Snapshot

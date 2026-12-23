@@ -197,6 +197,7 @@ export function useAudioEngine({
             .then((finalBoundary) => {
               const boundary = finalBoundary ?? inspected.boundary;
               reporter?.total?.(boundary.droppedChunks);
+              reporter?.interruptions?.(boundary.possibleInterruptions, boundary.measurementId);
               restoreAtStop(finalBoundary, inspected.history);
               if (finalBoundary?.continuable === false && transport.rejoinRef.current === paused)
                 transport.rejoinRef.current = null;
@@ -741,6 +742,7 @@ export function useAudioEngine({
                 return release;
               },
               onLossTotal: reportDrop?.total,
+              onInterruptionTotal: reportDrop?.interruptions,
               ...(exactDevice?.endpointKey && { endpointKey: exactDevice.endpointKey }),
               ...(retrying && { recoveryAttempt: recoveryAttemptsRef.current }),
               shouldOpen: () => mounted && !disconnected && !recoveryScheduled,
@@ -919,6 +921,7 @@ export function useAudioEngine({
               // Clearing the display also clears previously delivered losses.
               // Restore the full Stop count even if IPC already sent that total.
               reportDrop?.total?.(stoppedAt.droppedChunks);
+              reportDrop?.interruptions?.(stoppedAt.possibleInterruptions, stoppedAt.measurementId);
             } else meter?.reconcileLoss?.(stoppedAt);
             if (pendingSourceReset) return stoppedAt;
             // Stop can beat the first renderer frame, even on a fresh Start.

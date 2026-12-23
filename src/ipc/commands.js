@@ -32,7 +32,7 @@ export function migrateCaptureDeviceId(deviceId) {
 /**
  * `continueSession` resumes the statistics of the last stopped Live session (Stop then Start of
  * the same Source); otherwise the engine starts a fresh measurement.
- * @param {{ deviceId: string; rejoinId?: number; onReader?: (state: { readerId: number, historyPending?: boolean, history: {processedSequence: number, snapshot: {stamp: {generation: number}}}, format?: {sampleRate: number} | null }) => (() => void); continuationKey?: string[]; onLossTotal?: (chunks:number)=>void; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
+ * @param {{ deviceId: string; rejoinId?: number; onReader?: (state: { readerId: number, historyPending?: boolean, history: {processedSequence: number, snapshot: {stamp: {generation: number}}}, format?: {sampleRate: number} | null }) => (() => void); continuationKey?: string[]; onInterruptionTotal?: (count:number, measurementId:number)=>void; onLossTotal?: (chunks:number)=>void; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
  */
 export async function startAudioCapture({
   deviceId,
@@ -40,6 +40,7 @@ export async function startAudioCapture({
   onReader,
   continuationKey,
   onLossTotal,
+  onInterruptionTotal,
   endpointKey,
   recoveryAttempt,
   onStreamId,
@@ -65,14 +66,24 @@ export async function startAudioCapture({
   let pendingReset = null;
   let received = 0;
   let reported = 0;
+  let interruptions = 0;
   let measurement = null;
   const reconcileLoss = (boundary) => {
-    if (!onLossTotal || !Number.isSafeInteger(boundary?.droppedChunks)) return false;
+    if (!Number.isSafeInteger(boundary?.droppedChunks)) return false;
     if (measurement != null && boundary.measurementId < measurement) return true;
     if (measurement !== boundary.measurementId) {
       measurement = boundary.measurementId;
       reported = 0;
+      interruptions = 0;
     }
+    if (
+      Number.isSafeInteger(boundary.possibleInterruptions) &&
+      boundary.possibleInterruptions > interruptions
+    ) {
+      interruptions = boundary.possibleInterruptions;
+      onInterruptionTotal?.(interruptions, measurement);
+    }
+    if (!onLossTotal) return false;
     if (boundary.droppedChunks > reported) {
       reported = boundary.droppedChunks;
       onLossTotal(reported);

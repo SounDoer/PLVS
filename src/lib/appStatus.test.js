@@ -57,6 +57,23 @@ describe("current app status", () => {
       )
     ).toHaveLength(1);
   });
+  it("allows dismissal of one possible interruption without claiming a confirmed drop", () => {
+    const interruption = { measurementId: 3, count: 1 };
+    const [warning] = buildAppStatusItems({ interruption });
+    expect(warning).toMatchObject({
+      id: "audio-interruption",
+      text: "Possible Audio Interruption",
+      kind: "warning",
+    });
+    expect(warning.requiresAttention).toBeFalsy();
+    const dismissed = { [warning.id]: warning.dismissKey };
+    expect(buildAppStatusItems({ interruption, dismissed })).toEqual([]);
+    for (const next of [
+      { measurementId: 3, count: 2 },
+      { measurementId: 4, count: 1 },
+    ])
+      expect(buildAppStatusItems({ interruption: next, dismissed })).toHaveLength(1);
+  });
   it("only dismisses the acknowledged incomplete Mix episode", () => {
     const mixCapture = { unavailable: [], total: 2, incomplete: true, episode: 3 };
     const dismissed = { "mix-capture": "3" };
