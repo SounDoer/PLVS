@@ -371,6 +371,9 @@ All four modes share the same history. You can change modes in Snapshot to inspe
 instant, even if you used a different mode during capture. Changing the channel pair, speed or
 octave smoothing selects a different analysis.
 
+On Hardware Display, **Mono Loss** and **M/S Ratio** readings beyond the visible range
+stay at the nearest edge of the plot. Missing bands leave gaps in the curve.
+
 **Off** shows the live curve and its fill. **Decay** holds each extreme for one second,
 then accelerates smoothly toward the current value or back to zero when the band goes quiet.
 Speed approaches 60 percentage points per second in Position, 0.6 per second in

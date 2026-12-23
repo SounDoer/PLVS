@@ -48,6 +48,26 @@ const build = (panelControls, extra = {}) =>
   });
 
 describe("buildDeviceStereoMap", () => {
+  it.each([
+    ["msRatioDb", [0, 169, 254, STEREO_MAP_GAP]],
+    ["monoLossDb", [254, 222, 0, STEREO_MAP_GAP]],
+  ])(
+    "clips finite %s extremes without losing the frame or filling gaps",
+    (stereoMapMode, expected) => {
+      const config = controls({ stereoMapMode });
+      const frame = {
+        ...row,
+        pl: [1, 1, 1, NaN],
+        pr: [1, 1, 1, 1],
+        c: [0.9999999, 0, -0.9999999, 0],
+      };
+      const sent = build(config, {
+        stereoMapResultsByKey: { [stereoMapRequestKeyFromControls(config)]: frame },
+      });
+      expect(sent.curves.value).toEqual(expected);
+    }
+  );
+
   it("sends each band's Position over the full range, with a gap where the desktop breaks", () => {
     const sent = build(controls());
     expect(sent).toMatchObject({ type: "panelData", generation: 3, panel: 5 });
@@ -287,6 +307,32 @@ describe("buildDeviceStereoMap in a Snapshot", () => {
     };
     expect(buildDeviceStereoMap(frame).curves.value).toEqual([254, 127]);
     expect(buildDeviceStereoMapHold(frame)).toBeNull();
+  });
+
+  it("keeps Snapshot M/S Ratio in the same byte range as Hold on a narrow axis", () => {
+    const frame = {
+      ...input({
+        ...resolved,
+        derived: {
+          points: [
+            { ...points[0], value: -25 },
+            { ...points[1], value: 13 },
+          ],
+        },
+        hold: { minimum: [-25, 0], maximum: [0, 13] },
+      }),
+      effectivePanelControls: controls({
+        stereoMapMode: "msRatioDb",
+        stereoMapMaxHold: "hold",
+        stereoMapMsRatioYMinDb: -24,
+        stereoMapMsRatioYMaxDb: 12,
+      }),
+    };
+    const sent = buildDeviceStereoMap(frame);
+    expect(sent.data.range).toEqual([-24, 12]);
+    expect(sent.curves.value).toEqual([0, 254]);
+    const { holdA, holdB } = buildDeviceStereoMapHold(frame).curves;
+    expect([holdB[0], holdA[1]]).toEqual([0, 254]);
   });
 
   it("sends the retained row in the Snapshot colours, and its hold", () => {

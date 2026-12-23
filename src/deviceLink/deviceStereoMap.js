@@ -25,6 +25,13 @@ import {
 export const STEREO_MAP_GAP = 255;
 const TOP = 254;
 
+// Finite dB readings can exceed the visible range. Reserve 255 for gaps.
+function levelByte(value, range) {
+  const { lowerBound, upperBound } = range;
+  const clipped = Math.max(lowerBound, Math.min(upperBound, value));
+  return Math.round(((clipped - lowerBound) / (upperBound - lowerBound)) * TOP);
+}
+
 /**
  * A Stereo Map panel's controls for the display.
  * @param {object} panelControls
@@ -149,7 +156,6 @@ export function buildDeviceStereoMap({
           }
   );
   const colors = resolveColors(themeColors, resolveSnapshot ? "snap" : "live");
-  const span = range.upperBound - range.lowerBound;
   const value = new Array(points.length);
   const alpha = new Array(points.length);
   const color = new Array(points.length * 2);
@@ -162,7 +168,7 @@ export function buildDeviceStereoMap({
       color[2 * i + 1] = 0;
       continue;
     }
-    value[i] = Math.round(((point.value - range.lowerBound) / span) * TOP);
+    value[i] = levelByte(point.value, range);
     const opacity = energyFadeOpacity(
       Number.isFinite(point.opacity) ? point.opacity : 1,
       controls.stereoMapEnergyFadePercent
@@ -208,13 +214,10 @@ export function restartStereoMapDelivery(holds) {
 
 /** One value byte per band over the range, clipped to it as the panel clips its hold line. */
 function holdBytes(values, count, range, sign) {
-  const span = range.upperBound - range.lowerBound;
   return Array.from({ length: count }, (_, index) => {
     const raw = values?.[index];
     if (raw == null || Number.isNaN(raw)) return STEREO_MAP_GAP;
-    const directed = sign * raw > 0 ? raw : 0;
-    const clipped = Math.max(range.lowerBound, Math.min(range.upperBound, directed));
-    return Math.round(((clipped - range.lowerBound) / span) * TOP);
+    return levelByte(sign * raw > 0 ? raw : 0, range);
   });
 }
 
