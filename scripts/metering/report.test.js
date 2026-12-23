@@ -123,6 +123,17 @@ describe("metering verdicts", () => {
       "| phase | opposed | ratio | -1 |"
     );
   });
+  it("keeps sub-nanounit errors and their limits visible in Markdown", () => {
+    const item = {
+      id: "stats/raw",
+      checks: [{ metric: "parity", expected: 0, unit: "LU", min: -1e-9, max: 1e-9 }],
+    };
+    const rows = [evaluate(item, { parity: -1.75e-15 })];
+    const totals = summarize([item], rows);
+    expect(markdown({ rows, totals, suite: "display", status: "pass" })).toContain(
+      "| 0 | [-1e-9, 1e-9] | -1.75e-15 | -1.75e-15 | pass |"
+    );
+  });
   it("rejects empty, missing, duplicate and incomplete evidence", () => {
     const good = peak(-6);
     expect(() => summarize([], [])).toThrow(/Empty/);

@@ -125,7 +125,10 @@ export function compareBaseline(cases, run, previous) {
 }
 
 function display(value) {
-  return typeof value === "number" ? String(Number(value.toFixed(8))) : String(value);
+  if (typeof value !== "number") return String(value);
+  // Keep small parity tolerances and nonzero residuals distinct from exact zero.
+  if (Math.abs(value) < 1e-6) return String(Number(value.toPrecision(8)));
+  return String(Number(value.toFixed(8)));
 }
 
 export function markdown(run) {
