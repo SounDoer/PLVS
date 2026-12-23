@@ -371,7 +371,7 @@ function fitsWholeKilo(hz) {
  * @param {number} minHz
  * @param {number} maxHz
  * @param {number} [axisPx]
- * @param {{ wholeKilo?: boolean, capacity?: number }} [options] `wholeKilo`: for the y-axis label rail. Above 10 kHz
+ * @param {{ wholeKilo?: boolean, capacity?: number, priorityOrder?: boolean }} [options] `wholeKilo`: for the y-axis label rail. Above 10 kHz
  *   only whole kilohertz values are labelled, so every label fits the rail; a range end that is
  *   not one keeps its tick (it pins the edge) with an empty label.
  */
@@ -379,7 +379,7 @@ export function buildAdaptiveFreqTicks(
   minHz,
   maxHz,
   axisPx = 500,
-  { wholeKilo = false, capacity = Infinity } = {}
+  { wholeKilo = false, capacity = Infinity, priorityOrder = false } = {}
 ) {
   if (!(maxHz > minHz)) return [{ v: maxHz, lb: formatFreqLabel(maxHz) }];
   const maxTicks = Math.max(2, Math.floor(axisPx / 40));
@@ -429,7 +429,11 @@ export function buildAdaptiveFreqTicks(
     if (labels.size >= minDesired) break;
   }
   // Bound the priority list before sorting. Index sampling would discard major ticks.
-  return ticks.slice(0, Math.max(2, capacity)).sort((a, b) => a.v - b.v);
+  const selected = ticks.slice(0, Math.max(2, capacity));
+  // A receiver fitting bitmap labels reserves the first and last ticks, then
+  // tries the interior candidates in wire order. Keep their original ranks.
+  if (priorityOrder) return [selected[0], ...selected.slice(2), selected[1]];
+  return selected.sort((a, b) => a.v - b.v);
 }
 
 /**

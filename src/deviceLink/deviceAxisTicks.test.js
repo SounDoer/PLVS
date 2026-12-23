@@ -54,7 +54,10 @@ describe("deviceAxisTicks", () => {
       buildAdaptiveDbTicks(-84, -12, 344).map(({ v, lb }) => ({ v, label: lb }))
     );
     expect(tall.freqTicks).toEqual(
-      buildAdaptiveFreqTicks(20, 20000, 648).map(({ v, lb }) => ({ v, label: lb }))
+      buildAdaptiveFreqTicks(20, 20000, 648, { priorityOrder: true }).map(({ v, lb }) => ({
+        v,
+        label: lb,
+      }))
     );
   });
 
@@ -154,6 +157,11 @@ describe("deviceAxisTicks", () => {
         );
       const dense = values(812);
       expect(dense).toHaveLength(24);
+      // Firmware places both ends first and measures interiors in wire order.
+      for (const width of [812, 813]) {
+        const ticks = values(width);
+        expect([ticks[0], ...ticks.slice(1, 9), ticks.at(-1)]).toEqual(values(811));
+      }
       expect(dense).toEqual(expect.arrayContaining([...values(811), 100, 10000]));
     }
   );

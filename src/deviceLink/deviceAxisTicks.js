@@ -121,6 +121,7 @@ export function deviceAxisTicks(
       buildAdaptiveFreqTicks(freq.min, freq.max, length, {
         wholeKilo: !horizontal,
         capacity: MAX_AXIS_TICKS,
+        priorityOrder: true,
       })
     );
   if (moduleId === "levelMeter") {
@@ -198,7 +199,7 @@ export function deviceGrid(moduleId, controls, panelControls) {
   return {
     grid: {
       values: range ? interior(values, range.min, range.max, linearFrac) : [],
-      freqs: freq ? interior(freqs, freq.min, freq.max, logFrac) : [],
+      freqs: freq ? interior(freqs, freq.min, freq.max, logFrac).sort((a, b) => a - b) : [],
     },
   };
 }

@@ -379,7 +379,9 @@ At 0 dBFS PLVS omits it. The display places it at the positive edge when the lan
 Axis ticks: panels with a value or frequency axis (Level Meter, Loudness, Spectrum, Stereo Map,
 Spectrogram) carry `valueTicks` and `freqTicks`, each `[{v, label}]`. PLVS generates candidates
 for the effective range and nominal plot length with the shared scale builders. The display
-measures its own text and fits labels to the actual plot at layout time. Label visibility
+measures its own text and fits labels to the actual plot at layout time. Frequency ticks
+reserve the first and last entries for range boundaries. Interior candidates travel in
+priority order so a minor label cannot displace a major one. Label visibility
 does not change the grid. Peak and RMS Level Meter and the Stereo Map dB modes prioritize 0 dB.
 Stereo Map's Position and Correlation modes show labels as a group. An empty label preserves
 its tick value and position. Each tick list is limited to 24 entries. Without ticks, the display
