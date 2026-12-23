@@ -24,6 +24,7 @@ const host = vi.hoisted(() => ({
   attach: vi.fn(),
   listen: vi.fn(),
   sourceMode: "live",
+  enabled: true,
   target: "main",
   devices: [],
   profiles: [],
@@ -66,7 +67,7 @@ vi.mock("./hardwareDisplayStore.js", () => ({
 vi.mock("./useHardwareDisplay.js", () => ({
   useHardwareDisplaySetting: () => ({
     hardwareDisplay: {
-      enabled: true,
+      enabled: host.enabled,
       workbenchId: host.target,
       displayId: "usb",
       devices: host.devices,
@@ -116,6 +117,7 @@ let native;
 let now;
 beforeEach(() => {
   vi.clearAllMocks();
+  host.enabled = true;
   host.target = "main";
   host.devices = [];
   host.profiles = [];
@@ -310,6 +312,39 @@ it("sends current rows while joining and replaces them once the archive is compl
   expect(latest("history").momentary).toEqual([-20, -20, -20, -20, -9]);
   expect(latest("history").generation).toBeGreaterThan(edge.generation);
   expect(latest("state").generation).toBe(latest("history").generation);
+});
+
+it("sends stopped multichannel levels and the final loudness window before USB archive replay", async () => {
+  host.stopped = true;
+  const peakDb = [-12, -13, -18, -20, -21, -22, -23, -24];
+  host.lastFrame = { peakDb };
+  native.state({ format: { channels: 8, sampleRate: 192000 } });
+  native.control({ streamId: null });
+  native.record(observation(1), observation(2), observation(3, 3456));
+  const channel = await native.attach(null, vi.fn(), vi.fn());
+  const desktop = new FrameIntake({ live: true, readGap: channel.readGap });
+  await desktop.restoreStoppedHistory(10, 192000, 600, 1500);
+  host.liveIntakeRef.current = desktop;
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  host.attach.mockImplementationOnce(async (...args) => {
+    const channel = await native.attach(...args);
+    const read = channel.readGap;
+    channel.readGap = async (request) => {
+      if (request.after > 0) await gate;
+      return read(request);
+    };
+    return channel;
+  });
+  render(<DeviceLinkBridge presets={chooseScreenPreset(workspace)} />);
+  await hello();
+  expect.soft(latest("measure").peak).toEqual(peakDb);
+  expect.soft(latest("state").elapsedMs).toBe(3456);
+  expect.soft(latest("history")?.momentary).toEqual([-20, -20, -20]);
+  await act(async () => release());
+  expect(latest("state").elapsedMs).toBe(3456);
 });
 
 it("restores the Workbench reading and elapsed time on a stopped History Off reconnect", async () => {
@@ -574,7 +609,11 @@ it("restores an independent board's own Holds without borrowing or clearing Desk
   };
   const presets = chooseScreenPreset(host.workspace);
   native.state({ bandGridCentersHz: loudFrame.bandGridCentersHz });
-  render(<DeviceLinkBridge presets={presets} />);
+  const mount = render(<DeviceLinkBridge presets={presets} />);
+  async function changeHost(update) {
+    Object.assign(host, update);
+    await act(async () => mount.rerender(<DeviceLinkBridge presets={presets} />));
+  }
   await hello();
   await frame(1, quietFrame);
   expect(panelCurves(1, "line").fill).toEqual([94, 94, 94, 94]);
@@ -592,11 +631,27 @@ it("restores an independent board's own Holds without borrowing or clearing Desk
   expectEarlierHolds(2);
   await act(async () => notifyPanelHoldClear("spec"));
   expectEarlierHolds(2);
-  await emit({ state: "disconnected" });
-  native.control({ measurementId: 2, resetVersion: 2 });
+  await changeHost({ enabled: false });
+  expect(native.clients[1].detach).toHaveBeenCalledOnce();
+  await changeHost({ enabled: true });
   await hello(3);
+  await frame(5, host.lastFrame);
+  expectEarlierHolds(3);
+  const fan = panelCurves(3, "level").level;
+  expect(Math.max(...fan)).toBeGreaterThan(0);
+  await changeHost({ stopped: true });
+  await act(async () => native.control({ streamId: null }));
+  await changeHost({ enabled: false });
+  await changeHost({ enabled: true });
+  await hello(4);
+  expectEarlierHolds(4);
+  expect(panelCurves(4, "level").level).toEqual(fan);
+  await emit({ state: "disconnected" });
+  await changeHost({ stopped: false });
+  native.control({ streamId: 2, measurementId: 2, resetVersion: 2 });
+  await hello(5);
   await frame(1, host.lastFrame);
-  expect(panelCurves(3, "line").fill).toEqual([94, 94, 94, 94]);
+  expect(panelCurves(5, "line").fill).toEqual([94, 94, 94, 94]);
 });
 
 it("keeps Desktop and its read-only Web guest together while USB uses another Preset", async () => {

@@ -34,7 +34,7 @@ export function createDisplayHoldMemory() {
 export function captureDisplayHolds(intake, boundary, format, stopped = null) {
   if (!format || boundary.measurementId == null) return null;
   // Tracker arrays are mutable, and replacement connections can briefly overlap.
-  // Copy only the held values. No slab, delivery channel or page survives here.
+  // Copy the held values and stopped outlines. No slab, delivery channel or page survives here.
   return structuredClone({
     measurementId: boundary.measurementId,
     resetVersion: boundary.resetVersion,

@@ -24,10 +24,12 @@ export function useHardwareReader({
     [record, list, profiles, blocked]
   );
   const { displayId, workbenchId } = setting;
+  // Turning the link off releases the reader just like unplugging USB.
+  // Only a different device or Workbench should retire its saved peaks.
   const memory = useMemo(
-    () => (enabled && displayId ? createDisplayHoldMemory() : null),
+    () => (displayId ? createDisplayHoldMemory() : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- routing scopes the checkpoint.
-    [enabled, displayId, workbenchId]
+    [displayId, workbenchId]
   );
   // A Desktop drag or Profile preview should not even reconfigure an
   // independent reader. History retention and channel overrides remain shared.

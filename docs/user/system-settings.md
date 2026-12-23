@@ -102,14 +102,19 @@ When Desktop and Web Display mark a Live Stats reading with **≈**, the USB
 screen shows **—** for that reading. It keeps the selected Loudness Profile's
 status color. The number returns automatically when the estimate settles.
 
-An independent screen keeps compatible Hold peaks through a USB reconnect during
-the same measurement. PLVS stops work needed only by that screen while it is
-disconnected. A measurement reset or a different Workbench clears the old peaks.
+An independent screen keeps compatible Hold peaks when you reconnect USB or
+turn Hardware Display off and on during the same measurement. At Stop, the screen
+and Desktop share the same Live Stats readings. Each keeps its own Loudness
+Profile for warnings. When you reconnect after Stop, PLVS can show the Workbench's
+last levels, elapsed time and Loudness chart while the screen's history loads.
+PLVS stops work needed only by that screen while it is disconnected. A measurement
+reset or a different Workbench clears the old peaks.
 
 PLVS remembers your choice when the screen reconnects. Closing the selected
 Workbench leaves the display waiting. Choose a running Workbench in Settings to
 resume. Hiding or minimizing the window keeps the Workbench running.
 
+For the Guition 7-inch P4 with PLVS firmware, use the HS USB-C port and select **Guition ESP32-P4 7"**.
 For the Guition 10.1-inch P4, use the middle USB-C port and select **Guition ESP32-P4 10.1"**.
 
 When troubleshooting a disconnect, look for `current boot reason` in the PLVS connection

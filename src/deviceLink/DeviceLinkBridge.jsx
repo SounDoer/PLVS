@@ -108,7 +108,11 @@ import { renderDeviceFileName } from "./fileNameImage.js";
 const MIN_MEASURE_INTERVAL_MS = 14;
 /** Heavy panels' frames (PanelData): about the display's useful redraw rate. */
 const MIN_PANEL_DATA_INTERVAL_MS = 33;
-const P4_DISPLAY_MODELS = new Set(["waveshare-esp32-p4-wifi6-touch-lcd-7b", "guition-p4-10"]);
+const P4_DISPLAY_MODELS = new Set([
+  "waveshare-esp32-p4-wifi6-touch-lcd-7b",
+  "guition-p4-7",
+  "guition-p4-10",
+]);
 const P4_STEREO_MAP_LINK_BYTES_PER_SEC = 300_000;
 const P4_STEREO_MAP_LINK_BURST_BYTES = 16_000;
 const P4_STEREO_MAP_INTERVAL_MS = 16;

@@ -235,6 +235,7 @@ export function hardwareDisplayWorkbenchChoices(setting, instances) {
 }
 
 const MODEL_NAMES = Object.freeze({
+  "guition-p4-7": 'Guition ESP32-P4 7"',
   "guition-p4-10": 'Guition ESP32-P4 10.1"',
   "waveshare-esp32-s3-touch-lcd-5": 'Waveshare ESP32-S3 5"',
   "waveshare-esp32-p4-wifi6-touch-lcd-7b": 'Waveshare ESP32-P4 7"',

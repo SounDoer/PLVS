@@ -195,6 +195,50 @@ it("shows one measurement in Desktop, a follower and an independent Preset with 
   }
 });
 
+it.each([0, 400])(
+  "keeps stopped Loudness rows and index together with archive tail %i ms",
+  async (tail) => {
+    const session = readerSession();
+    const settings = displayReaderSettings(desktop, selectDisplayPreset("a", library), [profile]);
+    const host = await openLiveReader({ attach: session.attach, settings, publish: vi.fn() });
+    const intake = host.read().intake;
+    for (const index of [1, 2, 3]) session.clients[0].send(index);
+    session.control({ streamId: null });
+    await vi.waitFor(() => expect(host.read().boundary.streamId).toBeNull());
+    // A later final page can have the same number of rows as the stopped view.
+    if (tail) session.record(observation(1), observation(2), observation(3, tail));
+    const reader = await openLiveReader({
+      attach: session.attach,
+      settings,
+      desktopInstruments: intake,
+      readStopped: () => ({ displayAudio: host.read().displayAudio, getElapsedMs: () => 300 }),
+      publish: vi.fn(),
+    });
+    const presented = () => displayReaderInputs(reader.read(), settings).snapshot;
+    try {
+      const local = reader.read().intake;
+      if (tail) await vi.waitFor(() => expect(reader.read().measurementTimeMs).toBe(tail));
+      const expected = tail ? local : intake;
+      expect(presented().histSourceList).toBe(expected.getLoudnessHistory());
+      expect(presented().loudnessDisplayIndex).toBe(expected.getLoudnessDisplayIndex());
+      expect(presented().waveformHistoryIndex).toBe(local.getWaveformHistoryIndex());
+      session.select(selection(1, 100));
+      expect(reader.read().snapshot.readState).toBe("pending");
+      expect(presented().histSourceList).toEqual([]);
+      expect(presented().loudnessDisplayIndex).toBeUndefined();
+      session.select(selection(2));
+      expect(presented().histSourceList).toBe(expected.getLoudnessHistory());
+      session.control({ streamId: 2 });
+      await vi.waitFor(() => expect(reader.read().boundary.streamId).toBe(2));
+      expect(presented().histSourceList).toBe(local.getLoudnessHistory());
+      expect(presented().loudnessDisplayIndex).toBe(local.getLoudnessDisplayIndex());
+    } finally {
+      await reader.detach();
+      await host.detach();
+    }
+  }
+);
+
 it("shares stopped readings with History Off and only matching keyed analyses, never host Holds", async () => {
   const session = readerSession();
   session.control({ streamId: null });

@@ -99,6 +99,7 @@ export async function openLiveReader({
   let cursor;
   let generation;
   let historyPending = false;
+  let stoppedGeneration = null;
   let liveSequence = 0;
   let boundary;
   let version;
@@ -138,6 +139,17 @@ export async function openLiveReader({
       readerId: connection.state.readerId,
       version,
       measurementTimeMs,
+      // Loudness rows belong to the measurement. Avoid publishing a moving
+      // archive prefix when a stopped Workbench already has the complete plot.
+      stoppedLoudness:
+        !frozen &&
+        stoppedGeneration != null &&
+        desktopInstruments?.historyGeneration === stoppedGeneration
+          ? {
+              loudness: desktopInstruments.getLoudnessHistory(),
+              loudnessDisplayIndex: desktopInstruments.getLoudnessDisplayIndex(),
+            }
+          : null,
       boundary,
       display,
       intake,
@@ -202,6 +214,8 @@ export async function openLiveReader({
         audio = { ...audio, tpMax: -Infinity, samplePeak: -Infinity, truePeakMaxByChannel: [] };
       }
     }
+    if (next.streamId != null || next.measurementId !== boundary?.measurementId)
+      stoppedGeneration = null;
     boundary = next;
     return true;
   }
@@ -242,7 +256,13 @@ export async function openLiveReader({
   // connection whether Live has run since, which would make these curves out of date.
   function stoppedCurves() {
     const elapsedMs = boundary.streamId == null ? readStopped()?.getElapsedMs() : null;
-    return elapsedMs == null ? null : { elapsedMs, curves: keyedCurves(audio) };
+    if (elapsedMs == null) return null;
+    // The last Polar Level outline is a panel envelope, separate from its max Hold.
+    return {
+      elapsedMs,
+      curves: keyedCurves(audio),
+      polarLevels: intake.livePanelPeaks.savePolarLevels(),
+    };
   }
 
   async function configure(next, input, streamId) {
@@ -293,24 +313,34 @@ export async function openLiveReader({
       if (!settings.followDesktop && !historyPending)
         own = restoreDisplayHolds(saved, intake, next, format);
     }
-    // The stopped meter archive has no keyed Live curves. Seed them once
-    // alongside the Workbench holds, even with History enabled. The archive
-    // still owns scalar readings and time whenever available.
-    if (!previous && !historyPending && next.streamId == null) {
+    // Stop can land between reader deliveries. Freeze the Workbench's Live
+    // readings once, keeping this reader's keyed curves and independent Holds.
+    const stopping = previous?.streamId != null && previous.measurementId === next.measurementId;
+    let sharedReadings = false;
+    if ((!previous || stopping) && !historyPending && next.streamId == null) {
       const stopped = readStopped();
       if (stopped) {
         const seed = stopped.displayAudio;
-        if (!scalarCapacity) {
-          audio = { ...audio, ...seed };
+        if (
+          scalarCapacity &&
+          desktopInstruments?.historyGeneration === history.snapshot.stamp.generation
+        )
+          stoppedGeneration = history.snapshot.stamp.generation;
+        sharedReadings = (!scalarCapacity || stoppedGeneration != null) && !!seed.peakDb?.length;
+        if (sharedReadings) {
+          audio = { ...audio, ...seed, ...(previous ? keyedCurves(audio) : {}) };
           measurementTimeMs = stopped.getElapsedMs();
+        } else if (!previous) {
+          audio = { ...audio, ...keyedCurves(seed) };
         }
-        audio = { ...audio, ...keyedCurves(seed) };
-        if (own?.elapsedMs === stopped.getElapsedMs()) {
+        if (own && own.elapsedMs === stopped.getElapsedMs()) {
+          intake.livePanelPeaks.restorePolarLevels(own.polarLevels);
           audio = addCurves({ ...audio, ...own.curves }, seed);
         }
       }
     }
     if (historyPending) return;
+    if (stopping && !followsInstruments()) intake.peakRuntime.settleBars(audio.peakDb);
     observe(history.snapshot);
     generation = history.snapshot.stamp.generation;
     if (!scalarCapacity) return;
@@ -339,6 +369,9 @@ export async function openLiveReader({
           const last = rows.length - 1;
           const time = rows.timestampAt(last);
           if (measurementTimeMs != null && time < measurementTimeMs) return;
+          // History can advance the plot and clock beyond the frozen Live frame.
+          measurementTimeMs = time;
+          if (sharedReadings) return changed();
           const recovered = { ...rows.rowAt(last) };
           if (sequence <= state.samplePeakAfter) {
             delete recovered.samplePeakMaxL;
@@ -351,7 +384,7 @@ export async function openLiveReader({
             delete recovered.truePeakMaxByChannel;
           }
           audio = { ...audio, ...recovered, frameElapsedMs: time };
-          measurementTimeMs = time;
+          if (!followsInstruments()) intake.peakRuntime.settleBars(audio.peakDb);
         }
         changed();
       });

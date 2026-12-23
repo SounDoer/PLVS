@@ -29,6 +29,7 @@ const USB_SERIAL_JTAG_PID: u16 = 0x1001;
 const USB_TINYUSB_CDC_PID: u16 = 0x4001;
 const P4_PRODUCTS: &[(&str, &str)] = &[
   ("PLVS Display P4", "waveshare-esp32-p4-wifi6-touch-lcd-7b"),
+  ("PLVS Display P4 7", "guition-p4-7"),
   ("PLVS Display P4 10", "guition-p4-10"),
 ];
 

@@ -141,6 +141,16 @@ export function createPeakRuntime(clock = () => performance.now()) {
     sample: (id) => panels.get(id)?.envelope.sample(clock()) ?? [],
     checkpoint: (id, decayAgeMs = undefined) =>
       panels.get(id)?.envelope.checkpoint(clock(), decayAgeMs),
+    // Repeated checkpoints must settle at the same target as the stopped
+    // meter. A repaint is not a measurement and cannot recapture a Hold.
+    settleBars(values) {
+      if (!values?.length) return;
+      for (const panel of panels.values()) {
+        if (panel.input?.length !== values.length) continue;
+        panel.envelope.settleBars(values);
+        panel.input = values;
+      }
+    },
     saveHolds() {
       const saved = new Map();
       for (const [id, panel] of panels) {

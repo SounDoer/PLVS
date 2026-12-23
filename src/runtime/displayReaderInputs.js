@@ -66,9 +66,6 @@ export function displayReaderInputs(view, settings, instruments = view.instrumen
     ...presentation(display, settings, workspace, current, instruments),
     snapshot: {
       ...current,
-      loudnessDisplayIndex: snapshot
-        ? source?.loudnessDisplayIndex
-        : history.getLoudnessDisplayIndex(),
       waveformHistoryIndex: snapshot
         ? source?.waveformHistoryIndex
         : history.getWaveformHistoryIndex(),

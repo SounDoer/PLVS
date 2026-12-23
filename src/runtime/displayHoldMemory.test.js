@@ -63,7 +63,7 @@ function setup() {
         meter: instruments.peakRuntime.checkpoint("levelMeter")?.[1],
       };
     }
-    return { ...reader, peaks, send, client, spec };
+    return { ...reader, peaks, send, client, spec, polar };
   }
   return { native, open, workspace };
 }
@@ -176,15 +176,20 @@ it("restores its own stopped curves on reconnect until Live has run again", asyn
     getElapsedMs: () => elapsed,
   });
   const curves = (reader) => reader.read().displayAudio;
+  const envelope = (reader) =>
+    reader.read().instruments.livePanelPeaks.read("vectorscope", reader.polar)?.envelope;
   const a = await open({ readStopped });
   a.send(1);
   native.control({ streamId: null });
   await vi.waitFor(() => expect(a.read().boundary.streamId).toBeNull());
   const before = structuredClone(curves(a));
+  const fan = structuredClone(envelope(a));
+  expect(Math.max(...fan)).toBeGreaterThan(1);
   expect(before.spectrumResultsByKey[a.spec].smoothDb).toEqual([-4]);
   await a.detach();
 
   const b = await open({ readStopped });
+  expect(envelope(b)).toEqual(fan);
   for (const name of ["spectrumResultsByKey", "stereoMapResultsByKey"])
     expect(curves(b)[name], name).toEqual(before[name]);
   await b.detach();
@@ -193,6 +198,7 @@ it("restores its own stopped curves on reconnect until Live has run again", asyn
   elapsed = 900;
   const c = await open({ readStopped });
   expect(curves(c).spectrumResultsByKey).toEqual({});
+  expect(envelope(c)).toBeNull();
   await c.detach();
 });
 

@@ -2,7 +2,23 @@ import { liveChannelTopology } from "./displayConfig.js";
 import { HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 import { liveSnapshotTime } from "../lib/historyTimestamps.js";
 
-// Adapt a reader's own history, time and channel metadata for consumers.
+// A stopped reader can be replaying an older prefix. Keep the rows and
+// their drawing index together. A pending Snapshot must never use Live data.
+function loudnessSource({ snapshot, stoppedLoudness }, history) {
+  if (snapshot) return snapshot.source;
+  const loudness = history.getLoudnessHistory();
+  const stopped = stoppedLoudness?.loudness;
+  if (
+    stopped?.length &&
+    stopped.length >= loudness.length &&
+    (!loudness.length ||
+      stopped.timestampAt(stopped.length - 1) >= loudness.timestampAt(loudness.length - 1))
+  )
+    return stoppedLoudness;
+  return { loudness, loudnessDisplayIndex: history.getLoudnessDisplayIndex() };
+}
+
+// Adapt a reader's history, time and channel metadata for consumers.
 // A pending cursor deliberately has no live fallback.
 const emptyView = { selectedOffset: -1, histSourceList: [] };
 export function liveDisplayView(view, overrides) {
@@ -12,7 +28,8 @@ export function liveDisplayView(view, overrides) {
   const source = snapshot?.source;
   const position = snapshot?.position;
   const selectedOffset = position ? Math.max(0, position.endMs - position.targetMs) / 1000 : -1;
-  const histSourceList = snapshot ? (source?.loudness ?? []) : history.getLoudnessHistory();
+  const loudness = loudnessSource(view, history);
+  const histSourceList = loudness?.loudness ?? [];
   const waveformBlocks = snapshot ? source?.waveformBlocks : history.getWaveformBlocks();
   const topology =
     snapshot && displayAudio?.peakDb?.length
@@ -44,6 +61,7 @@ export function liveDisplayView(view, overrides) {
       ? source.loudnessDisplayIndex.capacity * HIST_SAMPLE_SEC
       : null,
     histSourceList,
+    loudnessDisplayIndex: loudness?.loudnessDisplayIndex,
     waveformBlocks,
     visualWaveformHist: snapshot ? source?.visualWaveform : history.getVisualWaveformHist(),
     targetTimestampMs: snapshot?.targetTimestampMs,

@@ -109,6 +109,9 @@ export function createPeakEnvelope() {
   return {
     advance,
     replayDecay,
+    settleBars(values) {
+      if (values.length === channels.length) input = values;
+    },
     sample,
     resetHold,
     checkpoint,

@@ -208,6 +208,19 @@ export function createLivePanelPeaks() {
       const entry = read(panelId, key);
       if (entry) entry.peaks = entry.held = null;
     },
+    savePolarLevels() {
+      const levels = new Map();
+      for (const [id, { config, envelope }] of panels) {
+        if (config.kind === "polar" && envelope) levels.set(id, { key: config.key, envelope });
+      }
+      return levels;
+    },
+    restorePolarLevels(levels) {
+      for (const [id, { key, envelope }] of levels) {
+        const entry = read(id, key);
+        if (entry?.config.kind === "polar") entry.envelope = envelope;
+      }
+    },
     saveHolds() {
       const saved = new Map();
       for (const [id, { config, grid, peaks }] of panels) {

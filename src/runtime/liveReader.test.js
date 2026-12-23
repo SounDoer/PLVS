@@ -446,6 +446,81 @@ it("seeds a stopped reader once and retains it through a silent resume only for 
   await r.detach();
 });
 
+it.each([false, true])(
+  "freezes Workbench readings across Stop and reattachment (follow %s)",
+  async (followDesktop) => {
+    const s = session();
+    const desktop = await s.open();
+    const instruments = desktop.read().intake;
+    const options = { ...settings(), followDesktop };
+    const stopped = () => ({
+      displayAudio: {
+        ...desktop.read().displayAudio,
+        momentary: -16.3,
+        correlation: 0.95,
+        sideToMidDb: -15.2,
+      },
+      getElapsedMs: () => 200,
+    });
+    const r = await s.open(options, stopped, instruments);
+    desktop.channel.send(1);
+    const key = desktop.channel.requests.spectrum[0].key;
+    r.channel.send(1, 1, {
+      peakDb: [-5, -6],
+      lufsMomentary: -16.6,
+      correlation: 0.88,
+      sideToMidDb: -11.9,
+      spectrumResultsByKey: { [key]: { smoothDb: [-4] } },
+    });
+    expect(r.read().displayAudio.momentary).toBe(-16.6);
+    s.record(observation(1), observation(2, 300));
+    s.control({ streamId: null });
+    const check = async (reader) => {
+      await vi.waitFor(() => expect(reader.read().measurementTimeMs).toBe(300));
+      expect(reader.read().displayAudio).toMatchObject({
+        momentary: -16.3,
+        correlation: 0.95,
+        sideToMidDb: -15.2,
+      });
+    };
+    await check(r);
+    for (const ms of [2000, 3000]) {
+      const view = r.paint(ms);
+      const checkpoint = view.instruments.peakRuntime.checkpoint("level");
+      expect(checkpoint[0]).toBe(view.displayAudio.peakDb[0]);
+      expect(checkpoint[1]).toBe(-2);
+    }
+    expect(r.read().displayAudio.spectrumResultsByKey[key].smoothDb).toEqual([-4]);
+    const late = await s.open(options, stopped, instruments);
+    await check(late);
+    await Promise.all([desktop.detach(), r.detach(), late.detach()]);
+  }
+);
+
+it("never seeds stopped levels or Loudness from a different archive generation", async () => {
+  const s = session();
+  const desktop = await session().open();
+  desktop.channel.send(1);
+  const instruments = desktop.read().intake;
+  expect(instruments.historyGeneration).toBe(10);
+  expect(instruments.getLoudnessHistory().length).toBe(1);
+  s.replaceArchive();
+  s.control({ streamId: null, measurementId: 2 });
+  const r = await s.open(
+    settings(),
+    () => ({
+      displayAudio: { peakDb: [-12, -13] },
+      getElapsedMs: () => 3456,
+    }),
+    instruments
+  );
+  expect(r.read().displayAudio.peakDb).toEqual([]);
+  expect(r.read().measurementTimeMs).toBeNull();
+  expect(r.read().stoppedLoudness).toBeNull();
+  await desktop.detach();
+  await r.detach();
+});
+
 it("shows Desktop's stopped curves after switching to Follow Desktop, and its own on return", async () => {
   const s = session();
   const desktop = { displayAudio: { spectrumResultsByKey: { desktop: { smoothDb: [-9] } } } };

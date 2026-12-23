@@ -676,7 +676,14 @@ available. The Workbench retains compatible Hold state in memory across USB reco
 Settings and Dock send choices through the host's Library guards. The React subscription in `runtime/useDisplayReader.js`
 handles late attachment, replacement and configuration changes. `liveDisplayView` resolves
 the current history and shared cursor for USB and React consumers. A pending Snapshot
-has no Live fallback. File selection and guarded Header actions stay with Device Link.
+has no Live fallback. When a reader attaches after Stop, the same Workbench
+history generation can supply the last meter frame and elapsed time before
+archive replay finishes. The shared view uses the Workbench's Loudness rows
+and drawing index together while they cover at least as many rows and end
+no earlier than the reader's history. This prevents an older partial replay
+from scrolling a stopped chart or temporarily reducing multichannel meters
+to stereo. The reader retains its own archive, other indexes and instrument
+state. File selection and guarded Header actions stay with Device Link.
 
 - Install the frame handler before `attach_live_reader`. Omit `requests` to follow
   Desktop or supply a complete set. Bind the returned `readerId` to that channel.
@@ -743,8 +750,12 @@ asynchronous history reads hold delivery credit.
   seek. `src/lib/snapshotView.js` supplies the same meter, Playback Max and keyed
   visual lookups as the desktop hook. Missing observations stay missing.
 - A stopped attachment can seed the last Live curves once, including behind
-  Snapshot. Archived meter rows lack the keyed curves. With History Off the same
-  seed supplies readings and elapsed time. A new measurement retires it. An
+  Snapshot. Archived meter rows lack the keyed curves. On Stop and reattachment,
+  readers freeze the Workbench's last Live meter readings for the same history
+  generation, or use the stopped Live readings directly with History Off.
+  A later archive tick can extend the chart and clock without changing Stats.
+  Without a shared reading the archive supplies the meter values. A new
+  measurement retires the seed. An
   independent reader exposes only matching analysis keys on each stopped view.
 - Call `detach()` or abort the supplied signal to release the registration. A follower
   refreshes after the host clears a Hold. Only independent readers can clear their

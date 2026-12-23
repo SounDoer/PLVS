@@ -23,6 +23,10 @@ fn usb_discovery_distinguishes_plvs_p4_from_generic_tinyusb() {
     p4_usb_model(0x4001, Some("PLVS Display P4 10")),
     Some("guition-p4-10")
   );
+  assert_eq!(
+    p4_usb_model(0x4001, Some("PLVS Display P4 7")),
+    Some("guition-p4-7")
+  );
   assert_eq!(p4_usb_model(0x4001, Some("PLVS Display P4 100")), None);
   assert_eq!(p4_usb_model(0x1001, None), None);
 }

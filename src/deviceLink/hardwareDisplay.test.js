@@ -67,12 +67,18 @@ describe("Hardware Display setting", () => {
           port: "/dev/cu.usbmodem5",
           model: "guition-p4-10",
         },
+        {
+          id: "12:34:56:78:9A:BF",
+          port: "/dev/cu.usbmodem6",
+          model: "guition-p4-7",
+        },
       ])
     ).toEqual([
       { id: HELLO.deviceId, label: 'Waveshare ESP32-S3 5" · F7:78', present: true },
       { id: "12:34:56:78:9A:BC", label: "ESP32-S3 Board · 9A:BC", present: true },
       { id: "12:34:56:78:9A:BD", label: 'Waveshare ESP32-P4 7" · 9A:BD', present: true },
       { id: "12:34:56:78:9A:BE", label: 'Guition ESP32-P4 10.1" · 9A:BE', present: true },
+      { id: "12:34:56:78:9A:BF", label: 'Guition ESP32-P4 7" · 9A:BF', present: true },
     ]);
     expect(hardwareDisplayChoices(setting, [])).toEqual([
       {
