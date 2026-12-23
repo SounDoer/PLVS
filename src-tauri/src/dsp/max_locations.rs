@@ -80,7 +80,7 @@ impl PeakLocationTracker {
   pub(crate) fn sample(&mut self, channel: usize, value: f64) {
     if channel >= self.sample.len() {
       return;
-    } // Mono's internal duplex channel is not a source channel.
+    }
     let ticks = i128::from(self.frames) * 8;
     self.sample[channel].observe(value.abs(), ticks);
     self.true_peak[channel].observe(value.abs(), ticks);

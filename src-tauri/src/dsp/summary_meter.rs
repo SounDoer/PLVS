@@ -88,7 +88,7 @@ pub struct SummaryMeter {
   tp_h: Vec<Vec<f64>>,
   tp_wp: Vec<usize>,
   /// BS.1770-5 weights for a standard layout; Ch1/Ch2 only for an unrecognized count above two;
-  /// `None` for mono and stereo, which keep their dedicated paths.
+  /// `None` for count-based stereo. Mono uses one M weight even without a layout tag.
   loudness_weights: Option<Vec<f64>>,
   loudness_layout: &'static str,
   loudness_layout_known: bool,
@@ -226,10 +226,6 @@ impl SummaryMeter {
           sum_ms += weight * weighted * weighted;
         }
         sum_ms
-      } else if channels == 1 {
-        let sample = interleaved[base] as f64;
-        let (kw_l, kw_r) = self.kf.tick_lr(sample, sample);
-        kw_l * kw_l + kw_r * kw_r
       } else {
         let left = interleaved[base] as f64;
         let right = interleaved[base + 1] as f64;

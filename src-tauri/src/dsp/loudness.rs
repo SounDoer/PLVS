@@ -429,13 +429,6 @@ impl LoudnessMeter {
     if weights.len() != ch {
       return self.push_interleaved_multichannel(interleaved, channels);
     }
-    if ch == 1 {
-      let scaled: Vec<f32> = interleaved
-        .iter()
-        .map(|s| (*s as f64 * weights[0].sqrt()) as f32)
-        .collect();
-      return self.push_mono_duplex(&scaled);
-    }
     if self.kf_mc.len() != ch {
       self.kf_mc = (0..ch)
         .map(|_| KWeightMono::new(self.sample_rate))
@@ -459,7 +452,7 @@ impl LoudnessMeter {
       self.ba[1] += 0.0;
       self.sliding.push_mode::<TRACK>(sum_ms);
 
-      // True Peak Max covers every channel; the L/R readouts stay Ch1/Ch2.
+      // Weights affect loudness only. Always meter peaks on the original samples.
       for ci in 0..ch {
         let tp = self.tp_sample::<TRACK>(interleaved[base + ci] as f64, ci);
         if tp > self.tp_block {
@@ -513,7 +506,8 @@ impl LoudnessMeter {
           precision_limited,
           true_peak: tp_now,
           true_peak_l: tp_now_l,
-          true_peak_r: tp_now_r,
+          // Mirror mono only in the legacy L/R display fields.
+          true_peak_r: if ch == 1 { tp_now_l } else { tp_now_r },
           dialogue_integrated: LoudnessBlock::DIALOGUE_OFF.0,
           dialogue_lra: LoudnessBlock::DIALOGUE_OFF.1,
           dialogue_percent: LoudnessBlock::DIALOGUE_OFF.2,
@@ -528,8 +522,8 @@ impl LoudnessMeter {
   }
 
   /// Multichannel intake without a user selection. Counts with a standard layout
-  /// (`channel_weights`) are summed with BS.1770-5 weights; mono and stereo keep their dedicated
-  /// paths. Every other count measures the loudness of Ch1/Ch2 through the weighted path (so True
+  /// (`channel_weights`) are summed with BS.1770-5 weights, including a single M channel for mono.
+  /// An unknown count measures the loudness of Ch1/Ch2 through the weighted path (so True
   /// Peak still sees every channel) and is reported as an unknown layout by `loudness_layout_meta`.
   pub fn push_interleaved_multichannel(
     &mut self,
@@ -537,9 +531,6 @@ impl LoudnessMeter {
     channels: u16,
   ) -> Option<LoudnessBlock> {
     let ch = channels.max(1);
-    if ch == 1 {
-      return self.push_mono_duplex(interleaved);
-    }
     if ch == 2 {
       return self.push_interleaved(interleaved);
     }
@@ -554,16 +545,6 @@ impl LoudnessMeter {
     ch1_ch2[0] = 1.0;
     ch1_ch2[1] = 1.0;
     self.push_interleaved_weighted(interleaved, ch, &ch1_ch2)
-  }
-
-  /// Mono duplicate to stereo.
-  pub fn push_mono_duplex(&mut self, mono: &[f32]) -> Option<LoudnessBlock> {
-    let mut tmp = Vec::with_capacity(mono.len() * 2);
-    for &s in mono {
-      tmp.push(s);
-      tmp.push(s);
-    }
-    self.push_interleaved(&tmp)
   }
 }
 
@@ -675,15 +656,7 @@ impl LoudnessMeter {
     weights: Option<&[f64]>,
   ) -> Option<LoudnessBlock> {
     if let Some(weights) = weights {
-      if weights.len() == channels.max(1) as usize {
-        self.push_interleaved_weighted(interleaved, channels, weights)
-      } else if channels == 1 {
-        self.push_mono_duplex(interleaved)
-      } else {
-        self.push_interleaved_multichannel(interleaved, channels)
-      }
-    } else if channels == 1 {
-      self.push_mono_duplex(interleaved)
+      self.push_interleaved_weighted(interleaved, channels, weights)
     } else {
       self.push_interleaved_multichannel(interleaved, channels)
     }
@@ -868,6 +841,39 @@ mod tests {
       spectrum_view: crate::dsp::SpectrumView::default(),
       dialogue_gating: true,
       dialogue_vad_engine: VadEngineKind::default(),
+    }
+  }
+
+  #[test]
+  fn mono_counts_one_channel_and_keeps_unweighted_peaks() {
+    // BS.1770-5 Annex 1 calibrates a full-scale 997 Hz sine on one front channel
+    // at -3.01 LKFS. Allow 0.02 LU for filter startup and finite windows.
+    let pcm: Vec<_> = (0..3 * 48_000)
+      .map(|n| (0.5 * (std::f64::consts::TAU * 997.0 * f64::from(n) / 48_000.0).sin()) as f32)
+      .collect();
+    for weights in [None, Some(vec![1.0]), Some(vec![0.0])] {
+      let excluded = weights.as_deref() == Some(&[0.0][..]);
+      let mut meter = LoudnessMeter::new(48_000.0);
+      meter.enable_live_statistics();
+      let mut ctx = dialogue_ctx(&pcm, 1);
+      ctx.dialogue_gating = false;
+      ctx.loudness_weights = weights;
+      meter.push_pcm(&ctx);
+      let block = meter.take_block().unwrap();
+      for level in [block.integrated, block.momentary, block.short_term] {
+        if excluded {
+          assert_eq!(level, f64::NEG_INFINITY);
+        } else {
+          assert!((level + 9.03).abs() < 0.02, "mono loudness {level}");
+        }
+      }
+      assert_eq!(
+        meter.sample_peak_max_by_channel(1),
+        vec![20.0 * 0.5_f64.log10()]
+      );
+      assert!((block.true_peak + 6.02).abs() < 0.1);
+      assert_eq!(block.true_peak, block.true_peak_l);
+      assert_eq!(block.true_peak, block.true_peak_r);
     }
   }
 

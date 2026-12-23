@@ -68,7 +68,7 @@ async function main() {
   const revision = output("git", "rev-parse", "HEAD");
   const run = {
     schemaVersion: 1,
-    caseSetVersion: suite === "core" ? 2 : 1,
+    caseSetVersion: suite === "core" ? 3 : 1,
     suite,
     revision,
     dirty: Boolean(output("git", "status", "--porcelain")),

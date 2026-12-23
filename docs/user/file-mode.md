@@ -22,6 +22,12 @@ When PLVS infers a layout for a track with three or more channels, the result sh
 and the warning next to the file name explains the assumption. When the layout is unknown, the
 warning explains that loudness uses channels 1–2 and True Peak Max covers every channel.
 For inferred Mono or Stereo, the inference appears in File Info.
+
+A one-channel track uses [native Mono loudness](multichannel.md) whether its layout is
+specified or inferred. Earlier versions measured two identical copies, so a new analysis
+can read about 3.01 LU lower than an older export. Use **Reanalyze** to obtain current
+readings before comparing reports or checking a Loudness Profile.
+
 If you leave File Mode while choosing a file, the pending selection is discarded.
 
 When a file contains multiple audio tracks, choose one in **Select Audio Track**, then choose

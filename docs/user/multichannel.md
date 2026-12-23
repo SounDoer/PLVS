@@ -2,6 +2,12 @@
 
 PLVS follows your source's channel layout, with a manual choice when needed.
 
+For loudness, PLVS counts a Mono input once in both Live and File Mode. If a player or
+audio device sends the same signal to left and right at full level, PLVS receives two
+channels. That signal typically reads 3.01 LU higher than the original Mono input.
+Sample Peak and True Peak stay the same for identical copies. Mix routing and gains
+apply before metering.
+
 ## Automatic layout detection
 
 Mono, stereo, LCR, quad, 5.0, 5.1, 7.0, and 7.1 are recognised from the channel count when native

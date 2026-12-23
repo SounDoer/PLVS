@@ -1779,6 +1779,42 @@ mod tests {
   }
 
   #[test]
+  fn mono_wav_loudness_is_independent_of_channel_mask_and_layout_selection() {
+    require_file_sidecars();
+    let pcm: Vec<_> = sine_stereo(48_000, 48_000, 0.5, 997.0)
+      .into_iter()
+      .step_by(2)
+      .collect();
+    for (mask, selection) in [(None, None), (Some(0x4), None), (None, Some("mono"))] {
+      let fixture = TempWav::with_channel_mask("mono", 48_000, 1, &pcm, mask);
+      let path = fixture.path_str();
+      let mut config = default_config();
+      if selection.is_some() {
+        config.channel_selection = Some(ChannelSelection::from_roles(vec!["M".into()]).unwrap());
+      }
+      let (_, full) = analyze_file_core(&path, None, &config, |_| Ok(()), |_| {}, || false)
+        .unwrap()
+        .unwrap();
+      let quick = analyze_file_track_to_summary_with_layout(&path, None, selection)
+        .unwrap()
+        .summary;
+      for result in [&full, &quick] {
+        assert_eq!(result.loudness_layout, "mono");
+        assert_eq!(result.channel_peaks.len(), 1);
+        // Half-scale 997 Hz on one channel, allowing PCM16 truncation and filter startup.
+        for level in [result.integrated_lufs, result.m_max_lufs] {
+          assert!(
+            (level + 9.03).abs() < 0.02,
+            "{mask:?} {selection:?} mono {level}"
+          );
+        }
+      }
+      assert_eq!(full.channel_peaks, quick.channel_peaks);
+      assert_eq!(full.maxima_locations, quick.maxima_locations);
+    }
+  }
+
+  #[test]
   fn wav_layouts_preserve_speaker_roles_and_channel_peaks_on_both_decode_paths() {
     require_file_sidecars();
 

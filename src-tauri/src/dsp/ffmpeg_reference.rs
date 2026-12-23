@@ -281,8 +281,7 @@ fn compare_mono_reproduction_and_peaks_with_ffmpeg() {
   recognized.push_interleaved(&pcm);
   let layout = explicit.finish();
   let roles = recognized.finish();
-  // Compare the two ways of assigning M without blessing their difference
-  // from the channel-count fallback as an accuracy target.
+  // A recognized role, a manual layout and the channel count all describe the same source.
   assert!(layout.integrated_lufs.is_finite());
   assert_eq!(layout.integrated_lufs, roles.integrated_lufs);
   for summary in [&layout, &roles] {
@@ -305,8 +304,13 @@ fn compare_mono_reproduction_and_peaks_with_ffmpeg() {
   );
   // FFmpeg's metadata rounds to 0.001 LU.
   assert!((dual.integrated - native.integrated - 10.0 * 2_f64.log10()).abs() < 0.002);
-  for value in [file.integrated_lufs, live_i] {
-    assert!((value - dual.integrated).abs() <= TOL_INTEGRATED);
+  for value in [
+    file.integrated_lufs,
+    layout.integrated_lufs,
+    roles.integrated_lufs,
+    live_i,
+  ] {
+    assert!((value - native.integrated).abs() <= TOL_INTEGRATED);
   }
   for reference in [native, dual] {
     assert!((file.sample_peak_max_db - reference.sample_peak_db).abs() <= TOL_SAMPLE_PEAK);

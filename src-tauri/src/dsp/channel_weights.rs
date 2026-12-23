@@ -24,10 +24,10 @@ pub(crate) fn standard_layout_name(channels: u16) -> Option<&'static str> {
   }
 }
 
-/// Per-channel loudness weights for 3–8 channels. Mono and stereo keep their dedicated paths.
+/// Native Mono and 3–8 channel weights. Only stereo has a dedicated two-filter path.
 /// The returned slice is cached, so this is allocation-free for per-chunk callers.
 pub(crate) fn standard_loudness_weights(channels: u16) -> Option<&'static [f64]> {
-  if !(3..=8).contains(&channels) {
+  if channels == 2 {
     return None;
   }
   static_weights_for_layout(standard_layout_name(channels)?)
@@ -41,6 +41,7 @@ mod tests {
   #[test]
   fn weights_follow_bs1770_5_table_5() {
     let s = role_weight("Ls").expect("Ls role");
+    assert_eq!(standard_loudness_weights(1), Some(&[1.0][..]));
     assert_eq!(standard_loudness_weights(3), Some(&[1.0, 1.0, 1.0][..]));
     assert_eq!(standard_loudness_weights(4), Some(&[1.0, 1.0, s, s][..]));
     assert_eq!(
@@ -80,7 +81,6 @@ mod tests {
         "{channels} channels"
       );
     }
-    assert_eq!(standard_loudness_weights(1), None);
     assert_eq!(standard_loudness_weights(2), None);
   }
 
@@ -107,7 +107,7 @@ mod tests {
       let name = standard_layout_name(channels).expect("name for 1..=8");
       let roles = crate::dsp::channel_layouts::roles_for_layout(name).expect("layout in table");
       assert_eq!(roles.len(), channels as usize, "{channels} channels");
-      if channels >= 3 {
+      if channels != 2 {
         let expected = crate::dsp::channel_layouts::weights_for_roles(roles).expect("weights");
         assert_eq!(standard_loudness_weights(channels), Some(&expected[..]));
         // The row is cached, so repeated calls hand out the same slice rather than a new one.

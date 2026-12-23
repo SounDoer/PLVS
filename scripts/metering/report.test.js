@@ -83,8 +83,8 @@ describe("baseline compatibility", () => {
     changed.rows[0].checks[0].max = 0;
     expect(() => compareBaseline([tp], baseline, changed)).toThrow(/Inconsistent/);
   });
-  it("reports a mono layout switch without treating the old value as a target", () => {
-    const mono = coreCases.find((item) => item.id === "mono/summary-layout");
+  it("reports changes in the mono listening signal without treating the old value as a target", () => {
+    const mono = officialCases.find((item) => item.id === "listening/mono");
     const cases = [tp, mono];
     function report(integratedLufs) {
       const rows = [peak(-6), evaluate(mono, { integratedLufs })];
@@ -99,6 +99,17 @@ describe("baseline compatibility", () => {
 });
 
 describe("metering verdicts", () => {
+  it("rejects duplicating a mono source with or without an explicit layout", () => {
+    for (const id of ["mono", "mono/summary-layout"]) {
+      const item = coreCases.find((entry) => entry.id === id);
+      const readings = (level) =>
+        Object.fromEntries(
+          item.checks.map(({ metric, unit }) => [metric, unit === "LUFS" ? level : 0])
+        );
+      expect(evaluate(item, readings(-26.01)).status).toBe("pass");
+      expect(evaluate(item, readings(-23)).status).toBe("fail");
+    }
+  });
   it("isolates one reversed correlation sign and preserves the signed error", () => {
     const phase = coreCases.find((item) => item.id === "phase");
     const row = evaluate(phase, { inPhase: 1, quadrature: 0, opposed: 1 });

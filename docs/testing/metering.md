@@ -8,21 +8,21 @@ Run these developer checks from a prepared PLVS checkout. No desktop window or c
 npm run verify:metering
 ```
 
-The default `--suite core` needs no publisher material. It runs one explicitly selected Rust test and requires fresh numeric output. The Node runner evaluates 12 comparisons from three generated cases at 48 kHz and records one additional layout observation. Core case set 2 requires a new baseline.
+The default `--suite core` needs no publisher material. It runs one explicitly selected Rust test and requires fresh numeric output. The Node runner evaluates 13 comparisons across four cases at 48 kHz. Core case set 3 requires a new baseline because both mono cases now require native loudness.
 
-| Signal                                                                 | Expected readings                                                                                                                                                             |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| One second of 1 kHz at −23 dBFS per channel, in phase                  | Sample peak −23 dBFS, final 400 ms left RMS −26.01030 dBFS, Live and File Integrated within 0.1 LU of −23 LUFS                                                                |
-| One channel of the same tone                                           | Live with and without unit weight and the File summary inferred from channel count each read −23 LUFS within 0.1 LU. File sample and True Peak match the stereo tone exactly. |
-| 4,032 frames of 1.5 kHz at amplitude 0.5 with 0°, 90° and 180° offsets | Vectorscope correlation +1, 0 and −1 within 0.000001                                                                                                                          |
+| Signal                                                                 | Expected readings                                                                                                                                                                      |
+| ---------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One second of 1 kHz at −23 dBFS per channel, in phase                  | Sample peak −23 dBFS, final 400 ms left RMS −26.01030 dBFS, Live and File Integrated within 0.1 LU of −23 LUFS                                                                         |
+| One channel of the same tone                                           | Live with and without unit weight and the File summary with inferred or explicit Mono each read −26.01030 LUFS within 0.1 LU. File sample and True Peak match the stereo tone exactly. |
+| 4,032 frames of 1.5 kHz at amplitude 0.5 with 0°, 90° and 180° offsets | Vectorscope correlation +1, 0 and −1 within 0.000001                                                                                                                                   |
 
 The first tone has sampled extrema and an integer number of cycles in the RMS window. Allow 0.00001 dB for floating point representation of peak and RMS. The phase signal covers 126 periods at both the PCM rate and the scope's six-frame stride. The tolerance covers numerical rounding. This check makes no claim about arbitrary windows or frequencies. Live means a meter fed directly from PCM in this suite.
 
 ### Mono reproduction
 
-The original Live convention sends an unattenuated copy to each side. With the same blocks above the gates, two copies raise Integrated by 10 log10(2), about 3.01 LU, relative to one speaker. Peak amplitude stays the same. Run `npm run verify:loudness-reference` with a full FFmpeg for the two independent `ebur128` settings (`dualmono=0` and `dualmono=1`).
+Measure the channels supplied to the meter. One Mono channel contributes its weighted energy once. This keeps Live, File sessions and internal summaries consistent regardless of the file's channel mask. Loudness weights do not scale peak measurements. The legacy L/R peak fields still mirror Mono. Mix routing and playback compensation are upstream of this rule.
 
-Keep `mono/summary-layout` visible as an observation. The internal File summary currently counts the energy once when the decoder identifies the M role or the harness selects `--layout mono`. The count-only fallback counts it twice. Record the selected layout and processing path when investigating a discrepancy. The test does not establish which reading a particular saved report or desktop session used.
+Run `npm run verify:loudness-reference` with a full FFmpeg. The independent Mono reference is `ebur128=dualmono=0`. The `dualmono=1` control reads about 3.01 LU higher when the same blocks survive gating. Near the absolute gate the selected blocks can change, so remeasure the source instead of applying a fixed correction to old results.
 
 ## Official File signals
 

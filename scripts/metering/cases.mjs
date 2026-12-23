@@ -23,6 +23,8 @@ function numeric(metric, unit, expected, below, above = below) {
 }
 const loudness = (metric, expected = -23) => numeric(metric, "LUFS", expected, 0.1);
 const integrated = loudness("integratedLufs");
+// One active channel of the stereo tone contributes half its total energy.
+const monoLevel = -23 - 10 * Math.log10(2);
 const range = (value) => numeric("lra", "LU", value, 1);
 
 export const coreCases = [
@@ -40,12 +42,11 @@ export const coreCases = [
   },
   {
     id: "mono",
-    reference:
-      "One channel of the core tone. Live and the File summary by channel count use two equal, unattenuated copies",
+    reference: "One channel of the core tone, measured once with native Mono weighting",
     checks: [
-      loudness("fileIntegrated"),
-      loudness("liveIntegrated"),
-      loudness("liveWeightedIntegrated"),
+      loudness("fileIntegrated", monoLevel),
+      loudness("liveIntegrated", monoLevel),
+      loudness("liveWeightedIntegrated", monoLevel),
       // Both inputs carry exactly the same PCM and use identical peak filters.
       numeric("sameStereoPeakDelta", "dB", 0, 0),
       numeric("sameStereoTruePeakDelta", "dB", 0, 0),
@@ -53,9 +54,8 @@ export const coreCases = [
   },
   {
     id: "mono/summary-layout",
-    reason:
-      "Same tone with an explicit Mono layout in SummaryMeter. Compare with mono fileIntegrated",
-    checks: [],
+    reference: "Same tone with an explicit Mono layout in the File summary",
+    checks: [loudness("integratedLufs", monoLevel)],
   },
   {
     id: "phase",
