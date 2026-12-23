@@ -3,7 +3,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
 import { historyStorage, monitorOptions, sampleDesktop } from "./monitor-desktop.mjs";
-import { monitorRows, renderMonitorReport, storageSummary } from "./monitor-report.mjs";
+import {
+  monitorRows,
+  privateWorkingSetSummary,
+  renderMonitorReport,
+  storageSummary,
+} from "./monitor-report.mjs";
 
 it("measures only temporary files and distinguishes an empty cache from an unavailable one", () => {
   const dir = mkdtempSync(join(tmpdir(), "plvs-monitor-"));
@@ -104,10 +109,49 @@ it("breaks CPU comparisons across missing observations and renderer replacement"
 });
 
 it("sums renderer memory and preserves each estimate when another renderer appears", () => {
-  const s = sample(1, [renderer, { ...renderer, ProcessId: 5, Candidate: 2097152 }]);
+  const s = sample(1, [
+    { ...renderer, PrivateWorkingSetSize: 524288 },
+    { ...renderer, ProcessId: 5, Candidate: 2097152, PrivateWorkingSetSize: 1048576 },
+  ]);
   expect(s.processes.map((p) => p.candidateMiB)).toEqual([1, 2]);
   expect(monitorRows([s], 10)[0]).toMatchObject({ renderer: 4, commit: 8, candidate: 2 });
+  expect(monitorRows([s], 10)[0].privateSet).toMatchObject({
+    renderer: 1.5,
+    webview: 1.5,
+    total: null,
+  });
   expect(sample(2, [{ ...renderer, Candidate: -1 }]).candidateMiB).toBeNull();
+});
+
+it("counts renderers once in Task Manager totals and peaks at a single observation", () => {
+  const host = {
+    ...renderer,
+    ProcessId: 1,
+    Name: "plvs.exe",
+    CommandLine: "",
+    PrivateWorkingSetSize: 2 * 1048576,
+  };
+  const browser = { ...renderer, ProcessId: 2, CommandLine: "", PrivateWorkingSetSize: 524288 };
+  const first = sample(0, [host, browser, { ...renderer, PrivateWorkingSetSize: 1048576 }]);
+  const second = sample(10, [
+    { ...host, PrivateWorkingSetSize: 0 },
+    browser,
+    { ...renderer, PrivateWorkingSetSize: 2097152 },
+  ]);
+  const summary = privateWorkingSetSummary([first, second]);
+  expect(summary.peak).toEqual({ host: 2, webview: 2.5, renderer: 2, total: 3.5 });
+  expect(summary.end).toEqual({ host: 0, webview: 2.5, renderer: 2, total: 2.5 });
+  const html = renderMonitorReport([first, second], { interval: 10 });
+  expect(html).toContain("<td>2.0</td><td>1.5</td><td>1.0</td><td>3.5</td>");
+  for (const missing of [renderer, { ...renderer, PrivateWorkingSetSize: -1 }]) {
+    const partial = sample(20, [host, browser, missing]);
+    expect(privateWorkingSetSummary([partial]).end).toEqual({
+      host: 2,
+      webview: null,
+      renderer: null,
+      total: null,
+    });
+  }
 });
 
 it("distinguishes failed observations from a confirmed missing renderer", () => {

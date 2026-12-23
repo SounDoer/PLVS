@@ -29,6 +29,27 @@ public static class DesktopObservation {
     }
     [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(int access, bool inherit, int pid);
     [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+    // PROCESS_MEMORY_COUNTERS_EX2 on x64. PrivateUsage is commit, not resident RAM.
+    [StructLayout(LayoutKind.Sequential)]
+    struct MemoryCounters {
+        public uint Size, PageFaultCount;
+        public ulong PeakWorkingSetSize, WorkingSetSize, QuotaPeakPagedPoolUsage, QuotaPagedPoolUsage;
+        public ulong QuotaPeakNonPagedPoolUsage, QuotaNonPagedPoolUsage, PagefileUsage, PeakPagefileUsage;
+        public ulong PrivateUsage, PrivateWorkingSetSize, SharedCommitUsage;
+    }
+    [DllImport("kernel32.dll")]
+    static extern bool K32GetProcessMemoryInfo(IntPtr process, ref MemoryCounters counters, uint size);
+    public static long PrivateWorkingSet(int pid) {
+        IntPtr handle = OpenProcess(0x1000, false, pid);
+        if (handle == IntPtr.Zero) return -1;
+        try {
+            var counters = new MemoryCounters();
+            counters.Size = (uint)Marshal.SizeOf(typeof(MemoryCounters));
+            counters.PrivateWorkingSetSize = ulong.MaxValue;
+            return K32GetProcessMemoryInfo(handle, ref counters, counters.Size)
+                ? unchecked((long)counters.PrivateWorkingSetSize) : -1;
+        } finally { CloseHandle(handle); }
+    }
     [DllImport("kernel32.dll", CharSet=CharSet.Unicode)]
     static extern IntPtr CreateFile(string name, uint access, uint share, IntPtr security,
         uint disposition, uint flags, IntPtr template);
@@ -111,6 +132,7 @@ while ($null -ne [Console]::ReadLine()) {
             $type = [regex]::Match([string]$p.CommandLine, '--type=[a-z-]+').Value
             $candidate = if ($type -eq '--type=renderer') { [DesktopObservation]::CandidateBytes($p.ProcessId) }
             $p | Select-Object ProcessId, ParentProcessId, Name, WorkingSetSize, PrivatePageCount,
+                @{Name='PrivateWorkingSetSize'; Expression={[DesktopObservation]::PrivateWorkingSet($_.ProcessId)}},
                 KernelModeTime, UserModeTime, @{Name='CommandLine'; Expression={$type}},
                 @{Name='Candidate'; Expression={$candidate}}
         }

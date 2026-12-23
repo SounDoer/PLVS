@@ -24,6 +24,13 @@ The initial drop counters can include earlier activity. Missing readings are unk
 CPU percentages use one logical core as 100%. Renderer values sum the renderer
 descendants of the selected host. Shared working set pages can count more than once.
 
+For comparison with Task Manager, use the private working set chart. It shows the
+host, the WebView2 group, its renderer subset and the combined host and WebView2 total.
+The renderer is already included in the group. Each process in `samples.jsonl` reports
+`privateWorkingSetMiB`. The same key in `result.json` contains peaks and final values.
+A missing counter leaves the corresponding group and total unknown. Older recordings
+cannot recover this value from the working set or private commit.
+
 The storage charts use three independent measurements. History size sums logical
 lengths of temporary files in the default dev cache across all instances. Reused
 blocks can leave the size flat while writes continue. Host writes use the selected

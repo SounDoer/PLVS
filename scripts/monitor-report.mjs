@@ -27,6 +27,34 @@ export function storageSummary(samples) {
   };
 }
 
+function privateWorkingSet(processes) {
+  const sum = (group) =>
+    group.length && group.every((p) => Number.isFinite(p.privateWorkingSetMiB))
+      ? group.reduce((total, p) => total + p.privateWorkingSetMiB, 0)
+      : null;
+  const host = sum(processes.filter((p) => p.kind === "host"));
+  const webview = sum(processes.filter((p) => p.kind !== "host"));
+  const renderer = sum(processes.filter((p) => p.kind === "renderer"));
+  return {
+    host,
+    webview,
+    renderer,
+    total: host === null || webview === null ? null : host + webview,
+  };
+}
+
+export function privateWorkingSetSummary(samples) {
+  const peak = { host: null, webview: null, renderer: null, total: null };
+  let end = null;
+  for (const s of samples) {
+    end = privateWorkingSet(s.processes);
+    for (const key of Object.keys(peak)) {
+      if (end[key] !== null) peak[key] = Math.max(peak[key] ?? 0, end[key]);
+    }
+  }
+  return { peak, end };
+}
+
 export function monitorRows(samples, every) {
   return samples.map((s, i) => {
     const prev = samples[i - 1];
@@ -70,6 +98,7 @@ export function monitorRows(samples, every) {
       s,
       gap,
       state,
+      privateSet: privateWorkingSet(s.processes),
       host: sum("host", "workingSetMb"),
       renderer: sum("renderer", "workingSetMb"),
       commit: sum("renderer", "privateMb"),
@@ -109,20 +138,20 @@ export function renderMonitorReport(samples, result) {
   );
   const x = (r) => 60 + (920 * r.s.t) / Math.max(last.s.t, 1);
   const colors = ["#13756c", "#b84b24", "#4356ae", "#9261a3"];
-  function chart(title, series) {
+  function chart(title, series, data = (r) => r) {
     let max = 1;
-    for (const r of rows) for (const [key] of series) max = Math.max(max, r[key] ?? 0);
+    for (const r of rows) for (const [key] of series) max = Math.max(max, data(r)[key] ?? 0);
     const y = (v) => 180 - (155 * v) / max;
     const paths = series.map(([key], i) => {
       let path = "",
         down = false;
       for (const r of rows) {
-        if (!Number.isFinite(r[key])) {
+        if (!Number.isFinite(data(r)[key])) {
           down = false;
           continue;
         }
         // A zero-length segment with a round cap keeps an isolated observation visible.
-        const point = x(r).toFixed(1) + " " + y(r[key]).toFixed(1);
+        const point = x(r).toFixed(1) + " " + y(data(r)[key]).toFixed(1);
         path += down && !r.gap ? "L" + point : "M" + point + "h0";
         down = true;
       }
@@ -156,6 +185,25 @@ export function renderMonitorReport(samples, result) {
  section{background:white;border-radius:14px;padding:20px;margin:18px 0;overflow:auto}h1,h2{margin:0 0 8px;letter-spacing:-.03em}h2{font-size:19px}b{margin-right:24px}svg{display:block;width:100%;min-width:600px;fill:#526278;font-size:13px}table{width:100%;border-collapse:collapse}td,th{padding:7px;text-align:left;border-bottom:1px solid #e6ebef;white-space:nowrap}small{color:#536780}</style>
  <h1>PLVS Desktop Monitor</h1>${escapeText(result.reason)} · ${new Date(rows[0].s.at).toLocaleString("en-GB")} · ${rows.length} samples · ${Math.round(last.s.t)} seconds
  <p>Peak renderer working set <strong>${fmt(result.peak?.rendererRssMiB)} MiB</strong> · Latest <strong>${fmt(last.renderer)} MiB</strong> · Missing renderer samples ${result.missingRendererSamples}</p>
+ ${chart(
+   "Private working set · MiB",
+   [
+     ["host", "PLVS host"],
+     ["webview", "WebView2 group"],
+     ["renderer", "Renderer within WebView2"],
+     ["total", "Host + WebView2"],
+   ],
+   (r) => r.privateSet
+ )}
+ <section><h2>Private working set checkpoints · MiB</h2>
+ <small>Compare with Memory in Windows Task Manager. WebView2 includes its renderers. The total counts each process once.</small>
+ ${table(
+   ["Local time", "PLVS host", "WebView2 group", "Of which renderer", "Total"],
+   points.map((r) => [
+     clock(r.s),
+     ...["host", "webview", "renderer", "total"].map((key) => fmt(r.privateSet[key])),
+   ])
+ )}</section>
  ${chart("Memory · MiB", [
    ["renderer", "Renderer RAM"],
    ["commit", "Renderer private commit"],
@@ -178,7 +226,7 @@ export function renderMonitorReport(samples, result) {
      "Local time",
      "Hours",
      "Renderer RAM",
-     "Private commit",
+     "Renderer private commit",
      "Host RAM",
      "Possible Oilpan",
      "History size",

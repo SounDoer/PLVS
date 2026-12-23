@@ -9,7 +9,11 @@ import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { windowsProcessSamples } from "./webview-observability.mjs";
 import { desktopMemorySummary } from "./soak-desktop.mjs";
-import { renderMonitorReport, storageSummary } from "./monitor-report.mjs";
+import {
+  privateWorkingSetSummary,
+  renderMonitorReport,
+  storageSummary,
+} from "./monitor-report.mjs";
 
 export function monitorOptions(args) {
   const { values } = parseArgs({
@@ -102,6 +106,8 @@ export function sampleDesktop(os, read, t, at, history) {
   const processes = windowsProcessSamples(os.rows ?? []);
   let candidateMiB = null;
   for (const [index, row] of processes.entries()) {
+    const resident = counter(os.rows[index].PrivateWorkingSetSize);
+    row.privateWorkingSetMiB = resident === null ? null : resident / 1048576;
     if (row.kind !== "renderer") continue;
     const bytes = os.rows[index].Candidate;
     row.candidateMiB = Number.isFinite(bytes) && bytes >= 0 ? bytes / 1048576 : null;
@@ -234,6 +240,7 @@ async function record(options) {
         requestedSeconds: options.seconds,
         count: samples.length,
         storage: storageSummary(samples),
+        privateWorkingSetMiB: privateWorkingSetSummary(samples),
         ...desktopMemorySummary(samples, samples.at(-1).t),
       };
       await writeFile(join(directory, "result.json"), JSON.stringify(result, null, 2) + "\n");
