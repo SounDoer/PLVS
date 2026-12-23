@@ -606,7 +606,7 @@ fn production_reader_replay() {
       assert_eq!(rows.len(), 64);
       let mut v = views.lock().unwrap();
       let stamp = v.snapshot().stamp;
-      v.select(stamp, Some(160.)).unwrap();
+      v.select(stamp, Some(160.), 60_000).unwrap();
       export("early", encode_range(&rows, epoch, &cut, more));
     }
   }
@@ -620,9 +620,9 @@ fn production_reader_replay() {
     let token = state.position.unwrap().token;
     let pinned = v.selected(token).unwrap();
     assert_eq!(pinned.sequence, 64);
-    let moved = v.select(state.stamp, Some(80.)).unwrap();
+    let moved = v.select(state.stamp, Some(80.), 60_000).unwrap();
     assert_eq!(moved.position.unwrap().token, token);
-    v.select(moved.stamp, None).unwrap();
+    v.select(moved.stamp, None, 60_000).unwrap();
     assert!(v.selected(token).is_err());
     pinned
   };
@@ -790,7 +790,11 @@ fn reader_cost() {
       assert_eq!(live.sequence, seq);
       sizes.push(live.file.metadata().unwrap().len());
       let stamp = state.snapshot().stamp;
-      let selected = state.select(stamp, Some(1000.)).unwrap().position.unwrap();
+      let selected = state
+        .select(stamp, Some(1000.), 60_000)
+        .unwrap()
+        .position
+        .unwrap();
       assert_eq!(*token.get_or_insert(selected.token), selected.token);
       let cut = state.selected(selected.token).unwrap();
       assert_eq!(cut.sequence, 1500);
@@ -920,7 +924,7 @@ fn archive_and_peak_survive_no_readers_and_late_join_in_snapshot() {
   let frozen = {
     let mut v = views.lock().unwrap();
     let stamp = v.snapshot().stamp;
-    v.select(stamp, Some(120.)).unwrap()
+    v.select(stamp, Some(120.), 60_000).unwrap()
   };
   let (tx, rx) = channel();
   let join = session

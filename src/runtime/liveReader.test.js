@@ -1,5 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
+import { liveDisplayView } from "./liveDisplayView.js";
+import { getHistoryViewport } from "../math/historyMath.js";
 import { openLiveReader } from "./liveReader.js";
 
 function settings(x = 0, threshold = -15) {
@@ -141,9 +143,16 @@ it("keeps a stalled reader current, restores a peak at tied times and leaves a r
   await vi.waitFor(() => expect(b.read().intake.getLoudnessHistory().length).toBe(3));
   expect(b.read().intake.livePeakFrames.length).toBe(2);
   expect(a.read().intake.livePeakFrames.length).toBe(3);
-  s.select(selection(1, 100));
+  const short = selection(1, 100);
+  short.position.historyWindowSec = 600;
+  s.select(short);
   const late = await s.open();
   await vi.waitFor(() => expect(late.read().snapshot?.displayAudio?.peakDb).toEqual([-2, -2]));
+  const { histSourceList, frozenHistorySec } = liveDisplayView(late.read());
+  expect(frozenHistorySec).toBe(600);
+  expect(
+    getHistoryViewport(histSourceList.length, 30, 0, 0.1, frozenHistorySec).visibleSamples
+  ).toBe(300);
   s.select(selection(2, 400));
   await vi.waitFor(() => expect(b.read().snapshot?.displayAudio?.peakDb).toEqual([]));
   s.select(selection(3, 100));

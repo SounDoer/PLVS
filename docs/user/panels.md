@@ -205,7 +205,8 @@ over Orientation for this explanation.
 
 In Live, Loudness, Waveform and Spectrogram show the full selected time window.
 After 8 seconds in a 30-second window, the first 22 seconds stay blank.
-Snapshot limits the window to the frozen history range.
+Snapshot keeps the selected window and its blank space on every display.
+The History Length in effect when you enter Snapshot limits how far you can zoom out.
 Time labels adapt to the space available. Vertical scales can split a complete time across lines.
 Horizontal time puts the time axis below the plot and loudness on the left, increasing upward.
 Vertical time puts time on the left and loudness below, increasing to the right. Reversing time

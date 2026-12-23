@@ -1,5 +1,4 @@
 import { liveChannelTopology } from "./displayConfig.js";
-import { HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 import { liveSnapshotTime } from "../lib/historyTimestamps.js";
 
 // A stopped reader can be replaying an older prefix. Keep the rows and
@@ -57,9 +56,7 @@ export function liveDisplayView(view, overrides) {
           waveformBlocks
         )
       : null,
-    frozenHistorySec: source?.loudnessDisplayIndex?.capacity
-      ? source.loudnessDisplayIndex.capacity * HIST_SAMPLE_SEC
-      : null,
+    frozenHistorySec: position?.historyWindowSec ?? null,
     histSourceList,
     loudnessDisplayIndex: loudness?.loudnessDisplayIndex,
     waveformBlocks,

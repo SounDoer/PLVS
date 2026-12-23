@@ -15,6 +15,8 @@ pub(crate) struct Stamp {
 pub(crate) struct Position {
   pub token: u64,
   pub target_ms: f64,
+  // Keep the display limit for this cut across seeks, retention changes and late readers.
+  history_window_sec: f64,
   start_ms: f64,
   end_ms: f64,
   first_sequence: u64,
@@ -64,6 +66,7 @@ impl Views {
     &mut self,
     expected: Stamp,
     target: Option<f64>,
+    window_ms: u64,
   ) -> Result<SnapshotState, String> {
     if self.snapshot().stamp != expected {
       return Err("Snapshot changed".into());
@@ -81,6 +84,7 @@ impl Views {
         self.selection = Some(Selection {
           position: Position {
             token: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
+            history_window_sec: window_ms as f64 / 1000.,
             start_ms,
             end_ms,
             first_sequence: cut.timeline.visible_bounds().ok_or("no history")?.0,
@@ -133,7 +137,12 @@ impl Session {
         } else {
           target
         };
-        views.select(stamp, target)
+        let window_ms = self
+          .retention
+          .lock()
+          .map_err(|_| "history unavailable")?
+          .window_ms;
+        views.select(stamp, target, window_ms)
       }
     }
   }
@@ -222,10 +231,16 @@ mod tests {
     let archive = session.views.lock().unwrap().clone();
     archive.lock().unwrap().live = Some(publication());
     let initial = session.update_snapshot(None, None, None).unwrap();
+    session.retention.lock().unwrap().window_ms = 600_000;
     let enter = session
       .update_snapshot(Some(initial.stamp), Some(119.5), None)
       .unwrap();
     let token = enter.position.unwrap().token;
+    assert_eq!(
+      serde_json::to_value(enter).unwrap()["position"]["historyWindowSec"],
+      600.
+    );
+    session.retention.lock().unwrap().window_ms = 1_800_000;
     session.detach("desktop");
     {
       let mut views = archive.lock().unwrap();
@@ -241,6 +256,7 @@ mod tests {
       .unwrap();
     assert_eq!(seek.position.unwrap().target_ms, 200.);
     assert_eq!(seek.position.unwrap().token, token);
+    assert_eq!(seek.position.unwrap().history_window_sec, 600.);
     assert!(session
       .update_snapshot(Some(enter.stamp), None, None)
       .is_err());
@@ -263,18 +279,20 @@ mod tests {
   fn off_clear_and_reentry_reject_old_commands_and_pages() {
     let mut views = super::super::new_views();
     views.live = Some(publication());
-    let first = views.select(views.snapshot().stamp, Some(75.)).unwrap();
+    let first = views
+      .select(views.snapshot().stamp, Some(75.), 60_000)
+      .unwrap();
     let old = first.position.unwrap().token;
-    let live = views.select(first.stamp, None).unwrap();
-    let second = views.select(live.stamp, Some(75.)).unwrap();
+    let live = views.select(first.stamp, None, 60_000).unwrap();
+    let second = views.select(live.stamp, Some(75.), 60_000).unwrap();
     assert_ne!(second.position.unwrap().token, old);
     assert!(views.selected(old).is_err());
     views.shorten(0);
     assert!(views.snapshot().position.is_none());
-    assert!(views.select(second.stamp, Some(80.)).is_err());
+    assert!(views.select(second.stamp, Some(80.), 60_000).is_err());
     assert!(views.selected(second.position.unwrap().token).is_err());
     let mut replacement = super::super::new_views();
     replacement.live = Some(publication());
-    assert!(replacement.select(live.stamp, Some(75.)).is_err());
+    assert!(replacement.select(live.stamp, Some(75.), 60_000).is_err());
   }
 }

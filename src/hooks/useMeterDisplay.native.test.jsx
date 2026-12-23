@@ -132,6 +132,7 @@ it.each([1, 2, 3])(
         ? {
             targetMs: 100,
             token: 90,
+            historyWindowSec: 600,
             startMs: 100,
             endMs: 200,
             firstSequence: 1,
@@ -148,7 +149,8 @@ it.each([1, 2, 3])(
       });
     const { result } = renderHook(() => {
       const display = useMeterDisplay(live, source);
-      useSnapshot({
+      const snapshot = useSnapshot({
+        frozenHistorySec: display.frozenHistorySec,
         selectedOffset: display.selectedOffset,
         audio: display.audio,
         sampleSec: 0.1,
@@ -158,13 +160,14 @@ it.each([1, 2, 3])(
         intake: display.snapshotIntake ?? live.current,
         isFile: source.current.mode === "file",
       });
-      return display;
+      return { ...display, limit: snapshot.frozenHistorySec };
     });
     await act(async () => {});
     await act(async () => {
       await result.current.selectSnapshot(0, { timestampMs: 100 });
       push(count + 1);
     });
+    expect(result.current.limit).toBe(600);
     expect(readHistoryGap).toHaveBeenCalledTimes(count === 2 ? 0 : 1);
     const rows =
       result.current.acceptedSource?.playback ??
@@ -181,6 +184,7 @@ it.each([1, 2, 3])(
     expect(result.current.snapshotToken).toBe(90);
     expect(result.current.snapshotTargetMs).toBe(100);
     expect(result.current.acceptedSource).toBeNull();
+    expect(result.current.limit).toBe(600);
     const reopened = result.current.snapshotIntake.snapshotPlaybackHistory();
     expect(reopened.length).toBe(2);
     expect(reopened.rowAt(1).peakDb).toEqual([-2]);

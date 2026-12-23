@@ -77,7 +77,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
   // A relative Transport command has no explicit chart timestamp. Keep
   // its accepted native position for rendering without changing that contract.
   const [snapshotTargetMs, setSnapshotTargetMs] = useState(null);
-  const [snapshotToken, setSnapshotToken] = useState(null);
+  const [snapshotPosition, setSnapshotPosition] = useState(null);
   const [acceptedSource, setAcceptedSource] = useState(null);
   const [snapshotIntake, setSnapshotIntake] = useState(null);
   const restore = useRef(null);
@@ -121,7 +121,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
       const previous = selectedOffsetRef.current;
       const value = typeof nextOffset === "function" ? nextOffset(previous) : nextOffset;
       selectedOffsetRef.current = value;
-      setSnapshotToken(cursor?.token ?? null);
+      setSnapshotPosition(cursor?.position ?? null);
       setSnapshotTargetMs(cursor?.targetMs ?? null);
       setSnapshotIntake(cursor?.intake ?? null);
       setAcceptedSource(cursor?.acceptedSource ?? null);
@@ -280,7 +280,7 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
           commitOffset(intent?.relative ? intent.offset : Math.max(0, endMs - targetMs) / 1000, {
             timestampMs: intent?.relative ? null : targetMs,
             targetMs,
-            token,
+            position: state.position,
             intake,
             acceptedSource: restored.current?.source,
             elapsedMs: endMs,
@@ -414,7 +414,8 @@ export function useMeterDisplay(liveIntakeRef = null, sourceSelectionRef = null)
     requestedTimestampMs,
     snapshotTargetMs,
     acceptedSource,
-    snapshotToken,
+    snapshotToken: snapshotPosition?.token ?? null,
+    frozenHistorySec: snapshotPosition?.historyWindowSec ?? null,
     snapshotIntake,
     snapshotBaseElapsedMs,
     selectedOffsetRef,

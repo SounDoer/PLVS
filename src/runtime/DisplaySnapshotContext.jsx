@@ -89,6 +89,7 @@ export function DisplaySnapshotProvider({ children }) {
   const snapshot = useSnapshot({
     historyAxis,
     snapshotToken: display.snapshotToken,
+    frozenHistorySec: display.frozenHistorySec,
     acceptedSource: display.acceptedSource,
     demandIntake: routing.intakeRef.current,
     selectedOffset,

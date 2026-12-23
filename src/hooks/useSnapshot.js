@@ -29,6 +29,7 @@ export function useSnapshot({
   isFile = false,
   requestedTimestampMs = null,
   snapshotToken = null,
+  frozenHistorySec = null,
   acceptedSource = null,
   demandIntake = intake,
   snapshotBaseElapsedMs = null,
@@ -200,10 +201,7 @@ export function useSnapshot({
   );
 
   return {
-    frozenHistorySec:
-      !isFile && snapSource?.loudnessDisplayIndex?.capacity
-        ? snapSource.loudnessDisplayIndex.capacity * sampleSec
-        : null,
+    frozenHistorySec: !isFile && snapSource ? frozenHistorySec : null,
     histSourceList,
     loudnessDisplayIndex,
     waveformHistoryIndex,

@@ -679,7 +679,11 @@ available. The Workbench retains compatible Hold state in memory across USB reco
 Settings and Dock send choices through the host's Library guards. The React subscription in `runtime/useDisplayReader.js`
 handles late attachment, replacement and configuration changes. `liveDisplayView` resolves
 the current history and shared cursor for USB and React consumers. A pending Snapshot
-has no Live fallback. When a reader attaches after Stop, the same Workbench
+has no Live fallback. The shared Snapshot position carries the History Length
+at selection. Readers use it to bound each panel's chosen time window. A
+rebuilt index can be smaller than the Live index for the same recording,
+so its storage capacity cannot determine the visible duration.
+When a reader attaches after Stop, the same Workbench
 history generation can supply the last meter frame and elapsed time before
 archive replay finishes. The shared view uses the Workbench's Loudness rows
 and drawing index together while they cover at least as many rows and end
