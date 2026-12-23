@@ -755,6 +755,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     lastMeasureAtRef.current = performance.now();
     send(
       buildDeviceMeasure({
+        approximateStats: displayRef.current.approximateStats,
         generation: now.generation,
         dialogueOff: now.displayDialogueDetection === false,
         displayAudio: now.displayAudio,
@@ -1288,6 +1289,9 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
   // Configuration when what it is built from changes: layout, panel settings, Theme, Profile or
   // channel labels. A drag or a burst of edits becomes one Config.
   const labelsKey = channelLabels.join("|");
+  // The first real sample replaces the nominal clock used for an empty list.
+  const hasLiveHistory = sourceMode === "live" && !!histSourceList?.length;
+  const hasLiveBlocks = sourceMode === "live" && !!waveformBlocks?.length;
   const fileTimeline = sourceMode === "file" ? histSourceList : null;
   const fileTimelineLength = fileTimeline?.length;
   const fileWaveformStart = fileTimeline ? waveformBlocks?.firstMs : null;
@@ -1320,11 +1324,14 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     snapshotActive,
     sourceMode,
     fileTimeline,
+    hasLiveHistory,
+    hasLiveBlocks,
     fileTimelineLength,
     historyRetentionSec,
     fileWaveformStart,
     fileWaveformEnd,
     themeVersion,
+    chromeView?.surfaceOpacity,
     profileDocument,
     labelsKey,
     topologyChannelCount,

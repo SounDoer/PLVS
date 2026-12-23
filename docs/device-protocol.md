@@ -117,30 +117,32 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name               | Type         | Example                                                                                                                    |
-| --- | ------------------ | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| 0   | protocol           | uint         | `1`                                                                                                                        |
-| 1   | firmware           | text         | `"0.4.0"`                                                                                                                  |
-| 2   | model              | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                                         |
-| 3   | deviceId           | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                                               |
-| 4   | resolution         | [uint, uint] | `[800, 480]`                                                                                                               |
-| 5   | modules            | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform", "spatial-scope"]` |
-| 6   | maxChannels        | uint         | `16`                                                                                                                       |
-| 7   | maxPanels          | uint         | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                                        |
-| 8   | frames             | [uint, uint] | Optional: frames received intact and damaged since boot                                                                    |
-| 9   | maxNodes           | uint         | `64`, layout nodes, panels and splits together                                                                             |
-| 10  | maxChildren        | uint         | `8`, children of one split                                                                                                 |
-| 11  | maxMessage         | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                             |
-| 12  | body               | [uint, uint] | `[784, 424]` on current firmware, the panel area below the Header, in pixels                                               |
-| 13  | gap                | uint         | `4`, pixels between panels                                                                                                 |
-| 14  | insets             | map          | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                |
-| 15  | Reserved           | —            | Unused                                                                                                                     |
-| 16  | link               | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                     |
-| 17  | modulePanels       | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                         |
-| 18  | moduleChannels     | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
-| 19  | insetsBare         | map          | `{"chart": [8, 8, 8, 8], …}`, the insets while Config's `axes` is false; absent if it always draws axes                    |
-| 20  | firmwareChunkBytes | uint         | Maximum firmware chunk size in bytes, up to 2048. Absent if self-update is unavailable.                                    |
-| 23  | resetReason        | uint         | Optional ESP-IDF `esp_reset_reason_t` code for the current boot. Older hosts ignore it.                                    |
+| Key | Name                | Type         | Example                                                                                                                    |
+| --- | ------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| 0   | protocol            | uint         | `1`                                                                                                                        |
+| 1   | firmware            | text         | `"0.4.0"`                                                                                                                  |
+| 2   | model               | text         | `"waveshare-esp32-s3-touch-lcd-5"`                                                                                         |
+| 3   | deviceId            | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                                               |
+| 4   | resolution          | [uint, uint] | `[800, 480]`                                                                                                               |
+| 5   | modules             | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform", "spatial-scope"]` |
+| 6   | maxChannels         | uint         | `16`                                                                                                                       |
+| 7   | maxPanels           | uint         | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                                        |
+| 8   | frames              | [uint, uint] | Optional: frames received intact and damaged since boot                                                                    |
+| 9   | maxNodes            | uint         | `64`, layout nodes, panels and splits together                                                                             |
+| 10  | maxChildren         | uint         | `8`, children of one split                                                                                                 |
+| 11  | maxMessage          | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                             |
+| 12  | body                | [uint, uint] | `[784, 424]` on current firmware, the panel area below the Header, in pixels                                               |
+| 13  | gap                 | uint         | `4`, pixels between panels                                                                                                 |
+| 14  | insets              | map          | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                |
+| 15  | Reserved            | —            | Unused                                                                                                                     |
+| 16  | link                | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                     |
+| 17  | modulePanels        | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                         |
+| 18  | moduleChannels      | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
+| 19  | insetsBare          | map          | `{"chart": [8, 8, 8, 8], …}`, the insets while Config's `axes` is false; absent if it always draws axes                    |
+| 20  | firmwareChunkBytes  | uint         | Maximum firmware chunk size in bytes, up to 2048. Absent if self-update is unavailable.                                    |
+| 23  | resetReason         | uint         | Optional ESP-IDF `esp_reset_reason_t` code for the current boot. Older hosts ignore it.                                    |
+| 26  | positionedTimeTicks | bool         | Accepts time labels with explicit positions for all three history panels.                                                  |
+| 27  | approximateStats    | bool         | Renders the Measure estimate mask as an approximation mark.                                                                |
 
 PLVS logs the reset reason alongside the frame counters on each connection. The same boot
 can span several USB connections, so a repeated reason alone cannot explain a disconnect.
@@ -198,6 +200,13 @@ Size profile, in order: Axis, Status, Control, Dynamic Display, Metric Annotatio
 and Control Height. Hello continues to report base geometry with a 12 px axis and 24 px
 Control Height. The Header and its touch targets gain the difference from that base height.
 Axis rails and tick spacing follow the requested Axis size.
+
+With Hello key 26, Loudness, 2D Spectrogram and Waveform use the desktop adaptive
+time scale at the display's plot extent. PLVS sends up to 24 labels and matching
+positions in chronological order. A vertical label can contain line breaks.
+The display mirrors positions for reversed axes and omits overlapping labels
+without redistributing the remaining ones. Without key 26 PLVS sends the five
+legacy candidates. Without positions the display uses equal spacing.
 
 With Hello key 25 (`sharedTypography`, true) and key 22, PLVS maps the desktop Interface Size
 directly to [S, S, M, M, M, L, heightS]. For example, Default sends [11, 11, 14, 14, 14, 18, 26].
@@ -281,16 +290,17 @@ a bounded timeout. No Header action or ActionResult is involved.
 
 Loudness controls:
 
-| Name          | Type                              | Meaning                                                                                    |
-| ------------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
-| `orientation` | text                              | As the public control; the display draws `right-to-left` and `left-to-right` so far        |
-| `range`       | {min, max}                        | The y range, LUFS                                                                          |
-| `layers`      | [text]                            | Visible layers: `momentary`, `shortTerm`, `ref`                                            |
-| `windowSec`   | float                             | The window the desktop panel shows, after its linked time viewport (`resolveAxisViewport`) |
-| `offsetSec`   | float                             | How far that window is scrolled back from the live end; the display ends its window there  |
-| `timeTicks`   | [text]                            | Time-axis label candidates for that window, oldest first                                   |
-| `reference`   | float or null                     | The active Loudness Profile's reference, LUFS; `null` when the Profile is Off              |
-| `colors`      | {momentary, shortTerm, reference} | Trace and reference colours, resolved from the panel's Theme tokens                        |
+| Name            | Type                              | Meaning                                                                                    |
+| --------------- | --------------------------------- | ------------------------------------------------------------------------------------------ |
+| `orientation`   | text                              | As the public control, in all four directions                                              |
+| `range`         | {min, max}                        | The y range, LUFS                                                                          |
+| `layers`        | [text]                            | Visible layers: `momentary`, `shortTerm`, `ref`                                            |
+| `windowSec`     | float                             | The window the desktop panel shows, after its linked time viewport (`resolveAxisViewport`) |
+| `offsetSec`     | float                             | How far that window is scrolled back from the live end; the display ends its window there  |
+| `timePositions` | [uint]                            | Optional positions from oldest (0) to newest (65535), one per time label                   |
+| `timeTicks`     | [text]                            | Time-axis label candidates for that window, oldest first                                   |
+| `reference`     | float or null                     | The active Loudness Profile's reference, LUFS; `null` when the Profile is Off              |
+| `colors`        | {momentary, shortTerm, reference} | Trace and reference colours, resolved from the panel's Theme tokens                        |
 
 Optional `momentaryBands` and `shortTermBands` contain up to five `[startFraction, rgb]` pairs
 each. They start at fraction 0, the top of the value range, and describe the resolved desktop
@@ -328,17 +338,17 @@ and Frequency Bands are in the geometry PLVS sends.
 
 Spectrogram controls; the rows themselves travel as PanelRows, the same rows in every mode:
 
-| Name                                       | Type              | Meaning                                                                    |
-| ------------------------------------------ | ----------------- | -------------------------------------------------------------------------- |
-| `mode`                                     | text              | `heatmap`, `lines` or `surface`                                            |
-| `orientation`                              | text              | 2D only; the display draws `right-to-left` and `left-to-right` so far      |
-| `windowSec`, `offsetSec`, `timeTicks`      |                   | As the Loudness panel's                                                    |
-| `freqRange`                                | {min, max}        | After the linked frequency viewport                                        |
-| `dbFloor`                                  | float             | The panel's dB floor: a 3D height is `(dB − floor) / (max − floor)`        |
-| `dbScale`                                  | {min, max}        | The rows' colour-step scale, `SPECTROGRAM_DB_MIN` and `SPECTROGRAM_DB_MAX` |
-| `colorize`                                 | bool              | 3D: the colour ramp, or the monochrome inks                                |
-| `heightGain`, `azimuthDeg`, `elevationDeg` | float             | The 3D view, as the panel's controls                                       |
-| `colors`                                   | {ink, surfaceInk} | The Theme's monochrome Lines and Surface inks                              |
+| Name                                                   | Type              | Meaning                                                                    |
+| ------------------------------------------------------ | ----------------- | -------------------------------------------------------------------------- |
+| `mode`                                                 | text              | `heatmap`, `lines` or `surface`                                            |
+| `orientation`                                          | text              | 2D only, in all four directions                                            |
+| `windowSec`, `offsetSec`, `timeTicks`, `timePositions` |                   | As the Loudness panel's                                                    |
+| `freqRange`                                            | {min, max}        | After the linked frequency viewport                                        |
+| `dbFloor`                                              | float             | The panel's dB floor: a 3D height is `(dB − floor) / (max − floor)`        |
+| `dbScale`                                              | {min, max}        | The rows' colour-step scale, `SPECTROGRAM_DB_MIN` and `SPECTROGRAM_DB_MAX` |
+| `colorize`                                             | bool              | 3D: the colour ramp, or the monochrome inks                                |
+| `heightGain`, `azimuthDeg`, `elevationDeg`             | float             | The 3D view, as the panel's controls                                       |
+| `colors`                                               | {ink, surfaceInk} | The Theme's monochrome Lines and Surface inks                              |
 
 The display draws the 3D modes as the desktop's waterfall (`useSpectrogram3dCanvas`): rows kept one
 per absolute-time bucket (whole 40 ms periods, at most one bucket per ridge), plus the newest row,
@@ -351,7 +361,7 @@ scene redraws at about 7–8 frames a second: building it on the other core made
 sync (PSRAM bandwidth), so it is built between redraws.
 
 Waveform controls: `orientation` (all four time directions),
-`windowSec`, `offsetSec` and `timeTicks` as the Loudness panel's, `frequencyColor` and `centroid`,
+`windowSec`, `offsetSec`, `timeTicks` and `timePositions` as the Loudness panel's, `frequencyColor` and `centroid`,
 whether each is on, and `colors` {`trace`, `centroid`}, the trace's Snapshot variant in a Snapshot.
 Lanes follow the Config's `channels`. The envelope travels as PanelRows. An optional
 `amplitudeLabel` is the signed integer boundary in dBFS as text, from `-48` to `-1`.
@@ -436,17 +446,18 @@ before a Clear never reappear, even when a frame was already on its way.
 
 ### Measure
 
-| Key | Name           | Type                     | Meaning                                                                       |
-| --- | -------------- | ------------------------ | ----------------------------------------------------------------------------- |
-| 0   | generation     | uint                     | The display drops a Measure of any other generation                           |
-| 1   | peak           | [float or null]          | Per-channel Peak, dBFS, for the first `maxChannels` channels                  |
-| 2   | rms            | [float or null]          | Per-channel RMS, dBFS, for the first `maxChannels` channels                   |
-| 3   | stats          | map uint → float or null | Every stat by id                                                              |
-| 4   | status         | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail |
-| 5   | panels         | map uint → map           | Reserved, empty: per-panel values travel as PanelData                         |
-| 6   | dialogueActive | bool                     | Speech activity in the displayed frame; omitted means inactive                |
-| 7   | hiddenStats    | uint                     | Optional 16-bit mask, one bit per stat id, for values hidden in Stats only    |
-| 8   | dialogueOff    | bool                     | Optional. True when Dialogue Detection is disabled for the displayed source.  |
+| Key | Name             | Type                     | Meaning                                                                          |
+| --- | ---------------- | ------------------------ | -------------------------------------------------------------------------------- |
+| 0   | generation       | uint                     | The display drops a Measure of any other generation                              |
+| 1   | peak             | [float or null]          | Per-channel Peak, dBFS, for the first `maxChannels` channels                     |
+| 2   | rms              | [float or null]          | Per-channel RMS, dBFS, for the first `maxChannels` channels                      |
+| 3   | stats            | map uint → float or null | Every stat by id                                                                 |
+| 4   | status           | map uint → uint          | Loudness Profile status of judged stats only: 0 pending, 1 ok, 2 warn, 3 fail    |
+| 5   | panels           | map uint → map           | Reserved, empty: per-panel values travel as PanelData                            |
+| 6   | dialogueActive   | bool                     | Speech activity in the displayed frame; omitted means inactive                   |
+| 7   | hiddenStats      | uint                     | Optional 16-bit mask, one bit per stat id, for values hidden in Stats only       |
+| 8   | dialogueOff      | bool                     | Optional. True when Dialogue Detection is disabled for the displayed source.     |
+| 9   | approximateStats | uint                     | Optional 16-bit mask, one bit per estimated stat id. Omission resets it to zero. |
 
 When disabled, PLVS sends null for Stats IDs 9–12, omits their Profile statuses
 and sends false for activity. Updated displays show **Off** without units or
@@ -823,9 +834,10 @@ Fixed for good; a new stat takes a new number.
 | 4   | `momentaryMax` | 9   | `dialogueCoverage`   | 14  | `correlation`             |
 | 5   | `shortTermMax` | 10  | `dialogueIntegrated` | 15  | `sideToMid`               |
 
-PLVS starts with `buildStatsValues`. Non-finite readings and those marked by
-`limitedStats` travel as `null`, since the display cannot mark an estimate with
-**≈**. The Profile status still comes from the original reading. This applies
+PLVS starts with `buildStatsValues`. Non-finite readings travel as `null`.
+With Hello key 27, `limitedStats` readings retain their values and the display
+prefixes them with **≈**. Otherwise PLVS sends `null` for those readings.
+The Profile status still comes from the original reading. This applies
 to Live and its Snapshot, including values derived from Integrated.
 
 The host keeps the raw values used by the meter bars except at rounding

@@ -104,6 +104,10 @@ pub struct Hello {
   pub chart_start: Option<bool>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub shared_typography: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub positioned_time_ticks: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub approximate_stats: Option<bool>,
 }
 
 /// The device's once-a-second DeviceStatus, passed to the frontend for diagnostics.
@@ -232,6 +236,8 @@ pub enum Outgoing {
     dialogue_active: Option<bool>,
     #[serde(default)]
     hidden_stats: Option<u16>,
+    #[serde(default)]
+    approximate_stats: Option<u16>,
     #[serde(default)]
     dialogue_off: bool,
   },
@@ -567,6 +573,7 @@ impl Outgoing {
         status,
         dialogue_active,
         hidden_stats,
+        approximate_stats,
         dialogue_off,
       } => {
         let series =
@@ -597,6 +604,9 @@ impl Outgoing {
         }
         if let Some(mask) = hidden_stats {
           body.push((7, int(u64::from(*mask))));
+        }
+        if let Some(mask) = approximate_stats {
+          body.push((9, int(u64::from(*mask))));
         }
         if *dialogue_off {
           body.push((8, Value::Bool(true)));
@@ -802,6 +812,8 @@ pub fn parse_hello(body: &Value) -> Hello {
     interface_sizing: field(body, 22).and_then(Value::as_bool),
     chart_start: field(body, 24).and_then(Value::as_bool),
     shared_typography: field(body, 25).and_then(Value::as_bool),
+    positioned_time_ticks: field(body, 26).and_then(Value::as_bool),
+    approximate_stats: field(body, 27).and_then(Value::as_bool),
     firmware_chunk_bytes: uint(field(body, 20)).filter(|n| (1..=2048).contains(n)),
     file_name_image_width: uint(field(body, 21))
       .filter(|n| (1..=FILE_NAME_IMAGE_MAX_WIDTH).contains(n)),
@@ -984,7 +996,8 @@ mod tests {
       "stats": { "1": -23.4, "3": null },
       "status": { "3": 0 },
       "dialogueActive": true,
-      "hiddenStats": 16386
+      "hiddenStats": 16386,
+      "approximateStats": 8
     }))
     .unwrap();
     let (kind, body) = measure.to_message();
@@ -998,6 +1011,7 @@ mod tests {
     assert_eq!(peak[1], Value::Null);
     assert_eq!(field(&envelope.body, 6), Some(&Value::Bool(true)));
     assert_eq!(field(&envelope.body, 7), Some(&int(16386)));
+    assert_eq!(field(&envelope.body, 9), Some(&int(8)));
     assert_eq!(field(&envelope.body, 8), None);
     let off: Outgoing = serde_json::from_value(serde_json::json!({
       "type": "measure", "generation": 3, "peak": [], "rms": [],
@@ -1239,11 +1253,15 @@ mod tests {
       (22, Value::Bool(true)),
       (24, Value::Bool(true)),
       (25, Value::Bool(true)),
+      (26, Value::Bool(true)),
+      (27, Value::Bool(true)),
     ]));
     assert_eq!(parsed.body, Some([784, 416]));
     assert_eq!(parsed.interface_sizing, Some(true));
     assert_eq!(parsed.chart_start, Some(true));
     assert_eq!(parsed.shared_typography, Some(true));
+    assert_eq!(parsed.positioned_time_ticks, Some(true));
+    assert_eq!(parsed.approximate_stats, Some(true));
     assert_eq!(parsed.gap, Some(4));
     assert_eq!(
       parsed.insets,

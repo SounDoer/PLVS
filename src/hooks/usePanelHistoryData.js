@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { UI_PREFERENCES } from "../preferences/data.js";
 import {
   fileAxisClock,
+  liveHistoryAxis,
   buildHistoryTimeAxisLabels,
   buildMediaTimeAxisLabels,
   buildFileHistoryTimeAxisLabels,
@@ -18,7 +19,6 @@ import { HIST_SAMPLE_SEC } from "./useLoudnessHistory.js";
 import { useHistoryInteraction } from "./useHistoryInteraction.js";
 import { historySelection } from "../math/historySelection.js";
 import { fileWaveformRange, waveformBlockViewport } from "../math/waveformMath.js";
-import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 
@@ -144,8 +144,6 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     viewport.effectiveOffsetSamples,
     HIST_SAMPLE_SEC * 1000
   );
-  const waveformEndMs = waveformTime?.endMs;
-  const waveformStartMs = waveformTime?.startMs;
   const selectedFileIndex = fileHistory
     ? (historyData.fileCursor?.index ??
       nearestTimestampIndex(fileHistory, historyData.selectedMediaTimestampMs))
@@ -193,18 +191,14 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
   };
   // Follow the same interval used by each plot. Waveform can extend beyond
   // the last scalar row. Keep the legacy nonnegative offset for CLI readers.
-  const latestScalarMs = latestHistoryTimestampMs(historyData?.histSourceList);
-  const masterWindow =
-    !fileHistory && Number.isFinite(latestScalarMs)
-      ? spectrogramTimeWindow(
-          historyData.histSourceList,
-          viewport.effectiveOffsetSamples,
-          viewport.visibleSamples,
-          HIST_SAMPLE_SEC * 1000
-        )
-      : null;
-  const startMs = waveformStartMs ?? masterWindow?.oldestMs;
-  const endMs = waveformEndMs ?? masterWindow?.newestMs;
+  const liveAxis = liveHistoryAxis(
+    historyData?.histSourceList,
+    waveformTime,
+    viewport,
+    HIST_SAMPLE_SEC,
+    !!fileHistory
+  );
+  const { latestScalarMs, startMs, endMs } = liveAxis;
   const selectCaptureSnapshot = (fraction) => {
     const firstMs = waveformTime
       ? waveformBlocks.firstMs
@@ -230,11 +224,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
   });
   const selLineX = 600 * Math.max(0, Math.min(1, selectionFraction));
 
-  const axisOffsetSec =
-    masterWindow && !waveformTime ? (latestScalarMs - endMs) / 1000 : viewport.effectiveOffsetSec;
-  const axisSpanSec =
-    endMs > startMs ? (endMs - startMs) / 1000 : viewport.visibleSamples * HIST_SAMPLE_SEC;
-  const liveTimeTicks = buildHistoryTimeAxisLabels(axisOffsetSec, axisSpanSec);
+  const liveTimeTicks = buildHistoryTimeAxisLabels(liveAxis.offsetSec, liveAxis.spanSec);
 
   const interaction = useHistoryInteraction({
     orientation:
@@ -303,7 +293,7 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
             viewport.visibleSamples,
             HIST_SAMPLE_SEC
           )
-        : (t) => axisOffsetSec + (1 - t) * axisSpanSec,
+        : liveAxis.clock,
     fileTimeRange,
     holdHistoryHud: interaction.holdHistoryHud,
     showHistoryHud: interaction.showHistoryHud,

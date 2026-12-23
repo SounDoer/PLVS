@@ -24,7 +24,7 @@ import { loudnessTraceGradientStops } from "../lib/loudnessTraceColor.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import { formatClock } from "../hooks/useSessionTimer.js";
-import { deviceAxisTicks, deviceGrid } from "./deviceAxisTicks.js";
+import { deviceAxisTicks, deviceGrid, deviceTimeTicks } from "./deviceAxisTicks.js";
 import { chartChannelName } from "../lib/chartChannelName.js";
 import { DEFAULT_DISPLAY } from "./deviceDisplay.js";
 import { deviceHistoryWindow } from "./deviceHistoryWindow.js";
@@ -62,7 +62,7 @@ const STATUS_CODES = Object.freeze({ pending: 0, ok: 1, warn: 2, fail: 3 });
  */
 export const THEME_ROLE_COLORS = Object.freeze({
   background: "var(--background)",
-  panel: "var(--card)",
+  panel: "var(--ui-surface-panel)",
   text: "var(--foreground)",
   mutedText: "var(--muted-foreground)",
   annotation: "var(--ui-text-annotation)",
@@ -374,6 +374,8 @@ export function buildDeviceConfig({
       moduleId === "stereo-map"
         ? resolveEffectiveChannelControls(moduleId, stored, channelTopology).controls
         : stored;
+    const historyPanel = ["loudness", "spectrogram", "waveform"].includes(moduleId);
+    const timeViewport = historyPanel ? getTimeViewport(panelId, moduleId) : null;
     let controls = {};
     if (moduleId === "levelMeter") {
       controls = levelMeterDeviceControls(panelControls, profileDocument, resolveColor);
@@ -382,7 +384,7 @@ export function buildDeviceConfig({
     } else if (moduleId === "loudness") {
       controls = loudnessDeviceControls(
         panelControls,
-        getTimeViewport(panelId, moduleId),
+        timeViewport,
         profileDocument?.referenceLufs ?? null,
         resolveColor,
         snapshot,
@@ -391,7 +393,7 @@ export function buildDeviceConfig({
     } else if (moduleId === "spectrogram") {
       controls = spectrogramDeviceControls(
         panelControls,
-        getTimeViewport(panelId, moduleId),
+        timeViewport,
         getFrequencyViewport(panelId),
         resolveColor,
         spectrogramInks
@@ -399,7 +401,7 @@ export function buildDeviceConfig({
     } else if (moduleId === "waveform") {
       controls = waveformDeviceControls(
         panelControls,
-        getTimeViewport(panelId, moduleId),
+        timeViewport,
         resolveColor,
         snapshot,
         waveformCentroidColor
@@ -423,7 +425,18 @@ export function buildDeviceConfig({
         snapshot
       );
     }
-    if (["loudness", "spectrogram", "waveform"].includes(moduleId)) {
+    if (historyPanel) {
+      Object.assign(
+        controls,
+        deviceTimeTicks(
+          moduleId,
+          controls,
+          timeViewport,
+          frameSizes?.get(id),
+          display,
+          interfaceSizes?.[0] ?? 12
+        )
+      );
       const selection = resolveColor(selectionColors[moduleId] ?? "var(--ui-loudness-selection)");
       controls = { ...controls, colors: { ...(controls.colors ?? {}), selection } };
     }
@@ -572,12 +585,13 @@ function deviceStatReading(metricId, value) {
 
 /**
  * Readings and Profile statuses for one frame of what PLVS displays.
- * @param {{ generation: number, displayAudio: Record<string, any> | null, dialogueOff?: boolean, profileDocument?: object | null, maxChannels?: number }} input
+ * @param {{ generation: number, displayAudio: Record<string, any> | null, dialogueOff?: boolean, approximateStats?: boolean, profileDocument?: object | null, maxChannels?: number }} input
  *   `maxChannels`: the channels the display reported it draws, as the config's channel names are cut.
  */
 export function buildDeviceMeasure({
   generation,
   dialogueOff = false,
+  approximateStats = false,
   displayAudio,
   profileDocument = null,
   maxChannels = DEFAULT_DISPLAY.limits.maxChannels,
@@ -586,11 +600,16 @@ export function buildDeviceMeasure({
   const limited = limitedStats(displayAudio);
   const stats = {};
   let hiddenStats = 0;
+  let estimates = 0;
   for (const [metricId, id] of Object.entries(STAT_IDS)) {
     const value = reading(values[metricId]);
-    // Current firmware can draw a dash but no approximation mark. Profile
-    // colours still use the same reading and rules as Desktop.
-    stats[id] = value === null || limited.has(metricId) ? null : deviceStatReading(metricId, value);
+    // Never send an uncertain number unless the display can identify it as such.
+    const estimated = limited.has(metricId);
+    if (estimated && approximateStats) estimates |= 1 << id;
+    stats[id] =
+      value === null || (estimated && !approximateStats)
+        ? null
+        : deviceStatReading(metricId, value);
     if (value !== null && !isStatReadingVisible(metricId, value, displayAudio)) {
       hiddenStats |= 1 << id;
     }
@@ -620,6 +639,7 @@ export function buildDeviceMeasure({
     rms: channelSeries(displayAudio, "rmsDb", [], maxChannels),
     stats,
     ...(hiddenStats ? { hiddenStats } : {}),
+    ...(estimates ? { approximateStats: estimates } : {}),
     status,
     dialogueActive: !dialogueOff && Boolean(displayAudio?.dialogueActiveNow),
     ...(dialogueOff ? { dialogueOff: true } : {}),

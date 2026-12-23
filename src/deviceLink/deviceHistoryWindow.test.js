@@ -1,3 +1,5 @@
+import { deviceTimeTicks } from "./deviceAxisTicks.js";
+import { displayFromHello } from "./deviceDisplay.js";
 import { describe, expect, it } from "vitest";
 import {
   deviceSelectionPositions,
@@ -5,6 +7,71 @@ import {
   fileDeviceTimeViewport,
   liveDeviceTimeViewport,
 } from "./deviceHistoryWindow.js";
+
+describe("positioned time ticks", () => {
+  const display = displayFromHello({ positionedTimeTicks: true });
+  const size = { width: 434, height: 420 };
+  it.each(["loudness", "spectrogram", "waveform"])("uses the plot clock for %s", (moduleId) => {
+    const controls = { orientation: "right-to-left", mode: "heatmap", windowSec: 30, offsetSec: 0 };
+    const ticks = deviceTimeTicks(moduleId, controls, null, size, display, 12);
+    expect(ticks.timeTicks).toEqual(["30s", "25s", "20s", "15s", "10s", "5s", "0s"]);
+    expect(ticks.timePositions).toEqual([0, 10923, 21845, 32768, 43690, 54613, 65535]);
+    expect(deviceTimeTicks(moduleId, controls, null, size, displayFromHello({}), 12)).toEqual({});
+    const vertical = deviceTimeTicks(
+      moduleId,
+      { ...controls, orientation: "top-to-bottom", offsetSec: 60 },
+      null,
+      size,
+      display,
+      12
+    );
+    expect(vertical.timeTicks[0]).toBe("1m\n30s");
+    expect(vertical.timePositions.at(-1)).toBe(65535);
+  });
+  it("uses the first and last Live timestamps without shortening waveform blocks", () => {
+    const rows = Array.from({ length: 300 }, (_, i) => ({ timestampMs: 100 * i }));
+    const requested = { windowSec: 30, offsetSec: 0 };
+    for (const id of ["loudness", "spectrogram", "waveform"]) {
+      const view = liveDeviceTimeViewport(
+        id,
+        {},
+        requested,
+        rows,
+        { length: 300, firstMs: 0, latestMs: 30000 },
+        60
+      );
+      expect(view.clock(0)).toBe(id === "waveform" ? 30 : 29.9);
+      expect(view.clock(1)).toBe(0);
+      const ticks = deviceTimeTicks(id, requested, view, size, display, 12);
+      expect(ticks.timeTicks.includes("30s")).toBe(id === "waveform");
+    }
+  });
+
+  it("keeps uneven file timestamps at their plotted row positions", () => {
+    const rows = Array.from({ length: 50 }, (_, i) => ({
+      timestampMs: i <= 24 ? (1000 * i) / 24 : 1000 + (i - 24) * 160,
+    }));
+    const view = fileDeviceTimeViewport("loudness", {}, { windowSec: 5 }, rows, null);
+    const ticks = deviceTimeTicks("loudness", {}, view, size, display, 12);
+    const at = ticks.timeTicks.indexOf("1s");
+    expect(ticks.timePositions[at]).toBe(Math.round((24 * 65535) / 49));
+  });
+
+  it("positions the short file's last whole second before the end", () => {
+    const short = Array.from({ length: 24 }, (_, i) => ({ timestampMs: 100 * i }));
+    const view = fileDeviceTimeViewport("spectrogram", {}, { windowSec: 60 }, short, null);
+    const ticks = deviceTimeTicks(
+      "spectrogram",
+      { orientation: "right-to-left", mode: "heatmap" },
+      view,
+      size,
+      display,
+      12
+    );
+    expect(ticks.timeTicks).toEqual(["0s", "1s", "2s"]);
+    expect(ticks.timePositions).toEqual([0, 28493, 56987]);
+  });
+});
 
 describe("deviceHistoryWindow", () => {
   it("takes the window and the scroll-back offset in whole history rows, with the desktop's labels", () => {
@@ -56,7 +123,7 @@ describe("Live and frozen display timelines", () => {
         { length: 1, firstMs: 1000, latestMs: 66500 },
         60
       )
-    ).toEqual({ windowSec: 60, offsetSec: 5.5 });
+    ).toEqual({ windowSec: 60, offsetSec: 5.5, clock: expect.any(Function) });
   });
 });
 

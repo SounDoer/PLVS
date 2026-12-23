@@ -13,6 +13,7 @@ import {
   levelMeterDeviceControls,
   planDeviceAction,
 } from "./deviceLinkContent.js";
+import { displayFromHello } from "./deviceDisplay.js";
 import { LEVEL_METER_GRADIENT_COLORS } from "../lib/levelMeterColors.js";
 
 // Stands in for reading the Theme: each CSS value maps to a distinct, recognisable number.
@@ -55,6 +56,31 @@ describe("buildDeviceConfig", () => {
     channelLabels: ["L", "R"],
     layout,
     getControls: (panelId) => controlsById[panelId] ?? {},
+  });
+
+  it("maps the panel surface and sends clock positions only when supported", () => {
+    const positioned = buildDeviceConfig({
+      revision: 5,
+      resolveColor,
+      channelLabels: ["L", "R"],
+      layout,
+      getControls: () => ({}),
+      getTimeViewport: () => ({ windowSec: 30, offsetSec: 0 }),
+      frameSizes: new Map([[3, { width: 434, height: 200 }]]),
+      display: displayFromHello({ positionedTimeTicks: true }),
+    });
+    expect(positioned.theme.panel).toBe(resolveColor("var(--ui-surface-panel)"));
+    expect(positioned.panels[2].controls.timeTicks).toEqual([
+      "30s",
+      "25s",
+      "20s",
+      "15s",
+      "10s",
+      "5s",
+      "0s",
+    ]);
+    expect(positioned.panels[2].controls.timePositions).toHaveLength(7);
+    expect(config.panels[2].controls).not.toHaveProperty("timePositions");
   });
 
   it("sends release speed and the sample marker role independently of true-peak rules", () => {
@@ -395,6 +421,19 @@ describe("buildDeviceMeasure", () => {
         displayAudio: { ...quiet, peakDb: [-89.99] },
       }).hiddenStats
     ).toBe(1 << STAT_IDS.momentary);
+  });
+
+  it("marks estimates on capable displays and removes the mask when settled", () => {
+    const args = { generation: 1, approximateStats: true, displayAudio };
+    const measure = buildDeviceMeasure({
+      ...args,
+      displayAudio: { ...displayAudio, precisionLimited: 1, dialogueIntegrated: -25 },
+    });
+    expect(measure.approximateStats).toBe(
+      (1 << STAT_IDS.integrated) | (1 << STAT_IDS.plr) | (1 << STAT_IDS.loudnessToDialogueRatio)
+    );
+    expect(measure.stats[STAT_IDS.integrated]).toBe(-23.5);
+    expect(buildDeviceMeasure(args)).not.toHaveProperty("approximateStats");
   });
 
   it("withholds only uncertain numbers on a screen without an approximation mark", () => {

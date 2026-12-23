@@ -1,5 +1,33 @@
 import { historyStartSequence, rowAt } from "../lib/historyRow.js";
-import { historyTimestampAt } from "../lib/historyTimestamps.js";
+import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
+import { spectrogramTimeWindow } from "./spectrogramTimeline.js";
+
+// Scalar history spans the intervals between samples. Waveform blocks already
+// include the full last bucket. Keep selection and tick positions on one clock.
+export function liveHistoryAxis(history, waveformTime, viewport, sampleSec, file = false) {
+  const latestScalarMs = latestHistoryTimestampMs(history);
+  const master =
+    !file && !waveformTime && Number.isFinite(latestScalarMs)
+      ? spectrogramTimeWindow(
+          history,
+          viewport.effectiveOffsetSamples,
+          viewport.visibleSamples,
+          sampleSec * 1000
+        )
+      : null;
+  const startMs = waveformTime?.startMs ?? master?.oldestMs;
+  const endMs = waveformTime?.endMs ?? master?.newestMs;
+  const offsetSec = master ? (latestScalarMs - endMs) / 1000 : viewport.effectiveOffsetSec;
+  const spanSec = endMs > startMs ? (endMs - startMs) / 1000 : viewport.visibleSamples * sampleSec;
+  return {
+    startMs,
+    endMs,
+    latestScalarMs,
+    offsetSec,
+    spanSec,
+    clock: (t) => offsetSec + (1 - t) * spanSec,
+  };
+}
 
 export const LIVE_DISPLAY_ONLY_SEC = 60;
 

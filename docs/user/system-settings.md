@@ -106,9 +106,14 @@ When Dialogue Detection is off for the displayed Live source or file, compatible
 USB displays show **Off** for the four dialogue metrics in Stats. Older firmware
 shows **—**. Silence alone does not turn detection off.
 
-When Desktop and Web Display mark a Live Stats reading with **≈**, the USB
-screen shows **—** for that reading. It keeps the selected Loudness Profile's
-status color. The number returns automatically when the estimate settles.
+On the opaque display, translucent panels blend with the theme background.
+Compatible USB displays mark estimated Live Stats readings with **≈**, just like
+Desktop and Web Display. Older displays show **—** until the estimate settles.
+Both keep the selected Loudness Profile's status color.
+
+Loudness, Waveform and 2D Spectrogram choose time labels to fit the screen.
+The interval can differ from Desktop when the plots have different sizes.
+Spatial Scope centers its missing frequency data notice over the plot.
 
 An independent screen keeps compatible Hold peaks when you reconnect USB or
 turn Hardware Display off and on during the same measurement. At Stop, the screen

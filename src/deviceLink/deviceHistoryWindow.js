@@ -12,6 +12,8 @@ import { spectrogramTimeWindow } from "../math/spectrogramTimeline.js";
 import { HIST_SAMPLE_SEC } from "../hooks/useLoudnessHistory.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
 import {
+  fileAxisClock,
+  liveHistoryAxis,
   buildFileHistoryTimeAxisLabels,
   buildHistoryTimeAxisLabels,
   buildMediaTimeAxisLabels,
@@ -64,7 +66,7 @@ export function liveDeviceTimeViewport(
     moduleId === "waveform" ? waveformBlocks : null,
     HIST_SAMPLE_SEC * 1000
   );
-  const { visibleSamples, effectiveOffsetSamples } = getHistoryViewport(
+  const viewport = getHistoryViewport(
     total,
     requested?.windowSec ??
       normalizePanelControls(panelControls ?? DEFAULT_PANEL_CONTROLS).historyWindowSec,
@@ -72,7 +74,18 @@ export function liveDeviceTimeViewport(
     HIST_SAMPLE_SEC,
     retentionSec
   );
+  const { visibleSamples, effectiveOffsetSamples } = viewport;
+  const waveform =
+    moduleId === "waveform"
+      ? waveformBlockViewport(
+          waveformBlocks,
+          visibleSamples,
+          effectiveOffsetSamples,
+          HIST_SAMPLE_SEC * 1000
+        )
+      : null;
   return {
+    clock: liveHistoryAxis(history, waveform, viewport, HIST_SAMPLE_SEC).clock,
     windowSec: visibleSamples * HIST_SAMPLE_SEC,
     offsetSec: effectiveOffsetSamples * HIST_SAMPLE_SEC,
   };
@@ -114,6 +127,11 @@ export function fileDeviceTimeViewport(
       ? buildFileHistoryTimeAxisLabels(history, offsetSamples, visibleSamples, HIST_SAMPLE_SEC)
       : [];
   return {
+    clock: mediaRange
+      ? (t) => mediaRange.startSec + t * (mediaRange.endSec - mediaRange.startSec)
+      : history?.length
+        ? fileAxisClock(history, offsetSamples, visibleSamples, HIST_SAMPLE_SEC)
+        : () => 0,
     fileWindow: {
       windowSec: Math.round(visibleSamples * HIST_SAMPLE_SEC * 1000) / 1000,
       offsetSec: Math.round(offsetSamples * HIST_SAMPLE_SEC * 1000) / 1000,

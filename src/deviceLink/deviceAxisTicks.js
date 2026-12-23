@@ -4,6 +4,7 @@
  */
 import { buildAdaptiveDbTicks, buildAdaptiveFreqTicks } from "../config/scales.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
+import { adaptiveTimeTicks } from "../math/historyMath.js";
 import { panelOrientation } from "../math/panelOrientation.js";
 import { stereoMapYTicks } from "../math/stereoMapMath.js";
 import { chartChannelName } from "../lib/chartChannelName.js";
@@ -53,6 +54,19 @@ export function deviceTimeExtent(moduleId, controls, size, display = DEFAULT_DIS
   if (!size) return undefined;
   const plot = deviceChartPlot(size, display, moduleId, controls);
   return verticalTime(moduleId, controls) ? plot.height : plot.width;
+}
+
+// Positions always run oldest to newest. Firmware mirrors once for reversed plots.
+export function deviceTimeTicks(moduleId, controls, viewport, size, display, fontPx) {
+  const extent = deviceTimeExtent(moduleId, controls, size, display);
+  if (!display.positionedTimeTicks || !extent) return {};
+  const clock = viewport?.clock ?? ((t) => controls.offsetSec + (1 - t) * controls.windowSec);
+  const ticks = adaptiveTimeTicks(clock, extent, verticalTime(moduleId, controls), fontPx);
+  const selected = limitDeviceTicks(ticks);
+  return {
+    timeTicks: selected.map(({ label }) => label),
+    timePositions: selected.map(({ frac }) => Math.max(0, Math.round(frac * 65535))),
+  };
 }
 
 /** `{v, lb}` ticks as the display reads them, value and label. */

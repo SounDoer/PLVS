@@ -1,8 +1,8 @@
 /**
  * Resolves desktop CSS colours (`var(--token)` or any CSS colour) to 0xRRGGBB for the hardware
  * display. Painting one pixel lets the browser do the parsing, so every colour syntax a Theme
- * uses (hex, rgb(), oklch(), color-mix()) resolves the way the desktop renders it. Alpha is
- * composited over black, which the display's opaque surfaces cannot show anyway.
+ * uses (hex, rgb(), oklch(), color-mix()) resolves the way the desktop renders it.
+ * The opaque display uses the theme background behind translucent panel surfaces.
  */
 const VAR_PATTERN = /^var\(\s*(--[\w-]+)\s*(?:,\s*([^)]*))?\)$/;
 
@@ -27,6 +27,10 @@ export function createThemeColorResolver(root = document.documentElement) {
     if (canPaint && value) {
       context.clearRect(0, 0, 1, 1);
       context.fillStyle = "#000";
+      if (variable?.[1] === "--ui-surface-panel") {
+        context.fillStyle = styles.getPropertyValue("--background").trim();
+        context.fillRect(0, 0, 1, 1);
+      }
       context.fillStyle = value;
       context.fillRect(0, 0, 1, 1);
       const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
