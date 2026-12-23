@@ -98,9 +98,14 @@ an active Preset dirty, and persists through the normal Workspace path. The comm
 axis gesture follows the same rule; high-frequency pointer previews and the naturally moving LIVE
 edge do not increment revision. A no-op does none of these things.
 
+The shared time range in File Mode is temporary. Both GUI and Agent Control
+edits affect the displayed file. The Workspace persists the Live time range
+for return to Live and restart. Applying a Preset in File Mode also replaces
+that saved Live range. Local panel ranges and link membership still persist.
+
 Results contain `dryRun`, boolean `changed`, top-level `revision`, warnings, the complete resulting
 axis snapshot under `state.axis`, and compact Preset relationship under `state.preset`. A no-op
-returns `changed: false`. Normal success implies persistence; there is no `persisted` field.
+returns `changed: false`. Success follows the persistence rules above. There is no `persisted` field.
 Successful `result.changed` is a boolean; partial failures may instead use the unambiguous
 `error.details.changed` string array.
 

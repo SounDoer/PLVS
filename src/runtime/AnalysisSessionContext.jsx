@@ -11,7 +11,6 @@ import {
 } from "react";
 import { setHistoryRetention } from "../ipc/commands.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
-import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDock } from "../dock/DockContext.jsx";
 import { reconcileFilePanels } from "../analysis/analysisRequests.js";
@@ -63,8 +62,7 @@ const AnalysisSessionContext = createContext(/** @type {AnalysisSession | null} 
  * Its effects stay in this one component in a fixed order.
  */
 export function AnalysisSessionProvider({ children }) {
-  const { state: workspaceState } = useWorkspaceStore();
-  const { setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
+  const { state: workspaceState, setFileTimeActive, setAxisViewport } = useWorkspaceStore();
   const {
     sourceMode,
     liveIntakeRef,
@@ -102,6 +100,11 @@ export function AnalysisSessionProvider({ children }) {
     setDialogueVadEngine,
   } = useAppSettings();
 
+  // All source transitions, including Agent Control and Dock entry, pass here.
+  useLayoutEffect(() => {
+    setFileTimeActive(sourceMode === "file");
+  }, [setFileTimeActive, sourceMode]);
+
   const fileDurationMs = fileSession.summary?.durationMs ?? fileSession.metadata?.durationMs;
   // Once a file's duration is known (probe metadata while analyzing, or the final summary), fit the
   // shared time window to the whole file and reset scrub so the full analyzed curve shows over
@@ -110,12 +113,12 @@ export function AnalysisSessionProvider({ children }) {
   useEffect(() => {
     if (sourceMode !== "file") return;
     if (fileSession.state !== "analyzing" && fileSession.state !== "complete") return;
-    setHistoryWindowSec(
-      Number.isFinite(fileDurationMs)
+    setAxisViewport("time", {
+      windowSec: Number.isFinite(fileDurationMs)
         ? fileDurationMs / 1000
-        : UI_PREFERENCES.modules.loudness.history.defaultWindowSec
-    );
-    setHistoryOffsetSec(0);
+        : UI_PREFERENCES.modules.loudness.history.defaultWindowSec,
+      offsetSec: 0,
+    });
     setSelectedOffset(-1);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sourceMode, fileSession.id, fileDurationMs]);

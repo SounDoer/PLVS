@@ -67,6 +67,7 @@ function mount() {
     settings: /** @type {ReturnType<typeof useAppSettings>} */ (null),
     workspace: /** @type {ReturnType<typeof useWorkspaceStore>} */ (null),
     runtime: /** @type {ReturnType<typeof useMeterRuntime>} */ (null),
+    actions: /** @type {ReturnType<typeof useSourceActions>} */ (null),
     viewport: /** @type {ReturnType<typeof useSharedTimeViewport>} */ (null),
   };
   function Probe() {
@@ -77,6 +78,7 @@ function mount() {
     seen.settings = useAppSettings();
     seen.runtime = useMeterRuntime();
     seen.viewport = useSharedTimeViewport();
+    seen.actions = useSourceActions();
     return null;
   }
   function ChannelsOnly() {
@@ -363,6 +365,50 @@ describe("AnalysisSessionProvider", () => {
     expect(() => renderHook(() => useAnalysisSession())).toThrow(
       "useAnalysisSession must be used inside AnalysisSessionProvider"
     );
+  });
+
+  it.each(["header", "runtime"])(
+    "restores the Live time range after File review via %s",
+    async (path) => {
+      const seen = mount();
+      const change = (mode) =>
+        path === "header" ? seen.actions.onSourceModeChange(mode) : seen.runtime.switchSource(mode);
+      const live = { windowSec: 37, offsetSec: 3 };
+      act(() => seen.workspace.setAxisViewport("time", live));
+      act(() => change("file"));
+      await act(async () => {
+        seen.runtime.beginFileAnalysis("C:/short.wav", {});
+      });
+      act(() => {
+        seen.assembly.ledger.updateSession(seen.runtime.activeFileId, (entry) => ({
+          ...entry,
+          state: "complete",
+          summary: { durationMs: 12000 },
+        }));
+        seen.assembly.ledger.setAnalyzingFileId(null);
+      });
+      expect(seen.viewport.sharedTimeViewport).toEqual({ windowSec: 12, offsetSec: 0 });
+      act(() => seen.viewport.setHistoryWindowSec(10));
+      await act(async () => persistence.flushPersistence());
+      expect(workspaceStore.read().axisViewports.time).toEqual(live);
+      act(() => change("live"));
+      expect(seen.viewport.sharedTimeViewport).toEqual(live);
+    }
+  );
+
+  it("honours a Preset applied in File instead of restoring the previous Preset's time", () => {
+    const seen = mount();
+    act(() => seen.runtime.switchSource("file"));
+    const next = { windowSec: 42, offsetSec: 0 };
+    act(() =>
+      seen.workspace.setView({
+        ...seen.workspace.state,
+        axisViewports: { ...seen.workspace.state.axisViewports, time: next },
+      })
+    );
+    act(() => seen.viewport.setHistoryWindowSec(10));
+    act(() => seen.runtime.switchSource("live"));
+    expect(seen.viewport.sharedTimeViewport).toEqual(next);
   });
 
   it.each([120_000, undefined])(

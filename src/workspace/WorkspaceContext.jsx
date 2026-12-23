@@ -80,8 +80,35 @@ function initState() {
   };
 }
 
+// File browsing temporarily owns the shared time axis. Keep the Live range
+// beside the view so neither a File fit nor a pan overwrites the startup range.
+function reduceWorkspaceSource(current, action) {
+  const { state, liveTime } = current;
+  if (action.type === "SET_FILE_TIME_ACTIVE") {
+    if (action.active === (liveTime != null)) return current;
+    return {
+      liveTime: action.active ? state.axisViewports.time : null,
+      state: workspaceReducer(state, {
+        type: "SET_AXIS_VIEWPORT",
+        payload: { kindId: "time", range: liveTime ?? {} },
+      }),
+    };
+  }
+  const next = workspaceReducer(state, action);
+  if (next === state) return current;
+  // A Preset deliberately replaces the Live range too. An edit of the
+  // displayed workspace (including an Agent Control zoom) stays local to File.
+  return {
+    state: next,
+    liveTime: liveTime && action.applyPreset ? next.axisViewports.time : liveTime,
+  };
+}
+
 export function WorkspaceProvider({ children }) {
-  const [state, dispatch] = useReducer(workspaceReducer, null, initState);
+  const [{ state, liveTime }, dispatch] = useReducer(reduceWorkspaceSource, null, () => ({
+    state: initState(),
+    liveTime: null,
+  }));
   const [hoveredPanelId, setHoveredPanelId] = useState(null);
   const persistedWorkspaceRef = useRef(null);
   const persistenceWaitersRef = useRef(new Set());
@@ -89,6 +116,8 @@ export function WorkspaceProvider({ children }) {
     const bound = bindWorkspaceActions(dispatch);
     return {
       ...bound,
+      setFileTimeActive: (active) => dispatch({ type: "SET_FILE_TIME_ACTIVE", active }),
+      setView: (view) => dispatch({ type: "SET_VIEW", payload: view, applyPreset: true }),
       // Whole-workspace callers (imports, live control, and future restore flows) get one semantic
       // action instead of access to the reducer dispatcher.
       replaceWorkspace: (view) => bound.setView(view),
@@ -105,12 +134,14 @@ export function WorkspaceProvider({ children }) {
   // and this domain carries the whole layout tree plus every panel's controls, so a synchronous
   // patch made each move pay a full get + parse + merge + stringify + set on the main thread.
   useEffect(() => {
-    workspaceStore.patchCoalesced(ownedWorkspaceState(state));
+    const patch = ownedWorkspaceState(state);
+    if (liveTime) patch.axisViewports = { ...patch.axisViewports, time: liveTime };
+    workspaceStore.patchCoalesced(patch);
     persistedWorkspaceRef.current = state;
     for (const waiter of persistenceWaitersRef.current) {
       if (waiter.matches(state)) waiter.finish();
     }
-  }, [state]);
+  }, [state, liveTime]);
 
   const waitForWorkspacePersistenceEnqueue = useCallback(
     /**

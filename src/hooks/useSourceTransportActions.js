@@ -280,10 +280,9 @@ export function useSourceTransportActions({
     (nextMode) => {
       if (nextMode === sourceMode) return;
       if (nextMode === "live") cancelFileImport?.();
-      resetHistoryViewport();
       switchSource(nextMode);
     },
-    [cancelFileImport, resetHistoryViewport, sourceMode, switchSource]
+    [cancelFileImport, sourceMode, switchSource]
   );
 
   return {

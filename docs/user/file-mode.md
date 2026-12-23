@@ -168,6 +168,10 @@ start of the file. Hover readouts show the file time in `HH:MM:SS.mmm`. Clicking
 Spectrogram selects the time shown at that position, including when the file is shorter than the
 minimum timeline window.
 
+File zoom and scroll on the shared time axis are temporary. Returning to Live or
+restarting PLVS restores the Live time range. Applying a Preset in File Mode
+sets the Live range to the one in that Preset.
+
 Changing Live History Length does not reset the File timeline's zoom, scroll, or selected time.
 Changing **Dialogue Detector** in Settings also preserves File entries and results; a
 running analysis continues with the conditions captured when the run was requested, including
