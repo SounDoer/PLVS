@@ -5,7 +5,7 @@ import {
   LOUDNESS_DB_MAX,
   loudnessFromTopFrac,
   rangedFreqToXFrac,
-} from "../config/scales";
+} from "../config/scales.js";
 import { LOUDNESS_HISTORY_LAYER_OPTIONS } from "../lib/panelControls.js";
 import { hzFromFrac } from "./spectrogramMath.js";
 import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
