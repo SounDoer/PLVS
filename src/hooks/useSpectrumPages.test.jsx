@@ -136,8 +136,8 @@ it("passes the frozen shared timeline including pan and zoom to the binary reade
   rerender({ time: 45000, axis: { windowSec: 30, offsetSec: 60 } });
   await act(async () => {});
   expect(seen).toEqual([
-    [60000, 119900],
-    [30000, 59900],
+    [59900, 119900],
+    [29900, 59900],
   ]);
 });
 
@@ -200,12 +200,12 @@ it("waits for selection motion before refilling an overlapping pan and keeps the
   rerender({ offsetSec: 5, time: 100000 });
   expect(requests).toHaveLength(1);
   rerender({ offsetSec: 5, time: 100100 });
-  expect(requests[1].args.viewport).toEqual([85000, 114900]);
+  expect(requests[1].args.viewport).toEqual([84900, 114900]);
   expect(result.current.data.dbList[0]).toBe(-1);
   rerender({ offsetSec: 10, time: 100100 });
   rerender({ offsetSec: 10, time: 100000 });
   await deliver(1, 84900, 115000);
-  expect(requests[2].args.viewport).toEqual([80000, 109900]);
+  expect(requests[2].args.viewport).toEqual([79900, 109900]);
   await deliver(2, 79900, 110000);
   expect(requests).toHaveLength(3);
   expect(result.current.data.dbList[0]).toBe(-1);

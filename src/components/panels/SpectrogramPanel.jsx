@@ -48,6 +48,7 @@ import { selectSpectrogramCanvasTheme } from "../../theme/themeCanvasSelectors.j
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { spectrumRequestKeyFromControls } from "../../analysis/analysisRequests.js";
 import { EMPTY_SPECTRUM_VIEW } from "../../lib/SpectrumHistorySlab.js";
+import { historyRowFraction } from "../../math/historyMath.js";
 import { latestHistoryTimestampMs } from "../../lib/historyTimestamps.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
 import { useEffectiveChannelControls } from "./useEffectiveChannelControls.js";
@@ -301,7 +302,14 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
       .query(oldestVisible, newestVisible)
       .map(({ marker, logicalIndex }) => ({
         marker,
-        x: ((logicalIndex - oldestVisible) / Math.max(1, visibleSamples - 1)) * 1000,
+        x:
+          historyRowFraction(
+            histSourceList,
+            logicalIndex,
+            newestVisible,
+            visibleSamples,
+            sourceMode === "file" ? 0 : HIST_SAMPLE_SEC * 1000
+          ) * 1000,
       }));
   }
 
@@ -343,7 +351,7 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
         histSourceList ?? [],
         effectiveOffsetSamples,
         visibleSamples,
-        HIST_SAMPLE_SEC * 1000
+        sourceMode === "file" ? undefined : HIST_SAMPLE_SEC * 1000
       );
   const oldestMs = timeWindow?.oldestMs ?? NaN;
   const newestMs = timeWindow?.newestMs ?? NaN;

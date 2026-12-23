@@ -244,7 +244,7 @@ describe("SpectrogramPanel", () => {
     rerender(spectrogramPanelTree(props));
 
     const canvasArgs = vi.mocked(useSpectrogramCanvas).mock.calls.at(-1)?.[0];
-    expect(canvasArgs.oldestMs).toBe(1000);
+    expect(canvasArgs.oldestMs).toBe(900);
     expect(canvasArgs.newestMs).toBe(1200);
   });
 
@@ -266,11 +266,11 @@ describe("SpectrogramPanel", () => {
     });
 
     expect(vi.mocked(useSpectrogramCanvas).mock.calls.at(-1)?.[0]).toMatchObject({
-      oldestMs: 1080,
+      oldestMs: 980,
       newestMs: 1280,
     });
     expect(vi.mocked(useSpectrogram3dCanvas).mock.calls.at(-1)?.[0]).toMatchObject({
-      oldestMs: 1080,
+      oldestMs: 980,
       newestMs: 1280,
     });
   });
@@ -280,14 +280,14 @@ describe("SpectrogramPanel", () => {
     [
       "stopped capture",
       { sourceMode: "live", running: false, effectiveOffsetSamples: 0 },
-      1000,
+      900,
       1200,
     ],
-    ["history offset", { sourceMode: "live", running: true, effectiveOffsetSamples: 1 }, 900, 1100],
+    ["history offset", { sourceMode: "live", running: true, effectiveOffsetSamples: 1 }, 800, 1100],
     [
       "scrub selection",
       { sourceMode: "live", running: true, effectiveOffsetSamples: 0, selectedOffset: 0 },
-      1000,
+      900,
       1200,
     ],
   ])("keeps the master paint window during %s", (_label, state, expectedOldest, expectedNewest) => {
@@ -367,7 +367,7 @@ describe("SpectrogramPanel", () => {
     });
 
     const lines = Array.from(container.querySelectorAll("line[data-frequency-change]"));
-    expect(lines.map((line) => Number(line.getAttribute("x1")))).toEqual([0, 2000 / 3]);
+    expect(lines.map((line) => Number(line.getAttribute("x1")))).toEqual([250, 750]);
     expect(lines.every((line) => line.getAttribute("opacity") === null)).toBe(true);
     expect(lines.map((line) => line.querySelector("title")?.textContent)).toEqual([
       "Frequency channel changed: L/R -> C",
@@ -470,7 +470,7 @@ describe("SpectrogramPanel", () => {
         sourceMode: "live",
         historyChartInteractive: true,
         histSourceList,
-        visibleSamples: 101,
+        visibleSamples: 100,
         effectiveOffsetSamples: 0,
         getSpectrogramSnapsForKey: () => snaps,
         snapshotSpectrumByKey: { [key]: snaps },
@@ -494,7 +494,7 @@ describe("SpectrogramPanel", () => {
       rerender(spectrogramPanelTree({ ...props, effectiveOffsetSamples: 10 }));
       expect(screen.getByText("6.0s ago")).toBeTruthy();
       // Zoom the same history window without a pointer move.
-      rerender(spectrogramPanelTree({ ...props, effectiveOffsetSamples: 10, visibleSamples: 51 }));
+      rerender(spectrogramPanelTree({ ...props, effectiveOffsetSamples: 10, visibleSamples: 50 }));
       expect(screen.getByText("3.5s ago")).toBeTruthy();
       unmount();
     } finally {
@@ -525,9 +525,9 @@ describe("SpectrogramPanel", () => {
       const commonProps = {
         selectedOffset: 2,
         historyChartInteractive: true,
-        histSourceList: [{ timestampMs: 1000 }, { timestampMs: 1500 }, { timestampMs: 2000 }],
+        histSourceList: Array.from({ length: 11 }, (_, i) => ({ timestampMs: 1000 + 100 * i })),
         effectiveOffsetSamples: 0,
-        visibleSamples: 3,
+        visibleSamples: 10,
         snapshotSpectrumByKey: { [key]: frame },
       };
 

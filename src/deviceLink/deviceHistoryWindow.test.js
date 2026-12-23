@@ -28,8 +28,8 @@ describe("positioned time ticks", () => {
     expect(vertical.timeTicks[0]).toBe("1m\n30s");
     expect(vertical.timePositions.at(-1)).toBe(65535);
   });
-  it("uses the first and last Live timestamps without shortening waveform blocks", () => {
-    const rows = Array.from({ length: 300 }, (_, i) => ({ timestampMs: 100 * i }));
+  it.each([80, 300, 301])("keeps all Live axes at 30 s with %i rows", (length) => {
+    const rows = Array.from({ length }, (_, i) => ({ timestampMs: 100 * i }));
     const requested = { windowSec: 30, offsetSec: 0 };
     for (const id of ["loudness", "spectrogram", "waveform"]) {
       const view = liveDeviceTimeViewport(
@@ -37,13 +37,14 @@ describe("positioned time ticks", () => {
         {},
         requested,
         rows,
-        { length: 300, firstMs: 0, latestMs: 30000 },
+        { length, firstMs: 0, latestMs: length * 100 },
         60
       );
-      expect(view.clock(0)).toBe(id === "waveform" ? 30 : 29.9);
+      expect(view.clock(0)).toBe(30);
       expect(view.clock(1)).toBe(0);
       const ticks = deviceTimeTicks(id, requested, view, size, display, 12);
-      expect(ticks.timeTicks.includes("30s")).toBe(id === "waveform");
+      expect(ticks.timeTicks[0]).toBe("30s");
+      expect(ticks.timePositions[0]).toBe(0);
     }
   });
 
@@ -196,7 +197,7 @@ it("projects two sub-row times and edge hints independently for each Config slot
   expect(selection(8000)).toEqual([
     [0, 42],
     [1, 600001],
-    [2, 591838],
+    [2, 600001],
     [3, 1000002],
   ]);
   expect(selection(8010)[1]).toEqual([1, 602001]);

@@ -112,6 +112,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
   // and still avoids rebuilding the (decimated) path on unrelated re-renders (hover, sibling state).
   // The combined indexed builder shares each display-column query across M and ST.
   const latestSampleTimestampMs = historyTimestampAt(histSourceList, totalSamples - 1);
+  const liveSampleMs = sourceMode === "live" ? HIST_SAMPLE_SEC * 1000 : 0;
   const displayHistoryPathsForRange = useMemo(() => {
     const toY = (value) =>
       Number.isFinite(value)
@@ -125,7 +126,8 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
           effectiveOffsetSamples,
           toY,
           600,
-          targetColumns
+          targetColumns,
+          liveSampleMs
         )
       : {
           m: buildHistoryPath(
@@ -135,7 +137,8 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
             effectiveOffsetSamples,
             toY,
             600,
-            targetColumns
+            targetColumns,
+            liveSampleMs
           ),
           st: buildHistoryPath(
             histSourceList,
@@ -144,7 +147,8 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
             effectiveOffsetSamples,
             toY,
             600,
-            targetColumns
+            targetColumns,
+            liveSampleMs
           ),
         };
     // The history ring mutates in place; these values intentionally invalidate the cached paths.
@@ -158,6 +162,7 @@ function LoudnessBody({ showAxes: axesOverride, className } = {}) {
     effectiveOffsetSamples,
     loudnessYRange,
     targetColumns,
+    liveSampleMs,
   ]);
   const displayHistoryPathMForRange = displayHistoryPathsForRange.m;
   const displayHistoryPathSTForRange = displayHistoryPathsForRange.st;

@@ -133,7 +133,8 @@ it("selects only the current spectral window and uses the host's Snapshot, inclu
   curve.controls.spectrumMaxHold = "hold";
   const { wire } = publish(f);
   const view = createViewReceiver()(wire);
-  expect(wire.pages[0].first).toBe(2250);
+  // The 10-second view starts at 89.9 s, including visual frames before the first scalar point.
+  expect(wire.pages[0].first).toBe(2248);
   expect(wire.pages[0].last).toBe(2497);
   expect(h.resolveSpectrumSnapshotForKey).toHaveBeenCalledWith(curve.key, { withMaxHold: true });
   expect(

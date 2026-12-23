@@ -19,7 +19,7 @@ signal at full width and at the narrowest supported size.
 
 Leave 4px between ticks and plot. Prefer steps of 6 and 12 dB (6 LU for a 30 LU range) and adjust to available length. Keep the regular zero-based scale independent of the reference. See [panel alignment](layout.md#workspace-and-panels).
 
-Time rails choose natural time steps from the usable length. Place each label at its timestamp, including irregular file rows. Split complete vertical times into unit lines. Reduce density to preserve complete values.
+Use the full selected duration for Live time rails, even with partial history. Apply the same time scale within the frozen range for Snapshot. Place point samples by timestamp and waveform blocks by their time bounds. Time rails choose natural time steps from the usable length. Place each label at its timestamp, including irregular file rows. Split complete vertical times into unit lines. Reduce density to preserve complete values.
 
 For split plots with a bottom axis, reserve the measured row, gaps and panel insets.
 Vectorscope also reserves its correlation rail and, in Polar mode, the pair label.

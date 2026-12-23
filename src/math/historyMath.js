@@ -2,8 +2,8 @@ import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 import { historyTimestampAt, latestHistoryTimestampMs } from "../lib/historyTimestamps.js";
 import { spectrogramTimeWindow } from "./spectrogramTimeline.js";
 
-// Scalar history spans the intervals between samples. Waveform blocks already
-// include the full last bucket. Keep selection and tick positions on one clock.
+// Scalar rows and waveform blocks share the full requested duration.
+// The clock stays anchored to the source while empty history remains blank.
 export function liveHistoryAxis(history, waveformTime, viewport, sampleSec, file = false) {
   const latestScalarMs = latestHistoryTimestampMs(history);
   const master =
@@ -206,6 +206,19 @@ export function buildLoudnessYAxisTicks(targetLufs, baseTicks) {
   return out;
 }
 
+// Preserve the timestamp of each Live point, including the midpoint of a
+// decimation bucket. File paths retain their row-indexed media clock.
+export function historyRowFraction(rows, index, end, samples, liveSampleMs) {
+  if (!liveSampleMs) return (index - (end - samples + 1)) / Math.max(1, samples - 1);
+  const last = historyTimestampAt(rows, end);
+  const i = Math.floor(index);
+  const left = historyTimestampAt(rows, i);
+  const time = i === index ? left : left + (historyTimestampAt(rows, i + 1) - left) * (index - i);
+  return Number.isFinite(time) && Number.isFinite(last)
+    ? 1 - (last - time) / (samples * liveSampleMs)
+    : 1 - (end - index) / samples;
+}
+
 /**
  * Decimation grid for a visible window, anchored to absolute row sequence numbers rather than to the
  * window start or the ring index. Absolute row `a` falls in column `floor(a * cols / winSamples)`,
@@ -252,7 +265,8 @@ export function buildHistoryPath(
   effectiveOffsetSamples,
   toY,
   viewWidth = 600,
-  targetColumns = viewWidth
+  targetColumns = viewWidth,
+  liveSampleMs = 0
 ) {
   if (!histSourceList.length) return "";
   const total = histSourceList.length;
@@ -267,7 +281,7 @@ export function buildHistoryPath(
   if (count < 2) return "";
 
   const xOf = (/** @type {number} */ idx) =>
-    ((idx - oldestVisible) / Math.max(1, winSamples - 1)) * viewWidth;
+    historyRowFraction(histSourceList, idx, newestVisible, winSamples, liveSampleMs) * viewWidth;
   const cols = Math.max(1, Math.floor(targetColumns));
 
   // Faithful per-sample path when the visible window fits within the pixel budget. Sub-column
@@ -420,7 +434,8 @@ export function buildLoudnessHistoryPathsFromIndex(
   effectiveOffsetSamples,
   toY,
   viewWidth = 600,
-  targetColumns = viewWidth
+  targetColumns = viewWidth,
+  liveSampleMs = 0
 ) {
   const empty = { m: "", st: "" };
   if (!histSourceList.length) return empty;
@@ -445,7 +460,8 @@ export function buildLoudnessHistoryPathsFromIndex(
         effectiveOffsetSamples,
         toY,
         viewWidth,
-        targetColumns
+        targetColumns,
+        liveSampleMs
       ),
       st: buildHistoryPath(
         histSourceList,
@@ -454,13 +470,14 @@ export function buildLoudnessHistoryPathsFromIndex(
         effectiveOffsetSamples,
         toY,
         viewWidth,
-        targetColumns
+        targetColumns,
+        liveSampleMs
       ),
     };
   }
 
   const xOf = (/** @type {number} */ idx) =>
-    ((idx - oldestVisible) / Math.max(1, winSamples - 1)) * viewWidth;
+    historyRowFraction(histSourceList, idx, newestVisible, winSamples, liveSampleMs) * viewWidth;
   displayIndex.beginQueryBatch();
   const retainedStartSequence = displayIndex.retainedStartSequence;
   const rawRowAt = (/** @type {number} */ sequence) =>

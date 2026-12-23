@@ -16,6 +16,16 @@ import {
 import { LoudnessHistoryIndex } from "./loudnessHistoryIndex.js";
 import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
 
+it("places the first Live point after the blank part of a fixed window and honors jitter", () => {
+  const rows = [
+    { timestampMs: 1000, m: 1 },
+    { timestampMs: 1110, m: 2 },
+    { timestampMs: 1200, m: 3 },
+  ];
+  const path = buildHistoryPath(rows, "m", 10, 0, (v) => v, 1000, 1000, 100);
+  expect(path).toBe("M 800 1 L 910 2 L 1000 3");
+});
+
 function makeRandom(seed) {
   let state = seed >>> 0;
   return () => {

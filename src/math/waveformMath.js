@@ -1,3 +1,4 @@
+import { historyWindowBounds } from "../lib/historyCadence.js";
 import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
 
@@ -353,7 +354,7 @@ export function sliceWaveformSubHistoryFromIndex(
 export function waveformBlockViewport(history, visibleSamples, offsetSamples, sampleMs) {
   if (!history?.length) return null;
   const endMs = history.latestMs - Math.max(0, offsetSamples) * sampleMs;
-  return { startMs: endMs - Math.max(1, visibleSamples) * sampleMs, endMs };
+  return historyWindowBounds(endMs, visibleSamples, sampleMs);
 }
 
 /**

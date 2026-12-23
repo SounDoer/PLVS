@@ -6,6 +6,7 @@
  * blank space and the heatmap shares one time-linear x mapping with the time axis, selection line,
  * and frequency markers.
  */
+import { historyWindowBounds } from "../lib/historyCadence.js";
 import { rowAt } from "../lib/historyRow.js";
 
 /**
@@ -89,10 +90,13 @@ export function spectrogramTimeWindow(
   const requested = Math.max(1, Math.floor(visibleSamples || 0));
   const oldestIdx = newestIdx - requested + 1;
   const newestMs = timestampAt(historyEntries, newestIdx);
-  const intervalMs =
-    Number.isFinite(historySampleMs) && historySampleMs > 0
-      ? historySampleMs
-      : sampleIntervalMsNear(historyEntries, newestIdx);
+  // A Live viewport owns N periods, even though N point samples span only
+  // N - 1 intervals. Keep the newest timestamp fixed as history fills.
+  if (Number.isFinite(historySampleMs) && historySampleMs > 0) {
+    const { startMs } = historyWindowBounds(newestMs, requested, historySampleMs);
+    return { oldestMs: startMs, newestMs };
+  }
+  const intervalMs = sampleIntervalMsNear(historyEntries, newestIdx);
   const shouldExtrapolateLeft = oldestIdx < 0 && requestedOffset === offset && intervalMs > 0;
   return {
     oldestMs: shouldExtrapolateLeft

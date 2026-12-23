@@ -47,17 +47,15 @@ describe("spectrogramTimeWindow", () => {
   });
 
   it("spans the full requested window when fewer samples exist (right-aligned, no stretch)", () => {
-    // 3 samples at 100ms spacing, but the window asks for 10 samples. The window must still cover
-    // 10 samples back in time (oldest extrapolated to newest - 9*interval), matching the
-    // index-based loudness/waveform panels, instead of stretching 3 samples across the whole view.
+    // Three points occupy the final 200 ms of a one-second window.
     const partial = [{ timestampMs: 1000 }, { timestampMs: 1100 }, { timestampMs: 1200 }];
-    expect(spectrogramTimeWindow(partial, 0, 10, 100)).toEqual({ oldestMs: 300, newestMs: 1200 });
+    expect(spectrogramTimeWindow(partial, 0, 10, 100)).toEqual({ oldestMs: 200, newestMs: 1200 });
   });
 
   it("uses the nominal history interval for partial windows instead of amplifying timestamp jitter", () => {
     const jittered = [{ timestampMs: 1000 }, { timestampMs: 1097 }, { timestampMs: 1203 }];
     expect(spectrogramTimeWindow(jittered, 0, 10, 100)).toEqual({
-      oldestMs: 303,
+      oldestMs: 203,
       newestMs: 1203,
     });
   });
