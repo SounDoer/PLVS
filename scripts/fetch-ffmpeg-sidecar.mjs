@@ -13,7 +13,7 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const TAG = "ffmpeg-sidecar-7.1.5-r2";
+export const TAG = "ffmpeg-sidecar-7.1.5-r2";
 const REPO = "SounDoer/PLVS";
 const BASE = `https://github.com/${REPO}/releases/download/${TAG}`;
 

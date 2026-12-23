@@ -329,6 +329,9 @@ cargo build --manifest-path src-tauri/Cargo.toml --profile harness --bin plvs --
 npm run verify:official-audio -- "/path/to/test-media"
 ```
 
+For the full EBU File inventory and machine-readable results, see
+[metering reports](testing/metering.md).
+
 The command extracts only the WAVs it uses and checks four representative EBU loudness cases,
 the two ITU-R channel checks, and all 12 decoded channels in the EBU ADM WAV. The ADM check
 expects the layout to be unknown with the bundled decoder. The loudness cases use the published

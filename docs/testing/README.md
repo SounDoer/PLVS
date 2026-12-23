@@ -15,6 +15,9 @@ For test maintenance, see how to [check UI behavior and design rules](maintenanc
 [measure a speedup](maintenance.md#measure-a-speedup) or
 [probe a blind spot](maintenance.md#check-the-strength-of-the-evidence).
 
+For generated signals, official File measurements and comparisons between builds, use
+[metering reports](metering.md).
+
 ## Find the check
 
 | What changes           | What could go wrong                                          | Evidence to collect                                                                                                                                                                                                                                                                                   |

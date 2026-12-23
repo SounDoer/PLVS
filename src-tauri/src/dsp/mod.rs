@@ -17,6 +17,8 @@ mod live_cost;
 pub mod loudness;
 pub mod max_locations;
 pub mod meter;
+#[cfg(test)]
+mod metering_observations;
 pub mod peak;
 pub mod shared_spectral_engine;
 mod sliding_window;

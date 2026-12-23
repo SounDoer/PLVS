@@ -13,6 +13,7 @@ This file records only what an agent cannot infer from the code. Details live in
 | Product scope and boundaries                 | `docs/prd.md`                  |
 | Design System                                | `docs/design-system/README.md` |
 | Testing, regression coverage and QA          | `docs/testing/README.md`       |
+| Metering accuracy and report comparison      | `docs/testing/metering.md`     |
 | User-facing terms, Chinese subtitle forms    | `docs/glossary.md`             |
 | Local dev, CI, versioning                    | `CONTRIBUTING.md`              |
 | Specialized maintainer workflows             | `docs/README.md`               |
@@ -117,6 +118,10 @@ missing prerequisite into a passing test. Report the checks run, revision, envir
 skips and unverified risks. Run the separate marketing suite for marketing changes.
 
 Tests sit next to the source file they cover, named `*.test.js` / `*.test.jsx` (Vitest). Rust tests run via `npm run rust:test`.
+
+For numerical meter changes or a reading comparison, use the
+[PLVS metering validation skill](.agents/skills/plvs-metering-validation/SKILL.md) to select
+the relevant checks and report gaps. Keep mandatory capture acceptance separate.
 
 **The capture layer is not covered by CI.** After changing `src-tauri/src/audio`, `dsp` or `engine`: neither `npm run check` nor CI touches that code, because the runners have no sound card. A bug there ships with an all-green board.
 

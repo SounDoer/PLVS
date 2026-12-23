@@ -1,0 +1,201 @@
+import { isDeepStrictEqual } from "node:util";
+
+function compare(rule, observed) {
+  const finite = Number.isFinite(observed);
+  const ranged = rule.min !== undefined;
+  const pass = ranged
+    ? finite && observed >= rule.min && observed <= rule.max
+    : rule.finite
+      ? finite
+      : observed === rule.expected;
+  // JSON would otherwise silently turn NaN into a valid expected null.
+  const missing = observed === undefined || (typeof observed === "number" && !finite);
+  return {
+    ...rule,
+    observed: missing ? String(observed) : observed,
+    ...(ranged && finite ? { delta: observed - rule.expected } : {}),
+    status: pass ? "pass" : "fail",
+  };
+}
+
+export function evaluate(item, values, input) {
+  const { checks, ...info } = item;
+  if (!checks.length) {
+    if (!item.reason) throw new Error("Missing comparisons for " + item.id);
+    return {
+      ...info,
+      input,
+      status: "observed only",
+      integratedLufs: values.integratedLufs,
+      checks: [],
+    };
+  }
+  const results = checks.map((rule) => compare(rule, values[rule.metric]));
+  const status = results.every((result) => result.status === "pass") ? "pass" : "fail";
+  return { ...info, input, status, checks: results };
+}
+
+export function summarize(cases, rows) {
+  const remaining = new Map(cases.map((item) => [item.id, item]));
+  if (!cases.length || remaining.size !== cases.length)
+    throw new Error("Empty or duplicate case selection");
+  const totals = {
+    pass: 0,
+    fail: 0,
+    blocked: 0,
+    "observed only": 0,
+    comparisons: 0,
+    failedComparisons: 0,
+  };
+  for (const row of rows) {
+    const item = remaining.get(row.id);
+    if (!item) throw new Error("Unexpected or duplicate case " + row.id);
+    remaining.delete(row.id);
+    if (row.status === "blocked") {
+      totals.blocked++;
+      continue;
+    }
+    if (row.checks.length !== item.checks.length || (!row.checks.length && !item.reason))
+      throw new Error("Incomplete observations for " + row.id);
+    let failures = 0;
+    for (const [index, check] of row.checks.entries()) {
+      const rule = item.checks[index];
+      if (!isDeepStrictEqual(check, compare(rule, check.observed)))
+        throw new Error("Inconsistent comparison for " + row.id);
+      if (check.status === "fail") failures++;
+    }
+    const status = failures ? "fail" : row.checks.length ? "pass" : "observed only";
+    if (status !== row.status) throw new Error("Inconsistent verdict for " + row.id);
+    totals[status]++;
+    totals.comparisons += row.checks.length;
+    totals.failedComparisons += failures;
+  }
+  if (remaining.size) throw new Error("Missing cases " + [...remaining.keys()].join(", "));
+  return totals;
+}
+
+// Only compare measured values. A difference between builds cannot override a published limit.
+export function compareBaseline(cases, run, previous) {
+  for (const field of [
+    "schemaVersion",
+    "caseSetVersion",
+    "suite",
+    "platform",
+    "build",
+    "decoder",
+    "media",
+    "selected",
+  ]) {
+    if (!isDeepStrictEqual(previous[field], run[field]))
+      throw new Error("Incompatible baseline " + field);
+  }
+  const totals = summarize(cases, previous.rows);
+  if (
+    previous.status !== "pass" ||
+    totals.fail ||
+    totals.blocked ||
+    !totals.pass ||
+    !isDeepStrictEqual(totals, previous.totals) ||
+    !/^[\da-f]{40}$/.test(previous.revision)
+  )
+    throw new Error("Baseline must be a complete passing report");
+  const changes = [];
+  const prior = new Map(previous.rows.map((row) => [row.id, row]));
+  for (const row of run.rows) {
+    if (row.status === "blocked") continue;
+    const old = prior.get(row.id);
+    for (const key of ["reference", "input", "source", "name"]) {
+      if (!isDeepStrictEqual(row[key], old[key]))
+        throw new Error("Incompatible baseline input " + row.id);
+    }
+    for (const [index, check] of row.checks.entries()) {
+      const before = old.checks[index].observed;
+      if (before !== check.observed) {
+        const delta =
+          Number.isFinite(before) && Number.isFinite(check.observed)
+            ? check.observed - before
+            : null;
+        changes.push({ id: row.id, metric: check.metric, before, observed: check.observed, delta });
+      }
+    }
+  }
+  return { revision: previous.revision, dirty: previous.dirty, changes };
+}
+
+function display(value) {
+  return typeof value === "number" ? String(Number(value.toFixed(8))) : String(value);
+}
+
+export function markdown(run) {
+  const { rows, totals } = run;
+  const lines = [
+    "# PLVS metering · " + run.suite + " · " + run.status,
+    "",
+    run.revision +
+      (run.dirty ? " (working changes)" : "") +
+      " · " +
+      run.platform +
+      " · " +
+      run.started,
+    "",
+    `${totals.pass} passed · ${totals.fail} failed · ${totals.blocked} blocked · ${totals["observed only"]} observed only`,
+    "",
+    `${totals.comparisons} comparisons, ${totals.failedComparisons} outside limits. Deltas are observed minus expected.`,
+    "",
+  ];
+  if (run.baseline) {
+    const { revision, dirty, changes } = run.baseline;
+    lines.push(
+      `Baseline · ${revision}${dirty ? " (working changes)" : ""} · ${changes.length} changed comparisons`,
+      ""
+    );
+    for (const { id, metric, before, observed, delta } of changes)
+      lines.push(`- ${id} / ${metric} · ${before} → ${observed} · change ${delta ?? "—"}`);
+    lines.push("");
+  }
+  if (run.baselineError)
+    lines.push(
+      "Baseline comparison unavailable. Check the prior report and case configuration.",
+      ""
+    );
+  if (run.suite === "official") {
+    const ebu = rows.filter((row) => row.source === "ebu");
+    lines.push(
+      `EBU · ${ebu.filter((row) => row.checks.length).length} files compared · ${ebu.flatMap((row) => row.checks).length} summary comparisons.`,
+      "",
+      "File summaries only. Continuous readings and successive maxima remain unverified. EBU test sequences © EBU.",
+      ""
+    );
+  }
+  const blocked = new Map();
+  for (const row of rows) {
+    if (row.status === "blocked") {
+      blocked.set(row.reason, (blocked.get(row.reason) ?? 0) + 1);
+    } else if (row.status === "observed only") {
+      lines.push(
+        `- ${row.id} · observed only · ${row.reason} · I ${display(row.integratedLufs)} LUFS`
+      );
+    }
+  }
+  for (const [reason, count] of blocked) lines.push(`- ${count} blocked · ${reason}`);
+  if (!totals.comparisons) return lines.join("\n") + "\n";
+  if (run.suite === "core") {
+    for (const row of rows) if (row.reference) lines.push(`- ${row.id} · ${row.reference}`);
+  }
+  lines.push(
+    "",
+    "| Case | Metric | Unit | Expected | Allowed | Observed | Delta | Result |",
+    "| --- | --- | --- | ---: | --- | ---: | ---: | --- |"
+  );
+  for (const row of rows) {
+    for (const check of row.checks) {
+      const bounds =
+        check.min === undefined ? "—" : `[${display(check.min)}, ${display(check.max)}]`;
+      const target = check.finite ? "finite" : display(check.expected);
+      lines.push(
+        `| ${row.id} | ${check.metric} | ${check.unit ?? "—"} | ${target} | ${bounds} | ${display(check.observed)} | ${display(check.delta ?? "—")} | ${check.status} |`
+      );
+    }
+  }
+  return lines.join("\n") + "\n";
+}
