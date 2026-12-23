@@ -11,9 +11,9 @@ import {
 } from "../../workspace/AudioDataContext.jsx";
 import { HoverTip } from "@/components/HoverTip";
 import { usePanelProfile } from "../../hooks/PanelProfile.jsx";
-import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
+import { displayStats } from "../../lib/loudnessProfileEvaluate.js";
 import { watchedMetricIds } from "../../lib/loudnessProfileCatalog.js";
-import { buildStatsValues, DIALOGUE_STAT_IDS } from "../../lib/statsCatalog.js";
+import { DIALOGUE_STAT_IDS } from "../../lib/statsCatalog.js";
 import { forgetStatsViewport, publishStatsViewport } from "../../lib/statsViewport.js";
 import {
   loudnessLabelClass,
@@ -271,11 +271,8 @@ export function StatsPanel() {
     }
   }, [mode, panelId, panelVisible]);
 
-  const values = displayAudio ? buildStatsValues(displayAudio, !dialogueOffHint) : {};
-  const statuses = loudnessProfileEvaluate(loudnessProfileDocument, {
-    values,
-    integratedReady: Number.isFinite(values.integrated),
-  });
+  const { statuses } = displayStats(loudnessProfileDocument, displayAudio, !dialogueOffHint);
+
   const watchedIds = new Set(watchedMetricIds(loudnessProfileDocument));
 
   return (

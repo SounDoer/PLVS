@@ -12,7 +12,7 @@
 /// must not be judged at all.
 
 import { READINESS_GATED_METRIC_IDS, isRuleEmpty } from "./loudnessProfileCatalog.js";
-import { statDecimals, statReadingValue } from "./statsCatalog.js";
+import { buildStatsValues, statDecimals, statReadingValue } from "./statsCatalog.js";
 
 const SEVERITY_RANK = { warn: 1, fail: 2 };
 
@@ -61,4 +61,14 @@ export function loudnessProfileEvaluate(document, sample) {
     statuses[metricId] = evaluateMetric(metricId, rules, sample ?? {});
   }
   return statuses;
+}
+
+// Evaluate the profile accepted by this view against the same gated readings it displays.
+export function displayStats(document, audio, dialogueEnabled) {
+  const values = audio ? buildStatsValues(audio, dialogueEnabled) : {};
+  const statuses = loudnessProfileEvaluate(document, {
+    values,
+    integratedReady: Number.isFinite(values.integrated),
+  });
+  return { values, statuses };
 }

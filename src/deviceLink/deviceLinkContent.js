@@ -10,7 +10,6 @@ import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.j
 import { PEAK_RELEASE } from "../lib/levelMeterPeak.js";
 import { readLevelMeterChoices } from "../lib/levelMeterReadouts.js";
 import {
-  buildStatsValues,
   DIALOGUE_STAT_IDS,
   isStatReadingVisible,
   limitedStats,
@@ -19,7 +18,7 @@ import {
   STATS_CANONICAL_ORDER,
 } from "../lib/statsCatalog.js";
 import { watchedMetricIds } from "../lib/loudnessProfileCatalog.js";
-import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
+import { displayStats } from "../lib/loudnessProfileEvaluate.js";
 import { loudnessTraceGradientStops } from "../lib/loudnessTraceColor.js";
 import { levelMeterFillStops } from "../lib/levelMeterColors.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../lib/panelControls.js";
@@ -596,7 +595,7 @@ export function buildDeviceMeasure({
   profileDocument = null,
   maxChannels = DEFAULT_DISPLAY.limits.maxChannels,
 }) {
-  const values = displayAudio ? buildStatsValues(displayAudio, !dialogueOff) : {};
+  const { values, statuses } = displayStats(profileDocument, displayAudio, !dialogueOff);
   const limited = limitedStats(displayAudio);
   const stats = {};
   let hiddenStats = 0;
@@ -615,10 +614,7 @@ export function buildDeviceMeasure({
     }
   }
   const status = {};
-  const statuses = loudnessProfileEvaluate(profileDocument, {
-    values,
-    integratedReady: Number.isFinite(values.integrated),
-  });
+
   for (const [metricId, value] of Object.entries(statuses)) {
     if (dialogueOff && DIALOGUE_STAT_IDS.has(metricId)) continue;
     if (STAT_IDS[metricId] && value in STATUS_CODES)

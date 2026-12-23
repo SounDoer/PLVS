@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { loudnessProfileEvaluate } from "./loudnessProfileEvaluate.js";
+import { loudnessProfileEvaluate, displayStats } from "./loudnessProfileEvaluate.js";
 
 function doc(rules) {
   return { id: "t", name: "T", kind: "user", referenceLufs: null, rules };
@@ -118,5 +118,22 @@ describe("loudnessProfileEvaluate", () => {
       sample({ dialogueIntegrated: -10 })
     );
     expect(noCoverageField.dialogueIntegrated).toBe("fail");
+  });
+});
+
+it("gates retained dialogue readings without changing other warnings", () => {
+  const profile = doc(
+    ["dialogueIntegrated", "truePeak"].map((metricId) => ({
+      metricId,
+      op: ">",
+      value: -23,
+      severity: "fail",
+    }))
+  );
+  const audio = { integrated: -19, dialogueIntegrated: -18, tpMax: -1 };
+  expect(displayStats(profile, audio, true).statuses.dialogueIntegrated).toBe("fail");
+  expect(displayStats(profile, audio, false).statuses).toEqual({
+    dialogueIntegrated: "pending",
+    truePeak: "fail",
   });
 });

@@ -8,8 +8,6 @@ import {
   reduceLiveAudioFrame,
 } from "../lib/tauriFrameApply.js";
 import { HIST_SAMPLE_SEC, VISUAL_HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
-import { loudnessProfileEvaluate } from "../lib/loudnessProfileEvaluate.js";
-import { buildStatsValues } from "../lib/statsCatalog.js";
 import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { formatVectorscopePairLabel } from "../math/vectorscopePairMath.js";
 import { newerSnapshot } from "../lib/snapshotController.js";
@@ -136,7 +134,6 @@ export async function openLiveReader({
       : boundary.streamId == null && !settings.followDesktop
         ? stoppedAudio(audio, display.derived)
         : displayWithResumeBands(audio, pendingBands);
-    const values = displayAudio ? buildStatsValues(displayAudio) : {};
     return {
       readerId: connection.state.readerId,
       version,
@@ -158,10 +155,6 @@ export async function openLiveReader({
       instruments: followsInstruments() ? desktopInstruments : intake,
       displayAudio,
       snapshot: frozen,
-      statuses: loudnessProfileEvaluate(display.profileDocument, {
-        values,
-        integratedReady: Number.isFinite(values.integrated),
-      }),
     };
   }
 

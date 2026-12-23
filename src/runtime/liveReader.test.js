@@ -2,8 +2,12 @@ import { expect, it, vi } from "vitest";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
 import { liveDisplayView } from "./liveDisplayView.js";
 import { getHistoryViewport } from "../math/historyMath.js";
+import { displayStats } from "../lib/loudnessProfileEvaluate.js";
 import { openLiveReader } from "./liveReader.js";
 
+function statuses(view) {
+  return displayStats(view.display.profileDocument, view.displayAudio, true).statuses;
+}
 function settings(x = 0, threshold = -15) {
   const tabs = ["spec", "pair", "level"];
   return {
@@ -71,7 +75,7 @@ it("paces identical panel IDs independently, sharing keys and measuring once per
   a.channel.send(1, 1, frame);
   b.channel.send(1, 1, frame);
   expect(row).not.toHaveProperty("bandCentersHz");
-  expect(a.paint(50).statuses.integrated).toBe("ok");
+  expect(statuses(a.paint(50)).integrated).toBe("ok");
   expect(b.publish).not.toHaveBeenCalled();
   expect(b.channel.ack).toHaveBeenCalledWith(1, 1, undefined);
   const hold = (r) => r.read().intake.liveSpectrumHolds.read("spec", key);
@@ -81,14 +85,14 @@ it("paces identical panel IDs independently, sharing keys and measuring once per
   expect(hold(b).primary[0]).toBe(-4);
   a.channel.send(2);
   b.channel.send(2);
-  expect(b.paint(500).statuses.integrated).toBe("fail");
+  expect(statuses(b.paint(500)).integrated).toBe("fail");
   expect(b.publish).toHaveBeenCalledTimes(1);
   expect(b.read().displayAudio).toEqual(a.paint(100).displayAudio);
   expect(b.read().displayAudio.frameElapsedMs).toBe(200);
   expect(b.read().intake.peakRuntime.checkpoint("level")[1]).toBe(-2);
   await b.configure({ ...settings(2), profileDocument: null });
   expect(b.channel.configure).not.toHaveBeenCalled();
-  expect(b.read().statuses).toEqual({});
+  expect(statuses(b.read())).toEqual({});
   await b.configure(settings());
   expect(b.channel.configure).toHaveBeenCalledWith(a.channel.requests, 1, 1);
   b.channel.send(3, 3, { readerVersion: 1, integrated: 0 });

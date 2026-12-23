@@ -1,3 +1,4 @@
+import { displayStats } from "../lib/loudnessProfileEvaluate.js";
 import { expect, it, vi } from "vitest";
 import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
@@ -170,7 +171,12 @@ it("shows one measurement in Desktop, a follower and an independent Preset with 
     const views = readers.map((reader) => reader.read());
     expect(views.map(({ measurementTimeMs }) => measurementTimeMs)).toEqual([800, 800, 800]);
     expect(views.map(({ displayAudio }) => displayAudio.integrated)).toEqual([-16, -16, -16]);
-    expect(views.map(({ statuses }) => statuses.integrated)).toEqual(["ok", "ok", "fail"]);
+    expect(
+      views.map(
+        ({ display, displayAudio }) =>
+          displayStats(display.profileDocument, displayAudio, true).statuses.integrated
+      )
+    ).toEqual(["ok", "ok", "fail"]);
     expect(views[1].instruments).toBe(instruments);
     expect(views[2].instruments).not.toBe(instruments);
     const presented = () => displayReaderInputs(screen.read(), independent);
@@ -186,7 +192,9 @@ it("shows one measurement in Desktop, a follower and an independent Preset with 
     session.select(selection(2));
     expect(presented().workspaceState.panelControlsById.scope.vectorscopePair.x).toBe(2);
     await screen.configure(displayReaderSettings(host, reconcileDisplayPreset(view, updated), []));
-    expect(screen.read().statuses).toEqual({});
+    expect(
+      displayStats(screen.read().display.profileDocument, screen.read().displayAudio, true).statuses
+    ).toEqual({});
     expect(session.clients[2].configure).not.toHaveBeenCalled();
     await screen.configure(follow);
     expect(screen.read().instruments).toBe(instruments);

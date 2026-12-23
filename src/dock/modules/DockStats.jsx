@@ -1,8 +1,8 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { useMetricsData } from "../../workspace/AudioDataContext.jsx";
-import { STATS_META, buildStatsValues, DIALOGUE_STAT_IDS } from "../../lib/statsCatalog.js";
+import { STATS_META, DIALOGUE_STAT_IDS } from "../../lib/statsCatalog.js";
 import { useLoudnessProfile } from "../../hooks/LoudnessProfileContext.jsx";
-import { loudnessProfileEvaluate } from "../../lib/loudnessProfileEvaluate.js";
+import { displayStats } from "../../lib/loudnessProfileEvaluate.js";
 import { watchedMetricIds } from "../../lib/loudnessProfileCatalog.js";
 import {
   loudnessLabelClass,
@@ -142,13 +142,8 @@ export function DockStats({ controls }) {
   const { displayAudio } = useFrameData() ?? {};
   const { document: loudnessProfileDocument } = useLoudnessProfile();
   const normalizedControls = normalizeDockModuleControls("stats", controls);
-  // The dock is a second implementation of Stats, so it has to evaluate too: the same metric
-  // under the same profile must not read as a breach here and neutral in the normal window.
-  const rawValues = displayAudio ? buildStatsValues(displayAudio, !dialogueOffHint) : {};
-  const statuses = loudnessProfileEvaluate(loudnessProfileDocument, {
-    values: rawValues,
-    integratedReady: Number.isFinite(rawValues.integrated),
-  });
+  const { statuses } = displayStats(loudnessProfileDocument, displayAudio, !dialogueOffHint);
+
   const watchedIds = new Set(watchedMetricIds(loudnessProfileDocument));
   const byId = new Map((statsMetrics ?? []).map((m) => [m.id, m]));
   const selected = new Set(normalizedControls.statsVisibleIds);
