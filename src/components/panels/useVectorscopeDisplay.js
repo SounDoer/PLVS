@@ -68,7 +68,11 @@ export function useVectorscopeDisplay() {
   const effectivePanelControls = useEffectiveChannelControls("vectorscope", panelControls);
   const vectorscopeKey = vectorscopeRequestKeyFromControls(effectivePanelControls);
   const isSnapshot = selectedOffset >= 0;
-  const gestureAvailability = vectorscopeGestureAvailability(normalizedPanelControls, isSnapshot);
+  const gestureAvailability = vectorscopeGestureAvailability(
+    normalizedPanelControls,
+    isSnapshot,
+    sourceMode === "file"
+  );
   const canHoldSlow = !readOnly && gestureAvailability.holdSlow === true;
   const canResetMaxHold = !readOnly && gestureAvailability.resetMaxHold === true;
   const [holdSlowActive, setHoldSlowActive] = useState(false);

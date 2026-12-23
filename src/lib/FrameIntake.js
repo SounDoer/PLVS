@@ -883,18 +883,7 @@ export class FrameIntake {
       timestampMs,
     });
 
-    // File progress frames can coalesce arbitrarily. Fold each media row
-    // exactly once, including when no display is attached.
-    if (!this._live) {
-      this.livePanelPeaks.ingest(
-        {
-          spectrumResultsByKey: row.spectrumByKey,
-          stereoMapResultsByKey: row.stereoMapByKey,
-        },
-        timestampMs
-      );
-      this.liveSpectrumHolds.ingest(row.spectrumByKey, timestampMs);
-    }
+    // File views recover their own instruments from these ordered rows.
     const spectrumByKey = row.spectrumByKey;
     if (spectrumByKey) {
       for (const key in spectrumByKey) {
@@ -943,7 +932,7 @@ export class FrameIntake {
           correlation: Number.isFinite(entry.correlation) ? entry.correlation : -Infinity,
           timestampMs,
         });
-        if (!recovered) this.livePanelPeaks?.ingestPolar(key, slab, timestampMs);
+        if (this._live && !recovered) this.livePanelPeaks.ingestPolar(key, slab, timestampMs);
       }
     }
     const stereoMapByKey = row.stereoMapByKey;

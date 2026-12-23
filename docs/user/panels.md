@@ -64,6 +64,15 @@ and return to the peaks measured in the meantime. Clearing a panel's local trace
 leaves other panels and Snapshot history intact. Level Meter **Hold** follows the
 shared **Sample Peak Max**, so clearing that measurement affects all its displays.
 
+In File mode, **Hold** on Spectrum, Stereo Map and Polar Level includes peaks
+from the start of the file through the latest analyzed position. Turn Hold on
+at any time, add a panel or switch Presets to see those peaks. Turning Hold off
+hides them. You can clear them manually only in Live. In Snapshot, Hold stops
+at the selected time. Leaving Snapshot restores the result. Spectrum Peak
+Markers follow the displayed curve and the panel's frequency range and tilt.
+If the file lacks the requested analysis, the panel stays blank. Changing the
+display does not analyze the file again.
+
 ## Spatial Scope
 
 Spatial Scope shows how signal energy is distributed across the monitored speaker layout. It uses each channel's unweighted RMS level over the last 400 ms. The coloured contour uses a fixed scale from -84 to 0 dBFS.
@@ -337,10 +346,10 @@ opacity gradient. Adjacent angles and 3D Surface are unaffected.
 ## Vectorscope
 
 Phase and correlation between a pair of channels, defaulting to Front L/R. Display it as
-**Lissajous**, **Polar Sample**, or **Polar Level**, with **Max Hold** available in Polar Level. **Decay** keeps each direction’s peak for one second, then accelerates smoothly toward 18 dB/s until it meets the current level. **Hold** keeps the peak until cleared.
+**Lissajous**, **Polar Sample**, or **Polar Level**, with **Max Hold** available in Polar Level. **Decay** keeps each direction’s peak for one second, then accelerates smoothly toward 18 dB/s until it meets the current level. In Live, **Hold** keeps the peak until cleared.
 
 The outline shows current levels. The 16% fill extends from the centre to the current outline
-when Max Hold is off, or to the recent or held levels when enabled. Click the outer edge of the
+when Max Hold is off, or to the recent or held levels when enabled. In Live, click the outer edge of the
 fill to clear this panel. Snapshot and File use the current outline for **Decay**.
 In Snapshot, **Hold** shows peaks through the selected time and cannot be cleared.
 
@@ -382,7 +391,7 @@ stay at the nearest edge of the plot. Missing bands leave gaps in the curve.
 then accelerates smoothly toward the current value or back to zero when the band goes quiet.
 Speed approaches 60 percentage points per second in Position, 0.6 per second in
 Correlation or 18 dB/s in Mono Loss and M/S Ratio. Moving from either extreme to
-the centre takes as long as a 30 dB fall. Zooming leaves the speed unchanged. **Hold** starts a
+the centre takes as long as a 30 dB fall. Zooming leaves the speed unchanged. In Live, **Hold** starts a
 fresh interval when selected.
 
 The fill starts at zero in each band. Hover to see the current value and, when enabled,
@@ -417,7 +426,7 @@ setting is hidden in the other modes, where it has no effect.
 All four modes use 16% fill opacity in Workspace and Dock, live and in Snapshot. The line
 shows the current reading with energy fade. Held areas have no extra outline.
 Hover retains finite dB readings outside the display range. Only infinite ratios show
-an inequality at the range boundary. Click within 5 px of a visible Hold edge to clear it.
+an inequality at the range boundary.
 
 ## Waveform
 

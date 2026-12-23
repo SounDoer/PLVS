@@ -273,7 +273,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
       }
     : liveDisplayView(view, overrides);
   const fileView = useFileViewInstruments(file, view?.display, analysis);
-  const instruments = sourceMode === "file" ? fileView.instruments : view?.instruments;
+  const instruments = sourceMode === "file" ? fileView : view?.instruments;
   const themeVersion = useThemeVersion();
   // The Stereo Map's canvas colours, resolved as its panel resolves them.
   const stereoMapThemeColors = useResolvedTheme(selectStereoMapCanvasColors);
@@ -825,8 +825,8 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     }
   };
 
-  // Heavy panels' frames: live, or the Snapshot's from its frozen history. In a Snapshot no later
-  // frame follows, so the last one of a burst is sent once the interval has passed.
+  // Snapshot seeks and File catch-up can publish inside the frame interval.
+  // Deliver the final update even when no more audio frames follow.
   const sendPanelData = ({ immediately = false, rowsSent = false } = {}) => {
     if (!live()) return;
     const now = latest.current;
@@ -836,7 +836,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     panelDataTimerRef.current = null;
     const sending = immediately || wait <= 0;
     if (sending) lastPanelDataAtRef.current = at;
-    else if (now.snapshotActive) {
+    else if (now.snapshotActive || now.sourceMode === "file") {
       panelDataTimerRef.current = setTimeout(() => sendPanelData({ immediately: true }), wait);
     }
     // P4 draws more often than the shared panel cadence. Pace its live Stereo Map
@@ -1328,10 +1328,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     fileTimeline,
     hasLiveHistory,
     hasLiveBlocks,
-    fileTimelineLength,
     historyRetentionSec,
-    fileWaveformStart,
-    fileWaveformEnd,
     themeVersion,
     chromeView?.surfaceOpacity,
     profileDocument,
@@ -1339,6 +1336,19 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     topologyChannelCount,
     axes,
   ]);
+
+  // Growing File history must not keep postponing an edited panel's Config.
+  // After the last append, settle the time axes unless another Config already
+  // included this extent.
+  useEffect(() => {
+    if (!fileTimeline || !live()) return;
+    const revision = configRevisionRef.current;
+    const timer = setTimeout(() => {
+      if (configRevisionRef.current === revision) sendConfig();
+    }, CONFIG_DELAY_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sendConfig reads latest.
+  }, [fileTimeline, fileTimelineLength, fileWaveformStart, fileWaveformEnd]);
 
   // A window resize changes no workspace state, but it moves the share of a pinned panel. Once the
   // resize settles, send a Config if the display's layout is no longer the one last sent.
@@ -1407,7 +1417,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendMeasure` reads `latest`.
   }, [
     connection,
-    fileView.version,
+    fileView,
     displayAudio,
     displayDialogueDetection,
     generation,

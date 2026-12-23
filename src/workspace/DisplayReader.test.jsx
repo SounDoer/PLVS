@@ -3,7 +3,9 @@ import { render, renderHook, fireEvent, within } from "@testing-library/react";
 import { it, vi, expect } from "vitest";
 import { openLiveReader } from "../runtime/liveReader.js";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
+import { createSnapshotTables, snapshotVisuals } from "../lib/snapshotView.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
+import { useFileInstruments } from "../runtime/useFileViewInstruments.js";
 import { resolveDisplayConfig } from "../runtime/displayConfig.js";
 import { displayReaderInputs, fileDisplayInputs } from "../runtime/displayReaderInputs.js";
 import { displayLayout } from "./displayLayout.js";
@@ -58,7 +60,12 @@ it("uses the File view's own range after a preset change and restores Follow Des
     intake,
   };
   const { result, rerender, unmount } = renderHook(
-    (display) => useDisplayData(fileDisplayInputs(display, settings, file, display.topology, 1)),
+    (display) => {
+      const instruments = useFileInstruments(file, wide);
+      return useDisplayData(
+        fileDisplayInputs(display, settings, { ...file, instruments }, display.topology, 1)
+      );
+    },
     { initialProps: wide }
   );
   const owner = () => result.current.data.frameData.livePanelPeaks;
@@ -67,8 +74,162 @@ it("uses the File view's own range after a preset change and restores Follow Des
   rerender(displayFor(600));
   expect(peaks()).toEqual([]);
   rerender(displayFor(2000, true));
-  expect(owner()).toBe(intake.livePanelPeaks);
-  expect(owner().read("spec", key)).toBeNull();
+  expect(peaks().map((p) => p.freq)).toEqual([1000]);
+  unmount();
+});
+
+it("restores File holds for Desktop and a late Web guest across toggles, added panels and seeks", () => {
+  const intake = new FrameIntake();
+  function layout(mode, extra = false, tilt = 0, spectrumView = "combined") {
+    const tabs = ["spec", "map", "fan", ...(extra ? ["added"] : [])];
+    const spec = {
+      spectrumView,
+      spectrumMaxHold: mode,
+      spectrumPeakMarkers: true,
+      spectrumTiltDbPerOctave: tilt,
+    };
+    return resolveDisplayConfig(
+      {
+        followDesktop: true,
+        workspace: {
+          tree: { type: "leaf", tabs, activeTab: "spec" },
+          panelOrder: tabs,
+          panelsById: Object.fromEntries(
+            tabs.map((id) => [
+              id,
+              {
+                id,
+                moduleId: id === "fan" ? "vectorscope" : id === "map" ? "stereo-map" : "spectrum",
+              },
+            ])
+          ),
+          panelControlsById: {
+            spec,
+            added: spec,
+            map: { stereoMapMode: "position", stereoMapMaxHold: mode },
+            fan: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: mode },
+          },
+        },
+      },
+      { channels: 2 }
+    );
+  }
+  const enabled = layout("hold");
+  const spec = enabled.derived.spectrumRequests[0].key;
+  const map = enabled.derived.stereoMapRequests[0].key;
+  const fan = enabled.derived.vectorscopeRequests[0].key;
+  const file = { intake, channelCount: 2, selectedOffset: -1, histSourceList: [] };
+  function append(timestampMs, loud) {
+    const bandCentersHz = [250, 500, 1000, 2000];
+    const spectrumByKey = {
+      [spec]: { bandCentersHz, smoothDb: [-90, -90, loud ? -15 : -65, -90] },
+    };
+    const stereoMapByKey = {
+      [map]: { bandCentersHz, pl: [1, 1, 1, 1], pr: Array(4).fill(loud ? 0 : 1), c: [0, 0, 0, 0] },
+    };
+    const vectorscopeByKey = {
+      [fan]: { pairs: Array(200).fill(loud ? 1 : 0.125), correlation: 1 },
+    };
+    intake.pushVisualHistRow(
+      { timestampMs, spectrumByKey, stereoMapByKey, vectorscopeByKey },
+      100,
+      48000
+    );
+    file.displayAudio = {
+      spectrumResultsByKey: spectrumByKey,
+      stereoMapResultsByKey: stereoMapByKey,
+      vectorscopeResultsByKey: vectorscopeByKey,
+    };
+  }
+  append(100, false);
+  append(200, true);
+  append(300, false);
+  const { result, rerender, unmount } = renderHook(
+    (display) => {
+      const instruments = useFileInstruments(file, display);
+      return useDisplayData(
+        fileDisplayInputs(display, {}, { ...file, instruments }, display.topology, 1)
+      ).data;
+    },
+    { initialProps: layout("off") }
+  );
+  const desktop = () => result.current.frameData;
+  function guest(display) {
+    const data = result.current;
+    const setup = projectConfig(display.workspace, data, {});
+    const { frame, history } = projectView(setup, data);
+    return createViewReceiver()(
+      decodePacket(
+        encodePacket({
+          generation: 1,
+          config: setup.config,
+          frame,
+          ...historyPage(history, new Map()).packet,
+        })
+      )
+    );
+  }
+  function check(frame) {
+    expect(frame.liveSpectrumHolds.read("spec", spec, "hold").primary[2]).toBe(-15);
+    // Positive tilt shifts the interpolated maximum toward the next octave.
+    const hz = frame.livePanelPeaks.read("spec", spec).tracker.peaks[0].freq;
+    expect(hz).toBeGreaterThanOrEqual(1000);
+    expect(hz).toBeLessThan(1000 * Math.SQRT2);
+    expect(frame.livePanelPeaks.read("map", map).peaks.values.maximum[0]).toBe(1);
+    expect(Math.max(...frame.livePanelPeaks.read("fan", fan).held)).toBeGreaterThan(1);
+  }
+  rerender(enabled);
+  check(desktop());
+  append(400, false);
+  rerender(layout("hold"));
+  check(desktop());
+  rerender(layout("off"));
+  expect(desktop().livePanelPeaks.read("fan", fan).held).toBeNull();
+  expect(desktop().livePanelPeaks.read("map", map)).toBeNull();
+  const added = layout("hold", true, 3);
+  rerender(added);
+  check(desktop());
+  check(guest(added).frameData);
+  expect(desktop().liveSpectrumHolds.read("added", spec, "hold").primary[2]).toBe(-15);
+  const tracker = desktop().livePanelPeaks.read("added", spec).tracker;
+  const source = {
+    spectrumByKey: intake.snapshotVisualSpectrumByKey(),
+    stereoMapByKey: intake.snapshotVisualStereoMapByKey(),
+    vectorscopeByKey: intake.snapshotVisualVectorscopeByKey(),
+  };
+  Object.assign(file, snapshotVisuals(source, 100, 100, 0, createSnapshotTables()), {
+    selectedOffset: 3,
+    targetTimestampMs: 100,
+  });
+  rerender(added);
+  const selected = guest(added);
+  expect(
+    selected.historyData.resolveSpectrumSnapshotForKey(spec, { withMaxHold: true }).maxHold
+      .dbList[2]
+  ).toBe(-65);
+  expect(selected.frameData.livePanelPeaks.read("fan", fan)).toBeUndefined();
+  const polar = selected.historyData.resolveVectorscopeSnapshotForKey(fan, { withMaxHold: true });
+  expect(Math.max(...polar.maxHold)).toBeLessThan(0.2);
+  const stereo = selected.historyData.resolveStereoMapSnapshotForKey(
+    map,
+    "position",
+    { lowerBound: -1, upperBound: 1 },
+    { withHold: true }
+  );
+  expect(stereo.hold.maximum[0]).toBe(0);
+  file.selectedOffset = -1;
+  rerender(layout("hold", true, 3));
+  check(desktop());
+  expect(desktop().livePanelPeaks.read("added", spec).tracker).toBe(tracker);
+  const missing = layout("hold", false, 0, "lr");
+  const other = missing.derived.spectrumRequests[0].key;
+  expect(other).not.toBe(spec);
+  rerender(missing);
+  expect(desktop().liveSpectrumHolds.read("spec", other, "hold").primary).toBeNull();
+  expect(desktop().livePanelPeaks.read("spec", other).tracker).toBeUndefined();
+  expect(guest(missing).frameData.displayAudio.spectrumResultsByKey[other]).toBeUndefined();
+  rerender(enabled);
+  check(desktop());
   unmount();
 });
 

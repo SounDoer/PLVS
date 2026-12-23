@@ -18,7 +18,12 @@ Desktop panel clears refresh that screen even without another audio frame.
 With an independent Preset the host instead resolves layout, controls, Profile
 and instruments for the selected device. Only compatible indefinite Hold values
 can survive a disconnect. The wire format and the board renderer are unchanged.
-File review follows the desktop's selected file and cursor.
+File review shares the Workbench's recording and cursor. Follow Desktop also
+shares Desktop's File instruments. A Preset recovers its own instruments from
+the same recorded rows. While analysis appends rows, panel settings have a
+separate send timer so a growing time axis cannot delay a Hold change until EOF.
+The host sends the last File panel update after the frame interval, including
+trackers that finished catching up after the audio publication.
 Header actions still use the Workbench's guarded transport functions. The host scopes
 each request and reply to its USB connection. Disconnecting releases the reader.
 

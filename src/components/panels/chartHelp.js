@@ -2,6 +2,7 @@ import { displayPeakControls } from "../../lib/displayPeakControls.js";
 import { normalizePanelControls } from "../../lib/panelControls.js";
 import { STEREO_MAP_MODES } from "../../math/stereoMapMath.js";
 import {
+  canClearStereoMapHold,
   spectrumGestureAvailability,
   vectorscopeGestureAvailability,
 } from "./panelGestureAvailability.js";
@@ -68,8 +69,8 @@ export const LOUDNESS_HELP = [
   ]),
 ];
 
-function resolveSpectrumHelp(controls, { isSnapshot = false } = {}) {
-  const available = spectrumGestureAvailability(controls, isSnapshot);
+function resolveSpectrumHelp(controls, { isSnapshot = false, isFile = false } = {}) {
+  const available = spectrumGestureAvailability(controls, isSnapshot, isFile);
   return [
     group("Inspect", [
       ...inspect.items,
@@ -133,8 +134,8 @@ export const WAVEFORM_HELP = [
   ]),
 ];
 
-function resolveLevelMeterHelp(controls, { isSnapshot = false } = {}) {
-  const peak = !isSnapshot && controls.levelMeterMode === "peak";
+function resolveLevelMeterHelp(controls, { isSnapshot = false, isFile = false } = {}) {
+  const peak = !isSnapshot && !isFile && controls.levelMeterMode === "peak";
   const readout = controls.levelMeterReadoutByMode.peak;
   const tpMarker =
     controls.levelMeterAxisMarkerByMode.peak ??
@@ -154,8 +155,8 @@ function resolveLevelMeterHelp(controls, { isSnapshot = false } = {}) {
   ];
 }
 
-function resolveVectorscopeHelp(controls, { isSnapshot = false } = {}) {
-  const available = vectorscopeGestureAvailability(controls, isSnapshot);
+function resolveVectorscopeHelp(controls, { isSnapshot = false, isFile = false } = {}) {
+  const available = vectorscopeGestureAvailability(controls, isSnapshot, isFile);
   if (available.holdSlow) {
     return [group("Persistence", [item("hold-slow", "left-hold", "Slow Trace Decay")])];
   }
@@ -167,7 +168,7 @@ function resolveVectorscopeHelp(controls, { isSnapshot = false } = {}) {
   return [];
 }
 
-function resolveStereoMapHelp(controls, { isSnapshot = false } = {}) {
+function resolveStereoMapHelp(controls, { isSnapshot = false, isFile = false } = {}) {
   const hasLevelAxis =
     controls.stereoMapMode === STEREO_MAP_MODES.MONO_LOSS_DB ||
     controls.stereoMapMode === STEREO_MAP_MODES.MS_RATIO_DB;
@@ -179,7 +180,7 @@ function resolveStereoMapHelp(controls, { isSnapshot = false } = {}) {
       item("pan-frequency", "left-drag", "Pan Frequency", "", ["Ctrl"]),
     ]),
     group("Axes", [...frequencyAxes, ...(hasLevelAxis ? levelAxes : []), resetAxes]),
-    ...(!isSnapshot && controls.stereoMapMaxHold !== "off"
+    ...(canClearStereoMapHold(controls.stereoMapMaxHold, isSnapshot, isFile)
       ? [group("Max Hold", [item("clear-max-hold", "left-click", "Clear Max Hold", "Fill Edge")])]
       : []),
   ];

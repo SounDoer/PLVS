@@ -1453,7 +1453,12 @@ describe("SpectrumPanel Max", () => {
     expect(fillEdge(container, "secondary")).toContain(contourFor([-45, -25]));
   });
 
-  it("offers the clear target only in Hold mode", () => {
+  it("offers the clear target only in Live Hold mode", () => {
+    expect(
+      twoFrames("hold", "combined", { sourceMode: "file" }).container.querySelector(
+        "[data-spectrum-max-hold-hit]"
+      )
+    ).toBeNull();
     expect(twoFrames("hold").container.querySelector("[data-spectrum-max-hold-hit]")).toBeTruthy();
     expect(twoFrames("decay").container.querySelector("[data-spectrum-max-hold-hit]")).toBeNull();
     expect(twoFrames("off").container.querySelector("[data-spectrum-max-hold-hit]")).toBeNull();

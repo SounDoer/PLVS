@@ -87,7 +87,7 @@ running PLVS firmware. Choose a **Device** and, when several are running, a
 Use **Preset** to choose what this screen shows.
 
 - **Follow Desktop** mirrors the Workbench's current layout, Loudness Profile and
-  panel Holds. Clearing a panel's Hold on Desktop clears it on the screen too.
+  panel Holds. In Live, clearing a panel's Hold on Desktop clears it on the screen too.
 - A saved **Preset** gives the device its own layout, active tabs, supported axis
   ranges and Loudness Profile. Theme and Interface Size still follow Desktop.
   Supported P4 displays use the desktop text sizes in display pixels. Interface Size
@@ -103,7 +103,8 @@ In File mode, choose the file and move through it on Desktop. Changing the scree
 layout keeps the current analysis. An independent Preset uses its own Spectrum
 range and tilt for Peak Markers. Spectrum, Stereo Map and Polar Level Max Hold
 include earlier recorded peaks even when you connect after analysis. Selecting
-a time shows Hold through that point. Missing data stays blank.
+a time shows Hold through that point. You can switch Hold off and on without
+losing peaks. Manual clearing is available only in Live. Missing data stays blank.
 
 When Dialogue Detection is off for the displayed Live source or file, compatible
 USB displays show **Off** for the four dialogue metrics in Stats. Older firmware

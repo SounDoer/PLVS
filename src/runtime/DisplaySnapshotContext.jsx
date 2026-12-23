@@ -8,6 +8,7 @@ import {
   useMeterRuntime,
   useMeterRuntimeAssembly,
 } from "./MeterRuntimeContext.jsx";
+import { useFileInstruments } from "./useFileViewInstruments.js";
 import { useSourceActions } from "./SourceActionsContext.jsx";
 
 /**
@@ -41,7 +42,21 @@ export function useStoppedDisplay() {
 
 // File review follows the selected media and cursor. Independent Live readers
 // must not subscribe to Desktop's meter publications to follow a File.
+const FileSourceContext = createContext(null);
 const FileDisplayContext = createContext(null);
+
+// Keep frame-rate publications out of AnalysisSession. Desktop, Web and
+// Follow Desktop share one view of the selected recording.
+export function FileDisplayProvider({ view, children }) {
+  const file = useContext(FileSourceContext);
+  const instruments = useFileInstruments(file, view);
+  return (
+    <FileDisplayContext.Provider value={file && { ...file, instruments }}>
+      {children}
+    </FileDisplayContext.Provider>
+  );
+}
+
 export function useFileDisplay() {
   return useContext(FileDisplayContext);
 }
@@ -189,7 +204,7 @@ export function DisplaySnapshotProvider({ children }) {
       <DisplaySummaryContext.Provider value={summary}>
         <DisplayChannelsContext.Provider value={channels}>
           <StoppedDisplayContext.Provider value={stopped}>
-            <FileDisplayContext.Provider value={file}>{children}</FileDisplayContext.Provider>
+            <FileSourceContext.Provider value={file}>{children}</FileSourceContext.Provider>
           </StoppedDisplayContext.Provider>
         </DisplayChannelsContext.Provider>
       </DisplaySummaryContext.Provider>

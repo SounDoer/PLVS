@@ -26,7 +26,7 @@ function presentation(display, settings, workspace, current, instruments) {
     vectorscopePairOptions: [],
     spectrumChannelOptions: current.spectrumChannelOptions,
     instruments,
-    peakRuntime: instruments.peakRuntime,
+    peakRuntime: instruments?.peakRuntime,
   };
 }
 
@@ -38,7 +38,7 @@ export function fileDisplayInputs(display, settings, file, topology, measurement
   const current = { ...topology, channelCount: file.channelCount, measurementResetEpoch };
   const workspace = effectiveWorkspaceState(display.requestedWorkspace, current);
   return {
-    ...presentation(display, settings, workspace, current, intake),
+    ...presentation(display, settings, workspace, current, file.instruments),
     independentFileDisplay: display.followDesktop ? null : display,
     snapshot: file,
     selectedOffset: file.selectedOffset,

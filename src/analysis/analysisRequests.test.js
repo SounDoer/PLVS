@@ -3,7 +3,6 @@ import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 import { DEFAULT_PANEL_CONTROLS } from "../lib/panelControls.js";
 import {
   deriveAnalysisRequests,
-  reconcileFilePanels,
   livePanelSubscriptions,
   spectrumHoldSubscriptions,
   deriveRetainedAnalysisKeys,
@@ -783,15 +782,8 @@ it("keeps File Hold and the Polar fan without subscribing to Live Decay", () => 
     },
   });
   const requests = deriveAnalysisRequests({ ...DEFAULT_WORKSPACE_STATE, ...workspace });
-  let peaks, holds;
-  reconcileFilePanels(
-    {
-      livePanelPeaks: { reconcile: (value) => (peaks = value) },
-      liveSpectrumHolds: { reconcile: (value) => (holds = value) },
-    },
-    workspace,
-    requests
-  );
+  const { peaks } = livePanelSubscriptions(workspace, requests, "file");
+  const holds = spectrumHoldSubscriptions(workspace, requests.spectrumRequests, "file");
   expect(holds).toMatchObject([{ panelId: "held", mode: "hold" }]);
   expect(peaks.filter((p) => p.kind !== "markers")).toMatchObject([
     { kind: "polar", choice: "off" },

@@ -1,4 +1,4 @@
-import { deriveAnalysisRequests, livePanelSubscriptions } from "../analysis/analysisRequests.js";
+import { livePanelSubscriptions, spectrumHoldSubscriptions } from "../analysis/analysisRequests.js";
 import { createLivePanelPeaks } from "../lib/livePanelPeaks.js";
 
 // File slabs already summarize all recorded modes. Share a single lookup per
@@ -16,12 +16,13 @@ function summaries(project) {
 }
 
 // Markers and Polar Level depend on the order of observations. Feed the same
-// trackers as File analysis, with a growing prefix so an earlier fan cannot
+// trackers as Live, with a growing prefix so an earlier fan cannot
 // see future pairs. This cursor owns no copy of the recorded rows.
 function replay(configs, getRows) {
   const { kind, key } = configs[0];
   const peaks = createLivePanelPeaks();
   let source, centers, start;
+  let caughtUp = false;
   const prefix = {
     length: 0,
     timestampAt: (i) => source.timestampAt(i),
@@ -38,6 +39,7 @@ function replay(configs, getRows) {
       source = rows;
       centers = null;
       prefix.length = 0;
+      caughtUp = false;
       peaks.reconcile([]);
       peaks.reconcile(configs);
     }
@@ -55,6 +57,7 @@ function replay(configs, getRows) {
       }
       if (prefix.length % 16 === 0 && yieldNow()) return false;
     }
+    caughtUp = true;
     return true;
   }
   return {
@@ -68,18 +71,32 @@ function replay(configs, getRows) {
       );
     },
     read(panelId) {
-      if (!source || source !== getRows(key) || !prefix.length || prefix.length !== source.length)
+      // After the first complete prefix, keep the tracker visible between
+      // File appends and display publications. Never cross a history reset.
+      if (
+        !caughtUp ||
+        !source ||
+        source !== getRows(key) ||
+        !prefix.length ||
+        start !== source.retainedStartSequence ||
+        prefix.length > source.length
+      )
         return null;
       return peaks.read(panelId, key);
     },
   };
 }
 
-// An independent File view shares the file's analysis, never Desktop's
-// panel namespace. Keys come from effective File channels, not Live input.
-export function createFileViewInstruments(intake, workspace, channelCount) {
-  const requests = deriveAnalysisRequests(workspace, { channelCount });
-  const { peaks } = livePanelSubscriptions(workspace, requests, "file");
+// Use the same effective panel namespace as Live. File Decay stays off.
+export function fileSubscriptions({ workspace, derived }) {
+  return {
+    peaks: livePanelSubscriptions(workspace, derived, "file").peaks,
+    holds: spectrumHoldSubscriptions(workspace, derived.spectrumRequests, "file"),
+  };
+}
+
+export function createFileViewInstruments(intake, { peaks, holds }) {
+  const spectrumKeys = new Map(holds.map(({ panelId, key }) => [panelId, key]));
   const byPanel = new Map(peaks.map((config) => [config.panelId, config]));
   const groups = new Map();
   for (const config of peaks) {
@@ -111,15 +128,14 @@ export function createFileViewInstruments(intake, workspace, channelCount) {
     },
     peakRuntime: intake.peakRuntime,
     liveSpectrumHolds: {
-      read(_panelId, key, mode) {
-        if (mode !== "hold") return null;
+      read(panelId, key, mode) {
+        if (mode !== "hold" || spectrumKeys.get(panelId) !== key) return null;
         return (
           spectrum(intake.getSpectrogramSnapsForKey(key)) ?? { primary: null, secondary: null }
         );
       },
     },
     livePanelPeaks: {
-      playbackMax: intake.livePanelPeaks.playbackMax,
       correlation: (key) => intake.fileCorrelations?.get(key),
       read(panelId, key) {
         const config = byPanel.get(panelId);

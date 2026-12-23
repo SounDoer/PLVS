@@ -13,7 +13,6 @@ import { setHistoryRetention } from "../ipc/commands.js";
 import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDock } from "../dock/DockContext.jsx";
-import { reconcileFilePanels } from "../analysis/analysisRequests.js";
 import { reconcileLivePanels, retainedDisplayKeys, liveChannelTopology } from "./displayConfig.js";
 import { buildVectorscopePairOptions } from "../math/vectorscopePairMath.js";
 import { CHANNEL_ROLE_VOCABULARY, seedTokensFromLabels } from "../math/channelRoles.js";
@@ -27,7 +26,7 @@ import {
 import { useMeterDisplayState, useMeterRuntime } from "./MeterRuntimeContext.jsx";
 import { useSource } from "./SourceContext.jsx";
 import { useSourceActions } from "./SourceActionsContext.jsx";
-import { useDisplayChannels } from "./DisplaySnapshotContext.jsx";
+import { FileDisplayProvider, useDisplayChannels } from "./DisplaySnapshotContext.jsx";
 import { useRuntimeBackendSync } from "./useRuntimeBackendSync.js";
 import { UI_PREFERENCES } from "../uiPreferences.js";
 
@@ -201,15 +200,7 @@ export function AnalysisSessionProvider({ children }) {
     () => deriveDisplayAnalysis(workspaceState, channelTopology, dockPanelInstances, docked),
     [workspaceState, channelTopology, dockPanelInstances, docked]
   );
-  const {
-    workspace: effectiveWorkspace,
-    derived: derivedAnalysisRequests,
-    requests: analysisRequests,
-  } = view;
-  useLayoutEffect(() => {
-    if (sourceMode === "file")
-      reconcileFilePanels(fileSession.intake, effectiveWorkspace, derivedAnalysisRequests);
-  }, [sourceMode, fileSession.intake, effectiveWorkspace, derivedAnalysisRequests]);
+  const { derived: derivedAnalysisRequests, requests: analysisRequests } = view;
   const [input, setInput] = useState(null);
   useLayoutEffect(() => liveIntakeRef.current?.subscribeLiveTopology?.(setInput), [liveIntakeRef]);
   const liveTopology = useMemo(() => {
@@ -431,7 +422,9 @@ export function AnalysisSessionProvider({ children }) {
     ]
   );
   return (
-    <AnalysisSessionContext.Provider value={value}>{children}</AnalysisSessionContext.Provider>
+    <AnalysisSessionContext.Provider value={value}>
+      <FileDisplayProvider view={view}>{children}</FileDisplayProvider>
+    </AnalysisSessionContext.Provider>
   );
 }
 

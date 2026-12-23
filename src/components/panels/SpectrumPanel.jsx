@@ -345,7 +345,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   const panelSpectrumData = isSnapshot ? snapshotPanelSpectrumData : livePanelSpectrumData;
   // Tilt applies after accumulation. Snapshot has its own envelope and leaves Live intact.
   // Live folds every incoming curve, even when this tab has no mounted view.
-  // File and standalone previews still own their local display state.
+  // File uses recorded summaries. Standalone previews can still own local state.
   const held =
     managed ??
     spectrumState.update(
@@ -360,7 +360,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   // clear.
   const { clearMaxHold: clearMaxHoldOnClick, holdSlow: canHoldSlow } = readOnly
     ? { clearMaxHold: false, holdSlow: false }
-    : spectrumGestureAvailability(normalizedPanelControls, isSnapshot);
+    : spectrumGestureAvailability(normalizedPanelControls, isSnapshot, sourceMode === "file");
   const clearHeld = useCallback(() => {
     if (managed) managed.clear();
     else spectrumState.clear();

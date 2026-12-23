@@ -11,6 +11,7 @@ import { selectStereoMapCanvasColors } from "../../theme/themeCanvasSelectors.js
 import { useResolvedTheme } from "../../theme/useResolvedTheme.js";
 import { usePanelPresentation } from "../../workspace/AudioDataContext.jsx";
 import { useCallback, useMemo, useRef, useState } from "react";
+import { canClearStereoMapHold } from "./panelGestureAvailability.js";
 import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
 import { useFrameData, usePanelInstanceData } from "../../workspace/AudioDataContext.jsx";
 import { stereoMapRequestKeyFromControls } from "../../analysis/analysisRequests.js";
@@ -288,7 +289,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const peakRef = useRef(null);
   const [reset, setReset] = useState(0);
   const clearHeld =
-    !readOnly && !isSnapshot && holdVisible
+    !readOnly && canClearStereoMapHold(maxHold, isSnapshot, sourceMode === "file")
       ? () => {
           if (managed) livePanelPeaks.clear(panelId, stereoMapKey);
           peakRef.current = null;

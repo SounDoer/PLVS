@@ -1,8 +1,7 @@
 import { expect, it, vi } from "vitest";
 import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
-import { reconcileFilePanels } from "../analysis/analysisRequests.js";
-import { createFileViewInstruments } from "./fileViewInstruments.js";
+import { createFileViewInstruments, fileSubscriptions } from "./fileViewInstruments.js";
 import { openLiveReader } from "./liveReader.js";
 import { displayReaderInputs, fileDisplayInputs } from "./displayReaderInputs.js";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
@@ -289,7 +288,8 @@ it("replays a late File view in batches, follows new rows and retires a replaced
   const polar = derived.vectorscopeRequests[0].key;
   const intake = new FrameIntake();
   // Compare to an uninterrupted subscriber that watched the file from row zero.
-  reconcileFilePanels(intake, workspace, derived);
+  const subscriptions = fileSubscriptions({ workspace, derived });
+  const early = createFileViewInstruments(intake, subscriptions);
   const bandCentersHz = [250, 500, 1000, 2000];
   function add(index, loud) {
     intake.pushVisualHistRow(
@@ -316,8 +316,11 @@ it("replays a late File view in batches, follows new rows and retires a replaced
       48000
     );
   }
-  for (let i = 0; i < 60; i++) add(i, i < 3);
-  const late = createFileViewInstruments(intake, workspace, 2);
+  for (let i = 0; i < 60; i++) {
+    add(i, i < 3);
+    early.advance();
+  }
+  const late = createFileViewInstruments(intake, subscriptions);
   const peak = (id, key) => late.livePanelPeaks.read(id, key);
   expect(late.advance(() => true)).toBe(false);
   expect(peak("spec", spec).tracker).toBeUndefined();
@@ -325,10 +328,10 @@ it("replays a late File view in batches, follows new rows and retires a replaced
   expect(late.advance()).toBe(true);
   const fan = () => peak("scope", polar);
   const curve = () => late.liveSpectrumHolds.read("spec", spec, "hold");
-  expect(fan().held).toEqual(intake.livePanelPeaks.read("scope", polar).held);
-  expect(fan().envelope).toEqual(intake.livePanelPeaks.read("scope", polar).envelope);
+  expect(fan().held).toEqual(early.livePanelPeaks.read("scope", polar).held);
+  expect(fan().envelope).toEqual(early.livePanelPeaks.read("scope", polar).envelope);
   expect(peak("spec", spec).tracker.peaks).toEqual(
-    intake.livePanelPeaks.read("spec", spec).tracker.peaks
+    early.livePanelPeaks.read("spec", spec).tracker.peaks
   );
   expect(curve().primary[2]).toBe(-15);
   expect(curve().secondary[1]).toBe(-14);
@@ -336,9 +339,13 @@ it("replays a late File view in batches, follows new rows and retires a replaced
   expect(peak("map", "unavailable")).toBeNull();
   expect(late.pending()).toBe(false);
   add(60, true);
+  early.advance();
   expect(late.pending()).toBe(true);
+  // A USB frame can land between append and the next view publication.
+  expect(Math.max(...fan().held)).toBeGreaterThan(1);
+  expect(peak("spec", spec).tracker.peaks[0].freq).toBe(1000);
   late.advance();
-  expect(fan().envelope).toEqual(intake.livePanelPeaks.read("scope", polar).envelope);
+  expect(fan().envelope).toEqual(early.livePanelPeaks.read("scope", polar).envelope);
   // Reusing the intake for another analysis must not expose the previous peaks.
   intake.reset();
   add(0, false);
@@ -357,6 +364,7 @@ it("uses the selected File's own channels and cursor without replacing its recor
   const getSpectrogramSnapsForKey = vi.fn((key) => (key === "recorded" ? recorded : null));
   const file = Object.freeze({
     intake: { getSpectrogramSnapsForKey },
+    instruments: { peakRuntime: null },
     channelCount: 2,
     selectedOffset: 3,
     targetTimestampMs: 250,
@@ -364,7 +372,7 @@ it("uses the selected File's own channels and cursor without replacing its recor
   expect(fileDisplayInputs(display, settings, null, topology, 5)).toBeNull();
   const inputs = fileDisplayInputs(display, settings, file, topology, 5);
   expect(inputs.snapshot).toBe(file);
-  expect(inputs.instruments).toBe(file.intake);
+  expect(inputs.instruments).toBe(file.instruments);
   expect(inputs.selectedOffset).toBe(3);
   expect(inputs.loudnessProfile.document).toBe(profile);
   expect(inputs.workspaceState.panelControlsById.scope.vectorscopePair.x).toBe(0);

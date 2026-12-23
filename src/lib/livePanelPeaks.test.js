@@ -1,3 +1,4 @@
+import { createFileViewInstruments } from "../runtime/fileViewInstruments.js";
 import { expect, it } from "vitest";
 import { FrameIntake } from "./FrameIntake.js";
 import { normalizePanelControls } from "./panelControls.js";
@@ -202,12 +203,14 @@ it("shares playback maxima across readout changes with history off and no panel 
 
 it("folds File holds and correlation from visual rows before either display mounts", () => {
   const intake = new FrameIntake();
-  const peaks = intake.livePanelPeaks;
-  peaks.reconcile([
-    { panelId: "map", key: "pair", kind: "stereo", mode: "correlation", choice: "hold" },
-    { panelId: "fan", key: "pair", kind: "polar", choice: "hold" },
-  ]);
-  intake.liveSpectrumHolds.reconcile([{ panelId: "spec", key: "fft", mode: "hold" }]);
+  const instruments = createFileViewInstruments(intake, {
+    peaks: [
+      { panelId: "map", key: "pair", kind: "stereo", mode: "correlation", choice: "hold" },
+      { panelId: "fan", key: "pair", kind: "polar", choice: "hold" },
+    ],
+    holds: [{ panelId: "spec", key: "fft", mode: "hold" }],
+  });
+  const peaks = instruments.livePanelPeaks;
   const row = (timestampMs, c, db) => ({
     timestampMs,
     waveformMin: [],
@@ -230,9 +233,10 @@ it("folds File holds and correlation from visual rows before either display moun
     false,
     10
   );
+  instruments.advance();
   expect(peaks.read("map", "pair").peaks.values.maximum[0]).toBe(1);
   expect(peaks.read("fan", "pair").held).toBeTruthy();
-  expect(intake.liveSpectrumHolds.read("spec", "fft").primary[0]).toBe(-5);
+  expect(instruments.liveSpectrumHolds.read("spec", "fft", "hold").primary[0]).toBe(-5);
   expect(intake.fileCorrelations.get("pair")).toBe(0);
   intake.reset();
   expect(intake.fileCorrelations.size).toBe(0);

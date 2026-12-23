@@ -6,7 +6,7 @@ import { useDock } from "../dock/DockContext.jsx";
 import { useLoudnessProfile } from "../hooks/LoudnessProfileContext.jsx";
 import { useHistoryPerformanceHarness } from "../dev/useHistoryPerformanceHarness.js";
 import { useAnalysisSession } from "../runtime/AnalysisSessionContext.jsx";
-import { useDisplaySnapshot } from "../runtime/DisplaySnapshotContext.jsx";
+import { useDisplaySnapshot, useFileDisplay } from "../runtime/DisplaySnapshotContext.jsx";
 import {
   useMeterDisplayState,
   useMeterRuntime,
@@ -46,8 +46,7 @@ export function usePanelRuntimeData(panelPresentation) {
     meterRuntime.liveLifecycle === "running" &&
     !meterRuntime.liveDeviceTransition &&
     selectedOffset < 0;
-  const panelIntake =
-    sourceMode === "file" ? routing.fileDisplayIntake : meterRuntime.liveIntakeRef.current;
+  const file = useFileDisplay();
 
   const { data, spectrumLiveLabel, vectorscopeLiveLabel } = useDisplayData({
     workspaceState,
@@ -68,7 +67,7 @@ export function usePanelRuntimeData(panelPresentation) {
     peakLabelContext,
     vectorscopePairOptions,
     spectrumChannelOptions,
-    instruments: panelIntake,
+    instruments: file?.instruments ?? meterRuntime.liveIntakeRef.current,
     peakRuntime: meterRuntime.liveIntakeRef.current.peakRuntime,
     fileDisplayIntake: routing.fileDisplayIntake,
     getSpectrogramSnapsForKey: routing.getSpectrogramSnapsForKey,

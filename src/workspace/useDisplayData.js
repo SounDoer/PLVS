@@ -50,7 +50,7 @@ export function useDisplayData({
     independentFileDisplay,
     { spectrumChannelOptions, peakLabelContext }
   );
-  const instruments = fileView.instruments ?? hostInstruments;
+  const instruments = fileView ?? hostInstruments;
   const normalizedPanelControls = useMemo(() => {
     const firstPanelId = workspaceState.panelOrder.find((id) => workspaceState.panelsById[id]);
     return normalizePanelControls(

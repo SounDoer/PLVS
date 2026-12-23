@@ -457,7 +457,7 @@ Existing preferred widths are preserved; drag a divider to reclaim unused side s
 Vectorscope uses the normal panel layout at every Dock height: the plot above the correlation
 rail, without a separate numeric readout. It shares Lissajous Hold Slow,
 Polar Sample persistence, and Polar Level Max Hold with the normal panel. Hold the Lissajous
-plot to slow its display; click the outer edge of the Polar Level fill to clear Max Hold. These gestures do not enter Snapshot.
+plot to slow its display. In Live, click the outer edge of the Polar Level fill to clear Max Hold. These gestures do not enter Snapshot.
 Both panels display the shared Snapshot selection, and their settings remain independent of
 normal workspace instances.
 Dock keeps its own layout and panel settings, using the same Spectrum chart and interactions as

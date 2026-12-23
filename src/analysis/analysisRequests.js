@@ -207,16 +207,6 @@ export function deriveAnalysisRequests(
   };
 }
 
-export function reconcileFilePanels(intake, state, requests) {
-  if (!intake) return;
-  // Polar Level still needs the current fan when the peak overlay is off.
-  const { peaks } = livePanelSubscriptions(state, requests, "file");
-  intake.livePanelPeaks?.reconcile(peaks);
-  intake.liveSpectrumHolds?.reconcile(
-    spectrumHoldSubscriptions(state, requests.spectrumRequests, "file")
-  );
-}
-
 export function livePanelSubscriptions(state, requests, sourceMode = "live") {
   const peaks = [];
   const levels = [];

@@ -2,7 +2,7 @@
 import { act, cleanup, render, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
-import { reconcileFilePanels } from "../analysis/analysisRequests.js";
+import { createFileViewInstruments, fileSubscriptions } from "../runtime/fileViewInstruments.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
 import { notifyPanelHoldClear } from "../lib/panelHoldClear.js";
 import { reconcileLivePanels, resolveDisplayConfig } from "../runtime/displayConfig.js";
@@ -560,7 +560,7 @@ it("restores independent File peaks at late USB attachment without borrowing Des
   };
   const desktop = resolveDisplayConfig({ workspace: host.workspace }, { channels: 2 });
   const intake = new FrameIntake();
-  reconcileFilePanels(intake, desktop.workspace, desktop.derived);
+  const instruments = createFileViewInstruments(intake, fileSubscriptions(desktop));
   const finalFrame = host.lastFrame;
   for (const frame of [loudFrame, finalFrame]) {
     const spectrum = frame.spectrumResultsByKey[spec];
@@ -576,8 +576,14 @@ it("restores independent File peaks at late USB attachment without borrowing Des
     );
   }
   host.sourceMode = "file";
-  host.file = { ...file, intake, displayAudio: { ...file.displayAudio, ...finalFrame } };
-  render(<DeviceLinkBridge presets={presets} />);
+  instruments.advance();
+  host.file = {
+    ...file,
+    intake,
+    instruments,
+    displayAudio: { ...file.displayAudio, ...finalFrame },
+  };
+  const mount = render(<DeviceLinkBridge presets={presets} />);
   await hello();
   const trace = messages()
     .reverse()
@@ -586,10 +592,90 @@ it("restores independent File peaks at late USB attachment without borrowing Des
   expect.soft(panelCurves(1, "fill")?.fill?.[2]).toBe(245);
   expect.soft(panelCurves(1, "holdA")?.holdA).toEqual([254, 254, 254, 254]);
   expect.soft(Math.max(...(panelCurves(1, "level")?.hold ?? []))).toBe(254);
-  expect(intake.livePanelPeaks.read("spec", spec).tracker.peaks).toEqual([]);
-  expect(intake.livePanelPeaks.read("map", map)).toBeNull();
-  expect(intake.livePanelPeaks.read("polar", polar).held).toBeNull();
-  expect(intake.liveSpectrumHolds.read("spec", spec)).toBeNull();
+  expect(instruments.livePanelPeaks.read("spec", spec).tracker.peaks).toEqual([]);
+  expect(instruments.livePanelPeaks.read("map", map)).toBeNull();
+  expect(instruments.livePanelPeaks.read("polar", polar).held).toBeNull();
+  expect(instruments.liveSpectrumHolds.read("spec", spec, "hold")).toBeNull();
+  await emit({ state: "disconnected" });
+  host.devices = [];
+  host.workspace = screen;
+  const follow = createFileViewInstruments(
+    intake,
+    fileSubscriptions(resolveDisplayConfig({ workspace: screen }, { channels: 2 }))
+  );
+  follow.advance();
+  host.file = { ...host.file, instruments: follow };
+  await act(async () => mount.rerender(<DeviceLinkBridge presets={presets} />));
+  await hello(2);
+  expect(panelCurves(2, "fill").fill[2]).toBe(245);
+  expect(panelCurves(2, "holdA").holdA[0]).toBe(254);
+  expect(Math.max(...panelCurves(2, "level").hold)).toBe(254);
+});
+
+it("publishes File Hold settings and completed trackers while analysis keeps appending", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const { loudFrame } = holdPanels();
+    const intake = new FrameIntake();
+    const rows = [];
+    host.sourceMode = "file";
+    host.file = { ...file, intake, histSourceList: rows, displayAudio: loudFrame };
+    const enabled = host.workspace;
+    const controls = enabled.panelControlsById;
+    host.workspace = {
+      ...enabled,
+      panelControlsById: {
+        ...controls,
+        map: { ...controls.map, stereoMapMaxHold: "off" },
+      },
+    };
+    const subscribe = () =>
+      createFileViewInstruments(
+        intake,
+        fileSubscriptions(resolveDisplayConfig({ workspace: host.workspace }, { channels: 2 }))
+      );
+    host.file.instruments = subscribe();
+    const mount = render(<DeviceLinkBridge />);
+    await hello();
+    const mapHold = () =>
+      latest("config").panels.find((p) => p.module === "stereo-map").controls.hold;
+    expect(mapHold()).toBe(false);
+    host.workspace = enabled;
+    const instruments = subscribe();
+    host.file.instruments = instruments;
+    const rerender = async (ms) => {
+      now += ms;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(ms);
+        mount.rerender(<DeviceLinkBridge />);
+      });
+    };
+    for (let i = 0; i < 8; i++) {
+      rows.push({ timestampMs: 100 * (i + 1) });
+      await rerender(50);
+    }
+    expect(mapHold()).toBe(true);
+    intake.pushVisualHistRow(
+      {
+        ...loudFrame.visualHistTick,
+        spectrumByKey: loudFrame.spectrumResultsByKey,
+        stereoMapByKey: loudFrame.stereoMapResultsByKey,
+      },
+      100,
+      48000
+    );
+    host.file.displayAudio = { ...loudFrame };
+    await rerender(50);
+    instruments.advance();
+    host.file.instruments = { ...instruments };
+    await rerender(1);
+    await rerender(40);
+    expect(panelCurves(1, "line").fill[0]).toBe(245);
+    expect(panelCurves(1, "holdA").holdA[0]).toBe(254);
+    expect(Math.max(...panelCurves(1, "level").hold)).toBe(254);
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("follows pre-attachment Workbench holds and panel clears without another USB frame", async () => {

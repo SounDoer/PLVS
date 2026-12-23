@@ -894,15 +894,22 @@ The frame data provider owns one animation queue for Peak decay, Waveform lanes 
 share a timestamp, and requests issued during a draw wait for the next frame.
 Measurement intake and history updates keep their own cadence.
 
-Each File analysis intake owns its Spectrum holds and markers, Stereo Map peaks,
-Vectorscope polar envelope, holds and correlation smoothing. Update these from the
-ordered visual rows on the media timeline before coalescing progress notifications.
-Follow Desktop reads that state even on first attachment after EOF. An independent
-File view shares the recorded analysis and cursor. Its panel IDs are local to the view.
-`runtime/fileViewInstruments.js` reads Spectrum and Stereo Map Hold summaries and
-advances the existing marker and Polar Level trackers over ordered File rows in
-bounded batches. Replacing the view or file retires its cursors without changing
-the analysis request set.
+The Workbench owns the selected File, its recorded requests, media rows and cursor.
+File intake records every visual row before coalescing notifications. It keeps
+correlation by request key. Panel IDs and mutable trackers belong to the view.
+Desktop publishes one File view to its panels, Web Display and Hardware Follow
+Desktop. An independent Preset resolves its own subscriptions against File channels.
+Each view uses the same effective panel settings and request keys as Live.
+
+File Hold covers the recorded prefix from the start, including rows before a
+panel opened or Hold was enabled. A clear would introduce a second start time,
+so File offers only the visibility setting. `runtime/fileViewInstruments.js`
+reads Spectrum and Stereo Map summaries and advances the existing marker and
+Polar Level trackers over ordered rows in bounded batches. The recording and
+effective subscriptions identify the owner. Unchanged views resume at their
+cursors after new rows or a Snapshot. Missing requests remain blank. A change
+of view never submits a File analysis job.
+
 Snapshot still resolves retained data at the selected time. Project the selection
 through each plot's time axis, including fractional row positions on index-based
 File plots. Only orientation and pixel placement depend on the display.
@@ -937,8 +944,7 @@ Split and fullscreen read the same buffers. Temporary display smoothing and Tilt
 
 Spectrum Peak Markers track incoming tilted curves within each panel's frequency
 viewport. Snapshot finds markers on the selected curve alone, so scrubbing cannot
-train the Live tracker. File display holds stay local to the split layout. A covered
-Spectrum skips SVG path construction.
+train the Live or File Result tracker. A covered Spectrum skips SVG path construction.
 
 Stereo Map folds eligible unprojected extremes by mode and effective request.
 The display mode never filters retained rows. Native Live keeps packed values for the two

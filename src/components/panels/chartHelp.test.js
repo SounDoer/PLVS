@@ -158,7 +158,10 @@ describe("contextual panel gestures", () => {
 it.each([
   ["stereo-map", { stereoMapMaxHold: "decay" }],
   ["vectorscope", { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "decay" }],
-])("offers %s Decay clear only on the Live edge", (id, controls) => {
+  ["spectrum", { spectrumMaxHold: "hold" }],
+  ["stereo-map", { stereoMapMaxHold: "hold" }],
+  ["vectorscope", { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "hold" }],
+])("offers %s clear only on the Live edge for %j", (id, controls) => {
   expect(effects(id, controls)).toContain("Clear Max Hold");
   for (const context of [
     { isSnapshot: true },
