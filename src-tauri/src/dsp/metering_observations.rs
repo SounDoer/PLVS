@@ -1,6 +1,7 @@
 //! Test-only bridge for the generated signals in scripts/metering.
 //! The independent expectations and verdicts live in the report runner.
 mod analysis;
+mod display;
 
 use super::ebu_conformance::{file_metrics, live_blocks};
 use super::peak::RmsWindow;

@@ -169,6 +169,12 @@ export function markdown(run) {
       ""
     );
   }
+  if (run.suite === "display") {
+    lines.push(
+      "Live PCM and decoded File frames. Numeric differences compare matching stages before formatting. The profile and availability checks are exact. Screen capture and hardware evidence are separate.",
+      ""
+    );
+  }
   if (run.suite === "analysis") {
     const worst = new Map();
     for (const row of rows) {
@@ -221,7 +227,7 @@ export function markdown(run) {
   }
   for (const [reason, count] of blocked) lines.push(`- ${count} blocked · ${reason}`);
   if (!totals.comparisons) return lines.join("\n") + "\n";
-  if (run.suite === "core" || run.suite === "analysis") {
+  if (["core", "analysis", "display"].includes(run.suite)) {
     for (const row of rows) if (row.reference) lines.push(`- ${row.id} · ${row.reference}`);
   }
   lines.push(

@@ -39,6 +39,22 @@ The [generated cases](../../scripts/metering/analysisSignals.mjs) send interleav
 
 These are engineering limits for the selected signals. For separate detection results, build the harness as shown below and run `npm run benchmark:dialogue -- --disjoint`. Review the [corpus scope](../../fixtures/dialogue-benchmark/README.md) and the per-scene table in `artifacts/dialogue-benchmark/disjoint/summary.md`. Keep the original JSON for missing estimates and downstream measurement errors. A complete detector run carries no accuracy verdict.
 
+## Display and export checks
+
+```sh
+npm run verify:metering -- --suite display
+```
+
+The [display suite](../../scripts/metering/display.mjs) generates three 48 kHz stereo float WAVs. Live receives the PCM in 100 ms chunks on a controlled arrival clock. File uses the real probe, decoder and analysis session. Both paths encode frames and the runner decodes them with the desktop wire reader and grid cache. Use a prepared checkout with the verified FFmpeg sidecars. The suite needs no running app.
+
+- **Waveform** uses impulses around 256-sample blocks, 100 ms checkpoints and the last sample. The report lists minima and maxima in L min, L max, R min, R max order. It compares exact Float32 extrema against a PCM scan. Live publishes 21,504 samples in complete blocks. File includes all 21,600. Check both a frozen snapshot and a later retained range. The two-tone centroid is 900 Hz from a 4:1 power ratio. The right channel carries 3 kHz.
+- **Spectrogram** follows six 400 ms steps on the left and a constant right channel. The test deliberately drops four checkpoints in the display input. The gap must stay blank in the 2D image buffer and open in the 3D mesh. It checks the cursor against the painted timestamp, including after rollover. Levels use centi-dB history with 3 dB/octave Tilt anchored at 1 kHz. Check quantization before Tilt and compare both numeric values and rounded labels.
+- **Stats** compares the four-second interval from reset. An unrounded reading below −18.6 LUFS displays as −18.6. A strict less-than rule at −18.6 must pass and one at −18.5 must fail. The report also checks PLR, PSR, channel peaks, sample positions, the Live inspection model, JSON and CSV. Numerical stage differences allow 10⁻⁹ for serialization and summation. Precision and detector error flags are injected separately. These cases test the display response to the flags.
+
+For desktop review run `npm run desktop:dev` in the same checkout. The `displaySignals` and `writeSignals` exports from [the generator](../../scripts/metering/displaySignals.mjs) can recreate the inputs in a temporary directory. Follow the [Agent Control workflow](../user/cli.md#agent-workflow). Inspect Live freshness with `measurement inspect`. For File, wait for the accepted run ID, compare the report and statistics CSV, then inspect `measurement spectrum --panel-id <id> --resolution full` on the visible panel. On `sweep.wav` the 0.8 and 2.0 second checkpoints end the 937.5 and 1500 Hz steps respectively. Record the selected source, channel, smoothing, Tilt and offsets. Capture matching workspace or panel screenshots with `visual screenshot` and record the viewport and scale. The automated checks cover CPU image data and mesh inputs. Actual compositing, GPU behavior and physical output need their own evidence.
+
+Keep capture smoke, long-run drift, Source Mix, UI backpressure and hardware display results separate by source revision, platform and route. Record signal errors, lost PCM, skipped display frames, latency and memory independently. See [capture and visual validation](../visual-and-capture-validation.md) for rig leases and the scope of each result.
+
 ## Official File signals
 
 Prepare the [original publisher inputs](../visual-and-capture-validation.md#file-layouts-and-official-audio-references) under a local media root. The full report verifies four SHA-256 hashes before decoding. Keep the source files outside Git and follow the publishers' terms. Build the current harness first.
