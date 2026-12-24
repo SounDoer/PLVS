@@ -112,13 +112,30 @@ it("checks the connected board and waits for confirmation before downloading", a
     sendProgress({ connectionId: 70, id: "verified-offer", phase: "reboot", progress: 100 })
   );
   expect(screen.getByRole("button", { name: "Downloading…" })).toBeTruthy();
-  act(() =>
-    sendProgress({ connectionId: 71, id: "verified-offer", phase: "install", progress: 100 })
-  );
-  expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("100");
+  expect(screen.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(false);
+  expect(screen.queryByText(/^\d+%$/)).toBeNull();
+  for (const [phase, progress] of [
+    ["download", 1],
+    ["download", 100],
+    ["install", 0],
+    ["install", 37],
+    ["install", 100],
+  ]) {
+    act(() => sendProgress({ connectionId: 71, id: "verified-offer", phase, progress }));
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe(String(progress));
+    expect(screen.getByText(`${progress}%`)).toBeTruthy();
+  }
+  expect(screen.getByText("Updating Firmware…")).toBeTruthy();
   expect(screen.queryByText(/Installed/)).toBeNull();
-  act(() => sendProgress({ connectionId: 71, id: "verified-offer", phase: "reboot", progress: 0 }));
+  act(() =>
+    sendProgress({ connectionId: 71, id: "verified-offer", phase: "reboot", progress: 100 })
+  );
   expect(screen.getByRole("button", { name: "Waiting for Display…" })).toBeTruthy();
+  expect(screen.getByText("Restarting…")).toBeTruthy();
+  expect(
+    screen.getByRole("progressbar", { name: "Restarting…" }).hasAttribute("aria-valuenow")
+  ).toBe(false);
+  expect(screen.queryByText(/^\d+%$/)).toBeNull();
   await act(async () => finish());
   expect(screen.getByText("Firmware 0.7.0 Installed")).toBeTruthy();
 });

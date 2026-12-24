@@ -117,6 +117,9 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Wake Display               | Switches the Hardware Display backlight on again                                                    | 唤醒显示屏         | Wake Screen                 |
 | Device                     | The selector in Hardware Display Settings for the connected or remembered USB display               | 设备               | Display                     |
 | Install Firmware           | Confirms an update to the selected USB display only                                                 | 安装固件           |                             |
+| Downloading Firmware…      | Shows progress as PLVS downloads the firmware package                                               | 正在下载固件…      |                             |
+| Updating Firmware…         | Shows progress as PLVS writes firmware to the selected display                                      | 正在更新固件…      |                             |
+| Restarting…                | The display is restarting and PLVS is waiting to verify its version                                 | 正在重启…          |                             |
 | PLVS Firmware Update       | Shows changes and the exact display that will receive the update                                    | PLVS 固件更新      |                             |
 | PLVS Firmware              | The software running on a supported Hardware Display                                                | PLVS 固件          | PLVS Display Firmware       |
 | Firmware                   | The Settings row for checking and installing PLVS Firmware                                          | 固件               |                             |

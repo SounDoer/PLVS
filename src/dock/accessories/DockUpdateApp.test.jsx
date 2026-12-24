@@ -95,6 +95,23 @@ describe("Dock update details", () => {
     fireEvent.click(screen.getByRole("button", { name: "Skip This Time" }));
     expect(client.action).not.toHaveBeenCalled();
   });
+  it("displays the firmware transfer percentage in the Dock accessory", () => {
+    client.payload = {
+      ...client.payload,
+      busy: true,
+      installStatus: "installing",
+      firmware: {
+        name: 'Guition ESP32-P4 7"',
+        serial: "Unit A",
+        currentVersion: "1.0.0",
+        phase: "install",
+      },
+      downloadProgress: 0.37,
+    };
+    render(<DockUpdateApp />);
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("37");
+    expect(screen.getByText("37%")).toBeTruthy();
+  });
   it("keeps dismissal available while a background download disables confirmation", () => {
     client.payload = { ...client.payload, ready: false, downloading: true, downloadProgress: 0.5 };
     render(<DockUpdateApp />);
@@ -103,6 +120,8 @@ describe("Dock update details", () => {
       screen.getByRole("button", { name: "Downloading..." })
     );
     expect(download.disabled).toBe(true);
+    expect(screen.getByRole("progressbar").getAttribute("aria-valuenow")).toBe("50");
+    expect(screen.queryByText("50%")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     expect(client.action).toHaveBeenCalledWith("update-dismiss", { key: "details:a" });
   });

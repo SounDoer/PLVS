@@ -64,7 +64,8 @@ Turning off automatic downloads during installation keeps the confirmed
 transfer running. PLVS clears automatically downloaded firmware when the
 transfer ends. Downloads you requested manually are kept.
 
-After the transfer reaches 100%, wait for the display to restart. PLVS
+The dialog shows separate percentages for downloading and writing firmware.
+After **Updating Firmware…** reaches 100%, wait for the display to restart. PLVS
 checks that the same display returns on the expected version and restores
 the Workbench. Verify that the picture and touch controls work.
 

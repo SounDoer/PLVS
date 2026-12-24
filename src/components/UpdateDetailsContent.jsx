@@ -177,10 +177,7 @@ export function UpdateDetailsContent({
         ) : null}
       </div>
       {installing || waitingForDownload ? (
-        <UpdateDownloadBar
-          progress={downloadProgress}
-          label={firmware ? firmwareAction : undefined}
-        />
+        <UpdateDownloadBar progress={downloadProgress} firmwarePhase={firmware?.phase} />
       ) : null}
       {error ? (
         <p role="alert" className="mb-2 text-destructive">
@@ -220,27 +217,43 @@ export function UpdateDetailsContent({
   );
 }
 
-function UpdateDownloadBar({ progress, label = "Update download" }) {
+function UpdateDownloadBar({ progress, firmwarePhase }) {
   const determinate = typeof progress === "number" && Number.isFinite(progress);
   const percent = determinate ? Math.round(Math.min(1, Math.max(0, progress)) * 100) : null;
+  const caption = {
+    download: "Downloading Firmware…",
+    install: "Updating Firmware…",
+    reboot: "Restarting…",
+  }[firmwarePhase];
 
   return (
-    <div
-      className="mb-3 h-1 overflow-hidden rounded-full bg-muted"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={100}
-      aria-valuenow={percent ?? undefined}
-    >
+    <>
+      {caption && (
+        <div
+          className="mb-1 flex justify-between gap-2 text-[length:var(--ui-font-m)]"
+          aria-hidden="true"
+        >
+          <span>{caption}</span>
+          {percent !== null && <span className="tabular-nums">{percent}%</span>}
+        </div>
+      )}
       <div
-        className={
-          determinate
-            ? "h-full rounded-full bg-primary"
-            : "update-progress-indeterminate h-full w-1/3 rounded-full bg-primary motion-reduce:w-full motion-reduce:opacity-60"
-        }
-        style={determinate ? { width: `${percent}%` } : undefined}
-      />
-    </div>
+        className="mb-3 h-1 overflow-hidden rounded-full bg-muted"
+        role="progressbar"
+        aria-label={caption ?? "Update download"}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={percent ?? undefined}
+      >
+        <div
+          className={
+            determinate
+              ? "h-full rounded-full bg-primary"
+              : "update-progress-indeterminate h-full w-1/3 rounded-full bg-primary motion-reduce:w-full motion-reduce:opacity-60"
+          }
+          style={determinate ? { width: `${percent}%` } : undefined}
+        />
+      </div>
+    </>
   );
 }

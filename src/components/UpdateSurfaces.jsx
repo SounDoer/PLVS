@@ -365,6 +365,6 @@ export function firmwareDetails(state) {
     error,
     installStatus: busy ? "installing" : phase === "failed" ? "install-error" : "idle",
     downloading: phase === "download",
-    downloadProgress: phase === "reboot" ? null : progress,
+    downloadProgress: phase !== "reboot" && Number.isFinite(progress) ? progress / 100 : null,
   };
 }

@@ -73,7 +73,10 @@ for repeatable scenes. Inspect intentional pixel differences in the affected reg
 
 Use the existing Settings update row, Status item, update dialog and Dock
 accessory for Hardware Display. Keep the same release notes renderer, progress
-bar and action layout. Show the display model, full USB serial, current and
+bar and action layout. For firmware, show the current phase above the bar.
+Use the same percentage for the text, fill and accessible value during
+download and writing. Keep restart progress indeterminate.
+Show the display model, full USB serial, current and
 target versions and the keep-connected warning before installation. Label the
 confirmation **Install Firmware**. It acts only on that connected display.
 Disable cancellation and dismissal through download, writing and restart after

@@ -133,12 +133,16 @@ describe("firmware confirmation in Dock", () => {
     expect(confirm).not.toHaveBeenCalled();
     send(payload.targetId);
     expect(confirm).toHaveBeenCalledExactlyOnceWith(payload.targetId);
-    mock.firmwareControls.state = { ...state, busy: true, phase: "reboot" };
+    mock.firmwareControls.state = { ...state, busy: true, phase: "install", progress: 37 };
+    view.rerender(ui());
+    expect(mock.dockOptions.payload.downloadProgress).toBe(0.37);
+    mock.firmwareControls.state = { ...state, busy: true, phase: "reboot", progress: 100 };
     view.rerender(ui());
     expect(mock.dockOptions.payload).toMatchObject({
       busy: true,
       installStatus: "installing",
       firmware: { phase: "reboot" },
+      downloadProgress: null,
     });
     expect(mock.surfaces.at(-1)).toMatchObject({
       dismissible: false,
