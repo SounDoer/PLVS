@@ -17,3 +17,7 @@ licenses/upstream/*.txt -text -whitespace
 licenses/rust/** -whitespace
 licenses/COMPONENT-NOTICES.txt -whitespace
 licenses/NATIVE-NOTICES.txt -whitespace
+# Firmware signatures and embedded notices require exact bytes on all platforms.
+firmware/catalog.json -text
+firmware/firmware.pub -text
+firmware/notices/** -text -whitespace

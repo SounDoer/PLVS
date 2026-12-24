@@ -1,0 +1,66 @@
+name: Publish PLVS Firmware
+on:
+  workflow_dispatch:
+    inputs:
+      release_id:
+        description: GitHub release ID staged by the approved handoff
+        required: true
+        type: string
+      metadata:
+        description: Approved public hashes and revisions
+        required: true
+        type: string
+      catalog:
+        description: Exact signed UTF-8 catalog
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: plvs-firmware-publication
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: >-
+      github.repository == 'SounDoer/PLVS' &&
+      github.ref == 'refs/heads/main' && github.ref_protected &&
+      github.run_attempt == 1 && github.event.sender.type == 'Bot' &&
+      vars.PLVS_HANDOFF_ACTOR != '' && vars.PLVS_HANDOFF_ACTOR_ID != '' &&
+      github.actor == vars.PLVS_HANDOFF_ACTOR &&
+      github.actor_id == vars.PLVS_HANDOFF_ACTOR_ID &&
+      github.triggering_actor == github.actor
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Check the trusted dispatch and pinned key
+        env:
+          PLVS_HANDOFF_ACTOR: ${{ vars.PLVS_HANDOFF_ACTOR }}
+          PLVS_HANDOFF_ACTOR_ID: ${{ vars.PLVS_HANDOFF_ACTOR_ID }}
+        run: node scripts/firmware-release.mjs authorize
+      - name: Build the desktop verifier
+        run: cargo build --locked --manifest-path src-tauri/Cargo.toml -p plvs-firmware-verifier --release
+      - name: Verify the draft, publish without Latest and verify public downloads
+        env:
+          PLVS_HANDOFF_ACTOR: ${{ vars.PLVS_HANDOFF_ACTOR }}
+          PLVS_HANDOFF_ACTOR_ID: ${{ vars.PLVS_HANDOFF_ACTOR_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/firmware-release.mjs publish
+      - uses: actions/upload-artifact@v7
+        with:
+          name: catalog-rollout
+          path: ${{ runner.temp }}/catalog-rollout.json
+          if-no-files-found: error
+          retention-days: 30

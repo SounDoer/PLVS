@@ -38,3 +38,95 @@ For a development-only test, serve the signed catalog at a local HTTP address on
 temporary signing key, `PLVS_DEV_FIRMWARE_CATALOG` for the catalog URL, and
 `PLVS_DEV_FIRMWARE_PUBLIC_KEY` for that key's Tauri public-key text. The override is compiled
 only into the dev identity. Production uses the public catalog and dedicated firmware public key.
+
+## Authorized publication
+
+Commit the exact per-model notice bytes at `firmware/notices/<VERSION>/<MODEL_ID>.txt`
+before approving the desktop revision for signing. They must match the notices
+embedded in both images and remain available for earlier releases.
+
+Ship desktop Stable with the approved, independent `firmware/firmware.pub` first.
+The empty file disables production verification. Match the exact file bytes in
+the private signer and the public repository. Protect `main`, confirm immutable
+releases are enabled and pin the dedicated App's full bot login (including
+`[bot]`) and numeric **bot user ID** in the PLVS repository variables
+`PLVS_HANDOFF_ACTOR` and `PLVS_HANDOFF_ACTOR_ID`. Leave the App credential,
+signing secrets, raw acceptance results and private source in PLVS-Hardware.
+
+The maintainer approves the version and scope, then approves the exact signed
+artifacts, bench evidence and rollout. Only the authorized private handoff
+uses its short-lived installation token to stage the draft and dispatch
+[`firmware-release.yml`](../.github/workflows/firmware-release.yml) on PLVS
+`main`. The inputs are the decimal `release_id`, compact `metadata` JSON and
+exact signed `catalog` UTF-8 text. Metadata carries the approved version,
+source revisions, manifest ID, image and asset hashes, public key and release
+notes hashes, new catalog digest and trusted prior digest. Use `absent` only
+for a confirmed first publication.
+
+The job checks the bot identity, reviewed public revision and its main CI,
+desktop Latest, prior catalog and draft. It uses the desktop verifier for
+the catalog, both packages, inner applications, initial images and signed
+checksums. It publishes once with `make_latest: "false"`, checks immutability
+and the tag, downloads all six final URLs anonymously, repeats verification and
+rechecks desktop Latest and its updater manifest. The resulting `catalog-rollout`
+Actions artifact is public verification evidence separate from the release.
+The job never writes to `main`.
+
+## Catalog rollout and recovery
+
+After explicit publication and rollout approval, the maintainer or authorized
+agent can complete the following steps on a clean, current PLVS `main` with the
+GitHub CLI authenticated to github.com. Record the public workflow run ID.
+Use the same ID in both commands.
+
+1. Build the verifier and prepare the exact signed bytes locally.
+
+   ```sh
+   cargo build --locked --manifest-path src-tauri/Cargo.toml -p plvs-firmware-verifier --release
+   node scripts/firmware-release.mjs stage-catalog <PUBLIC_RUN_ID>
+   ```
+
+   The command verifies the successful App-triggered run, downloads its receipt,
+   rechecks the published release, Latest and signed baseline, and writes only
+   `firmware/catalog.json`. It leaves the file unstaged. An identical catalog
+   already on main needs no further write.
+
+2. Inspect the diff. Make a dedicated catalog commit and follow
+   [the PLVS push checks](../AGENTS.md#git-workflow) including independent
+   review, `npm run check:changes`, a normal fast-forward push and exact main CI.
+   Serialize rollouts. A competing push requires another baseline check. Never
+   force-push, merge catalog text manually or reformat signed bytes. If the base
+   digest changed, rebuild the board map against the verified base, sign again
+   privately and obtain approval for the revised rollout.
+3. At the pushed catalog commit after successful CI, run
+   `node scripts/firmware-release.mjs verify-catalog <PUBLIC_RUN_ID>`. It also
+   verifies the parent baseline, the exact pushed commit's CI and the fixed
+   [raw catalog URL](https://raw.githubusercontent.com/SounDoer/PLVS/main/firmware/catalog.json).
+   Retry this read-only check after propagation. Archive its output, the run
+   link, tag, approved digests and catalog commit with the acceptance record.
+
+Resume an interrupted upload or failed publication check through the original
+approved private handoff, using the same manifest and draft ID. A fresh
+dispatch verifies published assets without replacing them or publishing again.
+Resolve any mismatch first. A changed immutable binary needs a new release.
+If only catalog rollout failed, reuse the successful public run's receipt.
+For a withdrawal, put a warning on the affected release, obtain approval for
+the signed rollback or removal and use the same main review and CI process.
+When there is no predecessor, publish a signed empty board map. Keep immutable
+assets intact. Offline clients learn of withdrawal on their next signed refresh.
+
+## Offline rehearsal
+
+Run `npx vitest run scripts/firmware-publication.test.js` for the simulated
+approval, integrity, concurrency and retry failures. To exercise real signatures
+against the in-memory GitHub simulation, use a private rehearsal bundle and a
+freshly built verifier.
+
+```sh
+node scripts/firmware-rehearsal.mjs <REHEARSAL_DIRECTORY> <VERIFIER_EXECUTABLE>
+```
+
+This simulation interrupts public download, resumes without republishing,
+stages the signed catalog in memory and verifies simulated CI and raw delivery.
+It requires no GitHub credentials. Real App authorization, production signing
+and physical acceptance require separate evidence.

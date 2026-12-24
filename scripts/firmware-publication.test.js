@@ -1,0 +1,268 @@
+import { Buffer } from "node:buffer";
+import { readFileSync } from "node:fs";
+import { describe, expect, it, vi } from "vitest";
+import { parse } from "yaml";
+import { authorize, github, handoff, models, repository, sha } from "./firmware-publication.mjs";
+import { validateRun } from "./firmware-release.mjs";
+import { rehearse, sample, simulation } from "./firmware-rehearsal.mjs";
+
+const actor = { type: "Bot", id: 45, login: "release-app[bot]" };
+const head = "a".repeat(40);
+const env = {
+  PLVS_HANDOFF_ACTOR: actor.login,
+  PLVS_HANDOFF_ACTOR_ID: String(actor.id),
+  GITHUB_REPOSITORY: repository,
+  GITHUB_EVENT_NAME: "workflow_dispatch",
+  GITHUB_REF: "refs/heads/main",
+  GITHUB_REF_PROTECTED: "true",
+  GITHUB_SHA: head,
+  GITHUB_RUN_ATTEMPT: "1",
+  GITHUB_ACTOR: actor.login,
+  GITHUB_ACTOR_ID: String(actor.id),
+  GITHUB_TRIGGERING_ACTOR: actor.login,
+};
+const event = { sender: actor, repository: { full_name: repository } };
+
+describe("public firmware handoff", () => {
+  it("accepts only protected main dispatch by the pinned App and provides no catalog push path", () => {
+    const workflow = parse(readFileSync(".github/workflows/firmware-release.yml", "utf8"));
+    expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+    expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual([
+      "release_id",
+      "metadata",
+      "catalog",
+    ]);
+    expect(workflow.permissions).toEqual({});
+    expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
+    const job = workflow.jobs.publish;
+    expect(job.if).toContain("github.actor_id == vars.PLVS_HANDOFF_ACTOR_ID");
+    expect(job.if).toContain("github.ref_protected");
+    expect(job.permissions).toEqual({ contents: "write", actions: "read" });
+    expect(job.steps[0].with).toEqual({ ref: "${{ github.sha }}", "persist-credentials": false });
+    expect(JSON.stringify(job.steps)).not.toMatch(/inputs\.|secrets\.|git push|stage-catalog/);
+    expect(job.steps.filter((s) => s.env?.GH_TOKEN).map((s) => s.run)).toEqual([
+      "node scripts/firmware-release.mjs publish",
+    ]);
+    authorize(env, event, head);
+    for (const change of [
+      { PLVS_HANDOFF_ACTOR: "" },
+      { PLVS_HANDOFF_ACTOR_ID: "" },
+      { GITHUB_REPOSITORY: "some/fork" },
+      { GITHUB_ACTOR_ID: "12" },
+      { GITHUB_TRIGGERING_ACTOR: "human" },
+      { GITHUB_RUN_ATTEMPT: "2" },
+      { GITHUB_EVENT_NAME: "push" },
+      { GITHUB_REF_PROTECTED: "false" },
+      { GITHUB_REF: "refs/heads/other" },
+      { GITHUB_SHA: "c".repeat(40) },
+    ])
+      expect(() => authorize({ ...env, ...change }, event, head)).toThrow();
+    expect(() => authorize(env, { ...event, sender: { ...actor, type: "User" } }, head)).toThrow();
+  });
+
+  it("binds catalog evidence to a successfully completed run on the right workflow", () => {
+    const run = {
+      id: 2,
+      run_attempt: 1,
+      event: "workflow_dispatch",
+      head_repository: event.repository,
+      path: ".github/workflows/firmware-release.yml",
+      status: "completed",
+      conclusion: "success",
+      head_branch: "main",
+      actor,
+      triggering_actor: actor,
+    };
+    validateRun(run, "2", env);
+    for (const change of [
+      { path: "other.yml" },
+      { id: 3 },
+      { conclusion: "skipped" },
+      { run_attempt: 2 },
+      { head_branch: "other" },
+      { triggering_actor: { ...actor, id: 1 } },
+    ])
+      expect(() => validateRun({ ...run, ...change }, "2", env)).toThrow();
+  });
+
+  it("requires exact approved bytes, two boards, six safe names and an explicit baseline", () => {
+    const { metadata, inputs } = simulation();
+    const { key } = sample();
+    for (const change of [
+      { assets: { ...metadata.assets, "../extra": sha("extra") } },
+      { images: { [models[0]]: sha("one") } },
+      { baseCatalogSha256: "" },
+      { catalogSha256: sha("other") },
+      { publicKeyFileSha256: sha("") },
+      { version: "0.2.0-beta" },
+      { hardwareCommit: "HEAD" },
+      { privateReceipt: {} },
+    ])
+      expect(() =>
+        handoff({ ...inputs, metadata: JSON.stringify({ ...metadata, ...change }) }, key)
+      ).toThrow();
+    expect(() => handoff(inputs, Buffer.alloc(0))).toThrow();
+    expect(() => handoff({ ...inputs, release_id: "1/../../2" }, key)).toThrow();
+    expect(() => handoff({ ...inputs, catalog: inputs.catalog + "\n" }, key)).toThrow();
+    expect(() =>
+      handoff({ ...inputs, metadata: '{"version":"0.1.0",' + inputs.metadata.slice(1) }, key)
+    ).toThrow();
+  });
+});
+
+describe("publication and recovery", () => {
+  it("resumes interrupted public verification and rolls out both models without republishing", async () => {
+    expect(await rehearse()).toMatchObject({
+      publicationRequests: 1,
+      verifiedAnonymousDownloads: 18,
+    });
+  });
+  it.each([
+    ["partial draft", (s) => s.assets.pop()],
+    ["extra asset", (s) => s.assets.push(s.assets[0])],
+    ["duplicated asset", (s) => (s.assets[0] = s.assets[1])],
+    ["wrong size", (s) => s.assets[0].size++],
+    ["changed file", (s) => (s.files[s.assets[0].name] = Buffer.alloc(s.assets[0].size))],
+    ["wrong uploader", (s) => (s.release.author = { login: "other", id: 7 })],
+    ["unexpected tag", (s) => (s.release.tag_name = "v0.2.0")],
+    ["wrong target", (s) => (s.release.target_commitish = "main")],
+    ["unapproved notes", (s) => (s.release.body += "changed")],
+    ["moved Latest", (s) => (s.latest.tag_name = s.options.plan.tag)],
+    ["failed verification", (s) => (s.options.verify = () => ({ verified: false }))],
+    ["missing prior catalog", (s) => (s.options.plan.baseCatalogSha256 = sha("prior"))],
+    ["different catalog", (s) => s.revisions.set(s.flags.head, Buffer.from("other"))],
+    ["pending CI", (s) => (s.flags.ci = "cancelled")],
+    [
+      "bad signature",
+      (s) =>
+        (s.options.verify = () => {
+          throw new Error("Invalid signature.");
+        }),
+    ],
+    [
+      "asset changed during verification",
+      (s) => {
+        const verify = s.options.verify;
+        s.options.verify = (...args) => {
+          s.assets[0].id++;
+          return verify(...args);
+        };
+      },
+    ],
+  ])("refuses publication for %s", async (_name, alter) => {
+    const s = simulation();
+    alter(s);
+    await expect(s.run("publish")).rejects.toThrow();
+    expect(s.flags.patches).toBe(0);
+    expect(s.flags.staged).toBeUndefined();
+  });
+
+  it("stops on incompatibility even if the signatures are good", async () => {
+    const input = sample();
+    input.boards[models[0]].minimumPlvs = "0.30.0";
+    const s = simulation(input);
+    await expect(s.run("publish")).rejects.toThrow(/compatibility/);
+    expect(s.flags.patches).toBe(0);
+  });
+
+  it("rechecks previously signed offers and rejects conflicting writers or dropped unrelated boards", async () => {
+    const prior = Buffer.from(
+      JSON.stringify({ payload: JSON.stringify({ boards: { another: { version: "0.1.0" } } }) })
+    );
+    const s = simulation();
+    s.revisions.set(s.flags.head, prior);
+    s.options.plan.baseCatalogSha256 = sha(prior);
+    const validate = vi.fn(s.options.verify);
+    s.options.verify = validate;
+    await expect(s.run("publish")).rejects.toThrow(/Unrelated/);
+    expect(validate.mock.calls[0][2]).toEqual(prior);
+    expect(s.flags.patches).toBe(0);
+    const competing = simulation();
+    const proof = await competing.run("publish");
+    competing.revisions.set(competing.flags.head, prior);
+    await expect(competing.run("stage-catalog", proof)).rejects.toThrow(/baseline/);
+    expect(competing.flags.staged).toBeUndefined();
+  });
+
+  it.each([
+    ["mutable release", (s) => (s.release.immutable = false)],
+    ["extra asset", (s) => s.assets.push(s.assets[0])],
+    ["changed digest", (s) => (s.assets[0].digest = "sha256:" + sha("other"))],
+    ["unsafe final URL", (s) => (s.assets[0].browser_download_url = "https://invalid.test/")],
+    ["bad public bytes", (s) => (s.options.repo.asset = () => Buffer.from("corrupt"))],
+    ["desktop Latest hijack", (s) => (s.latest.tag_name = s.options.plan.tag)],
+    ["stale raw catalog", (s) => (s.options.repo.served = () => Buffer.from("other"))],
+  ])("keeps a published version immutable on %s", async (name, alter) => {
+    const s = simulation();
+    const proof = await s.run("publish");
+    if (name === "stale raw catalog") {
+      await s.run("stage-catalog", proof);
+      s.commit();
+      alter(s);
+      await expect(s.run("verify-catalog", proof)).rejects.toThrow(/raw URL/);
+    } else {
+      alter(s);
+      await expect(s.run("stage-catalog", proof)).rejects.toThrow();
+      expect(s.flags.staged).toBeUndefined();
+    }
+    expect(s.flags.patches).toBe(1);
+  });
+  it("verifies the exact main CI and does not rewrite an already offered catalog", async () => {
+    const s = simulation();
+    const proof = await s.run("publish");
+    await s.run("stage-catalog", proof);
+    s.commit();
+    s.options.stage = vi.fn();
+    await s.run("stage-catalog", proof);
+    expect(s.options.stage).not.toHaveBeenCalled();
+    const read = s.options.repo.read;
+    s.options.repo.read = (path) => {
+      const result = read(path);
+      if (path.includes("head_sha=" + s.flags.head)) result.workflow_runs[0].head_sha = head;
+      return result;
+    };
+    await expect(s.run("verify-catalog", proof)).rejects.toThrow(/exact commit/);
+  });
+});
+
+describe("GitHub transport", () => {
+  it("drops authorization on storage redirects, anonymous downloads and raw catalog requests", async () => {
+    const redirect = () =>
+      Response.redirect("https://release-assets.githubusercontent.com/file", 302);
+    const request = vi
+      .fn()
+      .mockImplementationOnce(redirect)
+      .mockImplementationOnce(() => new Response("a"))
+      .mockImplementationOnce(redirect)
+      .mockImplementationOnce(() => new Response("a"))
+      .mockImplementationOnce(() => new Response("c"));
+    const repo = github("test-token", request);
+    const row = { id: 12, size: 1, name: "file.bin" };
+    await repo.asset(row, null);
+    await repo.asset(row, "firmware-v0.2.0");
+    await repo.served();
+    expect(request.mock.calls[0][1].headers.Authorization).toBe("Bearer test-token");
+    for (const [, options] of request.mock.calls.slice(1))
+      expect(options.headers?.Authorization).toBeUndefined();
+    expect(request.mock.calls[2][0]).toBe(
+      "https://github.com/SounDoer/PLVS/releases/download/firmware-v0.2.0/file.bin"
+    );
+    expect(request.mock.calls[4][0]).toBe(
+      "https://raw.githubusercontent.com/SounDoer/PLVS/main/firmware/catalog.json"
+    );
+  });
+  it("never follows a write redirect and explicitly leaves Latest unchanged", async () => {
+    const request = vi.fn(() => Response.redirect("https://invalid.test/redirect", 302));
+    const repo = github("mock", request);
+    await expect(repo.publish(23)).rejects.toThrow();
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(request.mock.calls[0][1]).toMatchObject({
+      method: "PATCH",
+      redirect: "manual",
+      body: JSON.stringify({ draft: false, prerelease: false, make_latest: "false" }),
+    });
+    await expect(repo.asset({ id: 1, size: 1 }, null)).rejects.toThrow(/redirect/);
+    await expect(repo.updater("v0.29.0")).rejects.toThrow(/another release/);
+    expect(request).toHaveBeenCalledTimes(3);
+  });
+});

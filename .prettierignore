@@ -1,2 +1,4 @@
 # Rendered by the Agent Control schema builders; publicSurfaceDocs.test.js compares them byte for byte.
 docs/agent-control/generated/
+# Preserve the exact signed firmware catalog bytes.
+firmware/catalog.json
