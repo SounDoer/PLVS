@@ -179,7 +179,7 @@ it("reports an unpublished update in the firmware version row", async () => {
   expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
 });
 
-it("can check again after an available package fails to install", async () => {
+it("offers retry or Cancel then Check after a confirmed firmware download fails", async () => {
   vi.mocked(checkDisplayFirmware)
     .mockResolvedValueOnce({
       status: "available",
@@ -190,17 +190,52 @@ it("can check again after an available package fails to install", async () => {
     })
     .mockResolvedValueOnce({ status: "noRelease" });
   vi.mocked(onDisplayFirmwareProgress).mockResolvedValue(() => {});
-  vi.mocked(installDisplayFirmware).mockRejectedValue(new Error("Package unavailable"));
+  vi.mocked(installDisplayFirmware).mockRejectedValue({
+    stage: "download",
+    message: "Package unavailable",
+  });
   render(<Harness />);
   fireEvent.click(screen.getByRole("button", { name: "Check" }));
   fireEvent.click(await screen.findByRole("button", { name: "View Update" }));
   fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
   expect(await screen.findByText(/Package unavailable/)).toBeTruthy();
   expect(within(screen.getByRole("dialog")).getByText("Firmware Download Failed")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
+  expect(await screen.findByText(/Package unavailable/)).toBeTruthy();
+  expect(installDisplayFirmware).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Check" }));
   expect(await screen.findByText("No Update Published")).toBeTruthy();
 });
+
+it.each([
+  [true, "cache", "Firmware Cache Error"],
+  [true, "check", "Firmware Check Failed"],
+  [false, "install", "Firmware Update Failed"],
+  [false, "reboot", "Firmware Update Failed"],
+])(
+  "uses the native result without progress events (ready=%s, stage=%s)",
+  async (ready, stage, label) => {
+    vi.mocked(checkDisplayFirmware).mockResolvedValueOnce({
+      status: "available",
+      id: "confirmed",
+      model: display.display.model,
+      version: "0.7.0",
+      notes: "",
+      ready,
+    });
+    vi.mocked(onDisplayFirmwareProgress).mockRejectedValueOnce(new Error("No listener"));
+    vi.mocked(installDisplayFirmware).mockRejectedValueOnce({ stage, message: "Native failure" });
+    render(<Harness />);
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    fireEvent.click(await screen.findByRole("button", { name: "View Update" }));
+    fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
+    const alert = await within(screen.getByRole("dialog")).findByRole("alert");
+    expect(within(alert).getByText(label)).toBeTruthy();
+    expect(alert.textContent).toContain("Native failure");
+    expect(alert.textContent).not.toContain("Saved Update Ready");
+  }
+);
 
 it.each([
   ["0.7.0", false],

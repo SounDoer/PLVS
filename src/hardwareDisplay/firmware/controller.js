@@ -36,6 +36,12 @@ function failureAt(errorStage, error) {
   return { errorStage, error: String(error) };
 }
 
+function confirmedFailure(error) {
+  // Progress is optional. Installation and restart share the update failure label.
+  const stage = ["cache", "check", "download"].includes(error?.stage) ? error.stage : "install";
+  return failureAt(stage, error?.message || error);
+}
+
 /** One controller per driving Workbench. Only a local confirmation can call install. */
 export function createFirmwareController(api) {
   let state = idle(null);
@@ -293,7 +299,7 @@ export function createFirmwareController(api) {
         busy: false,
         phase: "failed",
         progress: null,
-        ...failureAt(state.phase === "download" ? "download" : "install", error),
+        ...confirmedFailure(error),
       });
       connect(pendingDevice);
       return false;

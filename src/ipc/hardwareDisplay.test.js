@@ -39,6 +39,9 @@ it("keeps cache, check and stage separate from an explicit installation on the a
   invoke.mockReset().mockRejectedValueOnce(new Error("Connection changed"));
   await expect(installDisplayFirmware(target)).rejects.toThrow("Connection changed");
   expect(invoke).toHaveBeenCalledExactlyOnceWith("hardware_display_firmware_install", target);
+  const failure = { stage: "cache", message: "Saved firmware unavailable" };
+  invoke.mockRejectedValueOnce(failure);
+  await expect(installDisplayFirmware(target)).rejects.toEqual(failure);
 });
 
 it("preserves the package and connection on native progress events and returns the listener cleanup", async () => {

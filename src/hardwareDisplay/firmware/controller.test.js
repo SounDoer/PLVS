@@ -268,9 +268,16 @@ describe("driving Workbench firmware updates", () => {
     });
     expect(c.read()).toMatchObject({ busy: false, device: { displayId: "B" }, installed: null });
   });
-  it.each(["install", "reboot"])(
-    "does not label a confirmed %s failure as a check failure or a saved offer",
-    async (phase) => {
+  it.each([
+    ["install", "install", "Update Failed"],
+    ["reboot", "reboot", "Update Failed"],
+    ["install", "download", "Download Failed"],
+    ["reboot", "cache", "Cache Error"],
+    ["download", "install", "Update Failed"],
+    ["download", "reboot", "Update Failed"],
+  ])(
+    "uses the final rejection after %s progress (native stage=%s)",
+    async (phase, stage, label) => {
       const { api, controller: c } = setup();
       const pending = deferred();
       api.installDisplayFirmware.mockImplementationOnce(() => pending.promise);
@@ -281,12 +288,14 @@ describe("driving Workbench firmware updates", () => {
       expect(c.request(details)).toBe(true);
       const installing = c.confirm(targetId(c.read()));
       c.progress({ connectionId: 3, id: offer.id, phase, progress: 100 });
-      pending.reject(new Error("Display unavailable"));
+      pending.reject({ stage, message: "Native failure" });
       expect(await installing).toBe(false);
-      expect(firmwareSummary(c.read()).message).toBe("Update Failed");
+      c.progress({ connectionId: 3, id: offer.id, phase, progress: 100 });
+      expect(c.read().error).toBe("Native failure");
+      expect(firmwareSummary(c.read()).message).toBe(label);
       expect(firmwareStatus(c.read())).toEqual({
         phase: "error",
-        text: "Firmware Update Failed",
+        text: `Firmware ${label}`,
         action: "firmware",
       });
     }
