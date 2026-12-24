@@ -89,7 +89,7 @@ describe("useAgentControlBridge", () => {
       };
       const captureDisplayScreenshot = vi.fn().mockResolvedValue({ width: 1024, height: 600 });
       const visual = visualControl({
-        getDeviceLinkInfo: async () => ({ status }),
+        getHardwareDisplayInfo: async () => ({ status }),
         captureDisplayScreenshot,
       });
       visual.platformCapabilities.screenshot.targets.push(target.kind);

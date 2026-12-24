@@ -215,7 +215,7 @@ it.each([false, true])(
   }
 );
 
-it("shares fullscreen state, reset and Device Link ownership until the last view leaves", () => {
+it("shares fullscreen state, reset and Hardware Display ownership until the last view leaves", () => {
   vi.useFakeTimers();
   const runtime = createPeakRuntime();
   const live = { ...base, runtime, values: [-2], hold: "decay" };

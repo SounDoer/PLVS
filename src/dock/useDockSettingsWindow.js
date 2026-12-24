@@ -21,7 +21,7 @@ import {
 import { useUiSurfaceRegistry } from "../uiNavigation/UiNavigationContext.jsx";
 import { useOptionalEditorDraftRegistry } from "../agentControl/EditorDraftContext.jsx";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
-import { hardwareDisplayAvailable } from "../deviceLink/hardwareDisplay.js";
+import { hardwareDisplayAvailable } from "../hardwareDisplay/hardwareDisplay.js";
 
 const REMOTE_KINDS = new Set([
   "settings",

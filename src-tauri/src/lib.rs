@@ -19,7 +19,6 @@ pub mod coordinator;
 mod crash_report;
 #[cfg(all(windows, feature = "dev-identity"))]
 mod dev_memory;
-mod device_link;
 #[cfg(feature = "capture-harness")]
 pub mod dialogue_benchmark;
 mod dock;
@@ -30,6 +29,7 @@ mod engine;
 mod feedback_diagnostics;
 mod file_analysis;
 mod glass_effect;
+mod hardware_display;
 #[cfg(feature = "capture-harness")]
 pub mod harness_main;
 mod ipc;
@@ -272,7 +272,7 @@ pub fn run() {
     )
     .manage(AppState::default())
     .manage(web_display::WebDisplay::default())
-    .manage(device_link::DeviceLinkState::default())
+    .manage(hardware_display::HardwareDisplayState::default())
     .manage(file_analysis::probe::FileProbes::default())
     .manage(persistence::commands::PersistenceRuntime::default())
     .manage(agent_control::broker::AgentControlState::default())
@@ -296,15 +296,15 @@ pub fn run() {
     .invoke_handler(tauri::generate_handler![
       web_display::web_display_publish,
       web_display::web_display_sharing,
-      device_link::device_link_info,
-      device_link::device_link_displays,
-      device_link::device_link_start,
-      device_link::device_link_adopt_trial,
-      device_link::device_link_stop,
-      device_link::device_link_send,
-      device_link::device_link_set_screen_on,
-      device_link::firmware::device_firmware_check,
-      device_link::firmware::device_firmware_install_online,
+      hardware_display::hardware_display_info,
+      hardware_display::hardware_display_displays,
+      hardware_display::hardware_display_start,
+      hardware_display::hardware_display_adopt_trial,
+      hardware_display::hardware_display_stop,
+      hardware_display::hardware_display_send,
+      hardware_display::hardware_display_set_screen_on,
+      hardware_display::firmware::hardware_display_firmware_check,
+      hardware_display::firmware::hardware_display_firmware_install_online,
       ipc::commands::list_audio_devices,
       ipc::commands::list_capture_applications,
       ipc::commands::preview_audio_device,
@@ -731,7 +731,7 @@ pub fn run() {
           .state::<runtime_identity::RuntimeIdentity>()
           .workspace_id(),
         development_event_fixtures: cfg!(feature = "dev-identity"),
-        hardware_display_available: device_link::AVAILABLE,
+        hardware_display_available: hardware_display::AVAILABLE,
       });
 
       // Install the broker before any webview can announce its frontend listener.

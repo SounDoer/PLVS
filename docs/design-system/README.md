@@ -3,7 +3,7 @@
 Use this guide for the desktop app, including Dock and native accessory windows.
 All dimensions are CSS pixels unless specified otherwise. The
 [website](https://github.com/SounDoer/PLVS-Website/blob/main/DESIGN.md) and
-[P4 hardware](../device-protocol.md) have separate references.
+[P4 hardware](../hardware-display-protocol.md) have separate references.
 
 ## Find the rule
 

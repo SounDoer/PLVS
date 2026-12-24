@@ -79,7 +79,7 @@ export function createPeakEnvelope() {
     return channels;
   }
 
-  // Project each paint from the last measurement. A second view or a Device Link
+  // Project each paint from the last measurement. A second view or a Hardware Display
   // read must not advance the measurement clock or restart the hold timer.
   function sample(now) {
     const dt = Math.max(0, now - last);
@@ -124,7 +124,7 @@ export function createPeakEnvelope() {
   };
 }
 
-// Mounted views expose the panel envelope to Device Link after layout effects,
+// Mounted views expose the panel envelope to Hardware Display after layout effects,
 // just as it samples the Stats viewport. No cross-panel or persisted measurement state.
 const panels = new Map();
 const listeners = new Set();

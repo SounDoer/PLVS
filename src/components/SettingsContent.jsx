@@ -44,12 +44,12 @@ import { useDropdownNavigation } from "@/uiNavigation/useDropdownNavigation.js";
 import { IconAction } from "@/components/ui/icon-action";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
 import { writeClipboardText } from "../ipc/clipboard.js";
-import { requestScreenPower } from "../deviceLink/screenPower.js";
+import { requestScreenPower } from "../hardwareDisplay/connection/screenPower.js";
 import {
   checkDisplayFirmware,
   installOnlineDisplayFirmware,
   onDisplayFirmwareProgress,
-} from "../ipc/deviceLink.js";
+} from "../ipc/hardwareDisplay.js";
 import { failureDetail } from "../runtime/coordination.js";
 import {
   displayModelName,
@@ -57,14 +57,13 @@ import {
   hardwareDisplayChoices,
   hardwareViewRecord,
   hardwareDisplayWorkbenchChoices,
-  shortDisplayId,
-} from "../deviceLink/hardwareDisplay.js";
+} from "../hardwareDisplay/hardwareDisplay.js";
 import {
   mainWorkspaceId,
   ownWorkspaceId,
   readHardwareDisplay,
   startHardwareDisplayTrial,
-} from "../deviceLink/hardwareDisplayStore.js";
+} from "../hardwareDisplay/hardwareDisplayStore.js";
 import { usesTransactionalPersistence } from "../persistence/index.js";
 import {
   useHardwareDisplayCandidates,
@@ -72,7 +71,7 @@ import {
   useHardwareDisplaySetting,
   useOwnHardwareDisplayStatus,
   useRuntimeInstances,
-} from "../deviceLink/useHardwareDisplay.js";
+} from "../hardwareDisplay/useHardwareDisplay.js";
 import { randomUuid } from "../lib/randomUuid.js";
 
 const MCP_SETUP_PROMPT = `Please connect to the PLVS app running on this computer.
@@ -293,7 +292,7 @@ export function DisplayFirmwareSettings({ status, managed = false }) {
         title="Install Display Firmware?"
         description={
           candidate
-            ? `${displayModelName(candidate.info.model)} will update from ${candidate.display.firmware} to ${candidate.info.version}. Keep the USB cable connected until the display restarts.${candidate.info.notes ? ` ${candidate.info.notes}` : ""}`
+            ? `${displayModelName(candidate.info.model)} · ${candidate.display.id} will update from ${candidate.display.firmware} to ${candidate.info.version}. Keep the USB cable connected until the display restarts.${candidate.info.notes ? ` ${candidate.info.notes}` : ""}`
             : ""
         }
         confirmLabel="Install Firmware"
@@ -321,7 +320,7 @@ function HardwareDisplayPicker({ choices, displayId, statusId, title, selectedVa
       </SelectTrigger>
       <SelectContent position="popper" variant="flush">
         {choices.map((choice) => (
-          <SelectItem key={choice.id} value={choice.id}>
+          <SelectItem key={choice.id} value={choice.id} title={choice.id}>
             {choice.label}
           </SelectItem>
         ))}
@@ -331,21 +330,24 @@ function HardwareDisplayPicker({ choices, displayId, statusId, title, selectedVa
 }
 
 function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
-  const choices = hardwareDisplayChoices(setting, candidates);
+  const { displayId } = setting;
+  const choices = hardwareDisplayChoices(
+    status.display?.model && status.display.id === displayId
+      ? { ...setting, displayModel: status.display.model }
+      : setting,
+    candidates
+  );
   const availableChoices = choices.filter(({ present }) => present);
   const soleChoice = availableChoices.length === 1 ? availableChoices[0] : null;
-  const { displayId } = setting;
   const statusId = useId();
-  const detectedModel = candidates?.find((candidate) => candidate.id === displayId)?.model;
-  const deviceLabel = displayId
-    ? `${displayModelName(status.display?.model ?? detectedModel ?? setting.displayModel)} · ${shortDisplayId(displayId)}`
-    : null;
+  const selected = choices.find((choice) => choice.id === displayId);
   const deviceStatus = status.id === "notFound" ? "Disconnected" : status.label;
   const detail = status.id === "connected" ? null : status.detail;
-  const title = [deviceLabel, detail].filter(Boolean).join(" · ") || undefined;
-  const selectedValue = deviceLabel ? (
+  const title = [selected?.name, displayId, detail].filter(Boolean).join(" · ") || undefined;
+  const selectedValue = selected ? (
     <span className="flex min-w-0 items-center gap-1">
-      <span className="truncate">{deviceLabel}</span>
+      <span className="truncate">{selected.name}</span>
+      {selected.suffix && <span className="shrink-0">{selected.suffix}</span>}
       {status.id !== "connected" ? (
         <span aria-hidden="true" className="max-w-[75%] shrink-0 truncate text-muted-foreground">
           · {deviceStatus}
@@ -370,7 +372,6 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
     control = <span className="text-muted-foreground">{deviceStatus}</span>;
   } else if (soleChoice && soleChoice.id !== displayId) {
     const label = `Use ${soleChoice.label}`;
-    const serialSuffix = ` · ${shortDisplayId(soleChoice.id)}`;
     control = (
       <Button
         variant="ghost"
@@ -378,11 +379,11 @@ function HardwareDisplayDeviceRow({ setting, candidates, status, onSelect }) {
         aria-label={label}
         aria-describedby={statusId}
         data-ui-target={HARDWARE_DISPLAY_DEVICE_TARGET}
-        title={label}
+        title={`${soleChoice.name} · ${soleChoice.id}`}
         onClick={() => onSelect(soleChoice.id)}
       >
-        <span className="min-w-0 truncate">{label.slice(0, -serialSuffix.length)}</span>
-        <span className="shrink-0">{serialSuffix}</span>
+        <span className="min-w-0 truncate">Use {soleChoice.name}</span>
+        {soleChoice.suffix && <span className="shrink-0">{soleChoice.suffix}</span>}
         {displayId === null && ["unavailable", "inUse"].includes(status.id) ? (
           <span aria-hidden="true" className="shrink-0 text-muted-foreground">
             · {deviceStatus}

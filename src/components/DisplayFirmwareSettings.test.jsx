@@ -6,9 +6,9 @@ import {
   checkDisplayFirmware,
   installOnlineDisplayFirmware,
   onDisplayFirmwareProgress,
-} from "../ipc/deviceLink.js";
+} from "../ipc/hardwareDisplay.js";
 
-vi.mock("../ipc/deviceLink.js", async (importOriginal) => ({
+vi.mock("../ipc/hardwareDisplay.js", async (importOriginal) => ({
   ...(await importOriginal()),
   checkDisplayFirmware: vi.fn(),
   installOnlineDisplayFirmware: vi.fn(),
@@ -17,7 +17,7 @@ vi.mock("../ipc/deviceLink.js", async (importOriginal) => ({
 
 const display = {
   firmwareUpdate: { connectionId: 71 },
-  display: { id: "screen-id", model: "waveshare-esp32-s3-touch-lcd-5", firmware: "0.6.0" },
+  display: { id: "screen-id", model: "guition-jc1060p470c-i-w-y-lcd2", firmware: "0.6.0" },
 };
 
 beforeEach(() => {

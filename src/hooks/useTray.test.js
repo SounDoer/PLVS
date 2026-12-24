@@ -80,7 +80,10 @@ vi.mock("./useTaskbarColorScheme.js", () => ({ useTaskbarColorScheme: vi.fn(() =
 
 import { closeTrayIcon, PLVS_TRAY_ID } from "../lib/trayIconLifecycle.js";
 import { useTray } from "./useTray.js";
-import { readHardwareDisplay, updateHardwareDisplay } from "../deviceLink/hardwareDisplayStore.js";
+import {
+  readHardwareDisplay,
+  updateHardwareDisplay,
+} from "../hardwareDisplay/hardwareDisplayStore.js";
 import { TrayIcon } from "@tauri-apps/api/tray";
 import { Image } from "@tauri-apps/api/image";
 import { Menu, MenuItem, CheckMenuItem, Submenu } from "@tauri-apps/api/menu";

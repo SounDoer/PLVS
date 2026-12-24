@@ -1258,7 +1258,7 @@ mod tests {
         |_| { panic!("a cancelled trial must not run while waiting for the Library") }
       )
       .is_err());
-    let selected = serde_json::json!({"enabled": true, "displayId": "s3"});
+    let selected = serde_json::json!({"enabled": true, "displayId": "94:A9"});
     let deadline = Instant::now() + Duration::from_secs(3);
     assert!(library
       .try_set_global_preference_before(

@@ -672,7 +672,7 @@ Desktop and other displays use the same native registrations in
 stream before `audio_start` or for an active stream during reload. That role binds
 diagnostics and guarded reset receipts to one channel. The Desktop demand slot
 belongs to the Workbench and survives transport loss. Other readers can stay
-attached across capture opens. After a verified Hello, `deviceLink/useHardwareReader.js`
+attached across capture opens. After a verified Hello, `hardwareDisplay/connection/useHardwareReader.js`
 attaches the selected USB view. The global Hardware Display preference remembers
 Workbench and view by serial number. Existing settings follow Desktop. An independent
 choice stores a normalized projection so deleting its Library entry leaves the layout
@@ -698,7 +698,7 @@ Spectrum and Stereo Map curve stays visible until its
 first new result, for at most the first second of stream timestamps. Only
 incoming measurements feed history and Hold trackers. Snapshot never uses
 this fallback. The reader retains its own archive, other indexes and instrument
-state. File selection and guarded Header actions stay with Device Link.
+state. File selection and guarded Header actions stay with Hardware Display.
 
 - Install the frame handler before `attach_live_reader`. Omit `requests` to follow
   Desktop or supply a complete set. Bind the returned `readerId` to that channel.
@@ -882,10 +882,10 @@ state that continued to advance. File and standalone previews never feed this ru
 Level Meter envelopes receive channel peaks before React batches display updates.
 Release and Decay belong to the panel. Hold follows the engine's per-channel
 Sample Peak Max and its reset boundary. Playback Max tracks all four modes once per Live intake on capture time. Workspace,
-Dock and Device Link read the same maxima regardless of the selected readout. Only Peak and
+Dock and Hardware Display read the same maxima regardless of the selected readout. Only Peak and
 RMS scale with channel count. Snapshot and File still replay their own prefix. A local trace clear does
 not start a new playback. Split and fullscreen views share the same peak
-state. Animation and Device Link checkpoints read that state at the current time without
+state. Animation and Hardware Display checkpoints read that state at the current time without
 moving the measurement timestamps. Hidden views do not schedule Peak animation.
 
 Split and fullscreen headers subscribe to the Live or Snapshot flag. A separate
@@ -927,7 +927,7 @@ Snapshot still resolves retained data at the selected time. Project the selectio
 through each plot's time axis, including fractional row positions on index-based
 File plots. Only orientation and pixel placement depend on the display.
 
-Device Link uses the desktop's retained time span and viewport calculation for history
+Hardware Display uses the desktop's retained time span and viewport calculation for history
 panels. Send the same effective window to axis configuration and row producers. Frozen
 spectral history must expose its band grid so a reconnect can rebuild the image without
 reading Live. An empty selection or a cleared measurement can replace a populated slot.
@@ -1239,7 +1239,7 @@ Rules:
   Standard File Waveform checkpoints mark interval ends. Project the last row and its
   sub-blocks across the remaining media time so a short final interval does not shift all
   earlier transients. Use that same window for the spectral overlay, hover, selection and
-  Device Link. Keep the row-based mapping for coarser histories, where one row may span
+  Hardware Display. Keep the row-based mapping for coarser histories, where one row may span
   several loudness blocks.
   For packed PCM blocks, each mounted Waveform
   retains one projection. Whole interior columns on the same time grid reuse their extrema and

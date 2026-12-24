@@ -34,17 +34,17 @@ describe("analysis request key callers", () => {
       "components/panels/SpectrumPanel.jsx",
       "components/panels/StereoMapPanel.jsx",
       "components/panels/useVectorscopeDisplay.js",
-      "deviceLink/deviceSpectrogram.js",
-      "deviceLink/deviceSpectrum.js",
-      "deviceLink/deviceStereoMap.js",
-      "deviceLink/deviceVectorscope.js",
       "dock/dockAnalysisRequest.js",
+      "hardwareDisplay/panels/spectrogram.js",
+      "hardwareDisplay/panels/spectrum.js",
+      "hardwareDisplay/panels/stereoMap.js",
+      "hardwareDisplay/panels/vectorscope.js",
     ]);
   });
 
   it("derive panel keys from the effective controls", () => {
     const panelCalls = calls.filter(
-      ({ file }) => file.startsWith("components/panels/") || file.startsWith("deviceLink/")
+      ({ file }) => file.startsWith("components/panels/") || file.startsWith("hardwareDisplay/")
     );
     expect(panelCalls.length).toBeGreaterThan(0);
     for (const call of panelCalls)

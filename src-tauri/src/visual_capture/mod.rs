@@ -106,7 +106,7 @@ impl From<CaptureError> for NativeCaptureError {
 fn platform_capabilities() -> PlatformCapabilities {
   let mut capabilities = window_capabilities();
   // The connected Workbench further narrows this list using the display's Hello.
-  if crate::device_link::AVAILABLE && capabilities.screenshot.available {
+  if crate::hardware_display::AVAILABLE && capabilities.screenshot.available {
     capabilities.screenshot.targets.push("hardwareDisplay");
   }
   capabilities
@@ -171,7 +171,7 @@ fn display_rgb(bytes: &[u8]) -> Vec<u8> {
     .collect()
 }
 
-fn display_image(frame: crate::device_link::DisplayFrame) -> Option<image::RgbImage> {
+fn display_image(frame: crate::hardware_display::DisplayFrame) -> Option<image::RgbImage> {
   let fmt = frame.format;
   let native = image::RgbImage::from_raw(
     fmt.native_width,
@@ -207,7 +207,7 @@ pub async fn visual_capture_display(
   })?;
   let (pending, width, height) = tauri::async_runtime::spawn_blocking(move || {
     let frame = app
-      .state::<crate::device_link::DeviceLinkState>()
+      .state::<crate::hardware_display::HardwareDisplayState>()
       .screenshot(connection_id)
       .map_err(|e| NativeCaptureError::new("captureFailed", e))?;
     let image = display_image(frame)
@@ -765,7 +765,7 @@ mod tests {
 
   #[test]
   fn scanout_pixels_are_restored_to_the_logical_orientation() {
-    use crate::device_link::{DisplayFrame, ScreenshotFormat};
+    use crate::hardware_display::{DisplayFrame, ScreenshotFormat};
     for (clockwise, size, expected) in [
       (0, (2, 3), [1, 2, 3, 4, 5, 6]),
       (180, (2, 3), [6, 5, 4, 3, 2, 1]),
@@ -819,7 +819,7 @@ mod tests {
     );
     assert_eq!(
       capabilities.screenshot.targets.contains(&"hardwareDisplay"),
-      crate::device_link::AVAILABLE && capabilities.screenshot.available
+      crate::hardware_display::AVAILABLE && capabilities.screenshot.available
     );
     assert!(!capabilities.recording.targets.contains(&"hardwareDisplay"));
     // Linux recording depends on the host's distribution FFmpeg; its mapping is tested with

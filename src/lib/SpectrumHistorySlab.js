@@ -500,7 +500,7 @@ export class FrozenSpectrumHistory extends FrozenChunkedHistory {
     return this._hasSecondary;
   }
 
-  // Device Link needs the same band grid to rebuild a frozen plot after reconnect.
+  // Hardware Display needs the same band grid to rebuild a frozen plot after reconnect.
   get bands() {
     return this._bands;
   }

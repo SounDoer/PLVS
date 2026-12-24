@@ -37,7 +37,7 @@ artifact. `recording.unavailable` is `null` while recording is available; otherw
   PLVS rotates the pixels into viewing orientation and reports the logical PNG dimensions.
   This screenshot-only target follows Hardware Display availability. The owning Workbench
   lists it in `visual.describe` under `runtime.availableScreenshotTargets` only after the
-  link is confirmed and Hello advertises [screenshot support](../device-protocol.md#screenshot-and-screenshotchunk).
+  link is confirmed and Hello advertises [screenshot support](../hardware-display-protocol.md#screenshot-and-screenshotchunk).
   A missing connection, a pending trial or unsupported firmware returns `targetUnavailable`.
   No screenshot request opens a port or selects a display.
   The app checks revision and UI generation before requesting the frame, without revealing

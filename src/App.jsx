@@ -50,8 +50,8 @@ import { isTauri } from "./ipc/env.js";
 import { useAppGlobalEffects } from "./hooks/useAppGlobalEffects.js";
 import packageInfo from "../package.json";
 import { AgentControlBridge } from "./agentControl/AgentControlBridge.jsx";
-import { DeviceLinkBridge } from "./deviceLink/DeviceLinkBridge.jsx";
-import { hardwareDisplayAvailable } from "./deviceLink/hardwareDisplay.js";
+import { HardwareDisplayBridge } from "./hardwareDisplay/HardwareDisplayBridge.jsx";
+import { hardwareDisplayAvailable } from "./hardwareDisplay/hardwareDisplay.js";
 
 const APP_VERSION = packageInfo.version;
 // The provider order is the dependency order: a provider may read the ones that enclose it and
@@ -552,7 +552,7 @@ function AppContent() {
   return (
     <>
       <AgentControlBridge />
-      {hardwareDisplayAvailable() ? <DeviceLinkBridge presets={presets} /> : null}
+      {hardwareDisplayAvailable() ? <HardwareDisplayBridge presets={presets} /> : null}
       <UpdateSurfaces currentVersion={APP_VERSION} />
       <QuickTour
         requestId={quickTourRequest}

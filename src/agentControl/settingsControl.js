@@ -28,7 +28,7 @@ import {
   DEFAULT_HARDWARE_DISPLAY,
   hardwarePresetValue,
   patchHardwareDisplay,
-} from "../deviceLink/hardwareDisplay.js";
+} from "../hardwareDisplay/hardwareDisplay.js";
 import { PUBLIC_SETTINGS_FIELDS } from "./settingsSurfaceCatalog.js";
 
 export const PUBLIC_FIELDS = PUBLIC_SETTINGS_FIELDS;

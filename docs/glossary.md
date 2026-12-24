@@ -116,7 +116,8 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Turn Display Off           | Switches off the Hardware Display backlight while the USB connection stays active                   | 熄灭显示屏         | Turn Screen Off             |
 | Wake Display               | Switches the Hardware Display backlight on again                                                    | 唤醒显示屏         | Wake Screen                 |
 | Device                     | The selector in Hardware Display Settings for the connected or remembered USB display               | 设备               | Display                     |
-| Firmware                   | Software running on a hardware display, and the Settings row for installing a display update        | 固件               |                             |
+| PLVS Firmware              | The software running on a supported Hardware Display                                                | PLVS 固件          | PLVS Display Firmware       |
+| Firmware                   | The Settings row for checking and installing PLVS Firmware                                          | 固件               |                             |
 | View Update                | The Settings action that opens the available or downloaded update's details                         | 查看更新           |                             |
 | View Update Details        | Opens the release notes, download progress and installation for an update                           | 查看更新详情       |                             |
 | What’s New                 | Update details heading showing the release notes range                                              | 更新内容           |                             |

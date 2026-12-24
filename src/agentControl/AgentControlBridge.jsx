@@ -1,5 +1,5 @@
-import { captureDisplayScreenshot, getDeviceLinkInfo } from "../ipc/deviceLink.js";
-import { hardwarePresetPatch } from "../deviceLink/hardwarePreset.js";
+import { captureDisplayScreenshot, getHardwareDisplayInfo } from "../ipc/hardwareDisplay.js";
+import { hardwarePresetPatch } from "../hardwareDisplay/layout/preset.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { useCallback, useMemo, useRef } from "react";
 import { readMonitorInventory } from "./monitorInventory.js";
@@ -28,12 +28,12 @@ import {
   hardwarePresetValue,
   patchHardwareDisplay,
   hardwareDisplayAvailable,
-} from "../deviceLink/hardwareDisplay.js";
-import { mainWorkspaceId, ownWorkspaceId } from "../deviceLink/hardwareDisplayStore.js";
+} from "../hardwareDisplay/hardwareDisplay.js";
+import { mainWorkspaceId, ownWorkspaceId } from "../hardwareDisplay/hardwareDisplayStore.js";
 import {
   useHardwareDisplayOverview,
   useOwnHardwareDisplayStatus,
-} from "../deviceLink/useHardwareDisplay.js";
+} from "../hardwareDisplay/useHardwareDisplay.js";
 import {
   buildTransportSnapshot,
   clearLiveMeasurement,
@@ -897,7 +897,7 @@ export function AgentControlBridge() {
         }),
       captureScreenshot: captureVisualScreenshot,
       captureDisplayScreenshot,
-      getDeviceLinkInfo,
+      getHardwareDisplayInfo,
       startRecording: startVisualRecording,
       inspectRecording: inspectVisualRecording,
       stopRecording: stopVisualRecording,

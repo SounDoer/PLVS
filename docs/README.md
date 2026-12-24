@@ -12,16 +12,16 @@ the code wins — fix the document.
 These describe how PLVS works right now. Changing the behaviour they describe and leaving them
 alone makes them wrong, so they are updated in the same commit as the change.
 
-| File                                               | Covers                                                                 |
-| -------------------------------------------------- | ---------------------------------------------------------------------- |
-| [architecture.md](architecture.md)                 | Tech stack, directory map, audio pipeline, IPC, theme system           |
-| [design-system/](design-system/README.md)          | Desktop foundations, components, layout, Theme and data visualization  |
-| [testing/](testing/README.md)                      | Test selection, regression coverage and quality assurance              |
-| [glossary.md](glossary.md)                         | User-facing terms and their Chinese forms for subtitles and voice-over |
-| [pitfalls.md](pitfalls.md)                         | Counter-intuitive behaviour and the incident context behind rules      |
-| [agent-control/](agent-control/)                   | Agent Control contract; `generated/` is produced by tooling            |
-| [ffmpeg-sidecar-build.md](ffmpeg-sidecar-build.md) | How the bundled FFmpeg sidecar is built and fetched                    |
-| [device-protocol.md](device-protocol.md)           | Experimental hardware display: USB framing, messages and behaviour     |
+| File                                                         | Covers                                                                 |
+| ------------------------------------------------------------ | ---------------------------------------------------------------------- |
+| [architecture.md](architecture.md)                           | Tech stack, directory map, audio pipeline, IPC, theme system           |
+| [design-system/](design-system/README.md)                    | Desktop foundations, components, layout, Theme and data visualization  |
+| [testing/](testing/README.md)                                | Test selection, regression coverage and quality assurance              |
+| [glossary.md](glossary.md)                                   | User-facing terms and their Chinese forms for subtitles and voice-over |
+| [pitfalls.md](pitfalls.md)                                   | Counter-intuitive behaviour and the incident context behind rules      |
+| [agent-control/](agent-control/)                             | Agent Control contract; `generated/` is produced by tooling            |
+| [ffmpeg-sidecar-build.md](ffmpeg-sidecar-build.md)           | How the bundled FFmpeg sidecar is built and fetched                    |
+| [hardware-display-protocol.md](hardware-display-protocol.md) | Experimental hardware display: USB framing, messages and behaviour     |
 
 Keep this group small. Every file added here is one more thing that can go stale.
 

@@ -1,4 +1,4 @@
-import { chooseHardwarePreset } from "../deviceLink/hardwarePreset.js";
+import { chooseHardwarePreset } from "../hardwareDisplay/layout/preset.js";
 import { useCallback, useMemo, useEffect, useState } from "react";
 import { useDockSettingsWindow } from "../dock/useDockSettingsWindow.js";
 import { openExternalUrl, PRIVACY_POLICY_URL } from "../ipc/openExternal.js";

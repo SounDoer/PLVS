@@ -302,11 +302,11 @@ native Linux desktop, device-switching, multichannel, and long-running soak chec
 
 ## Experimental hardware display link
 
-PLVS can drive a USB metering display running the private PLVS-Hardware firmware on
-Waveshare S3, Waveshare P4 or Guition P4 boards. It is off until **Hardware Display** is turned on in Settings
+PLVS drives a Guition ESP32-P4 7" or 10.1" LCD V2 board over USB with PLVS Firmware.
+It is off until **Hardware Display** is turned on in Settings
 ([System Settings](user/system-settings.md#hardware-display)); Agent Control sets it as
 `settings update` field `hardwareDisplay` and reports the connection under `runtime.hardwareDisplay`.
-The setting (`src/deviceLink/hardwareDisplay.js`) is a global preference shared by every Workbench, like
+The setting (`src/hardwareDisplay/hardwareDisplay.js`) is a global preference shared by every Workbench, like
 the update preferences: Rust hydrates it into each Workbench's settings and strips it from the
 per-Workbench settings domain, so the dev app keeps its own in `.dev-data`. It names the Workbench that drives the display by `workspaceId`; only that
 Workbench's bridge starts the link. The first selection defaults to Main. Even after retirement,
@@ -318,35 +318,34 @@ settings refresh), and the new one retries every second until the port is free. 
 publishes its link status in its instance `trayState` (`hardwareDisplay`), which Settings, the Tray
 and Agent Control read for the Workbench driving the display.
 
-The link lists Espressif USB Serial/JTAG candidates (VID `303a`, PID `1001`) without opening
-ports. On the shared Espressif TinyUSB PID `4001`, the product string must match
-`PLVS Display P4` (Waveshare 7B), `PLVS Display P4 7` (Guition 7-inch)
-or `PLVS Display P4 10` (Guition 10.1-inch) exactly.
-The S3 identity is shared by ordinary ESP32-S3 boards, so PLVS waits for a selection even
-when only one candidate is present. It reconnects by the selected USB serial number. After
+Enumeration checks the USB VID and PID (`303a:4001`) and the exact product name
+(`Guition ESP32-P4 7"` or `Guition ESP32-P4 10.1"`) without opening a port. A generic
+TinyUSB device on that VID and PID is insufficient. The selected USB serial number
+identifies a physical display across reconnects. The Hello model must agree with
+the product name. After
 opening that port it lowers RTS before DTR, which leaves the display
 running, and discards input received in the first 300 ms. A port held by another process (another
 Workbench, or a serial monitor) reports `inUse`; serialport reports that as `NoDevice`.
 
-To record a long run, set `PLVS_DEVICE_LINK_RECORD` to a file when starting PLVS. The link adds one JSON line every
+To record a long run, set `PLVS_HARDWARE_DISPLAY_RECORD` to a file when starting PLVS. The link adds one JSON line every
 few seconds and at each change of the connection; summarise them with:
 
 ```sh
-node scripts/device-link-report.mjs <record.jsonl>
+node scripts/hardware-display-report.mjs <record.jsonl>
 ```
 
 The summary counts reconnects, damaged frames, stalls and restarts of the display, and gives the
 display's free memory with its change per hour.
 
-`src-tauri/src/device_link/` owns the port, COBS framing with CRC-32, CBOR, the handshake and
-heartbeats. `src/deviceLink/DeviceLinkBridge.jsx` decides what the display shows: this
+`src-tauri/src/hardware_display/` owns the port, COBS framing with CRC-32, CBOR, the handshake and
+heartbeats. `src/hardwareDisplay/HardwareDisplayBridge.jsx` decides what the display shows: this
 Workbench's displayed readings, Profile statuses and Theme colours, in a mirror of its main
-workspace layout (`deviceLayout.js`), built by the same functions as the desktop panels
-(`deviceLinkContent.js`). The display's
+workspace layout (`layout/layout.js`), built by the same functions as the desktop panels
+(`protocol/content.js`). The display's
 Header buttons run through the same transport functions as the desktop Header, with each button
 refused where it does not apply rather than toggled.
 
-The wire protocol is specified in [Device protocol](device-protocol.md). This section describes
+The wire protocol is specified in [Hardware Display protocol](hardware-display-protocol.md). This section describes
 an experiment, not a supported feature.
 
 ## Ubuntu Preview package

@@ -12,7 +12,7 @@ import { useWindowPinnedSetting } from "./useWindowPinnedSetting.js";
 import { useUpdatePreferences } from "./useUpdatePreferences.js";
 import { useFileSummaryMetrics } from "./useFileSummaryMetrics.js";
 import { settingsStore } from "../persistence/index.js";
-import { useHardwareDisplaySetting } from "../deviceLink/useHardwareDisplay.js";
+import { useHardwareDisplaySetting } from "../hardwareDisplay/useHardwareDisplay.js";
 
 const readLiveDialogueDetection = () => settingsStore.read().liveDialogueDetection !== false;
 const readFileDialogueDetection = () => settingsStore.read().fileDialogueDetection === true;

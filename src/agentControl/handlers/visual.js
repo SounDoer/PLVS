@@ -60,7 +60,7 @@ async function pollRecording(visual, visualControl, active, clock) {
 
 async function displayConnection(visual) {
   if (!visual.platformCapabilities.screenshot.targets?.includes("hardwareDisplay")) return null;
-  const { status } = await visual.getDeviceLinkInfo();
+  const { status } = await visual.getHardwareDisplayInfo();
   return status?.state === "connected" &&
     status.trialId == null &&
     status.hello?.screenshot === true

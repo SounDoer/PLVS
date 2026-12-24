@@ -81,7 +81,7 @@ was forwarded or the network changed. Stopping cannot remove copies a viewer alr
 ## Hardware Display
 
 In dev and preview builds, **Hardware Display** connects a compatible USB screen
-running PLVS firmware. Choose a **Device** and, when several are running, a
+running PLVS Firmware. Choose a **Device** and, when several are running, a
 **Workbench**. The first connection uses Main and **Follow Desktop**.
 
 Use **Preset** to choose what this screen shows.
@@ -132,8 +132,11 @@ PLVS remembers your choice when the screen reconnects. Closing the selected
 Workbench leaves the display waiting. Choose a running Workbench in Settings to
 resume. Hiding or minimizing the window keeps the Workbench running.
 
-For the Guition 7-inch P4 with PLVS firmware, use the HS USB-C port and select **Guition ESP32-P4 7"**.
-For the Guition 10.1-inch P4, use the middle USB-C port and select **Guition ESP32-P4 10.1"**.
+Use the LCD V2 boards with PLVS Firmware. Connect **Guition ESP32-P4 7"** to
+its HS USB-C port or **Guition ESP32-P4 10.1"** to its middle USB-C port.
+Hover over the device name to see its USB serial number. If two displays have
+the same model name, **Device** adds the end of each serial number to tell them
+apart. If those endings match, it shows both full serial numbers.
 
 When troubleshooting a disconnect, look for `current boot reason` in the PLVS connection
 log. It describes the display's most recent startup. If USB reconnects without a restart,

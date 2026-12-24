@@ -26,10 +26,10 @@ import { useCoordinatorRole } from "../lib/runtimeRole.js";
 import {
   hardwareDisplayAvailable,
   hardwareDisplayOverview,
-} from "../deviceLink/hardwareDisplay.js";
-import { requestScreenPower } from "../deviceLink/screenPower.js";
-import { ownWorkspaceId, updateHardwareDisplay } from "../deviceLink/hardwareDisplayStore.js";
-import { useHardwareDisplaySetting } from "../deviceLink/useHardwareDisplay.js";
+} from "../hardwareDisplay/hardwareDisplay.js";
+import { requestScreenPower } from "../hardwareDisplay/connection/screenPower.js";
+import { ownWorkspaceId, updateHardwareDisplay } from "../hardwareDisplay/hardwareDisplayStore.js";
+import { useHardwareDisplaySetting } from "../hardwareDisplay/useHardwareDisplay.js";
 import { useTaskbarColorScheme } from "./useTaskbarColorScheme.js";
 import { issueInstanceCommand, quitAllInstances } from "../runtime/coordination.js";
 import { createThemePublication } from "../theme/themeRuntime.js";
