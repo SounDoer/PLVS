@@ -8,7 +8,7 @@
     "commit": "2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8",
     "contentSha256": "bf32e8206064d86daf08567f998ef0b221923ec3a3b9bed9c19a3d53c71fbca9"
   },
-  "contentSha256": "4c6b403421195908c53a8cc53136b858b1f0959c2df1982313681ec3bd176d3c",
+  "contentSha256": "6b9d48c2fdc3e3c818c448236a494054bd1db736ffdcf69a4bb7a927fdcabc25",
   "changeSummary": "Extend shared update preferences to connected Hardware Displays. Explain model-specific package requests, signed offline storage, local check suppression and optional diagnostics. Clarify which upgrades receive legacy defaults and distinguish local firmware check times from desktop update checks.",
   "dateRationale": "The new implementation first allows automatic firmware requests and persistent offline staging in the December 24 development candidate. These are material changes to request triggers and retention. Reconcile the public activation date before rollout.",
   "scope": "Hardware Display candidate relative to live policy 2d651ac1. The website renderer and analytics are unchanged in this task. Includes preference migration and firmware check records in the same unpublished candidate.",
