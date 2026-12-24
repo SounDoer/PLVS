@@ -184,6 +184,8 @@ export function sampleDesktop(os, read, t, at, history) {
       droppedFrames: native?.droppedFrames ?? null,
       audioDroppedChunks: native?.audioDroppedChunks ?? null,
       sentFrames: native?.sentFrames ?? null,
+      currentInflightFrames: counter(native?.currentInflightFrames),
+      inflightLimit: counter(native?.inflightLimit),
     },
   };
 }

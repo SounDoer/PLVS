@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { desktopSignal } from "./desktop-signal.mjs";
 import {
   historyStorage,
   monitorCommand,
@@ -195,7 +196,14 @@ it("retains disconnected sessions, audio errors and only the required diagnostic
     ({
       inspect: { transport: { source: "live", live: { state: "error", error: "secret" } } },
       window: { minimized: true, visible: true },
-      dev: { native: { droppedFrames: 44, audioDroppedChunks: 0 } },
+      dev: {
+        native: {
+          droppedFrames: 44,
+          audioDroppedChunks: 0,
+          currentInflightFrames: 120,
+          inflightLimit: 120,
+        },
+      },
     })[cmd];
   const s = sample(1, [renderer], read);
   expect(s).toMatchObject({
@@ -203,7 +211,12 @@ it("retains disconnected sessions, audio errors and only the required diagnostic
     window: "Minimized",
     capture: "error",
     candidateMiB: 1,
-    ui: { droppedFrames: 44, audioDroppedChunks: 0 },
+    ui: {
+      droppedFrames: 44,
+      audioDroppedChunks: 0,
+      currentInflightFrames: 120,
+      inflightLimit: 120,
+    },
   });
   expect(JSON.stringify(s)).not.toContain("secret");
   expect(sample(2).ui.droppedFrames).toBeNull();
@@ -346,4 +359,44 @@ it("renders gaps, counters and escaped labels offline", () => {
   expect(html).toContain("· gap");
   expect(html).toContain("&lt;script&gt;");
   expect(html).not.toMatch(/NaN|undefined|<script>/);
+});
+
+it("never treats frozen desktop samples or failed reads as a stopped player", () => {
+  const sample = {
+    state: "running",
+    gen: 1,
+    seq: 576440,
+    channels: 2,
+    fresh: "fresh",
+    peaks: [-17, -19],
+    integrated: -16,
+  };
+  const observe = desktopSignal(sample);
+  expect(observe(sample, 0).status).toBe("desktop-stalled");
+  expect(observe({ ...sample, fresh: "stale" }, 61000).resume).toBe(false);
+  expect(observe(sample, 180000).end).toBe("desktop-stalled");
+  expect(observe(null, 200000).resume).toBe(false);
+  expect(observe(null, 380000).end).toBe("unavailable");
+  expect(observe({ ...sample, seq: 576441 }, 390000).status).toBe("healthy");
+});
+
+it("only attempts player recovery once per uninterrupted minute of advancing quiet readings", () => {
+  const sample = {
+    state: "running",
+    gen: 1,
+    seq: 0,
+    channels: 2,
+    fresh: "fresh",
+    peaks: [null, null],
+    integrated: -16,
+  };
+  const observe = desktopSignal(sample);
+  const quiet = (ms) => observe({ ...sample, seq: ms + 1 }, ms);
+  expect(quiet(0).resume).toBe(false);
+  expect(quiet(59999).resume).toBe(false);
+  expect(observe(null, 60000).resume).toBe(false);
+  expect(quiet(61000).resume).toBe(false);
+  expect(quiet(121000).resume).toBe(true);
+  expect(quiet(130000).resume).toBe(false);
+  expect(quiet(241000).end).toBe("signal-lost");
 });

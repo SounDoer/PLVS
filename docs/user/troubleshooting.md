@@ -25,6 +25,13 @@ start monitoring that output.
 If you need to measure a microphone or line input, select it under **Inputs** in
 **Sources**.
 
+## Live readings stop updating
+
+If the desktop falls behind while the audio engine keeps measuring, PLVS tries
+to reconnect the desktop to the same Live session. The meters may skip ahead
+when updates resume. Reconnecting keeps the measurement and recorded history
+and does not restart the audio device.
+
 ## <span id="audio-capture"></span> Audio capture won’t start or stops
 
 Play audio and check that you can hear it through the output you want to measure.

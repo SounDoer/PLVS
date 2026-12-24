@@ -156,6 +156,145 @@ describe("audio engine command seam", () => {
       ...message,
     });
 
+  describe("desktop delivery recovery", () => {
+    let dropped;
+    let attach;
+    let meter;
+    let boundary;
+    let readers;
+
+    beforeEach(() => {
+      vi.useFakeTimers();
+      dropped = 0;
+      readers = [];
+      boundary = { streamId: 71, resetVersion: 1, afterMessages: 0 };
+      attach = vi.fn(async () => ({ ...registration(boundary), readerId: readers.length }));
+      invoke.mockImplementation(async (command, args) => {
+        if (command === "reserve_audio_stream") return 71;
+        if (command === "attach_live_reader") {
+          readers.push(args.onFrame);
+          input = args.onFrame;
+          return attach();
+        }
+        if (command === "get_ui_frame_diagnostics")
+          return { sentFrames: 576558, currentInflightFrames: 120, droppedFrames: dropped };
+        if (command === "clear_audio_history")
+          return { ...boundary, requestId: 1, resetVersion: 2, afterMessages: 120 };
+      });
+      return () => {
+        meter?.closeMeterResets();
+        meter = undefined;
+        vi.useRealTimers();
+      };
+    });
+
+    async function stall() {
+      await vi.advanceTimersByTimeAsync(6000);
+      dropped += 150;
+      await vi.advanceTimersByTimeAsync(3000);
+    }
+
+    it("rebinds history and resumes increasing sample numbers without touching capture", async () => {
+      const onFrame = vi.fn();
+      const release = vi.fn();
+      const onReader = vi.fn(() => release);
+      meter = await startAudioCapture({ deviceId: "default", onReader, onFrame });
+      send({ seq: 576438 });
+      send({ seq: 576440 });
+      await stall();
+      expect(release).toHaveBeenCalledOnce();
+      expect(onReader).toHaveBeenLastCalledWith(expect.objectContaining({ readerId: 2 }), true);
+      readers[0].onmessage({ liveBoundary: boundary, seq: 576441 });
+      send({ seq: 1 });
+      send({ seq: 6 });
+      expect(onFrame.mock.calls.map(([frame]) => frame.seq)).toEqual([
+        576438, 576440, 576441, 576446,
+      ]);
+      expect(invoke).toHaveBeenCalledWith("ack_live_reader", { readerId: 2, streamId: 71, seq: 6 });
+      expect(invoke.mock.calls.filter(([name]) => name === "audio_start")).toHaveLength(1);
+      expect(invoke.mock.calls.some(([name]) => name === "audio_stop")).toBe(false);
+      const record = invoke.mock.calls.find(([name]) => name === "log_frontend_error")[1];
+      expect(JSON.parse(record.message.slice("[Live delivery] ".length))).toMatchObject({
+        event: "stalled",
+        callbacks: 2,
+        decoded: 576440,
+        applied: 576440,
+        ackResolved: 576438,
+      });
+    });
+
+    it("leaves a quiet source and a recovering inbox alone", async () => {
+      meter = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+      await vi.advanceTimersByTimeAsync(30000);
+      dropped = 62;
+      send({ seq: 1 });
+      await vi.advanceTimersByTimeAsync(30000);
+      expect(readers).toHaveLength(1);
+    });
+
+    it("settles a pending Clear on the new boundary exactly once after a failed attach", async () => {
+      meter = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+      const apply = vi.fn();
+      const cleared = meter.resetMeter("history", apply);
+      boundary = { ...boundary, requestId: 1, resetVersion: 2 };
+      attach.mockRejectedValueOnce(new Error("reader unavailable"));
+      await stall();
+      expect(apply).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(3000);
+      await cleared;
+      expect(apply).toHaveBeenCalledExactlyOnceWith(false);
+      expect(invoke.mock.calls.filter(([name]) => name === "clear_audio_history")).toHaveLength(1);
+    });
+
+    it("backs off repeated failures and cancels retries when the original reader resumes", async () => {
+      meter = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+      attach.mockRejectedValue(new Error("reader unavailable"));
+      await stall();
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(readers).toHaveLength(3);
+      readers[0].onmessage({ liveBoundary: boundary, seq: 1 });
+      await vi.advanceTimersByTimeAsync(60000);
+      expect(readers).toHaveLength(3);
+    });
+
+    it("discards a delayed diagnostic reply after delivery resumes", async () => {
+      meter = await startAudioCapture({ deviceId: "default", onFrame: vi.fn() });
+      await vi.advanceTimersByTimeAsync(6000);
+      let complete;
+      invoke.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = resolve;
+          })
+      );
+      await vi.advanceTimersByTimeAsync(3000);
+      send({ seq: 1 });
+      complete({ sentFrames: 576558, currentInflightFrames: 120, droppedFrames: 150 });
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(readers).toHaveLength(1);
+    });
+
+    it("retires a late replacement when Stop wins the race", async () => {
+      const onReader = vi.fn();
+      meter = await startAudioCapture({ deviceId: "default", onFrame: vi.fn(), onReader });
+      let complete;
+      attach.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = resolve;
+          })
+      );
+      await stall();
+      meter.beginStop();
+      meter.closeMeterResets();
+      complete({ ...registration(boundary), readerId: 2 });
+      await vi.advanceTimersByTimeAsync(15000);
+      expect(onReader).toHaveBeenCalledOnce();
+      expect(invoke).toHaveBeenCalledWith("detach_live_reader", { readerId: 2 });
+      expect(readers).toHaveLength(2);
+    });
+  });
+
   it("rejoins with a new inbox and preserves the Workbench reset counter", async () => {
     invoke.mockImplementation(async (command) => {
       if (command === "attach_live_reader") return registration({ streamId: 42, resetVersion: 8 });

@@ -5,8 +5,7 @@ import { interfaceScale } from "../preferences/interfaceScale.js";
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 import { decodeFrameWire, frameFromChannelMessage } from "./frameWire.js";
-import { attachLiveChannel } from "./liveChannel.js";
-import { createLiveDelivery } from "../lib/liveDelivery.js";
+import { desktopDelivery } from "./desktopDelivery.js";
 
 export async function listAudioDevices() {
   return invoke("list_audio_devices");
@@ -32,7 +31,7 @@ export function migrateCaptureDeviceId(deviceId) {
 /**
  * `continueSession` resumes the statistics of the last stopped Live session (Stop then Start of
  * the same Source); otherwise the engine starts a fresh measurement.
- * @param {{ deviceId: string; rejoinId?: number; onReader?: (state: { readerId: number, historyPending?: boolean, history: {processedSequence: number, snapshot: {stamp: {generation: number}}}, format?: {sampleRate: number} | null }) => (() => void); continuationKey?: string[]; onInterruptionTotal?: (count:number, measurementId:number)=>void; onLossTotal?: (chunks:number)=>void; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
+ * @param {{ deviceId: string; rejoinId?: number; onReader?: (state: { readerId: number, historyPending?: boolean, history: {processedSequence: number, snapshot: {stamp: {generation: number}}}, format?: {sampleRate: number} | null }, replacing?: boolean) => (() => void); continuationKey?: string[]; onInterruptionTotal?: (count:number, measurementId:number)=>void; onLossTotal?: (chunks:number)=>void; endpointKey?: string; recoveryAttempt?: number; onStreamId?: (id: number) => void; shouldOpen?: () => boolean; processId?: number | null; applicationId?: string | null; mixApplicationIds?: string[]; mixOutputId?: string; mixInputs?: { id: string, channels: number[] }[]; mixRouting?: { roles: string[], routes: Record<string, any>, outputRoles?: string[], applicationChannels?: number, applicationRoles?: Record<string, string[]> }; mixInput?: { id: string, channels: number[] }; continueSession?: boolean; onSessionRestarted?: () => void; onDroppedChunks?: (count: number) => void; onFrame: (payload: Partial<import("./types.js").AudioFramePayload>) => void }} opts
  */
 export async function startAudioCapture({
   deviceId,
@@ -136,8 +135,19 @@ export async function startAudioCapture({
     acceptBoundary(pendingReset?.boundary);
   };
   let opened = false;
-  const delivery = createLiveDelivery({
-    stream: () => streamId,
+  const delivery = desktopDelivery({
+    streamId,
+    rejoining: rejoinId != null,
+    inspect: getUiFrameDiagnostics,
+    log: logFrontendError,
+    onReader(state, replacing) {
+      if (replacing) {
+        // Reset barriers count messages on the current registration only.
+        received = 0;
+        if (pendingReset) pendingReset.boundary = null;
+      }
+      return onReader?.(state, replacing);
+    },
     deliver,
     install(state) {
       const { boundary } = state;
@@ -155,23 +165,8 @@ export async function startAudioCapture({
       acceptBoundary(boundary);
     },
   });
-  const registration = await attachLiveChannel(null, delivery.receive, streamId);
-  let releaseHistory;
-  let detached = false;
-  function detach() {
-    if (detached) return;
-    detached = true;
-    delivery.close();
-    releaseHistory?.();
-    void registration.detach().catch(console.error);
-  }
   try {
-    // A rejoin already owns a running source. Cancellation during registration
-    // must still let the controller finish the ordinary, continuable Stop.
-    if (rejoinId != null && registration.state.boundary.streamId !== streamId)
-      throw new Error("Live stream changed");
-    releaseHistory = onReader?.(registration.state);
-    await delivery.start(registration);
+    await delivery.start();
     if (rejoinId == null && shouldOpen && !shouldOpen()) throw new Error("Live start cancelled.");
     if (rejoinId == null)
       await invoke("audio_start", {
@@ -189,8 +184,9 @@ export async function startAudioCapture({
         continueSession,
         ...(continuationKey && { continuationKey }),
       });
+    delivery.watch();
   } catch (error) {
-    detach();
+    delivery.close();
     throw error;
   }
   return {
@@ -231,13 +227,14 @@ export async function startAudioCapture({
     beginStop() {
       closed = true;
       stopping = true;
+      delivery.stop();
     },
     closeMeterResets(finalBoundary = null) {
       closed = true;
       if (stopping && finalBoundary) acceptBoundary(finalBoundary, true);
       pendingReset?.reject(new Error("The Live source stopped before the reset."));
       pendingReset = null;
-      detach();
+      delivery.close();
     },
   };
 }
