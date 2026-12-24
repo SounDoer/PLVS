@@ -153,11 +153,13 @@ describe("firmware confirmation in Dock", () => {
       ...state,
       device: { ...device, displayId: "Unit B", connectionId: 10 },
       details: false,
-      failure: { ...state, phase: "failed", error: "Connection lost" },
+      error: "Offline",
+      errorStage: "check",
+      failure: { ...state, phase: "failed", error: "Connection lost", errorStage: "install" },
     };
     view.rerender(ui());
     expect(mock.dockOptions.payload).toMatchObject({
-      firmware: { serial: "Unit 7", detached: true },
+      firmware: { serial: "Unit 7", detached: true, errorLabel: "Firmware Update Failed" },
       error: "Connection lost",
     });
     act(() => mock.dockOptions.onAction({ type: "update-dismiss", payload: {} }));

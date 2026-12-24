@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { createFirmwareController, targetId } from "./controller.js";
-import { firmwareStatus } from "./useFirmwareUpdates.js";
+import { firmwareStatus, firmwareSummary } from "./useFirmwareUpdates.js";
 import { buildAppStatusItems } from "../../lib/appStatus.js";
 
 const device = {
@@ -118,6 +118,11 @@ describe("driving Workbench firmware updates", () => {
     c.eligible(true);
     expect(c.read().details).toBe(true);
     c.dismiss();
+    expect(firmwareSummary(c.read()).message).toBe("Check Failed · Saved Update Ready");
+    expect(firmwareStatus(c.read())).toMatchObject({
+      text: "Firmware Check Failed · Saved Update Ready",
+      action: "firmware",
+    });
     c.eligible(true);
     expect(c.read().details).toBe(false);
     api.checkDisplayFirmware.mockResolvedValueOnce({ status: "noRelease" });
@@ -145,6 +150,13 @@ describe("driving Workbench firmware updates", () => {
         phase: "idle",
         details: open,
         error: "Error: offline",
+      });
+      expect(firmwareSummary(c.read()).message).toBe(
+        open ? "Download Failed" : "Download Failed · Saved Update Ready"
+      );
+      expect(firmwareStatus(c.read())).toMatchObject({
+        text: open ? "Firmware Download Failed" : "Firmware Download Failed · Saved Update Ready",
+        action: "firmware",
       });
       expect(api.installDisplayFirmware).not.toHaveBeenCalled();
     }
@@ -222,6 +234,11 @@ describe("driving Workbench firmware updates", () => {
       if (open) c.dismiss();
       await settle();
       expect(c.read().offer).toBeNull();
+      expect(firmwareStatus(c.read())).toEqual({
+        phase: "error",
+        text: "Firmware Download Failed",
+        action: "check-firmware",
+      });
       expect(c.request(details)).toBe(false);
       expect(api.installDisplayFirmware).not.toHaveBeenCalled();
     }
@@ -250,6 +267,46 @@ describe("driving Workbench firmware updates", () => {
       id: "signed",
     });
     expect(c.read()).toMatchObject({ busy: false, device: { displayId: "B" }, installed: null });
+  });
+  it.each(["install", "reboot"])(
+    "does not label a confirmed %s failure as a check failure or a saved offer",
+    async (phase) => {
+      const { api, controller: c } = setup();
+      const pending = deferred();
+      api.installDisplayFirmware.mockImplementationOnce(() => pending.promise);
+      c.configure(auto, true);
+      c.connect(device);
+      await settle();
+      expect(c.read().offer.ready).toBe(true);
+      expect(c.request(details)).toBe(true);
+      const installing = c.confirm(targetId(c.read()));
+      c.progress({ connectionId: 3, id: offer.id, phase, progress: 100 });
+      pending.reject(new Error("Display unavailable"));
+      expect(await installing).toBe(false);
+      expect(firmwareSummary(c.read()).message).toBe("Update Failed");
+      expect(firmwareStatus(c.read())).toEqual({
+        phase: "error",
+        text: "Firmware Update Failed",
+        action: "firmware",
+      });
+    }
+  );
+  it("distinguishes cleanup failures from installation and clears the error after a successful check", async () => {
+    const { api, controller: c } = setup();
+    c.configure(auto, true);
+    c.connect(device);
+    await settle();
+    api.cancelBackgroundFirmware.mockRejectedValueOnce(new Error("Storage unavailable"));
+    c.configure(null, true);
+    await settle();
+    expect(firmwareStatus(c.read())).toEqual({
+      phase: "error",
+      text: "Firmware Cache Error",
+      action: "check-firmware",
+    });
+    expect(await c.check()).toBe(true);
+    expect(firmwareStatus(c.read()).phase).toBe("available");
+    expect(api.installDisplayFirmware).not.toHaveBeenCalled();
   });
   it("retries a failed cleanup request after the confirmed install without interrupting it", async () => {
     const { api, controller: c } = setup();
@@ -282,19 +339,27 @@ describe("driving Workbench firmware updates", () => {
     c.request(details);
     const id = targetId(c.read());
     const pending = c.confirm(id);
+    c.progress({ id: offer.id, connectionId: 3, phase: "reboot", progress: 100 });
     c.connect(null);
     attempt.reject(new Error("The display restarted with the previous firmware."));
     await pending;
+    api.checkDisplayFirmware.mockRejectedValueOnce(new Error("offline"));
     c.connect({ ...device, connectionId: 8 });
     await settle();
     expect(c.read().failure).toMatchObject({
       error: expect.stringContaining("previous firmware"),
+      errorStage: "install",
       device,
     });
+    expect(firmwareStatus(c.read())).toBeNull();
     expect(await c.confirm(id)).toBe(false);
     expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(2);
     c.dismiss();
     expect(c.read().failure).toBeNull();
+    expect(firmwareStatus(c.read())).toMatchObject({
+      text: "Firmware Check Failed",
+      action: "check-firmware",
+    });
     const checking = c.check();
     expect(firmwareStatus(c.read())).toBeNull();
     await checking;

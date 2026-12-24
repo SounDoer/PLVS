@@ -15,18 +15,25 @@ function connection(device) {
   return { displayId: device.displayId, connectionId: device.connectionId };
 }
 
+const noError = { error: null, errorStage: null };
+
 function idle(device) {
   return {
     device,
     offer: null,
     phase: "idle",
     progress: null,
-    error: null,
+    ...noError,
     details: false,
     installed: null,
     failure: null,
     busy: false,
   };
+}
+
+// Keep the failed operation when the controller returns to idle or recovers a saved offer.
+function failureAt(errorStage, error) {
+  return { errorStage, error: String(error) };
 }
 
 /** One controller per driving Workbench. Only a local confirmation can call install. */
@@ -78,7 +85,7 @@ export function createFirmwareController(api) {
     )
       return;
     const token = ++generation;
-    publish({ phase: "download", progress: null, error: null });
+    publish({ phase: "download", progress: null, ...noError });
     try {
       await api.stageDisplayFirmware({ ...connection(device), id: offer.id, automatic: true });
       if (token !== generation) return;
@@ -86,7 +93,7 @@ export function createFirmwareController(api) {
       publish({ offer: { ...offer, ready: true }, phase: "idle", progress: null });
     } catch (error) {
       if (token !== generation) return;
-      publish({ phase: "idle", error: String(error), progress: null });
+      publish({ phase: "idle", ...failureAt("download", error), progress: null });
       if (!state.details) void refreshLocal();
     }
   }
@@ -108,7 +115,8 @@ export function createFirmwareController(api) {
           offer: current && valid(current, device) ? current : null,
         });
     } catch (error) {
-      if (generation === token) publish({ phase: "idle", error: state.error ?? String(error) });
+      if (generation === token)
+        publish({ phase: "idle", ...(!state.error && failureAt("check", error)) });
     }
   }
 
@@ -123,7 +131,7 @@ export function createFirmwareController(api) {
     )
       return false;
     const token = ++generation;
-    publish({ phase: "checking", error: null, installed: null });
+    publish({ phase: "checking", ...noError, installed: null });
     try {
       const offer = await api.checkDisplayFirmware({ ...connection(device), automatic });
       if (token !== generation) return false;
@@ -136,7 +144,7 @@ export function createFirmwareController(api) {
       return true;
     } catch (error) {
       if (token === generation) {
-        publish({ phase: "idle", error: String(error) });
+        publish({ phase: "idle", ...failureAt("check", error) });
         remind();
       }
       return false;
@@ -154,7 +162,7 @@ export function createFirmwareController(api) {
       }
     } catch (error) {
       if (generation !== token) return;
-      publish({ error: String(error) });
+      publish(failureAt("check", error));
     }
     if (preferences.autoCheck) void check(true);
     else remind();
@@ -163,7 +171,7 @@ export function createFirmwareController(api) {
   function cancel(clearCache) {
     ++generation;
     return api.cancelBackgroundFirmware(clearCache).catch((error) => {
-      if (!state.busy) publish({ error: String(error) });
+      if (!state.busy) publish(failureAt("cache", error));
     });
   }
 
@@ -238,7 +246,7 @@ export function createFirmwareController(api) {
       return;
     }
     if (state.phase === "failed")
-      publish({ details: false, offer: null, phase: "idle", error: null });
+      publish({ details: false, offer: null, phase: "idle", ...noError });
     else if (
       state.error &&
       state.phase === "idle" &&
@@ -266,7 +274,7 @@ export function createFirmwareController(api) {
     publish({
       busy: true,
       phase: offer.ready ? "install" : "download",
-      error: null,
+      ...noError,
       progress: null,
     });
     try {
@@ -281,7 +289,12 @@ export function createFirmwareController(api) {
       return true;
     } catch (error) {
       if (generation !== token) return false;
-      publish({ busy: false, phase: "failed", progress: null, error: String(error) });
+      publish({
+        busy: false,
+        phase: "failed",
+        progress: null,
+        ...failureAt(state.phase === "download" ? "download" : "install", error),
+      });
       connect(pendingDevice);
       return false;
     } finally {
@@ -291,7 +304,7 @@ export function createFirmwareController(api) {
         void cleanup.then((recorded) => {
           if (!recorded && !preferences.autoDownload) {
             void api.cancelBackgroundFirmware(true).catch((error) => {
-              if (!state.busy && !state.error) publish({ error: String(error) });
+              if (!state.busy && !state.error) publish(failureAt("cache", error));
             });
           }
         });

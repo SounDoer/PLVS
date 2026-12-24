@@ -181,6 +181,9 @@ export function UpdateDetailsContent({
       ) : null}
       {error ? (
         <p role="alert" className="mb-2 text-destructive">
+          {firmware?.errorLabel && (
+            <span className="block font-semibold">{firmware.errorLabel}</span>
+          )}
           {error}
         </p>
       ) : null}

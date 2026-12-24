@@ -1,5 +1,6 @@
 import { displayModelName } from "../hardwareDisplay/hardwareDisplay.js";
 import { targetId } from "../hardwareDisplay/firmware/controller.js";
+import { firmwareErrorLabel } from "../hardwareDisplay/firmware/useFirmwareUpdates.js";
 import { useEffect, useState } from "react";
 import { useAppLifecycle } from "../hooks/AppLifecycleContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
@@ -354,6 +355,7 @@ export function firmwareDetails(state) {
       serial: device.displayId,
       currentVersion: device.firmware,
       phase,
+      errorLabel: error ? `Firmware ${firmwareErrorLabel(target)}` : null,
     },
     currentVersion: device.firmware,
     targetVersion: offer.version,

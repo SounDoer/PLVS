@@ -6,6 +6,7 @@ import { firmwareDetails } from "./UpdateSurfaces.jsx";
 import { UpdateDialog } from "./UpdateDialog.jsx";
 import { DisplayFirmwareSettings } from "./SettingsContent.jsx";
 import {
+  cachedDisplayFirmware,
   checkDisplayFirmware,
   installDisplayFirmware,
   onDisplayFirmwareProgress,
@@ -140,6 +141,18 @@ it("checks the connected board and waits for confirmation before downloading", a
   expect(screen.getByText("Firmware 0.7.0 Installed")).toBeTruthy();
 });
 
+it("reports a cache read failure on first connection as a check failure and lets the owner retry", async () => {
+  vi.mocked(cachedDisplayFirmware).mockRejectedValueOnce(new Error("Firmware key unavailable"));
+  vi.mocked(checkDisplayFirmware).mockResolvedValueOnce({ status: "upToDate" });
+  render(<Harness />);
+  expect((await screen.findByRole("alert")).textContent).toBe("Check Failed");
+  expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
+  expect(checkDisplayFirmware).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
+  expect(await screen.findByText("Up to Date")).toBeTruthy();
+  expect(installDisplayFirmware).not.toHaveBeenCalled();
+});
+
 it("lets the owner retry a failed check and reports a desktop compatibility requirement", async () => {
   vi.mocked(checkDisplayFirmware).mockRejectedValueOnce(new Error("Release service unavailable"));
   vi.mocked(checkDisplayFirmware).mockResolvedValueOnce({
@@ -148,7 +161,7 @@ it("lets the owner retry a failed check and reports a desktop compatibility requ
   });
   render(<Harness />);
   fireEvent.click(screen.getByRole("button", { name: "Check" }));
-  expect(await screen.findByRole("alert")).toBeTruthy();
+  expect((await screen.findByRole("alert")).textContent).toBe("Check Failed");
   fireEvent.click(screen.getByRole("button", { name: "Try Again" }));
   expect(await screen.findByText("Requires PLVS 0.29.0")).toBeTruthy();
   expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
@@ -183,6 +196,7 @@ it("can check again after an available package fails to install", async () => {
   fireEvent.click(await screen.findByRole("button", { name: "View Update" }));
   fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
   expect(await screen.findByText(/Package unavailable/)).toBeTruthy();
+  expect(within(screen.getByRole("dialog")).getByText("Firmware Download Failed")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Check" }));
   expect(await screen.findByText("No Update Published")).toBeTruthy();

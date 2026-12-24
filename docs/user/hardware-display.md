@@ -240,9 +240,17 @@ attempting another write.
 - **Touch doesn’t work.** A wake tap is consumed. Try a control again with
   the screen awake. Check the edges and center. Report any offset or
   unresponsive area.
-- **Check or download fails.** Check your internet connection and free
-  space, then choose **Try Again**. For **PLVS Update Required**, update
-  the desktop app first. For **Firmware Update Required**, use **Firmware**.
+- **Firmware Check Failed.** PLVS could not check for updates or read the
+  saved update information. This can happen on connection before you start
+  an installation. Check your internet connection and choose **Try Again**
+  in Settings. For **PLVS Update Required**, update the desktop app first.
+  For **Firmware Update Required**, use **Firmware**.
+- **Firmware Download Failed.** Check your connection and free disk space.
+  Choose **Try Again** in Settings to check for an update. If a check or
+  download fails and you see **Saved Update Ready**, choose **View Update**
+  to review the saved version before deciding whether to install it.
+- **Firmware Cache Error.** PLVS could not finish managing its saved files.
+  Check available disk space and access to the PLVS data folder.
 - **Install fails or the display doesn’t return.** Keep power connected
   until PLVS reports a result. Check the same device’s version after
   reconnecting. If PLVS reports **Firmware Update Failed**, note which

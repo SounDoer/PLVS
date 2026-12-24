@@ -54,6 +54,17 @@ export function useFirmwareUpdates(status, preferences, installationSupported, e
   );
 }
 
+export function firmwareErrorLabel({ error, errorStage, offer, phase }) {
+  if (!error) return null;
+  const label = {
+    check: "Check Failed",
+    download: "Download Failed",
+    install: "Update Failed",
+    cache: "Cache Error",
+  }[errorStage ?? (phase === "failed" ? "install" : "check")];
+  return offer?.ready && phase !== "failed" ? `${label} · Saved Update Ready` : label;
+}
+
 export function firmwareSummary(state) {
   const { offer, phase, installed, error, busy, device } = state;
   const messages = {
@@ -78,31 +89,24 @@ export function firmwareSummary(state) {
     failed: Boolean(error),
     message:
       messages[phase] ??
-      (error
-        ? offer?.ready
-          ? "Check Failed · Saved Update Ready"
-          : "Update Failed"
-        : installed
-          ? `Firmware ${installed} Installed`
-          : (results[offer?.status] ?? "Not Checked")),
+      firmwareErrorLabel(state) ??
+      (installed ? `Firmware ${installed} Installed` : (results[offer?.status] ?? "Not Checked")),
   };
 }
 
 export function firmwareStatus(state) {
   if (!state.device || state.busy || state.phase === "checking" || state.failure) return null;
-  const { offer, error } = state;
-  if (error && !offer?.id)
-    return { phase: "error", text: "Firmware Update Failed", action: "check-firmware" };
+  const { offer } = state;
+  const failure = firmwareErrorLabel(state);
+  if (failure)
+    return {
+      phase: "error",
+      text: `Firmware ${failure}`,
+      action: offer?.id ? "firmware" : "check-firmware",
+    };
   if (!offer?.id) return null;
-  const phase = error
-    ? "error"
-    : state.phase === "download"
-      ? "downloading"
-      : offer.ready
-        ? "ready"
-        : "available";
+  const phase = state.phase === "download" ? "downloading" : offer.ready ? "ready" : "available";
   const text = {
-    error: "Firmware Update Failed",
     downloading: "Downloading Firmware…",
     ready: "Firmware Update Ready",
     available: "Firmware Update Available",

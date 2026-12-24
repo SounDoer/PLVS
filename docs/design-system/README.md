@@ -75,7 +75,9 @@ Use the existing Settings update row, Status item, update dialog and Dock
 accessory for Hardware Display. Keep the same release notes renderer, progress
 bar and action layout. For firmware, show the current phase above the bar.
 Use the same percentage for the text, fill and accessible value during
-download and writing. Keep restart progress indeterminate.
+download and writing. Keep restart progress indeterminate. Name the failed
+operation in Settings, Status and the dialog. Reserve **Firmware Update Failed**
+for an installation or restart failure.
 Show the display model, full USB serial, current and
 target versions and the keep-connected warning before installation. Label the
 confirmation **Install Firmware**. It acts only on that connected display.

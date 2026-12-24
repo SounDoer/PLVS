@@ -120,6 +120,11 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Downloading Firmware…      | Shows progress as PLVS downloads the firmware package                                               | 正在下载固件…      |                             |
 | Updating Firmware…         | Shows progress as PLVS writes firmware to the selected display                                      | 正在更新固件…      |                             |
 | Restarting…                | The display is restarting and PLVS is waiting to verify its version                                 | 正在重启…          |                             |
+| Firmware Check Failed      | PLVS could not check the catalog or read saved firmware information                                 | 固件检查失败       |                             |
+| Firmware Download Failed   | PLVS could not download or prepare a firmware package                                               | 固件下载失败       |                             |
+| Firmware Update Failed     | Installation or the subsequent restart check failed                                                 | 固件更新失败       |                             |
+| Firmware Cache Error       | PLVS could not finish managing saved firmware files                                                 | 固件缓存错误       |                             |
+| Saved Update Ready         | An earlier verified download remains available for review                                           | 已保存的更新已就绪 |                             |
 | PLVS Firmware Update       | Shows changes and the exact display that will receive the update                                    | PLVS 固件更新      |                             |
 | PLVS Firmware              | The software running on a supported Hardware Display                                                | PLVS 固件          | PLVS Display Firmware       |
 | Firmware                   | The Settings row for checking and installing PLVS Firmware                                          | 固件               |                             |

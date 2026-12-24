@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AppStatusPopover, AppStatusList } from "./AppStatus.jsx";
 import { buildAppStatusItems } from "../lib/appStatus.js";
 import { dockUpdateStatus } from "../dock/dockUpdateStatus.js";
+import { firmwareStatus } from "../hardwareDisplay/firmware/useFirmwareUpdates.js";
 
 describe("status details", () => {
   it("keeps configuration recovery in Status and offers restart only when available", () => {
@@ -53,6 +54,26 @@ describe("status details", () => {
     expect(screen.queryByRole("button", { name: /status:/ })).toBeNull();
   });
 
+  it.each([false, true])("offers firmware check recovery in Status (Dock=%s)", (accessory) => {
+    const onAction = vi.fn();
+    const state = { device: { displayId: "A" }, error: "Key unavailable", errorStage: "check" };
+    const items = buildAppStatusItems({ firmware: firmwareStatus(state) });
+    const view = render(<AppStatusList accessory={accessory} items={items} onAction={onAction} />);
+    expect(screen.getByText("Firmware Check Failed")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Check Again" }));
+    expect(onAction).toHaveBeenCalledExactlyOnceWith("check-firmware");
+    const saved = firmwareStatus({ ...state, offer: { id: "saved", ready: true } });
+    view.rerender(
+      <AppStatusList
+        accessory={accessory}
+        items={buildAppStatusItems({ firmware: saved })}
+        onAction={onAction}
+      />
+    );
+    expect(screen.getByText("Firmware Check Failed · Saved Update Ready")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "View Update Details" }));
+    expect(onAction).toHaveBeenLastCalledWith("firmware");
+  });
   it("opens the complete list, routes actions, and restores trigger focus on Escape", async () => {
     const onAction = vi.fn();
     const items = buildAppStatusItems({
