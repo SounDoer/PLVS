@@ -26,7 +26,10 @@ export function stageDesktopDev(destination, source = join(native, "target/relea
   checkDesktopTray(join(source, "plvs.exe"));
   mkdirSync(destination);
   for (const path of ["plvs.exe", ...tools, ...resources]) {
-    cpSync(join(source, path), join(destination, path), {
+    // Tauri marks directories with a trailing slash. On Linux cpSync can
+    // create that destination as its own parent before checking for collisions.
+    const relative = path.replace(/\/$/, "");
+    cpSync(join(source, relative), join(destination, relative), {
       recursive: true,
       force: false,
       errorOnExist: true,
