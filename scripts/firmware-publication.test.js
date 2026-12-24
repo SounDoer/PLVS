@@ -235,6 +235,16 @@ describe("publication and recovery", () => {
     s.revisions.set(rollout, Buffer.from("wrong"));
     await expect(s.run("verify-catalog", proof)).rejects.toThrow(/approved catalog/);
   });
+  it("consumes the private dispatch and binds the release text to its digest", async () => {
+    const data = sample();
+    const s = simulation(data);
+    const dispatch = { inputs: { ...s.inputs, release_id: "7" }, body: s.release.body };
+    await expect(rehearse({ ...data, dispatch })).resolves.toMatchObject({
+      publicationRequests: 1,
+    });
+    dispatch.body += "altered";
+    await expect(simulation({ ...data, dispatch }).run("publish")).rejects.toThrow(/Conflicting/);
+  });
   it("verifies the exact main CI and does not rewrite an already offered catalog", async () => {
     const s = simulation();
     const proof = await s.run("publish");

@@ -126,6 +126,8 @@ freshly built verifier.
 node scripts/firmware-rehearsal.mjs <REHEARSAL_DIRECTORY> <VERIFIER_EXECUTABLE>
 ```
 
+Pass the private rehearsal dispatch JSON as an optional third argument to validate the
+actual serialized handoff metadata and release body against the same manifest.
 This simulation interrupts public download, resumes without republishing,
 stages the signed catalog in memory and verifies simulated CI and raw delivery.
 It requires no GitHub credentials. Real App authorization, production signing

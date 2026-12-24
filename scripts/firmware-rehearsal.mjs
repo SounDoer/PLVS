@@ -40,11 +40,13 @@ export function simulation(input = sample(), verify) {
   const actor = { login: "test-app[bot]", id: 400 };
   const { version, boards, key, catalog, files, hardwareCommit, desktopCommit, manifestId } = input;
   const title = `PLVS Firmware v${version}`;
-  const notes = [
-    title,
-    hardwareCommit,
-    ...models.map((m) => `| ${m} | ${boards[m].minimumPlvs} | Passed |`),
-  ].join("\n");
+  const notes =
+    input.dispatch?.body ??
+    [
+      title,
+      hardwareCommit,
+      ...models.map((m) => `| ${m} | ${boards[m].minimumPlvs} | Passed |`),
+    ].join("\n");
   const metadata = {
     version,
     hardwareCommit,
@@ -57,8 +59,17 @@ export function simulation(input = sample(), verify) {
     images: Object.fromEntries(models.map((m) => [m, boards[m].imageSha256])),
     assets: Object.fromEntries(Object.entries(files).map(([name, bytes]) => [name, sha(bytes)])),
   };
-  const inputs = { release_id: "23", metadata: JSON.stringify(metadata), catalog };
+  const inputs = input.dispatch?.inputs ?? {
+    release_id: "23",
+    metadata: JSON.stringify(metadata),
+    catalog,
+  };
   const plan = handoff(inputs, key);
+  assert.equal(plan.manifestId, manifestId);
+  assert.equal(plan.desktopCommit, desktopCommit);
+  assert.equal(plan.hardwareCommit, hardwareCommit);
+  assert.equal(plan.version, version);
+  assert.equal(plan.catalog, catalog);
   const release = {
     id: plan.id,
     name: title,
@@ -145,8 +156,8 @@ export function simulation(input = sample(), verify) {
           content: bytes.toString("base64"),
         };
       }
-      if (path === "releases/23") return release;
-      if (path === "releases/23/assets?per_page=100") return assets;
+      if (path === `releases/${plan.id}`) return release;
+      if (path === `releases/${plan.id}/assets?per_page=100`) return assets;
       if (path === "git/ref/tags/" + plan.tag)
         return release.draft ? null : { object: { type: "commit", sha: desktopCommit } };
       if (path === `commits?sha=${flags.head}&path=firmware/catalog.json&per_page=1`)
@@ -245,7 +256,7 @@ export async function rehearse(sample, verify) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [bundle, exe] = process.argv.slice(2);
+  const [bundle, exe, dispatchFile] = process.argv.slice(2);
   assert.ok(bundle && exe, "Expected a rehearsal bundle and the local verifier executable.");
   const read = (name) => readFileSync(join(bundle, name));
   const raw = read("manifest.json"),
@@ -263,6 +274,7 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   );
   assert.equal(sha(key), manifest.publicKeyFileSha256);
   assert.equal(sha(catalog), manifest.catalogSha256);
-  const input = { ...manifest, key, catalog, files, manifestId: sha(raw) };
+  const dispatch = dispatchFile ? JSON.parse(readFileSync(dispatchFile, "utf8")) : null;
+  const input = { ...manifest, key, catalog, files, manifestId: sha(raw), dispatch };
   console.log(JSON.stringify(await rehearse(input, verifier(key, resolve(exe)))));
 }

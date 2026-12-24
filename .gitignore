@@ -43,3 +43,6 @@ soak-*.jsonl
 
 # Music sources live in the owner's audio archive (docs/marketing-screenshots.md), not in Git
 assets/marketing/audio/**/*.wav
+
+# Interrupted firmware catalog staging never contributes release inputs.
+/firmware/.plvs-staging-*/

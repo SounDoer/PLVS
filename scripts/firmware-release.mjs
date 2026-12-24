@@ -112,7 +112,7 @@ export function stageCatalog(head, bytes, base) {
       previous === base,
       "Local baseline changed. Obtain a revised signed catalog and approval."
     );
-    const scratch = mkdtempSync(join(common, "plvs-staging-"));
+    const scratch = mkdtempSync(join("firmware", ".plvs-staging-"));
     try {
       const candidate = join(scratch, "catalog.json");
       writeFileSync(candidate, bytes, { flag: "wx" });
