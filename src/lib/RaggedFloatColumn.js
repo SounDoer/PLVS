@@ -16,10 +16,11 @@ export class RaggedFloatColumn {
    * @param {number} unusableFill stored in place of a value that is not a finite number
    */
   constructor(rowCapacity, valuesPerRow = 4, unusableFill = 0) {
-    // The floor of 1 (rather than throwing on rowCapacity <= 0) exists so clone() can construct an
-    // empty column and then replace both buffers wholesale.
+    // Live loudness rows carry no waveform pairs. Keep their offsets,
+    // but reserve the File-sized value buffer only on the first nonempty row.
     this._offsets = new Uint32Array(Math.max(1, rowCapacity) + 1);
-    this._values = new Float32Array(Math.max(1, rowCapacity * valuesPerRow));
+    this._initialCapacity = Math.max(1, rowCapacity * valuesPerRow);
+    this._values = new Float32Array(0);
     this._unusableFill = unusableFill;
     this._used = 0;
     this._rows = 0;
@@ -77,7 +78,7 @@ export class RaggedFloatColumn {
    */
   _ensure(capacity) {
     if (capacity <= this._values.length) return;
-    let next = Math.max(1, this._values.length);
+    let next = this._values.length || this._initialCapacity;
     while (next < capacity) next *= 2;
     const grown = new Float32Array(next);
     grown.set(this._values.subarray(0, this._used));

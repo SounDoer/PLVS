@@ -61,11 +61,19 @@ describe("RaggedFloatColumn", () => {
     expect(column.lengthAt(1)).toBe(0);
   });
 
-  it("reports the allocated buffer size, not the used size", () => {
+  it("allocates only offsets for empty Live rows and reports full capacity after the first values", () => {
     const column = new RaggedFloatColumn(4, 2);
+    column.append([]);
+    column.append(undefined);
+    expect(column.byteLength).toBe(5 * 4);
+    const frozen = column.clone();
+    column.append([1, 2]);
+    expect(Array.from(column.at(0))).toEqual([]);
+    expect(Array.from(column.at(2))).toEqual([1, 2]);
+    expect(frozen.at(2)).toBeUndefined();
     // 4 rows * 2 values/row * 4 bytes = 32 bytes of values, plus a Uint32 offset table of 5 entries.
     expect(column.byteLength).toBe(4 * 2 * 4 + 5 * 4);
-    column.append([1, 2]);
+    column.append([3]);
     expect(column.byteLength).toBe(4 * 2 * 4 + 5 * 4);
   });
 

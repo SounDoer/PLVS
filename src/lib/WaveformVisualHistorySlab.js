@@ -16,13 +16,7 @@ const FIELDS = [
 function schema(channelCount) {
   return {
     name: "WaveformVisualHistorySlab",
-    createChunk: (sequenceStart) => {
-      const chunk = baseChunk(sequenceStart);
-      for (const field of FIELDS) {
-        chunk[field] = new Float32Array(VISUAL_HISTORY_CHUNK_ROWS * channelCount);
-      }
-      return chunk;
-    },
+    createChunk: baseChunk,
     cloneChunk: (chunk) => {
       const copy = {
         sequenceStart: chunk.sequenceStart,
@@ -31,7 +25,7 @@ function schema(channelCount) {
         timestamps: chunk.timestamps.slice(0, chunk.rowCount),
       };
       for (const field of FIELDS) {
-        copy[field] = chunk[field].slice(0, chunk.rowCount * channelCount);
+        if (chunk[field]) copy[field] = chunk[field].slice(0, chunk.rowCount * channelCount);
       }
       if (chunk.spatialBands)
         copy.spatialBands = chunk.spatialBands.slice(
@@ -45,7 +39,7 @@ function schema(channelCount) {
     ) =>
       (chunk.spatialBands?.byteLength ?? 0) +
       chunk.timestamps.byteLength +
-      FIELDS.reduce((total, field) => total + chunk[field].byteLength, 0),
+      FIELDS.reduce((total, field) => total + (chunk[field]?.byteLength ?? 0), 0),
   };
 }
 
@@ -57,7 +51,8 @@ function rowFrom(chunk, row, channelCount) {
   const first = row * channelCount;
   const last = first + channelCount;
   const result = { timestampMs: chunk.timestamps[row] };
-  for (const field of FIELDS) result[field] = chunk[field].subarray(first, last);
+  for (const field of FIELDS)
+    result[field] = chunk[field]?.subarray(first, last) ?? new Float32Array(channelCount);
   const spatialOffset = first * SPATIAL_BAND_COUNT;
   if (chunk.spatialBands?.[spatialOffset]) {
     result.spatialBands = chunk.spatialBands.subarray(spatialOffset, last * SPATIAL_BAND_COUNT);
@@ -96,8 +91,12 @@ export class WaveformVisualHistorySlab extends ChunkedHistorySlab {
       }
       for (const field of FIELDS) {
         const source = value?.[field];
+        // Live extrema travel in waveform blocks. Missing columns read as
+        // zeros until a row actually supplies data for this chunk.
+        if (!source?.length) continue;
+        chunk[field] ??= new Float32Array(VISUAL_HISTORY_CHUNK_ROWS * this._channelCount);
         for (let channel = 0; channel < this._channelCount; channel += 1) {
-          chunk[field][first + channel] = Number.isFinite(source?.[channel]) ? source[channel] : 0;
+          chunk[field][first + channel] = Number.isFinite(source[channel]) ? source[channel] : 0;
         }
       }
     });

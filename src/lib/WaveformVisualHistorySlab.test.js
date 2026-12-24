@@ -14,6 +14,18 @@ function row(value, timestampMs = value) {
 }
 
 describe("WaveformVisualHistorySlab", () => {
+  it("keeps absent Live columns implicit across snapshots and later populated rows", () => {
+    const slab = new WaveformVisualHistorySlab(1024, 2);
+    slab.push({ timestampMs: 40, waveformMin: [], dominantFrequencyHz: [120, 200] });
+    const frozen = slab.freeze();
+    expect(frozen.storageStats().copiedTailBytes).toBe(8 + 2 * 4);
+    slab.push(row(2, 80));
+    expect(Array.from(slab.rowAt(0).waveformMin)).toEqual([0, 0]);
+    expect(Array.from(slab.rowAt(1).waveformMin)).toEqual([-2, -1]);
+    expect(Array.from(frozen.rowAt(0).waveformMin)).toEqual([0, 0]);
+    expect(Array.from(frozen.rowAt(0).dominantFrequencyHz)).toEqual([120, 200]);
+  });
+
   it("stores fixed-width waveform metrics in columnar Float32 chunks", () => {
     const slab = new WaveformVisualHistorySlab(4, 2);
     slab.push(row(1, 1000));
