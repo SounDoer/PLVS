@@ -149,7 +149,9 @@ export function simulation(input = sample(), verify) {
       if (path === "releases/23/assets?per_page=100") return assets;
       if (path === "git/ref/tags/" + plan.tag)
         return release.draft ? null : { object: { type: "commit", sha: desktopCommit } };
-      if (path === "commits/" + flags.head)
+      if (path === `commits?sha=${flags.head}&path=firmware/catalog.json&per_page=1`)
+        return [{ sha: flags.rollout }];
+      if (path === "commits/" + flags.rollout)
         return {
           parents: [{ sha: desktopCommit }],
           files: [{ filename: "firmware/catalog.json", status: "added" }],
@@ -203,6 +205,7 @@ export function simulation(input = sample(), verify) {
   function commit() {
     assert.ok(flags.staged);
     flags.head = "c".repeat(40);
+    flags.rollout = flags.head;
     revisions.set(flags.head, flags.staged);
   }
   return {

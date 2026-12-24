@@ -1,9 +1,11 @@
 import { Buffer } from "node:buffer";
-import { readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import { authorize, github, handoff, models, repository, sha } from "./firmware-publication.mjs";
-import { validateRun } from "./firmware-release.mjs";
+import { validateRun, withCatalogLock } from "./firmware-release.mjs";
 import { rehearse, sample, simulation } from "./firmware-rehearsal.mjs";
 
 const actor = { type: "Bot", id: 45, login: "release-app[bot]" };
@@ -206,6 +208,32 @@ describe("publication and recovery", () => {
       expect(s.flags.staged).toBeUndefined();
     }
     expect(s.flags.patches).toBe(1);
+  });
+  it("serializes local writers and recovers after an interrupted write", () => {
+    const dir = mkdtempSync(join(tmpdir(), "plvs-lock-"));
+    try {
+      expect(() =>
+        withCatalogLock(dir, () => {
+          expect(() => withCatalogLock(dir, () => 0)).toThrow(/locked/);
+          throw new Error("interrupted");
+        })
+      ).toThrow("interrupted");
+      expect(withCatalogLock(dir, () => 1)).toBe(1);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+  it("checks the exact rollout after unrelated commits land on main", async () => {
+    const s = simulation();
+    const proof = await s.run("publish");
+    await s.run("stage-catalog", proof);
+    s.commit();
+    const rollout = s.flags.head;
+    s.flags.head = "d".repeat(40);
+    s.revisions.set(s.flags.head, s.flags.staged);
+    expect((await s.run("verify-catalog", proof)).rollout).toBe(rollout);
+    s.revisions.set(rollout, Buffer.from("wrong"));
+    await expect(s.run("verify-catalog", proof)).rejects.toThrow(/approved catalog/);
   });
   it("verifies the exact main CI and does not rewrite an already offered catalog", async () => {
     const s = simulation();

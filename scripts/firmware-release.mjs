@@ -9,6 +9,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -87,11 +88,21 @@ function cleanMain(head) {
   );
 }
 
-export function stageCatalog(head, bytes, base) {
-  const lock = join(git("rev-parse", "--git-common-dir"), "plvs-catalog.lock");
-  mkdirSync(lock);
-  const candidate = join(lock, "catalog.json");
+// The OS releases SQLite's exclusive transaction even when the writer is killed.
+// Keep the shared file in place to prevent a second writer locking a different inode.
+export function withCatalogLock(common, write) {
+  const lock = new DatabaseSync(join(common, "plvs-catalog.sqlite"));
   try {
+    lock.exec("BEGIN EXCLUSIVE");
+    return write();
+  } finally {
+    lock.close();
+  }
+}
+
+export function stageCatalog(head, bytes, base) {
+  const common = git("rev-parse", "--git-common-dir");
+  return withCatalogLock(common, () => {
     cleanMain(head);
     check(lstatSync("firmware").isDirectory(), "Expected the firmware directory.");
     const previous = existsSync(catalogPath)
@@ -101,11 +112,15 @@ export function stageCatalog(head, bytes, base) {
       previous === base,
       "Local baseline changed. Obtain a revised signed catalog and approval."
     );
-    writeFileSync(candidate, bytes, { flag: "wx" });
-    renameSync(candidate, catalogPath);
-  } finally {
-    rmSync(lock, { recursive: true, force: true });
-  }
+    const scratch = mkdtempSync(join(common, "plvs-staging-"));
+    try {
+      const candidate = join(scratch, "catalog.json");
+      writeFileSync(candidate, bytes, { flag: "wx" });
+      renameSync(candidate, catalogPath);
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
 }
 
 export function validateRun(run, id, env) {

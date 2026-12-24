@@ -419,9 +419,15 @@ export async function execute({ repo, plan, head, actor, verify, operation, proo
     (!state.draft && offered) || (!landed && base.hash === plan.baseCatalogSha256),
     "Missing or changed catalog baseline."
   );
-  let prior;
+  let prior, rollout;
   if (landed) {
-    const change = await repo.read(`commits/${head}`);
+    const history = await repo.read(`commits?sha=${head}&path=${catalogPath}&per_page=1`);
+    rollout = history[0]?.sha;
+    check(
+      commit.test(rollout) && (await baseline(repo, rollout)).hash === plan.catalogSha256,
+      "No approved catalog commit on main."
+    );
+    const change = await repo.read(`commits/${rollout}`);
     check(
       change.parents.length === 1 &&
         change.files.length === 1 &&
@@ -463,7 +469,7 @@ export async function execute({ repo, plan, head, actor, verify, operation, proo
       isDeepStrictEqual(proof.verification, verification),
       "Published verifier evidence changed."
     );
-  const catalogCI = landed ? await verifyCI(repo, head) : undefined;
+  const catalogCI = landed ? await verifyCI(repo, rollout) : undefined;
   if (landed)
     check(
       sha(await repo.served()) === plan.catalogSha256,
@@ -477,6 +483,7 @@ export async function execute({ repo, plan, head, actor, verify, operation, proo
     head,
     latest,
     sourceCI,
+    rollout,
     catalogCI,
     verification,
     offered,

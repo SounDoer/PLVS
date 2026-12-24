@@ -98,7 +98,7 @@ Use the same ID in both commands.
    force-push, merge catalog text manually or reformat signed bytes. If the base
    digest changed, rebuild the board map against the verified base, sign again
    privately and obtain approval for the revised rollout.
-3. At the pushed catalog commit after successful CI, run
+3. After successful CI on the catalog commit, update your clean main and run
    `node scripts/firmware-release.mjs verify-catalog <PUBLIC_RUN_ID>`. It also
    verifies the parent baseline, the exact pushed commit's CI and the fixed
    [raw catalog URL](https://raw.githubusercontent.com/SounDoer/PLVS/main/firmware/catalog.json).
