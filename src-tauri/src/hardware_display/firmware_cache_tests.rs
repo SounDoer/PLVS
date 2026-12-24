@@ -606,7 +606,10 @@ async fn failed_atomic_publication_leaves_verified_packages_usable_and_can_be_re
   cache.stage(&feed, &first, bytes(MODELS[0]), false).unwrap();
   let target = cache.path(MODELS[1]).unwrap();
   fs::create_dir(&target).unwrap();
-  assert!(cache.stage(&feed, &next, bytes(MODELS[1]), true).is_err());
+  assert!(matches!(
+    cache.stage(&feed, &next, bytes(MODELS[1]), true),
+    Err(InstallFailure::Cache(_))
+  ));
   assert!(cache.load(&feed, &first).unwrap().is_some());
   assert!(!fs::read_dir(&cache.root).unwrap().any(|entry| {
     entry
@@ -619,4 +622,69 @@ async fn failed_atomic_publication_leaves_verified_packages_usable_and_can_be_re
   cache.stage(&feed, &next, bytes(MODELS[1]), true).unwrap();
   assert!(cache.load(&feed, &next).unwrap().is_some());
   assert!(cache.load(&feed, &first).unwrap().is_some());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn locked_file_preserves_the_previous_offline_package_for_the_same_model_after_restart() {
+  use std::os::windows::fs::OpenOptionsExt;
+  use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ;
+
+  let (data, feed) = replacement();
+  let model = MODELS[0];
+  let identity = tempdir().unwrap();
+  let cache = Cache::acquire(identity.path()).await.unwrap();
+  let key = receipt(model, "device", "0.6.0");
+  let ledger = cache
+    .refresh(&feed, key.clone(), Some(signed(&data, "old")))
+    .unwrap();
+  let old = candidate(&feed, &ledger, model);
+  cache
+    .stage(&feed, &old, signed(&data, "oldPackage"), false)
+    .unwrap();
+  let path = cache.path(model).unwrap();
+  let original = fs::read(&path).unwrap();
+  let ledger = cache
+    .refresh(&feed, key, Some(signed(&data, "new")))
+    .unwrap();
+  let next = candidate(&feed, &ledger, model);
+
+  // Another reader allows reads but denies replacement of this model's file.
+  let reader = OpenOptions::new()
+    .read(true)
+    .share_mode(FILE_SHARE_READ)
+    .open(&path)
+    .unwrap();
+  assert!(matches!(
+    cache.stage(&feed, &next, signed(&data, "newPackage"), true),
+    Err(InstallFailure::Cache(_))
+  ));
+  assert_eq!(fs::read(&path).unwrap(), original);
+  drop(reader);
+  drop(cache);
+
+  let cache = Cache::acquire(identity.path()).await.unwrap();
+  cache.clear_automatic().unwrap();
+  assert_eq!(fs::read(&path).unwrap(), original);
+  let ledger = cache.ledger().unwrap();
+  let (offer, previous) = cache
+    .resolve(&ledger, &feed, model, "0.6.0", 8, Lookup::Cached)
+    .unwrap();
+  assert!(matches!(offer, Offer::Available { ready: true, .. }));
+  let previous = previous.unwrap();
+  assert_eq!(previous.id(), old.id());
+  assert_eq!(
+    cache.load(&feed, &previous).unwrap().unwrap().version,
+    "0.7.0"
+  );
+
+  let (_, retry) = cache
+    .resolve(&ledger, &feed, model, "0.6.0", 8, Lookup::Latest)
+    .unwrap();
+  let next = retry.unwrap();
+  cache
+    .stage(&feed, &next, signed(&data, "newPackage"), true)
+    .unwrap();
+  assert_eq!(cache.load(&feed, &next).unwrap().unwrap().version, "0.8.0");
+  assert!(cache.load(&feed, &previous).unwrap().is_none());
 }
