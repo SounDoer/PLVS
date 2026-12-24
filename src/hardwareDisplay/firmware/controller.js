@@ -89,6 +89,7 @@ export function createFirmwareController(api) {
       // A visible confirmation must never silently switch to another target.
       let saved;
       if (!state.details) {
+        publish({ phase: "checking", progress: null });
         try {
           saved = await api.cachedDisplayFirmware(connection(device));
         } catch {
@@ -191,12 +192,30 @@ export function createFirmwareController(api) {
         void api.cancelBackgroundFirmware(true).catch(() => {});
         return;
       }
-      void cancel(true);
+      const { device, offer } = state;
+      const cleared = cancel(true);
+      const token = generation;
+      // Cleanup can revoke a retained package. Re-resolve against the signed local
+      // catalog before showing another action. Never perform a network check here.
+      const refresh = device && offer?.id;
       publish({
-        phase: "idle",
+        phase: refresh ? "checking" : "idle",
         progress: null,
-        offer: state.offer?.ready ? { ...state.offer, ready: false } : state.offer,
+        details: false,
+        offer: null,
       });
+      if (refresh)
+        void cleared.then(async () => {
+          if (generation !== token) return;
+          try {
+            const current = await api.cachedDisplayFirmware(connection(device));
+            if (generation === token)
+              publish({ phase: "idle", offer: valid(current, device) ? current : null });
+          } catch (error) {
+            if (generation === token) publish({ phase: "idle", error: String(error) });
+          }
+        });
+      return;
     }
     if (!old.autoCheck && preferences.autoCheck) void check(true);
     else if (!old.autoDownload && preferences.autoDownload) void stage();

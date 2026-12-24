@@ -61,7 +61,10 @@ describe("driving Workbench firmware updates", () => {
     expect(c.read().offer.ready).toBe(true);
     expect(c.read().details).toBe(false);
     expect(api.installDisplayFirmware).not.toHaveBeenCalled();
+    api.cachedDisplayFirmware.mockResolvedValueOnce(offer);
     c.configure({ ...auto, autoCheck: false }, true);
+    expect(c.request(details)).toBe(false);
+    await settle();
     expect(api.cancelBackgroundFirmware).toHaveBeenCalledWith(true);
     expect(c.read().offer.ready).toBe(false);
     c.connect(null);
@@ -146,6 +149,30 @@ describe("driving Workbench firmware updates", () => {
       expect(api.installDisplayFirmware).not.toHaveBeenCalled();
     }
   );
+  it("suspends actions during offline fallback and revokes the retained offer after preference cleanup", async () => {
+    const { api, controller: c } = setup();
+    const pending = deferred();
+    const saved = { ...offer, id: "older", version: "0.1.1", ready: true };
+    api.cachedDisplayFirmware
+      .mockResolvedValueOnce(saved)
+      .mockImplementationOnce(() => pending.promise)
+      .mockResolvedValueOnce(offer);
+    api.stageDisplayFirmware.mockRejectedValueOnce(new Error("offline"));
+    c.configure(auto, true);
+    c.connect(device);
+    await settle();
+    expect(c.request(details)).toBe(false);
+    expect(firmwareStatus(c.read())).toBeNull();
+    pending.resolve(saved);
+    await settle();
+    expect(c.read().offer).toEqual(saved);
+    c.configure({ ...auto, autoDownload: false }, true);
+    expect(c.read().offer).toBeNull();
+    await settle();
+    expect(c.request({ ...details, id: saved.id })).toBe(false);
+    expect(c.read().offer).toEqual(offer);
+    expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
+  });
   it("never redirects a confirmed install on disconnect or cancels it when preferences change", async () => {
     const { api, controller: c } = setup();
     const pending = deferred();
