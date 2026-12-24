@@ -89,7 +89,16 @@ impl Drop for FirmwareLease {
   }
 }
 
-pub(crate) fn idle_guard(identity: &Path) -> Result<FirmwareLease, String> {
+// Desktop updates and display selection must be able to exclude firmware installs
+// even if the optional package cache cannot be created or written.
+pub(crate) fn idle_guard(identity: &Path) -> Result<File, String> {
+  let runtime = identity.join("runtime");
+  fs::create_dir_all(&runtime).map_err(problem)?;
+  lock(&runtime.join("firmware-install.lock"))?.ok_or_else(|| BUSY.to_owned())
+}
+
+// Only an actual firmware install needs to reserve cached bytes against cleanup.
+pub(super) fn reserve_install(identity: &Path) -> Result<FirmwareLease, String> {
   let root = private_directory(identity)?;
   let file = lock(&root.join("install.lock"))?.ok_or_else(|| BUSY.to_owned())?;
   Ok(FirmwareLease {

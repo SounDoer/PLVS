@@ -188,7 +188,7 @@ async fn failed_replacement_keeps_verified_bytes_and_clearing_preserves_manual_d
   assert!(!root.join("firmware").join(CLEAR_REQUEST).exists());
   let abandoned = root.join("firmware/.partial-abandoned");
   fs::write(&abandoned, b"partial bytes").unwrap();
-  let busy = idle_guard(root).unwrap();
+  let busy = reserve_install(root).unwrap();
   recover_at_startup(&open()).unwrap();
   assert!(automatic_file.exists());
   assert!(abandoned.exists());
@@ -514,7 +514,7 @@ async fn cleanup_preserves_manual_packages_and_waits_for_both_leases() {
       .unwrap();
     let automatic_path = before.path(MODELS[0]).unwrap();
     let marker = before.root.join(CLEAR_REQUEST);
-    let reservation = idle_guard(root).unwrap();
+    let reservation = reserve_install(root).unwrap();
     // A second Workbench disables automatic updates even before the install can
     // take the staging lock. No timeout is involved in recording that request.
     Cache::request_cleanup(root).unwrap();

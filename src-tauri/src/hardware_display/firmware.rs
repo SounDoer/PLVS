@@ -12,7 +12,9 @@ use plvs_firmware_verifier::{firmware_key, Package};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::diagnostics::{Attempt, Trigger};
-use super::firmware_cache::{idle_guard, receipt, Cache, FirmwareLease, Lookup, BUSY};
+use super::firmware_cache::{
+  idle_guard, receipt, reserve_install, Cache, FirmwareLease, Lookup, BUSY,
+};
 use super::firmware_catalog::{Candidate, Feed, Offer};
 use super::link::{Command, LinkEvent};
 use super::message::{int_map, Hello};
@@ -556,10 +558,12 @@ pub fn hardware_display_firmware_busy(
 }
 
 // Holding the runtime admission lease prevents a concurrent coordinated desktop restart.
-// The second lock excludes display selection changes made by any peer Workbench.
+// The identity-wide display lock excludes desktop installs and peer selection changes.
+// Reserve the package cache separately so cleanup cannot discard confirmed bytes.
 struct Reservation {
   active: Arc<AtomicBool>,
   _operation: std::fs::File,
+  _idle: std::fs::File,
   display: FirmwareLease,
 }
 
@@ -567,7 +571,8 @@ impl Reservation {
   fn acquire(state: &HardwareDisplayState, root: &std::path::Path) -> Result<Self, String> {
     let operation = RuntimeOperationCoordinator::try_launch_admission(root)?
       .ok_or("A desktop operation is already in progress.")?;
-    let display = idle_guard(root)?;
+    let idle = idle_guard(root)?;
+    let display = reserve_install(root)?;
     let _running = state.running.lock().map_err(|e| e.to_string())?;
     state.ensure_idle()?;
     state.firmware_update.store(true, Ordering::Release);
@@ -575,6 +580,7 @@ impl Reservation {
       active: state.firmware_update.clone(),
       display,
       _operation: operation,
+      _idle: idle,
     })
   }
 }
@@ -800,6 +806,29 @@ mod tests {
       .unwrap();
     assert!(Reservation::acquire(&peer, root.path()).is_err());
     assert!(idle_guard(root.path()).is_ok());
+  }
+
+  #[test]
+  fn desktop_install_stays_available_when_firmware_storage_is_unusable() {
+    let identity = tempfile::tempdir().unwrap();
+    let root = identity.path();
+    let state = HardwareDisplayState::default();
+    let cache = root.join("firmware");
+    // A regular file reliably prevents opening the cache on every platform.
+    std::fs::write(&cache, b"unavailable").unwrap();
+    let desktop = idle_guard(root).unwrap();
+    assert_eq!(idle_guard(root).unwrap_err(), BUSY);
+    drop(desktop);
+    assert!(Reservation::acquire(&state, root).is_err());
+    assert!(state.ensure_idle().is_ok());
+    assert_eq!(std::fs::read(&cache).unwrap(), b"unavailable");
+    let desktop = idle_guard(root).unwrap();
+    std::fs::remove_file(&cache).unwrap();
+    // Once storage recovers, an active desktop installation still excludes firmware.
+    assert!(Reservation::acquire(&state, root).is_err());
+    drop(desktop);
+    let _install = Reservation::acquire(&state, root).unwrap();
+    assert_eq!(idle_guard(root).unwrap_err(), BUSY);
   }
 
   fn test_hello() -> Hello {
