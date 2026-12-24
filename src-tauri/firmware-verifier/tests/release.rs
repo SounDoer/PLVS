@@ -10,7 +10,12 @@ use tempfile::tempdir;
 
 fn initial(app: &[u8]) -> Vec<u8> {
   let mut bytes = vec![0xff; 0x20000];
-  bytes[0x2000..0x2018].copy_from_slice(&app[..24]);
+  use base64::{engine::general_purpose::STANDARD, Engine};
+  let data: Value = serde_json::from_str(include_str!("fixtures/release.json")).unwrap();
+  let boot = STANDARD
+    .decode(data["bootloader"].as_str().unwrap())
+    .unwrap();
+  bytes[0x2000..0x2000 + boot.len()].copy_from_slice(&boot);
   for (entry, (kind, subtype, offset, size)) in bytes[0x9000..0xa000]
     .as_chunks_mut::<32>()
     .0

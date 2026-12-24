@@ -265,7 +265,10 @@ impl Package {
     let image = STANDARD.decode(payload.image).map_err(|e| e.to_string())?;
     if image.len() > MAX_IMAGE_BYTES
       || !valid_application(&image, &payload.version)
-      || !contains(&image, &format!("{}\0", payload.model))
+      || MODELS
+        .iter()
+        .any(|model| contains(&image, &format!("{model}\0")) != (*model == payload.model))
+      || !contains(&image[112..], &format!("{}\0", payload.version))
       || contains(&image, "PERF n=")
     {
       return Err("The package does not contain a matching ESP32-P4 application.".into());
@@ -283,14 +286,57 @@ fn contains(bytes: &[u8], text: &str) -> bool {
   bytes.windows(text.len()).any(|w| w == text.as_bytes())
 }
 
-pub fn p4_header(image: &[u8]) -> bool {
-  image.len() >= 24 && image[0] == 0xe9 && image[12..14] == 18u16.to_le_bytes()
+// Bootloaders can end before the partition table. Their trailing erased bytes must
+// not conceal a second image or any other content.
+pub fn valid_bootloader(region: &[u8]) -> bool {
+  valid_image(region, true)
 }
 
-// ESP-IDF stores the application descriptor at the start of the first segment.
-// Check the declared version, project and appended SHA-256 independently of the envelope.
+fn valid_image(image: &[u8], boot: bool) -> bool {
+  if image.len() < 24
+    || image[0] != 0xe9
+    || image[12..14] != 18u16.to_le_bytes()
+    || image[23] != 1
+    || !(1..=16).contains(&image[1])
+  {
+    return false;
+  }
+  let entry = u32::from_le_bytes(image[4..8].try_into().unwrap());
+  let mut executable = false;
+  let mut checksum = 0xef;
+  let mut offset = 24;
+  for _ in 0..image[1] {
+    let Some(header) = image.get(offset..offset + 8) else {
+      return false;
+    };
+    let address = u32::from_le_bytes(header[..4].try_into().unwrap());
+    let size = u32::from_le_bytes(header[4..8].try_into().unwrap());
+    executable |= entry >= address && entry - address < size;
+    offset += 8;
+    if size as usize > image.len() - offset {
+      return false;
+    }
+    let end = offset + size as usize;
+    for byte in &image[offset..end] {
+      checksum ^= *byte;
+    }
+    offset = end;
+  }
+  let digest = (offset / 16 + 1) * 16;
+  let Some(padding) = image.get(digest + 32..) else {
+    return false;
+  };
+  image[digest - 1] == checksum
+    && hash(&image[..digest]) == image[digest..digest + 32]
+    && if boot {
+      executable && padding.iter().all(|&b| b == 0xff)
+    } else {
+      padding.is_empty()
+    }
+}
+
 fn valid_application(image: &[u8], version: &str) -> bool {
-  if image.len() < 32 + 256 + 32 || !p4_header(image) || image[23] != 1 {
+  if image.len() < 32 + 256 + 32 || !valid_image(image, false) {
     return false;
   }
   let field_matches = |field: &[u8], value: &str| {
@@ -298,11 +344,9 @@ fn valid_application(image: &[u8], version: &str) -> bool {
       .split_at_checked(value.len())
       .is_some_and(|(prefix, tail)| prefix == value.as_bytes() && tail.first() == Some(&0))
   };
-  let (contents, digest) = image.split_at(image.len() - 32);
   image[32..36] == 0xabcd5432u32.to_le_bytes()
     && field_matches(&image[48..80], version)
     && field_matches(&image[80..112], "plvs_display_p4")
-    && hash(contents) == digest
 }
 
 #[cfg(test)]

@@ -8,8 +8,8 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use plvs_firmware_verifier::{
-  firmware_key, hash, p4_header, verify_detached, Catalog, Channel, Package, MAX_CATALOG_BYTES,
-  MAX_IMAGE_BYTES, MAX_PACKAGE_BYTES, MODELS,
+  firmware_key, hash, valid_bootloader, verify_detached, Catalog, Channel, Package,
+  MAX_CATALOG_BYTES, MAX_IMAGE_BYTES, MAX_PACKAGE_BYTES, MODELS,
 };
 use semver::Version;
 use serde_json::{json, Value};
@@ -144,7 +144,7 @@ fn checksums(bytes: &[u8]) -> Result<BTreeMap<&str, &str>, String> {
 fn verify_initial(initial: &[u8], package: &Package) -> Result<(), String> {
   if initial.len() != APP + package.image.len()
     || !initial[..0x2000].iter().all(|&b| b == 0xff)
-    || !p4_header(&initial[0x2000..0x9000])
+    || !valid_bootloader(&initial[0x2000..0x9000])
     || !initial[0x12000..0x14000].iter().all(|&b| b == 0xff)
   {
     return Err("Invalid initial image layout, bootloader or OTA metadata.".into());
@@ -288,8 +288,12 @@ mod tests {
   #[test]
   fn checks_the_initial_application_offset_and_exact_bytes_even_after_signing() {
     let mut initial = vec![0xff; APP + 256];
-    initial[0x2000] = 0xe9;
-    initial[0x200c..0x200e].copy_from_slice(&18u16.to_le_bytes());
+    use base64::{engine::general_purpose::STANDARD, Engine};
+    let data: Value = serde_json::from_str(include_str!("../tests/fixtures/release.json")).unwrap();
+    let boot = STANDARD
+      .decode(data["bootloader"].as_str().unwrap())
+      .unwrap();
+    initial[0x2000..0x2000 + boot.len()].copy_from_slice(&boot);
     for (index, (kind, subtype, offset, size)) in [
       (1, 0, 0x12000u32, 0x2000u32),
       (0, 16, 0x20000, 0x400000),
@@ -311,11 +315,27 @@ mod tests {
       image,
     };
     verify_initial(&initial, &package).unwrap();
-    for index in [0x2000, 0x200c, 0x9024, 0x12000, APP, APP + 255] {
+    for index in [
+      0x2000,
+      0x2001,
+      0x200c,
+      0x201c,
+      0x2020,
+      0x203f,
+      0x2040,
+      0x2060,
+      0x9024,
+      0x12000,
+      APP,
+      APP + 255,
+    ] {
       initial[index] ^= 1;
       assert!(verify_initial(&initial, &package).is_err());
       initial[index] ^= 1;
     }
+    let mut truncated = initial.clone();
+    truncated[0x2018..0x9000].fill(0xff);
+    assert!(verify_initial(&truncated, &package).is_err());
     package.digest[0] ^= 1;
     assert!(verify_initial(&initial, &package).is_err());
     assert!(verify_initial(&initial[..APP], &package).is_err());

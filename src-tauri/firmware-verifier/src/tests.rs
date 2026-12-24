@@ -158,17 +158,22 @@ fn image_must_be_the_expected_application_with_an_intact_appended_hash() {
     Package::parse(&payload.to_string(), Channel::Stable).is_ok()
   };
   let with_digest = |mut bytes: Vec<u8>| {
+    let last = bytes.len() - 1;
+    bytes[last] = bytes[32..last].iter().fold(0xef, |sum, byte| sum ^ byte);
     let digest = hash(&bytes);
     bytes.extend_from_slice(&digest);
     bytes
   };
   let contents = &image[..image.len() - 32];
   assert!(accepts(&image));
-  for index in [0, 12, 23, 32, 48, 80, 320] {
+  for index in [0, 1, 12, 23, 32, 48, 80, 320] {
     let mut bad = contents.to_vec();
     bad[index] ^= 1;
     assert!(!accepts(&with_digest(bad)));
   }
+  let mut ambiguous = contents.to_vec();
+  ambiguous[399..399 + GUITION_10.len()].copy_from_slice(GUITION_10.as_bytes());
+  assert!(!accepts(&with_digest(ambiguous)));
   let mut altered = image.clone();
   altered[255] ^= 1;
   assert!(!accepts(&altered));
@@ -178,6 +183,7 @@ fn image_must_be_the_expected_application_with_an_intact_appended_hash() {
   assert!(!accepts(&merged));
   let mut max = contents.to_vec();
   max.resize(MAX_IMAGE_BYTES - 32, 0);
+  max[28..32].copy_from_slice(&((MAX_IMAGE_BYTES - 80) as u32).to_le_bytes());
   assert!(accepts(&with_digest(max.clone())));
   max.push(0);
   assert!(!accepts(&with_digest(max)));
