@@ -3,6 +3,7 @@ import { open, mkdtemp, rm, writeFile } from "node:fs/promises";
 import process from "node:process";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { checkDesktopTray } from "./stage-desktop-dev.mjs";
 
 import {
   CAPTURE_DEVICE,
@@ -238,6 +239,7 @@ function assertLinuxPerformanceIsolation(executable) {
 }
 
 export async function launchDesktopPerfRig(options) {
+  if (process.platform === "win32") checkDesktopTray(options.exe);
   if (process.platform === "darwin") assertMacPerformanceIsolation(options.exe);
   if (process.platform === "linux") assertLinuxPerformanceIsolation(options.exe);
   const userDataFolder = await mkdtemp(join(tmpdir(), "plvs-desktop-perf-"));

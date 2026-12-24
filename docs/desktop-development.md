@@ -8,6 +8,14 @@ capture, and Ubuntu Preview packaging. Environment setup and everyday commands r
 
 ### Observe a running Windows dev app
 
+For a temporary Windows copy, build with `npm run desktop:dev-optimized -- --no-bundle`.
+Create a fresh run directory and run `node scripts/stage-desktop-dev.mjs stage <run>/bin`.
+This copies the executable, sidecars and configured resources from `src-tauri/target/release`.
+Run `node scripts/stage-desktop-dev.mjs check <run>/bin` to verify both tray icons before
+launch. A missing icon can leave the app running without a tray entry. The Windows desktop
+performance rig checks the icons before starting a player. Confirm the dev identity and
+the actual tray separately. A resource check cannot establish either.
+
 Run `npm run monitor:desktop` from the checkout with the dev CLI built and Agent Control
 enabled. It observes a running dev app in the default Windows profile for 12 hours at
 10-second intervals. With multiple instances, pass `-- --instance <id>`. For a short
