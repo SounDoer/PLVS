@@ -103,6 +103,7 @@ export function compareBaseline(cases, run, previous) {
   const totals = summarize(cases, previous.rows);
   if (
     previous.status !== "pass" ||
+    typeof previous.dirty !== "boolean" ||
     totals.fail ||
     totals.blocked ||
     !totals.pass ||

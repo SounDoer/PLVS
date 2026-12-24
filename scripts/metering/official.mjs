@@ -35,6 +35,12 @@ export function analyze(harness, path, decoderDir, run = spawnSync) {
     throw new Error(
       `Unexpected decoded duration ${summary.durationMs} ms, expected ${source.durationMs} ms`
     );
+  if (
+    !Number.isSafeInteger(source.selectedTrack.channels) ||
+    source.selectedTrack.channels !== summary.channelPeaks.length ||
+    (summary.channelCount !== undefined && summary.channelCount !== summary.channelPeaks.length)
+  )
+    throw new Error("Incomplete channel peaks for decoded track");
   const active = summary.channelPeaks.filter((peak) => Number.isFinite(peak.samplePeakMaxDb));
   const { sampleRateHz, channels, channelLayout, sampleFormat, bitsPerSample } =
     source.selectedTrack;

@@ -71,6 +71,9 @@ describe("baseline compatibility", () => {
     expect(result.changes[0].delta).toBeCloseTo(0.1, 10);
     expect(current.rows[0].status).toBe("pass");
     expect(compareBaseline([tp], current, current).changes).toEqual([]);
+    expect(() => compareBaseline([tp], current, { ...baseline, dirty: undefined })).toThrow(
+      /complete/
+    );
   });
   it("refuses incompatible runs, incorrect totals and edited limits", () => {
     expect(() => compareBaseline([tp], baseline, { ...baseline, platform: "linux-x64" })).toThrow(

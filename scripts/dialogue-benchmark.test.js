@@ -92,6 +92,45 @@ describe("dialogue benchmark report", () => {
     ).toThrow(/Missing/);
   });
 
+  it("requires the entire valid interval, including readiness exclusions", () => {
+    const cases = ["a", "b", "c", "d"].map((id) => ({
+      id,
+      durationMs: 16000,
+      validSpansMs: [[0, 16000]],
+    }));
+    const corpus = { corpusId: "fixture", manifestSha256: "abc", cases };
+    const engines = [{ id: "one" }, { id: "two" }];
+    const runs = engines.flatMap(({ id: engine }) =>
+      [
+        "average-all-channels-v1",
+        "non-lfe-energy-weighted-v1",
+        "independent-non-lfe-max-v1",
+        "center-priority-fallback-v1",
+      ].flatMap((fusion) =>
+        cases.map(({ id: caseId }) => ({
+          engine,
+          fusion,
+          caseId,
+          audioDurationMs: 16000,
+          evaluatedDurationMs: 15900,
+          readinessExcludedMs: 100,
+          confusion: {
+            truePositiveBlocks: 20,
+            trueNegativeBlocks: 139,
+            falsePositiveBlocks: 0,
+            falseNegativeBlocks: 0,
+          },
+        }))
+      )
+    );
+    const check = () => verifyDisjointRuns(corpus, { ...report, engines, runs });
+    expect(check).not.toThrow();
+    runs[0].confusion.trueNegativeBlocks = 138;
+    expect(check).toThrow(/Incomplete/);
+    runs[0].evaluatedDurationMs = 15800;
+    expect(check).toThrow(/Incomplete/);
+  });
+
   it("renders the reproducibility identity and compact comparison table", () => {
     const summary = renderDialogueBenchmarkSummary(report);
     expect(summary).toContain("Corpus: `fixture`");

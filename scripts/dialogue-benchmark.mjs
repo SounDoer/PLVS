@@ -165,6 +165,24 @@ export function verifyDisjointRuns(corpus, report) {
       !(run.evaluatedDurationMs > 0)
     )
       throw new Error("Unexpected, duplicate or empty dialogue result for " + run.caseId);
+    const scene = corpus.cases.find((item) => item.id === run.caseId);
+    const validMs = scene.validSpansMs.reduce((sum, [start, end]) => sum + end - start, 0);
+    const counts = [
+      "truePositiveBlocks",
+      "trueNegativeBlocks",
+      "falsePositiveBlocks",
+      "falseNegativeBlocks",
+    ].map((key) => run.confusion?.[key]);
+    if (
+      report.blockDurationMs !== 100 ||
+      run.audioDurationMs !== scene.durationMs ||
+      !Number.isSafeInteger(run.readinessExcludedMs) ||
+      run.readinessExcludedMs < 0 ||
+      run.evaluatedDurationMs + run.readinessExcludedMs !== validMs ||
+      !counts.every((n) => Number.isSafeInteger(n) && n >= 0) ||
+      counts.reduce((sum, n) => sum + n, 0) * report.blockDurationMs !== run.evaluatedDurationMs
+    )
+      throw new Error("Incomplete dialogue evaluation for " + run.caseId);
   }
   if (pairs.size) throw new Error("Missing dialogue runs for " + [...pairs].join(", "));
 }
