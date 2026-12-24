@@ -106,7 +106,7 @@ tauri-plugin-clipboard-manager = "2.3.3"
 hound = { version = "3.5.1", optional = true }
 # Agent Control MCP adapter (`plvs-cli mcp`). Pinned: the 3.x API moves quickly and published
 # examples disagree, so upgrades are deliberate.
-rmcp = { version = "=3.15.0", default-features = false, features = ["server", "base64", "transport-io"] }
+rmcp = { version = "=3.16.0", default-features = false, features = ["server", "base64", "transport-io"] }
 tokio = { version = "1", features = ["rt", "macros", "time", "io-std"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 base64 = "0.22"
