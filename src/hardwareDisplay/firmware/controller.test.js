@@ -207,6 +207,25 @@ describe("driving Workbench firmware updates", () => {
     expect(c.read().offer).toEqual(saved);
     expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
   });
+  it.each([true, false])(
+    "drops an offer revoked during replacement resolution (details open: %s)",
+    async (open) => {
+      const { api, controller: c } = setup();
+      const pending = deferred();
+      api.stageDisplayFirmware.mockImplementationOnce(() => pending.promise);
+      c.configure(auto, true);
+      c.connect(device);
+      await settle();
+      if (open) expect(c.request(details)).toBe(true);
+      pending.reject(new Error("network unavailable"));
+      await settle();
+      if (open) c.dismiss();
+      await settle();
+      expect(c.read().offer).toBeNull();
+      expect(c.request(details)).toBe(false);
+      expect(api.installDisplayFirmware).not.toHaveBeenCalled();
+    }
+  );
   it("never redirects a confirmed install on disconnect or cancels it when preferences change", async () => {
     const { api, controller: c } = setup();
     const pending = deferred();

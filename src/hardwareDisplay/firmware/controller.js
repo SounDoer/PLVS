@@ -104,7 +104,7 @@ export function createFirmwareController(api) {
       if (generation === token)
         publish({
           phase: "idle",
-          offer: current && valid(current, device) ? current : fallback,
+          offer: current && valid(current, device) ? current : null,
         });
     } catch (error) {
       if (generation === token) publish({ phase: "idle", error: state.error ?? String(error) });
