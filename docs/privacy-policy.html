@@ -32,10 +32,12 @@
   <section>
     <h2>Update Checks and Downloads</h2>
     <p>
-      When automatic checking is enabled, PLVS checks when the app starts and every 12 hours while
-      it remains open. Fresh users choose their preferences before automatic requests begin;
-      existing users keep automatic checking enabled and automatic downloading disabled. You can
-      disable checking or start a manual check from Settings. Checks retrieve the
+      With automatic checking enabled, PLVS checks for desktop updates at startup and every
+      12 hours while the app remains open. On a new installation, you choose your preferences
+      before automatic requests begin. Upgrades preserve your saved choices. If you upgrade
+      from a version without update preferences, automatic checking starts enabled and
+      automatic downloading starts disabled. You can disable checking or start a manual
+      check from Settings. Desktop checks retrieve the
       <code>latest.json</code> manifest from GitHub Releases. Packages are signature-verified; the
       manifest itself is not signed. Preview builds compile the updater out.
     </p>
@@ -46,7 +48,7 @@
       <a
         href="https://docs.github.com/en/site-policy/privacy-policies/github-general-privacy-statement"
         >GitHub Privacy Statement</a
-      >. PLVS does not keep a separate update-check history.
+      >. PLVS does not keep a separate history of desktop update checks.
     </p>
     <p>
       If you enable automatic downloading, PLVS also requests update packages from GitHub Releases
