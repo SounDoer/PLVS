@@ -24,6 +24,7 @@ const mock = vi.hoisted(() => ({
   adapters: new Map(),
   surfaces: [],
   updateControls: null,
+  firmwareControls: null,
 }));
 vi.mock("../dev/DevelopmentEventFixturesContext.jsx", () => ({
   useDevelopmentEventFixtureAdapter: (name, adapter) => mock.adapters.set(name, adapter),
@@ -37,6 +38,7 @@ vi.mock("../uiNavigation/UiNavigationContext.jsx", () => ({
 vi.mock("../hooks/AppLifecycleContext.jsx", () => ({
   useAppLifecycle: () => ({
     crashReportSetting: mock.crashReportSetting,
+    firmwareControls: mock.firmwareControls,
     updateControls: mock.updateControls ?? {
       enabled: true,
       installationSupported: true,
@@ -82,7 +84,80 @@ beforeEach(() => {
   mock.windowError = null;
   mock.exitDock.mockClear();
   mock.updateControls = null;
+  mock.firmwareControls = null;
 });
+describe("firmware confirmation in Dock", () => {
+  it("routes only the current device action and keeps shared notes across skipped firmware versions", () => {
+    mock.docked = true;
+    mock.settings.updatePreferences = { choiceMade: true, autoCheck: true, autoDownload: false };
+    const device = {
+      displayId: "Unit 7",
+      connectionId: 9,
+      model: "guition-jc1060p470c-i-w-y-lcd2",
+      firmware: "0.1.0",
+    };
+    const offer = {
+      id: "signed",
+      ready: true,
+      version: "0.3.0",
+      notes:
+        '## [0.3.0]\n\nFix Guition 10.1" touch.\n\n## [0.2.0]\n\nBoth models.\n\n## [0.1.0]\n\nOriginal.',
+    };
+    const state = { device, offer, details: true, busy: false, phase: "idle" };
+    const confirm = vi.fn(),
+      dismiss = vi.fn();
+    mock.firmwareControls = { state, confirm, dismiss };
+    const ui = () => (
+      <BlockingEditorsProvider>
+        <Harness />
+      </BlockingEditorsProvider>
+    );
+    const view = render(ui());
+    const payload = mock.dockOptions.payload;
+    expect(payload).toMatchObject({
+      kind: "details",
+      targetId: "firmware:9:signed",
+      manualDownloadUrl: null,
+      firmware: { name: 'Guition ESP32-P4 7"', serial: "Unit 7", currentVersion: "0.1.0" },
+      ready: true,
+    });
+    expect(payload.releaseNotes).toContain('Fix Guition 10.1" touch.');
+    expect(payload.releaseNotes).toContain("Both models.");
+    expect(payload.releaseNotes).not.toContain("Original.");
+    const send = (id) =>
+      act(() => mock.dockOptions.onAction({ type: "update-confirm", payload: { targetId: id } }));
+    send("firmware:8:signed");
+    expect(confirm).not.toHaveBeenCalled();
+    send(payload.targetId);
+    expect(confirm).toHaveBeenCalledExactlyOnceWith(payload.targetId);
+    mock.firmwareControls.state = { ...state, busy: true, phase: "reboot" };
+    view.rerender(ui());
+    expect(mock.dockOptions.payload).toMatchObject({
+      busy: true,
+      installStatus: "installing",
+      firmware: { phase: "reboot" },
+    });
+    expect(mock.surfaces.at(-1)).toMatchObject({
+      dismissible: false,
+      supportedActions: [],
+      choices: { none: expect.any(String) },
+    });
+    mock.firmwareControls.state = {
+      ...state,
+      device: { ...device, displayId: "Unit B", connectionId: 10 },
+      details: false,
+      failure: { ...state, phase: "failed", error: "Connection lost" },
+    };
+    view.rerender(ui());
+    expect(mock.dockOptions.payload).toMatchObject({
+      firmware: { serial: "Unit 7", detached: true },
+      error: "Connection lost",
+    });
+    act(() => mock.dockOptions.onAction({ type: "update-dismiss", payload: {} }));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("first-launch update choice", () => {
   it("applies appearance and size immediately without confirming updates", () => {
     render(

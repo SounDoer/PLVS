@@ -1,9 +1,62 @@
 import { expect, it, vi } from "vitest";
-import { createHardwareDisplaySender } from "./hardwareDisplay.js";
+import {
+  cachedDisplayFirmware,
+  cancelBackgroundFirmware,
+  checkDisplayFirmware,
+  createHardwareDisplaySender,
+  firmwareInstallBusy,
+  installDisplayFirmware,
+  onDisplayFirmwareProgress,
+  stageDisplayFirmware,
+} from "./hardwareDisplay.js";
 import { createHistoryDelivery } from "../hardwareDisplay/protocol/content.js";
 
-const invoke = vi.hoisted(() => vi.fn());
+const { invoke, listen } = vi.hoisted(() => ({ invoke: vi.fn(), listen: vi.fn() }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+vi.mock("@tauri-apps/api/event", () => ({ listen }));
+
+it("keeps cache, check and stage separate from an explicit installation on the approved connection", async () => {
+  const connection = { displayId: "fixture-seven", connectionId: 4294967295 };
+  const target = { ...connection, id: "signed-package-digest" };
+  const offer = { status: "available", id: target.id, ready: false };
+  invoke.mockReset().mockResolvedValueOnce(null).mockResolvedValueOnce(offer);
+  await expect(cachedDisplayFirmware(connection)).resolves.toBeNull();
+  await expect(checkDisplayFirmware({ ...connection, automatic: false })).resolves.toEqual(offer);
+  await stageDisplayFirmware({ ...target, automatic: true });
+  await cancelBackgroundFirmware(false);
+  await cancelBackgroundFirmware(true);
+  invoke.mockResolvedValueOnce(true);
+  await expect(firmwareInstallBusy()).resolves.toBe(true);
+  expect(invoke.mock.calls).toEqual([
+    ["hardware_display_firmware_cached", connection],
+    ["hardware_display_firmware_check", { ...connection, automatic: false }],
+    ["hardware_display_firmware_stage", { ...target, automatic: true }],
+    ["hardware_display_firmware_cancel_background", { clearCache: false }],
+    ["hardware_display_firmware_cancel_background", { clearCache: true }],
+    ["hardware_display_firmware_busy"],
+  ]);
+
+  invoke.mockReset().mockRejectedValueOnce(new Error("Connection changed"));
+  await expect(installDisplayFirmware(target)).rejects.toThrow("Connection changed");
+  expect(invoke).toHaveBeenCalledExactlyOnceWith("hardware_display_firmware_install", target);
+});
+
+it("preserves the package and connection on native progress events and returns the listener cleanup", async () => {
+  const stop = vi.fn();
+  const receive = vi.fn();
+  listen.mockReset().mockResolvedValueOnce(stop);
+  const unlisten = await onDisplayFirmwareProgress(receive);
+  expect(listen).toHaveBeenCalledExactlyOnceWith(
+    "hardware-display-firmware-progress",
+    expect.any(Function)
+  );
+  const event = listen.mock.calls[0][1];
+  const payload = { connectionId: 42, id: "approved", phase: "reboot", progress: 100 };
+  event({ payload, id: 98, event: "hardware-display-firmware-progress" });
+  expect(receive).toHaveBeenCalledExactlyOnceWith(payload);
+  unlisten();
+  expect(stop).toHaveBeenCalledTimes(1);
+});
 
 it("queues replacement rows only after Rust accepts Config, leaving action replies independent", async () => {
   const sendHardwareDisplay = createHardwareDisplaySender(41, () => true);

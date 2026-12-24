@@ -25,16 +25,18 @@ const display = {
   display: { id: "screen-id", model: "guition-jc1060p470c-i-w-y-lcd2", firmware: "0.6.0" },
 };
 
-function Harness() {
-  const controls = useFirmwareUpdates(display, null, true, true);
+function Harness({ target = display, preferences = null, showSettings = true }) {
+  const controls = useFirmwareUpdates(target, preferences, true, true);
   const details = controls.state.details ? firmwareDetails(controls.state) : null;
   return (
     <>
-      <DisplayFirmwareSettings
-        status={display}
-        summary={controls.summary}
-        onRequest={controls.request}
-      />
+      {showSettings && (
+        <DisplayFirmwareSettings
+          status={target}
+          summary={controls.summary}
+          onRequest={controls.request}
+        />
+      )}
       {details && (
         <UpdateDialog
           {...details}
@@ -167,4 +169,100 @@ it("can check again after an available package fails to install", async () => {
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
   fireEvent.click(screen.getByRole("button", { name: "Check" }));
   expect(await screen.findByText("No Update Published")).toBeTruthy();
+});
+
+it.each([
+  ["0.7.0", false],
+  ["0.6.0", true],
+])(
+  "slices cumulative notes from the connected firmware %s even for a fix on the other board",
+  async (installed, skipped) => {
+    const target = { ...display, display: { ...display.display, firmware: installed } };
+    vi.mocked(checkDisplayFirmware).mockResolvedValueOnce({
+      status: "available",
+      id: "shared-release",
+      model: target.display.model,
+      version: "0.8.0",
+      ready: true,
+      notes: [
+        "## [0.8.0]",
+        "- Fixed touch on the 10.1-inch display only.",
+        "## [0.7.0]",
+        "- Improved reconnects on both boards.",
+        "## [0.6.0]",
+        "- Already installed changes.",
+      ].join("\n"),
+    });
+    render(<Harness target={target} />);
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    fireEvent.click(await screen.findByRole("button", { name: "View Update" }));
+    const dialog = within(screen.getByRole("dialog"));
+    expect(await dialog.findByText(/Fixed touch on the 10.1-inch display only/)).toBeTruthy();
+    expect(Boolean(dialog.queryByText(/Improved reconnects on both boards/))).toBe(skipped);
+    expect(dialog.queryByText(/Already installed changes/)).toBeNull();
+    expect(dialog.getByText(/Guition ESP32-P4 7" · screen-id/)).toBeTruthy();
+    fireEvent.click(dialog.getByRole("button", { name: "Skip This Time" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("v0.8.0 Ready")).toBeTruthy();
+    expect(installDisplayFirmware).not.toHaveBeenCalled();
+  }
+);
+
+it("retires an open confirmation when the selected USB unit changes while Settings is closed", async () => {
+  vi.mocked(checkDisplayFirmware).mockResolvedValueOnce({
+    status: "available",
+    id: "first-screen-only",
+    model: display.display.model,
+    version: "0.7.0",
+    notes: "First display",
+  });
+  const view = render(<Harness />);
+  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  fireEvent.click(await screen.findByRole("button", { name: "View Update" }));
+  view.rerender(<Harness showSettings={false} />);
+  expect(screen.getByRole("dialog")).toBeTruthy();
+  const replacement = {
+    firmwareUpdate: { connectionId: 72 },
+    display: { ...display.display, id: "second-screen" },
+  };
+  view.rerender(<Harness target={replacement} showSettings={false} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  view.rerender(<Harness target={replacement} />);
+  expect(screen.getByText("Not Checked")).toBeTruthy();
+  expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
+  expect(installDisplayFirmware).not.toHaveBeenCalled();
+});
+
+it("keeps the twelve-hour check with the driving Workbench while Settings is closed and stops on disconnect", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  const preferences = { choiceMade: true, autoCheck: true, autoDownload: false };
+  vi.mocked(checkDisplayFirmware).mockResolvedValue({ status: "upToDate" });
+  const view = render(<Harness preferences={preferences} />);
+  try {
+    await act(async () => {});
+    expect(checkDisplayFirmware).toHaveBeenCalledExactlyOnceWith({
+      displayId: "screen-id",
+      connectionId: 71,
+      automatic: true,
+    });
+    view.rerender(<Harness preferences={preferences} showSettings={false} />);
+    const twelveHours = 12 * 60 * 60 * 1000;
+    await act(async () => vi.advanceTimersByTimeAsync(twelveHours - 1));
+    expect(checkDisplayFirmware).toHaveBeenCalledTimes(1);
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(checkDisplayFirmware).toHaveBeenCalledTimes(2);
+    view.rerender(
+      <Harness
+        preferences={preferences}
+        target={{ display: null, firmwareUpdate: null }}
+        showSettings={false}
+      />
+    );
+    await act(async () => vi.advanceTimersByTimeAsync(twelveHours));
+    expect(checkDisplayFirmware).toHaveBeenCalledTimes(2);
+    expect(installDisplayFirmware).not.toHaveBeenCalled();
+  } finally {
+    view.unmount();
+    vi.useRealTimers();
+  }
 });

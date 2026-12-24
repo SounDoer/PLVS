@@ -1850,4 +1850,4 @@ pub(super) fn run(
 
 #[cfg(test)]
 #[path = "link_tests.rs"]
-mod tests;
+pub(super) mod tests;

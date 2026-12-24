@@ -249,7 +249,11 @@ describe("FeedbackDialog", () => {
   it("only sends the refreshed hardware snapshot reviewed in the existing attachment", async () => {
     const disconnected = {
       schemaVersion: 2,
-      hardwareDisplay: { connection: { state: "disconnected" } },
+      hardwareDisplay: {
+        connection: { state: "disconnected" },
+        device: { model: "guition-jc1060p470c-i-w-y-lcd2", firmware: "0.1.0" },
+        compatibility: { capabilities: { firmwareProtocol: null } },
+      },
     };
     const refreshed = {
       schemaVersion: 2,
@@ -263,7 +267,13 @@ describe("FeedbackDialog", () => {
         stability: { uptimeMs: null, memory: null },
       },
     };
-    readFeedbackDiagnostics.mockResolvedValueOnce(disconnected).mockResolvedValueOnce(refreshed);
+    /** @type {(value: typeof refreshed) => void} */
+    let finishRefresh;
+    readFeedbackDiagnostics.mockResolvedValueOnce(disconnected).mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishRefresh = resolve;
+      })
+    );
     vi.mocked(submitFeedback).mockResolvedValue(false);
     render(<FeedbackDialog onClose={vi.fn()} />);
     fireEvent.input(screen.getByLabelText("Feedback content"), {
@@ -271,13 +281,17 @@ describe("FeedbackDialog", () => {
     });
     fireEvent.click(screen.getByLabelText("attach diagnostics"));
     fireEvent.click(screen.getByRole("button", { name: "View Diagnostics" }));
-    expect((await screen.findByLabelText("diagnostics preview")).textContent).toContain(
-      "disconnected"
-    );
+    const preview = await screen.findByLabelText("diagnostics preview");
+    expect(JSON.parse(preview.textContent)).toEqual(disconnected);
     fireEvent.click(screen.getByRole("button", { name: "Refresh Diagnostics" }));
+    const pending = screen.getByRole("button", { name: "Preparing..." });
+    expect(pending.hasAttribute("disabled")).toBe(true);
+    fireEvent.click(pending);
+    expect(submitFeedback).not.toHaveBeenCalled();
+    finishRefresh(refreshed);
     await waitFor(() =>
-      expect(screen.getByLabelText("diagnostics preview").textContent).toContain(
-        "verificationFailed"
+      expect(JSON.parse(screen.getByLabelText("diagnostics preview").textContent)).toEqual(
+        refreshed
       )
     );
     expect(submitFeedback).not.toHaveBeenCalled();

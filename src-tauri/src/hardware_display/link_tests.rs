@@ -830,6 +830,68 @@ fn update_hello(revision: u64, slot: u64, state: &str) -> Vec<(u64, Value)> {
   ]
 }
 
+/// Exercise the production session and frame codec without enumerating any USB ports.
+pub(in crate::hardware_display) struct FirmwareRig(Rig);
+
+impl FirmwareRig {
+  pub(in crate::hardware_display) fn connect(model: &'static str) -> (Self, LinkEvent) {
+    let mut rig = Rig::new();
+    rig.session.display.model = model;
+    let mut display = Self(rig);
+    let event = display.hello("0.6.0", 0x20000, "initial");
+    (display, event)
+  }
+
+  fn hello(&mut self, version: &str, slot: u64, state: &str) -> LinkEvent {
+    let mut body = update_hello(1, slot, state);
+    // Require several writes, including a final short chunk, even for small signed fixtures.
+    body[0] = (20, int(173));
+    body.push((1, version.into()));
+    self.0.hello(body);
+    assert_eq!(kinds(&self.0.tick()), [kind::WELCOME]);
+    let events = self.0.events();
+    assert_eq!(events.len(), 1);
+    events.into_iter().next().unwrap()
+  }
+
+  pub(in crate::hardware_display) fn operation(&mut self, command: Command) -> Envelope {
+    self.0.commands.send(command).unwrap();
+    let frames = self.0.tick();
+    assert_eq!(kinds(&frames), [kind::FIRMWARE_UPDATE]);
+    assert_eq!(frames[0].conn, self.0.conn);
+    assert!(self.0.session.firmware_paused);
+    self.0.ask(measure());
+    assert!(self.0.tick().is_empty());
+    frames.into_iter().next().unwrap()
+  }
+
+  pub(in crate::hardware_display) fn acknowledge(&mut self, sequence: u64, offset: usize) {
+    self.0.say(
+      kind::FIRMWARE_UPDATE_RESULT,
+      int_map(vec![
+        (0, int(sequence)),
+        (1, "ok".into()),
+        (2, int(offset as u64)),
+      ]),
+    );
+    assert!(self.0.tick().is_empty());
+  }
+
+  pub(in crate::hardware_display) fn restart(&mut self, version: &str) -> LinkEvent {
+    self.0.later(500);
+    let event = self.hello(version, 0x420000, "valid");
+    assert!(!self.0.session.firmware_paused);
+    self.0.ask(config(1, "Stats"));
+    self.0.ask(state(1));
+    self.0.ask(measure());
+    assert_eq!(
+      kinds(&self.0.tick()),
+      [kind::CONFIG, kind::STATE, kind::MEASURE]
+    );
+    event
+  }
+}
+
 #[test]
 fn normal_display_sessions_refuse_unknown_firmware_protocol_or_ota_slots_before_writing() {
   for capabilities in [

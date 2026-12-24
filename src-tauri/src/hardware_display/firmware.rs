@@ -984,3 +984,7 @@ mod tests {
     checked.unwrap();
   }
 }
+
+#[cfg(test)]
+#[path = "firmware_install_tests.rs"]
+mod install_tests;
