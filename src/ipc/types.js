@@ -185,7 +185,7 @@
 
 /**
  * @typedef {object} UiFrameDiagnostics
- * @property {{startupXruns: number, runtimeXruns: number, lateDeliveries: number, captureGaps: number, invalidTimestamps: number, possibleInterruptions: number}} [inputTiming] Windows dev CPAL counters since process start.
+ * @property {{startupXruns: number, runtimeXruns: number, lateDeliveries: number, delayReturns?: number, captureGaps: number, captureReturns?: number, invalidTimestamps: number, possibleInterruptions: number}} [inputTiming] Windows dev CPAL counters since process start.
  * @property {{timelineBytes: number, spectrumBytes: number, waveformBytes: number, stereoMapBytes: number, vectorscopeBytes: number, otherBytes: number}} [historyWrites] Windows dev host only. Successful history file writes since process start.
  * @property {number} sentFrames frames successfully handed to the primary WebView this session
  * @property {number} droppedFrames frames discarded because the WebView backlog reached its cap

@@ -2,7 +2,7 @@
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 
 // Conservative provisional limits. A clock gap alone cannot establish missing samples.
-// The callback clock measures delivery latency, never sample continuity.
+// The callback timestamp comes from the endpoint clock, not a CPU timer.
 const GAP_NS: u64 = 2_000_000;
 #[cfg(feature = "dev-identity")]
 const LATE_NS: u64 = 10_000_000;
@@ -12,6 +12,8 @@ pub(super) struct Clock {
   expected: Option<u64>,
   #[cfg(feature = "dev-identity")]
   delay: Option<u64>,
+  #[cfg(feature = "dev-identity")]
+  jump: Option<Jump>,
   pending: Option<u64>,
 }
 
@@ -29,6 +31,8 @@ mod diagnostics {
   pub(super) static STARTUP: AtomicU64 = AtomicU64::new(0);
   pub(super) static RUNTIME: AtomicU64 = AtomicU64::new(0);
   pub(super) static LATE: AtomicU64 = AtomicU64::new(0);
+  pub(super) static DELAY_RETURNS: AtomicU64 = AtomicU64::new(0);
+  pub(super) static CAPTURE_RETURNS: AtomicU64 = AtomicU64::new(0);
   pub(super) static GAPS: AtomicU64 = AtomicU64::new(0);
   pub(super) static INVALID: AtomicU64 = AtomicU64::new(0);
   pub(super) static POSSIBLE: AtomicU64 = AtomicU64::new(0);
@@ -38,6 +42,8 @@ mod diagnostics {
       "startupXruns": STARTUP.load(Relaxed),
       "runtimeXruns": RUNTIME.load(Relaxed),
       "lateDeliveries": LATE.load(Relaxed),
+      "delayReturns": DELAY_RETURNS.load(Relaxed),
+      "captureReturns": CAPTURE_RETURNS.load(Relaxed),
       "captureGaps": GAPS.load(Relaxed),
       "invalidTimestamps": INVALID.load(Relaxed),
       "possibleInterruptions": POSSIBLE.load(Relaxed),
@@ -46,6 +52,28 @@ mod diagnostics {
 }
 #[cfg(feature = "dev-identity")]
 pub(crate) use diagnostics::snapshot;
+
+// Compare only adjacent packets. Totals from a ten-second observation
+// cannot distinguish a one-packet excursion from two unrelated events.
+#[cfg(feature = "dev-identity")]
+enum Jump {
+  Delay(u64),
+  Capture(u64),
+}
+
+#[cfg(feature = "dev-identity")]
+impl Jump {
+  fn returned(&self, capture: u64, expected: u64, delay: Option<u64>) -> bool {
+    match *self {
+      Self::Delay(old) => {
+        capture.abs_diff(expected) < GAP_NS && delay.is_some_and(|now| now.abs_diff(old) < GAP_NS)
+      }
+      Self::Capture(old) => {
+        capture.saturating_add(GAP_NS) <= expected && capture.abs_diff(old) < GAP_NS
+      }
+    }
+  }
+}
 
 impl Clock {
   pub(super) fn packet(
@@ -75,6 +103,15 @@ impl Clock {
     };
     let Some(expected) = previous else { return };
     let continuous = capture.abs_diff(expected) < GAP_NS;
+    #[cfg(feature = "dev-identity")]
+    if let Some(jump) = self.jump.take() {
+      if jump.returned(capture, expected, self.delay) {
+        match jump {
+          Jump::Delay(_) => diagnostics::DELAY_RETURNS.fetch_add(1, Relaxed),
+          Jump::Capture(_) => diagnostics::CAPTURE_RETURNS.fetch_add(1, Relaxed),
+        };
+      }
+    }
     // A single bad timestamp can jump forward and immediately jump back.
     // Require a following packet on the new clock before notifying a reader.
     if continuous
@@ -89,12 +126,18 @@ impl Clock {
     self.pending = None;
     if continuous {
       #[cfg(feature = "dev-identity")]
-      if delay_pair.is_some_and(|(old, delay)| delay.saturating_sub(old) >= LATE_NS) {
+      if let Some((old, _)) =
+        delay_pair.filter(|(old, delay)| delay.saturating_sub(*old) >= LATE_NS)
+      {
         diagnostics::LATE.fetch_add(1, Relaxed);
+        self.jump = Some(Jump::Delay(old));
       }
     } else if capture > expected {
       #[cfg(feature = "dev-identity")]
-      diagnostics::GAPS.fetch_add(1, Relaxed);
+      {
+        diagnostics::GAPS.fetch_add(1, Relaxed);
+        self.jump = Some(Jump::Capture(expected.saturating_add(duration)));
+      }
       self.pending = (xruns != 0).then(|| events.generation.load(Relaxed));
     } else {
       #[cfg(feature = "dev-identity")]
@@ -185,6 +228,31 @@ mod tests {
         u64::from(capture == 150)
       );
     }
+  }
+
+  #[test]
+  #[cfg(feature = "dev-identity")]
+  fn next_packet_distinguishes_clock_returns_from_sustained_steps() {
+    let events = Events::default();
+    let mut clock = Clock::default();
+    const MS: u64 = 1_000_000;
+    clock.packet(10 * MS, 20 * MS, 480, 48000, &events);
+    clock.packet(20 * MS, 40 * MS, 480, 48000, &events);
+    let jump = clock.jump.as_ref().unwrap();
+    assert!(jump.returned(30 * MS, 30 * MS, Some(10 * MS)));
+    assert!(!jump.returned(30 * MS, 30 * MS, Some(20 * MS)));
+    assert!(!jump.returned(30 * MS, 30 * MS, None));
+    clock.packet(30 * MS, 40 * MS, 480, 48000, &events);
+    assert!(clock.jump.is_none());
+    events.xrun(false);
+    clock.packet(50 * MS, 60 * MS, 240, 48000, &events);
+    let jump = clock.jump.as_ref().unwrap();
+    assert!(jump.returned(45 * MS, 55 * MS, None));
+    assert!(!jump.returned(47 * MS, 55 * MS, None));
+    assert!(!jump.returned(55 * MS, 55 * MS, None));
+    clock.packet(45 * MS, 55 * MS, 480, 48000, &events);
+    assert!(clock.jump.is_none());
+    assert_eq!(events.interruptions.load(Relaxed), 0);
   }
 
   #[test]

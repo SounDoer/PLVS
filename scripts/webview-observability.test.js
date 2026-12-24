@@ -6,6 +6,7 @@ import {
   classifyWebViewProcess,
   parseMacProcessRows,
   readProcessTree,
+  readWebViewSample,
   selectMacPlvsProcesses,
   summarizeDesktopSoak,
   verifyBackpressurePhases,
@@ -21,6 +22,18 @@ const diagnostics = (overrides = {}) => ({
   maxInflightFrames: 1,
   inflightLimit: 120,
   ...overrides,
+});
+
+it("converts optional dev heap bytes to MiB while preserving unavailable samples", async () => {
+  const read = (jsHeap) =>
+    readWebViewSample({
+      readPerformanceSnapshot: async () => ({ renderer: { jsHeap, animationFrame: {} } }),
+    });
+  expect((await read({ usedBytes: 524288, totalBytes: 2097152 })).webview).toMatchObject({
+    jsHeapUsedMb: 0.5,
+    jsHeapTotalMb: 2,
+  });
+  expect((await read()).webview.jsHeapUsedMb).toBeNull();
 });
 
 describe("verifyBackpressurePhases", () => {

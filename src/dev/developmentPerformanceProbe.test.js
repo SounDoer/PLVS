@@ -5,6 +5,20 @@ import {
 } from "./developmentPerformanceProbe.js";
 
 describe("development performance probe", () => {
+  it("samples available heap estimates and discards invalid or missing measurements", () => {
+    let used = 12;
+    const probe = createDevelopmentPerformanceProbe({
+      readHeap: () => ({ usedJSHeapSize: used, totalJSHeapSize: 24 }),
+    });
+    expect(probe.snapshot()).toMatchObject({
+      capabilities: { jsHeap: true },
+      jsHeap: { usedBytes: 12, totalBytes: 24 },
+    });
+    used = 25;
+    expect(probe.snapshot().capabilities.jsHeap).toBe(false);
+    expect(probe.snapshot().jsHeap).toBeUndefined();
+  });
+
   it("samples continuous animation-frame progress and freshness synchronously", () => {
     const callbacks = new Map();
     let nextHandle = 1;

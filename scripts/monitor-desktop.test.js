@@ -168,6 +168,24 @@ it("defaults to overnight observation and rejects ambiguous durations", () => {
     expect(() => monitorOptions(args)).toThrow();
 });
 
+it("keeps renderer progress and heap estimates separate from process memory", () => {
+  const row = sample(10, [], () => ({
+    renderer: {
+      jsHeap: { usedBytes: 123, totalBytes: 456 },
+      domNodeCount: 44,
+      animationFrame: { count: 17, latestAgeMs: 2.5 },
+    },
+  }));
+  expect(row.renderer).toEqual({
+    jsHeapUsedBytes: 123,
+    jsHeapTotalBytes: 456,
+    domNodeCount: 44,
+    animationFrames: 17,
+    latestAgeMs: 2.5,
+  });
+  expect(sample(10, [], () => ({ renderer: {} })).renderer.jsHeapUsedBytes).toBeNull();
+});
+
 it("keeps device timing separate from confirmed audio drops and omits raw device details", () => {
   const current = sample(10, [], () => ({
     native: {
@@ -176,14 +194,21 @@ it("keeps device timing separate from confirmed audio drops and omits raw device
         startupXruns: 1,
         runtimeXruns: 2,
         lateDeliveries: 3,
+        delayReturns: 2,
         captureGaps: 4,
+        captureReturns: 3,
         invalidTimestamps: -1,
         possibleInterruptions: 1,
         device: "secret",
       },
     },
   }));
-  expect(current.inputTiming).toMatchObject({ possibleInterruptions: 1, invalidTimestamps: null });
+  expect(current.inputTiming).toMatchObject({
+    possibleInterruptions: 1,
+    invalidTimestamps: null,
+    delayReturns: 2,
+    captureReturns: 3,
+  });
   expect(current.ui.audioDroppedChunks).toBe(0);
   expect(JSON.stringify(current)).not.toContain("secret");
   expect(renderMonitorReport([sample(0), current], { interval: 10 })).toContain(

@@ -39,6 +39,11 @@ The renderer is already included in the group. Each process in `samples.jsonl` r
 A missing counter leaves the corresponding group and total unknown. Older recordings
 cannot recover this value from the working set or private commit.
 
+Each sample's `renderer` object records the animation frame count and age, DOM element count
+and, when available, the browser's estimated JavaScript heap usage and capacity in bytes.
+These estimates can be rounded and omit allocations outside the JavaScript heap. Compare
+their trends with the renderer's private working set without adding the figures together.
+
 Windows builds with `dev-identity` include internal host counters in both `desktop:dev` and
 `desktop:dev-optimized`. The Rust allocator maintains a live byte count even between inspections.
 Each inspection samples the default Windows heap and the published Live history index on demand.
@@ -65,7 +70,14 @@ Late deliveries count increases of at least 10 ms in delivery delay while the
 capture clock stays continuous. On some loopback devices the endpoint clock trails
 the packet timestamp. This makes delivery delay unavailable while packet timestamps
 can still indicate continuity. Zero or reversed capture timestamps can prevent
-detection. The categories overlap. None specifies how many samples went missing.
+detection. CPAL on Windows obtains the callback timestamp from the endpoint audio
+clock. A delay jump alone cannot establish a CPU scheduling delay.
+
+Delay returns count late deliveries followed immediately by a continuous packet whose
+delay is within 2 ms of the earlier delay. Capture returns count forward gaps followed
+immediately by a backward correction of at least 2 ms to within 2 ms of the original
+schedule, allowing for the actual packet length. These subsets help identify one-packet
+clock excursions. The categories overlap. None specifies how many samples went missing.
 
 The storage charts use four measurements. History size sums logical
 lengths of temporary files in the default dev cache across all instances. Reused

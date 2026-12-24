@@ -169,13 +169,16 @@ methods stay absent from capabilities, generated reference, help and completion.
 The same private boundary has fixed `dev.performance.inspect` and `dev.performance.stall` methods
 for desktop-performance acceptance. Inspect combines the production native UI-frame diagnostics
 with a continuously maintained renderer animation-frame snapshot; it never waits for a new frame.
+When the browser supplies valid heap estimates, `renderer.capabilities.jsHeap` is true and
+`renderer.jsHeap` includes `usedBytes` and `totalBytes`. Otherwise the heap object is omitted.
 Windows dev builds also return `native.memory` with `rustLiveBytes`, `heapAllocatedBytes`,
 `heapCommittedBytes`, `timelineBufferBytes` and `spectrumBufferBytes`. Unavailable heap or
 history buffer counters are null. On Windows, dev builds also expose `native.historyWrites`
 with process-lifetime `timelineBytes` and `spectrumBytes` for successful Live history file writes.
 The timeline subtotal equals `waveformBytes` + `stereoMapBytes` + `vectorscopeBytes` + `otherBytes`.
 The same builds expose `native.inputTiming` with process totals for `startupXruns`,
-`runtimeXruns`, `lateDeliveries`, `captureGaps`, `invalidTimestamps` and `possibleInterruptions`.
+`runtimeXruns`, `lateDeliveries`, `delayReturns`, `captureGaps`, `captureReturns`,
+`invalidTimestamps` and `possibleInterruptions`.
 See [desktop monitoring](../desktop-development.md#observe-a-running-windows-dev-app)
 for scope and interpretation. This private diagnostic has no public capability or mutation.
 For Mix capture, `native.mixDrops` reports `invalidTimestamps`, `ingressQueueRejected`,

@@ -153,6 +153,7 @@ export async function readWebViewSample(session) {
   if (session.readPerformanceSnapshot) {
     const snapshot = await session.readPerformanceSnapshot();
     const animationFrame = snapshot.renderer.animationFrame;
+    const heap = snapshot.renderer.jsHeap;
     return {
       ui: snapshot.native,
       runtime: {
@@ -166,8 +167,8 @@ export async function readWebViewSample(session) {
         longAnimationFrames: [],
       },
       webview: {
-        jsHeapUsedMb: null,
-        jsHeapTotalMb: null,
+        jsHeapUsedMb: heap ? heap.usedBytes / 1048576 : null,
+        jsHeapTotalMb: heap ? heap.totalBytes / 1048576 : null,
         nodes: snapshot.renderer.domNodeCount,
         layoutCount: null,
         recalcStyleCount: null,

@@ -1,5 +1,4 @@
 const OPTIONAL_BROWSER_CAPABILITIES = Object.freeze({
-  jsHeap: false,
   longAnimationFrame: false,
   longTask: false,
 });
@@ -13,6 +12,7 @@ export function createDevelopmentPerformanceProbe({
   cancelFrame = globalThis.cancelAnimationFrame?.bind(globalThis),
   now = () => globalThis.performance.now(),
   countDomNodes = () => globalThis.document?.getElementsByTagName("*").length ?? 0,
+  readHeap = () => Reflect.get(globalThis.performance, "memory"),
 } = {}) {
   const supported = typeof requestFrame === "function";
   let active = false;
@@ -45,8 +45,17 @@ export function createDevelopmentPerformanceProbe({
     },
     snapshot() {
       const sampledAtMs = now();
+      // Chromium may omit or round these values. Never infer them from
+      // process commit or trigger a collection to obtain a sample.
+      const { usedJSHeapSize: usedBytes, totalJSHeapSize: totalBytes } = readHeap() ?? {};
+      const jsHeap =
+        Number.isSafeInteger(usedBytes) &&
+        usedBytes >= 0 &&
+        Number.isSafeInteger(totalBytes) &&
+        totalBytes >= usedBytes;
       return {
         capabilities: {
+          jsHeap,
           animationFrame: supported,
           domNodeCount: true,
           ...OPTIONAL_BROWSER_CAPABILITIES,
@@ -57,6 +66,7 @@ export function createDevelopmentPerformanceProbe({
           maxGapMs: maxFrameGapMs,
         },
         domNodeCount: countDomNodes(),
+        ...(jsHeap && { jsHeap: { usedBytes, totalBytes } }),
       };
     },
   };

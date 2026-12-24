@@ -113,7 +113,7 @@ function counter(value) {
 export function sampleDesktop(os, read, t, at, history) {
   const app = read("inspect");
   const win = read("window", "inspect");
-  const native = read("dev", "performance", "inspect")?.native;
+  const { native, renderer } = read("dev", "performance", "inspect") ?? {};
   const processes = windowsProcessSamples(os.rows ?? []);
   let candidateMiB = null;
   for (const [index, row] of processes.entries()) {
@@ -130,12 +130,25 @@ export function sampleDesktop(os, read, t, at, history) {
     at,
     observerFailed: os.failed === true,
     processes,
+    renderer: renderer
+      ? {
+          jsHeapUsedBytes: counter(renderer.jsHeap?.usedBytes),
+          jsHeapTotalBytes: counter(renderer.jsHeap?.totalBytes),
+          domNodeCount: counter(renderer.domNodeCount),
+          animationFrames: counter(renderer.animationFrame?.count),
+          latestAgeMs: Number.isFinite(renderer.animationFrame?.latestAgeMs)
+            ? renderer.animationFrame.latestAgeMs
+            : null,
+        }
+      : null,
     inputTiming: native?.inputTiming
       ? {
           startupXruns: counter(native.inputTiming.startupXruns),
           runtimeXruns: counter(native.inputTiming.runtimeXruns),
           lateDeliveries: counter(native.inputTiming.lateDeliveries),
+          delayReturns: counter(native.inputTiming.delayReturns),
           captureGaps: counter(native.inputTiming.captureGaps),
+          captureReturns: counter(native.inputTiming.captureReturns),
           invalidTimestamps: counter(native.inputTiming.invalidTimestamps),
           possibleInterruptions: counter(native.inputTiming.possibleInterruptions),
         }
