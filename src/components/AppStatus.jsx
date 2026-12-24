@@ -17,6 +17,8 @@ import { useCallback, useEffect, useState } from "react";
 
 const STATUS_ACTION_LABELS = {
   update: "View Update Details",
+  firmware: "View Update Details",
+  "check-firmware": "Check Again",
   "check-update": "Check Again",
   "restart-configuration": "Restart PLVS",
   settings: "Open Settings",
@@ -25,7 +27,7 @@ const STATUS_ACTION_LABELS = {
 
 export function StatusIcon({ item, className = "size-3.5 shrink-0" }) {
   const Icon =
-    item?.id === "update"
+    item?.id === "update" || item?.id === "firmware"
       ? ({ downloading: LoaderCircle, ready: Check, error: CircleAlert }[item.phase] ?? Download)
       : item?.kind === "error"
         ? CircleAlert

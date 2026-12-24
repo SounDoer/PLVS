@@ -12,9 +12,8 @@
 export const HARDWARE_DISPLAY_KEY = "hardwareDisplay";
 
 /**
- * Whether this build offers Hardware Display: the dev and preview identities do while the feature
- * is in development, stable does not (`hardware_display::AVAILABLE`, injected at boot). Only an explicit
- * `false` hides it, so tests and the browser preview, which have no native flag, keep it.
+ * Native availability is injected at boot for all desktop identities.
+ * USB discovery still requires enabling Hardware Display in Settings.
  */
 export function hardwareDisplayAvailable() {
   return (
@@ -296,7 +295,7 @@ export function hardwareDisplayChoices(setting, candidates) {
  * `id` is stable for automation; `label` and `detail` are what Settings shows.
  * @param {boolean} enabled
  * @param {{ running?: boolean, status?: any, screenOn?: boolean | null } | null} info
- * @returns {{ id: string, label: string, detail: string | null, display: { id: string, model: string, firmware: string, resolution: number[] | null } | null, screen?: { connectionId: number, on: boolean } }}
+ * @returns {{ id: string, label: string, detail: string | null, display: { id: string, model: string, firmware: string, resolution: number[] | null } | null, firmwareUpdate?: {connectionId:number},screen?: { connectionId: number, on: boolean } }}
  */
 export function describeHardwareDisplayStatus(enabled, info) {
   const none = { display: null, detail: null };
@@ -365,6 +364,27 @@ export function describeHardwareDisplayStatus(enabled, info) {
       };
     }
     case "incompatible":
+      if (
+        Number.isInteger(event.connectionId) &&
+        event.connectionId > 0 &&
+        event.hello?.firmwareProtocol === 1 &&
+        event.hello.firmwareChunkBytes > 0 &&
+        event.hello.deviceId &&
+        isSupportedDisplayModel(event.hello.model)
+      ) {
+        return {
+          id: event.update === "host" ? "updatePlvs" : "updateFirmware",
+          label: event.update === "host" ? "Update PLVS" : "Update Firmware",
+          detail: "Only firmware updates are available on this connection.",
+          firmwareUpdate: { connectionId: event.connectionId },
+          display: {
+            id: event.hello.deviceId,
+            model: event.hello.model,
+            firmware: event.hello.firmware,
+            resolution: null,
+          },
+        };
+      }
       return event.update === "host"
         ? {
             ...none,

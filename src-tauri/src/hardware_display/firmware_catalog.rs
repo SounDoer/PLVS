@@ -9,7 +9,7 @@ use semver::Version;
 use serde::Serialize;
 
 use super::firmware::release_key;
-use plvs_firmware_verifier::{Catalog, Channel, MAX_CATALOG_BYTES};
+use plvs_firmware_verifier::{Catalog, Channel, Package, MAX_CATALOG_BYTES, MAX_PACKAGE_BYTES};
 
 const CATALOG_URL: &str =
   "https://raw.githubusercontent.com/SounDoer/PLVS/main/firmware/catalog.json";
@@ -48,10 +48,22 @@ pub enum Offer {
     model: String,
     version: String,
     notes: String,
+    ready: bool,
   },
 }
 
 impl Candidate {
+  pub fn verify(&self, feed: &Feed, bytes: &[u8]) -> Result<Package, String> {
+    Package::verify(
+      bytes,
+      &feed.key,
+      feed.channel(),
+      &self.model,
+      &self.version,
+      &self.digest,
+    )
+  }
+
   pub fn id(&self) -> String {
     STANDARD.encode(self.digest)
   }
@@ -111,7 +123,12 @@ impl Feed {
     )
   }
 
-  fn new(catalog: Url, releases: Url, key: PublicKey, redirects: Policy) -> Result<Self, String> {
+  pub(super) fn new(
+    catalog: Url,
+    releases: Url,
+    key: PublicKey,
+    redirects: Policy,
+  ) -> Result<Self, String> {
     #[expect(
       deprecated,
       reason = "Keep the reviewed ring provider until a post-quantum backend is selected"
@@ -141,15 +158,28 @@ impl Feed {
     Channel::Stable
   }
 
-  pub async fn fetch(&self, url: Url, limit: usize) -> Result<Vec<u8>, String> {
-    Self::read_body(self.request(url).await?, limit).await
+  pub async fn fetch(
+    &self,
+    candidate: &Candidate,
+    progress: impl FnMut(u64),
+  ) -> Result<Vec<u8>, String> {
+    Self::read_body(
+      self.request(candidate.asset.clone()).await?,
+      MAX_PACKAGE_BYTES,
+      progress,
+    )
+    .await
   }
 
   async fn request(&self, url: Url) -> Result<Response, String> {
     self.client.get(url).send().await.map_err(|e| e.to_string())
   }
 
-  async fn read_body(mut response: Response, limit: usize) -> Result<Vec<u8>, String> {
+  async fn read_body(
+    mut response: Response,
+    limit: usize,
+    mut report: impl FnMut(u64),
+  ) -> Result<Vec<u8>, String> {
     if !response.status().is_success() {
       return Err(format!(
         "GitHub firmware download returned {}.",
@@ -162,31 +192,45 @@ impl Feed {
     {
       return Err("The firmware download exceeded its size limit.".into());
     }
+    let total = response.content_length().filter(|n| *n > 0);
+    let mut progress = 0;
     let mut bytes = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|e| e.to_string())? {
       if chunk.len() > limit - bytes.len() {
         return Err("The firmware download exceeded its size limit.".into());
       }
       bytes.extend_from_slice(&chunk);
+      if let Some(total) = total {
+        let percent = (100 * bytes.len() as u64 / total).min(99);
+        if percent > progress {
+          report(percent);
+          progress = percent;
+        }
+      }
     }
     Ok(bytes)
   }
 
-  pub async fn check(
+  pub async fn catalog_bytes(&self) -> Result<Option<Vec<u8>>, String> {
+    let response = self.request(self.catalog.clone()).await?;
+    if response.status() == StatusCode::NOT_FOUND {
+      return Ok(None);
+    }
+    Self::read_body(response, MAX_CATALOG_BYTES, |_| {})
+      .await
+      .map(Some)
+  }
+
+  pub fn resolve(
     &self,
+    catalog: &Catalog,
     model: &str,
     current: &str,
     connection_id: u64,
   ) -> Result<(Offer, Option<Candidate>), String> {
     let current = Version::parse(current).map_err(|_| "Invalid current firmware version.")?;
     let plvs = Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())?;
-    let response = self.request(self.catalog.clone()).await?;
-    if response.status() == StatusCode::NOT_FOUND {
-      return Ok((Offer::NoRelease, None));
-    }
-    let bytes = Self::read_body(response, MAX_CATALOG_BYTES).await?;
-    let catalog = Catalog::verify(&bytes, &self.key, self.channel())?;
-    self.select(&catalog, model, &current, &plvs, connection_id)
+    self.select(catalog, model, &current, &plvs, connection_id)
   }
 
   fn select(
@@ -227,6 +271,7 @@ impl Feed {
       model: model.into(),
       version: release.version.to_string(),
       notes: release.notes.clone(),
+      ready: false,
     };
     Ok((offer, Some(candidate)))
   }
@@ -283,11 +328,19 @@ mod tests {
       .join("releases/firmware-v0.7.0/PLVS-guition-jc1060p470c-i-w-y-lcd2-0.7.0.plvsfw")
       .unwrap();
     let feed = Feed::new(url.clone(), asset.clone(), fixture().0, Policy::none()).unwrap();
-    assert!(matches!(
-      feed.check(GUITION_7, "0.6.0", 8).await.unwrap(),
-      (Offer::NoRelease, None)
-    ));
-    assert!(feed.fetch(asset, 4096).await.unwrap_err().contains("404"));
+    assert!(feed.catalog_bytes().await.unwrap().is_none());
+    let candidate = Candidate {
+      connection_id: 8,
+      model: GUITION_7.into(),
+      version: Version::new(0, 7, 0),
+      digest: [0; 32],
+      asset,
+    };
+    assert!(feed
+      .fetch(&candidate, |_| {})
+      .await
+      .unwrap_err()
+      .contains("404"));
     server.join().unwrap();
   }
 

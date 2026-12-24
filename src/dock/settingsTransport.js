@@ -5,6 +5,7 @@ export const SETTINGS_ACTIONS = Object.freeze({
     "setAppearanceMode",
     "setInterfaceSize",
     "onHardwarePreset",
+    "onDisplayFirmware",
     "setFixedThemeIdFromPicker",
     "setChannelLayout",
     "setChannelLabelToken",

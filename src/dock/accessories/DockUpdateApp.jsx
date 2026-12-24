@@ -52,6 +52,7 @@ export function DockUpdateApp() {
         ) : (
           <UpdateDetailsHeader
             accessory
+            firmware={payload.firmware}
             targetVersion={payload.targetVersion}
             currentVersion={payload.currentVersion}
             releaseNotes={payload.releaseNotes}
@@ -76,6 +77,7 @@ export function DockUpdateApp() {
         ) : (
           <UpdateDetailsContent
             accessory
+            firmware={payload.firmware}
             releaseNotes={payload.releaseNotes}
             targetVersion={payload.targetVersion}
             manualDownloadUrl={payload.manualDownloadUrl}

@@ -77,6 +77,7 @@ describe("FeedbackDialog", () => {
     expect(screen.getByRole("tooltip").textContent).toMatch(
       /recent Dock operations, and up to 500 log lines/i
     );
+    expect(screen.getByRole("tooltip").textContent).toContain("Hardware Display");
     fireEvent.click(help);
     expect(
       /** @type {HTMLInputElement} */ (screen.getByLabelText("attach diagnostics")).checked
@@ -243,6 +244,52 @@ describe("FeedbackDialog", () => {
       })
     );
     expect(readFeedbackDiagnostics).toHaveBeenCalledTimes(1);
+  });
+
+  it("only sends the refreshed hardware snapshot reviewed in the existing attachment", async () => {
+    const disconnected = {
+      schemaVersion: 2,
+      hardwareDisplay: { connection: { state: "disconnected" } },
+    };
+    const refreshed = {
+      schemaVersion: 2,
+      hardwareDisplay: {
+        connection: { state: "connected", reconnectCount: 1 },
+        update: {
+          lastOutcome: "failed",
+          failureStage: "verify",
+          failureCode: "verificationFailed",
+        },
+        stability: { uptimeMs: null, memory: null },
+      },
+    };
+    readFeedbackDiagnostics.mockResolvedValueOnce(disconnected).mockResolvedValueOnce(refreshed);
+    vi.mocked(submitFeedback).mockResolvedValue(false);
+    render(<FeedbackDialog onClose={vi.fn()} />);
+    fireEvent.input(screen.getByLabelText("Feedback content"), {
+      target: { value: "Update failed" },
+    });
+    fireEvent.click(screen.getByLabelText("attach diagnostics"));
+    fireEvent.click(screen.getByRole("button", { name: "View Diagnostics" }));
+    expect((await screen.findByLabelText("diagnostics preview")).textContent).toContain(
+      "disconnected"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Refresh Diagnostics" }));
+    await waitFor(() =>
+      expect(screen.getByLabelText("diagnostics preview").textContent).toContain(
+        "verificationFailed"
+      )
+    );
+    expect(submitFeedback).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Send" }));
+    await waitFor(() =>
+      expect(submitFeedback).toHaveBeenCalledWith({
+        content: "Update failed",
+        email: undefined,
+        diagnostics: refreshed,
+      })
+    );
+    expect(readFeedbackDiagnostics).toHaveBeenCalledTimes(2);
   });
 
   it("does not attach a previously previewed snapshot after opting out", async () => {

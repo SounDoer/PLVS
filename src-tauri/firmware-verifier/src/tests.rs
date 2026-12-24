@@ -117,6 +117,16 @@ fn rejects_asset_names_outside_the_expected_release() {
 fn rejects_duplicate_model_keys_and_nonstable_versions() {
   let original = payload(&fixture()["catalog"]);
   let entry = &original["boards"][GUITION_7];
+  let mut future = original.clone();
+  let mut other = entry.clone();
+  other["asset"] = json!(format!(
+    "PLVS-other-board-{}.plvsfw",
+    entry["version"].as_str().unwrap()
+  ));
+  future["boards"]["other-board"] = other;
+  let preserved = Catalog::parse(&future.to_string(), Channel::Stable).unwrap();
+  assert!(preserved.get("other-board").is_none());
+  assert!(preserved.get(GUITION_7).is_some());
   let duplicate =
     format!(r#"{{"format":1,"boards":{{"{GUITION_7}":{entry},"{GUITION_7}":{entry}}}}}"#);
   assert!(Catalog::parse(&duplicate, Channel::Stable).is_err());
@@ -166,11 +176,14 @@ fn image_must_be_the_expected_application_with_an_intact_appended_hash() {
   };
   let contents = &image[..image.len() - 32];
   assert!(accepts(&image));
-  for index in [0, 1, 12, 23, 32, 48, 80, 320] {
+  for index in [0, 1, 12, 15, 17, 23, 32, 48, 80, 320] {
     let mut bad = contents.to_vec();
     bad[index] ^= 1;
     assert!(!accepts(&with_digest(bad)));
   }
+  let mut size = contents.to_vec();
+  size[3] = 0x30;
+  assert!(!accepts(&with_digest(size)));
   let mut ambiguous = contents.to_vec();
   ambiguous[399..399 + GUITION_10.len()].copy_from_slice(GUITION_10.as_bytes());
   assert!(!accepts(&with_digest(ambiguous)));

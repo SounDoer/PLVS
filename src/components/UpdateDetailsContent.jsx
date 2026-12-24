@@ -26,15 +26,18 @@ export function UpdateDetailsHeader({
   currentVersion,
   releaseNotes,
   accessory = false,
+  firmware = null,
 }) {
   const Title = accessory ? "h1" : DialogTitle;
   const multipleVersions = hasMultipleChangelogVersions(releaseNotes);
   const titleVersion = multipleVersions ? currentVersion : targetVersion;
   return (
     <Title className="text-[length:var(--ui-font-m)] font-semibold text-foreground">
-      {titleVersion
-        ? `What’s New ${multipleVersions ? "Since" : "in"} v${titleVersion}`
-        : "What’s New"}
+      {firmware
+        ? "PLVS Firmware Update"
+        : titleVersion
+          ? `What’s New ${multipleVersions ? "Since" : "in"} v${titleVersion}`
+          : "What’s New"}
     </Title>
   );
 }
@@ -86,6 +89,7 @@ export function UpdateDetailsContent({
   targetVersion = null,
   manualDownloadUrl = null,
   accessory = false,
+  firmware = null,
   installStatus = "idle",
   downloading = false,
   downloadProgress = null,
@@ -104,19 +108,27 @@ export function UpdateDetailsContent({
   const busy = installing || restarting;
   const waitingForDownload = downloading && !busy;
 
-  const primaryLabel = restarting
-    ? "Restarting..."
-    : installing
-      ? "Updating..."
-      : waitingForDownload
-        ? "Downloading..."
-        : restartFailed
-          ? "Restart"
-          : installFailed
-            ? "Retry"
-            : installationSupported
-              ? "Update and Restart"
-              : "Download Manually";
+  const firmwareAction =
+    {
+      download: "Downloading…",
+      install: "Installing…",
+      reboot: "Waiting for Display…",
+    }[firmware?.phase] ?? "Install Firmware";
+  const primaryLabel = firmware
+    ? firmwareAction
+    : restarting
+      ? "Restarting..."
+      : installing
+        ? "Updating..."
+        : waitingForDownload
+          ? "Downloading..."
+          : restartFailed
+            ? "Restart"
+            : installFailed
+              ? "Retry"
+              : installationSupported
+                ? "Update and Restart"
+                : "Download Manually";
 
   function handlePrimary() {
     if (busy || waitingForDownload) return;
@@ -137,7 +149,19 @@ export function UpdateDetailsContent({
 
   return (
     <>
-      {" "}
+      {firmware && (
+        <div className="mt-2 space-y-1 text-[length:var(--ui-font-m)]">
+          <p className="break-words">
+            {firmware.name} · {firmware.serial}
+          </p>
+          <p>
+            PLVS Firmware {firmware.currentVersion} → {targetVersion}
+          </p>
+          <p className="text-muted-foreground">
+            Keep the USB cable connected until the display restarts.
+          </p>
+        </div>
+      )}
       <div
         style={accessory ? { maxHeight: 320 } : undefined}
         data-ui-target="scroll:update-details"
@@ -149,13 +173,18 @@ export function UpdateDetailsContent({
           </Suspense>
         ) : null}
       </div>
-      {installing || waitingForDownload ? <UpdateDownloadBar progress={downloadProgress} /> : null}
+      {installing || waitingForDownload ? (
+        <UpdateDownloadBar
+          progress={downloadProgress}
+          label={firmware ? firmwareAction : undefined}
+        />
+      ) : null}
       {error ? (
         <p role="alert" className="mb-2 text-destructive">
           {error}
         </p>
       ) : null}
-      {installFailed ? (
+      {installFailed && !firmware ? (
         <p className="mb-2 text-[length:var(--ui-font-m)] text-destructive">
           {manualDownloadUrl && targetVersion
             ? `Update failed. Please try again, or download v${targetVersion} manually from GitHub Releases.`
@@ -186,7 +215,7 @@ export function UpdateDetailsContent({
   );
 }
 
-function UpdateDownloadBar({ progress }) {
+function UpdateDownloadBar({ progress, label = "Update download" }) {
   const determinate = typeof progress === "number" && Number.isFinite(progress);
   const percent = determinate ? Math.round(Math.min(1, Math.max(0, progress)) * 100) : null;
 
@@ -194,7 +223,7 @@ function UpdateDownloadBar({ progress }) {
     <div
       className="mb-3 h-1 overflow-hidden rounded-full bg-muted"
       role="progressbar"
-      aria-label="Update download"
+      aria-label={label}
       aria-valuemin={0}
       aria-valuemax={100}
       aria-valuenow={percent ?? undefined}

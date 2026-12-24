@@ -17,8 +17,9 @@ Read in this order; the website renders the guide in the same order.
 8. [File Mode](file-mode.md)
 9. [Agent Control](agent-control.md)
 10. [System Settings](system-settings.md)
-11. [FAQ & Known Limitations](faq.md)
-12. [Troubleshooting](troubleshooting.md)
+11. [Hardware Display](hardware-display.md)
+12. [FAQ & Known Limitations](faq.md)
+13. [Troubleshooting](troubleshooting.md)
 
 ## Reference
 

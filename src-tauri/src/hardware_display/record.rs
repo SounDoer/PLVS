@@ -22,7 +22,7 @@ impl Recorder {
     match OpenOptions::new().create(true).append(true).open(&path) {
       Ok(file) => Recorder(Some(Arc::new(Mutex::new(file)))),
       Err(e) => {
-        log::warn!("Hardware Display: cannot record to {path:?}: {e}");
+        log::warn!("Hardware Display: cannot record ({:?})", e.kind());
         Recorder(None)
       }
     }

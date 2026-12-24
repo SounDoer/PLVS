@@ -319,7 +319,10 @@ export function createMultiInstanceBackend() {
         globalPreferenceRevisions.set(key, revisions[key]);
         return;
       } catch (error) {
-        if (error?.reason !== "conflict") throw error;
+        // A transfer can start between an optimistic UI edit and this cross-Workbench save.
+        // Revert that setting now, without queuing it for replay after the installation.
+        const firmwareBusy = key === "hardwareDisplay" && error?.reason === "firmwareBusy";
+        if (!firmwareBusy && error?.reason !== "conflict") throw error;
         // Reconcile just the rejected field. Other workspace settings still need to reach disk.
         const hydrated = await invoke("persistence_hydrate").catch(() => null);
         const value = hydrated
@@ -343,6 +346,7 @@ export function createMultiInstanceBackend() {
         // retrying across a newer user edit, another trial, or any other preference conflict.
         if (
           key === "hardwareDisplay" &&
+          !firmwareBusy &&
           !retriedDisable &&
           stillCurrent &&
           attempted?.enabled === false &&
@@ -358,7 +362,7 @@ export function createMultiInstanceBackend() {
         }
 
         unreportedFailure ??= Object.assign(new Error(error.message), {
-          reason: "globalPreferenceConflict",
+          reason: firmwareBusy ? "firmwareBusy" : "globalPreferenceConflict",
           preference: key,
         });
         if (stillCurrent) {

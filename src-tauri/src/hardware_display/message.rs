@@ -101,6 +101,13 @@ pub struct Hello {
   /// Maximum application-update chunk. An absent capability forbids updates.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub firmware_chunk_bytes: Option<u64>,
+  /// Update-only transport revision, negotiated independently of the display protocol.
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub firmware_protocol: Option<u64>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub chip: Option<[u64; 2]>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub ota: Option<(u64, String, bool)>,
   /// Maximum width in pixels of a 24-row File Header alpha mask.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub file_name_image_width: Option<u64>,
@@ -120,6 +127,10 @@ pub struct Hello {
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceStatus {
+  #[serde(skip)]
+  pub reported_uptime_ms: Option<u64>,
+  #[serde(skip)]
+  pub reported_render_fps: Option<f64>,
   pub uptime_ms: u64,
   pub frames_ok: u64,
   pub frames_bad: u64,
@@ -868,7 +879,9 @@ fn screenshot_format(body: &Value) -> Option<super::ScreenshotFormat> {
 
 pub fn parse_hello(body: &Value) -> Hello {
   let screenshot_format = screenshot_format(body);
+  let chip = uints(field(body, 32));
   Hello {
+    chip,
     screenshot: screenshot_format.map(|_| true),
     screenshot_format,
     reset_reason: uint(field(body, 23)),
@@ -879,7 +892,19 @@ pub fn parse_hello(body: &Value) -> Hello {
     shared_typography: field(body, 25).and_then(Value::as_bool),
     positioned_time_ticks: field(body, 26).and_then(Value::as_bool),
     approximate_stats: field(body, 27).and_then(Value::as_bool),
-    firmware_chunk_bytes: uint(field(body, 20)).filter(|n| (1..=2048).contains(n)),
+    firmware_chunk_bytes: uint(field(body, 20))
+      .filter(|n| (1..=2048).contains(n) && matches!(chip, Some([300..=399, 16_777_216]))),
+    firmware_protocol: uint(field(body, 30)),
+    ota: field(body, 31).and_then(|value| {
+      let [slot, state, rollback] = value.as_array()?.as_slice() else {
+        return None;
+      };
+      let state = state.as_text()?;
+      if !matches!(state, "initial" | "valid" | "unknown") {
+        return None;
+      }
+      Some((uint(Some(slot))?, state.to_owned(), rollback.as_bool()?))
+    }),
     file_name_image_width: uint(field(body, 21))
       .filter(|n| (1..=FILE_NAME_IMAGE_MAX_WIDTH).contains(n)),
     model: text(field(body, 2)),
@@ -920,11 +945,17 @@ pub(super) fn screen_power(on: bool) -> Value {
 }
 
 pub fn parse_device_status(body: &Value) -> DeviceStatus {
+  let reported_uptime_ms = uint(field(body, 0));
+  let reported_render_fps = field(body, 3)
+    .and_then(Value::as_float)
+    .filter(|v| v.is_finite() && *v >= 0.);
   DeviceStatus {
-    uptime_ms: uint(field(body, 0)).unwrap_or(0),
+    reported_uptime_ms,
+    reported_render_fps,
+    uptime_ms: reported_uptime_ms.unwrap_or(0),
     frames_ok: uint(field(body, 1)).unwrap_or(0),
     frames_bad: uint(field(body, 2)).unwrap_or(0),
-    render_fps: field(body, 3).and_then(Value::as_float).unwrap_or(0.0),
+    render_fps: reported_render_fps.unwrap_or(0.0),
     stale_measures: uint(field(body, 4)).unwrap_or(0),
     config_revision: uint(field(body, 5)),
     memory: uints(field(body, 6)),
@@ -967,11 +998,15 @@ pub fn side_to_update(device_protocol: u64) -> &'static str {
   }
 }
 
-pub fn incompatible(device_protocol: u64) -> Value {
-  int_map(vec![
+pub fn incompatible(device_protocol: u64, update_only: bool) -> Value {
+  let mut fields = vec![
     (0, int(PROTOCOL_VERSION)),
     (1, Value::Text(side_to_update(device_protocol).to_owned())),
-  ])
+  ];
+  if update_only {
+    fields.push((2, int(1)));
+  }
+  int_map(fields)
 }
 
 pub fn keep_alive(generation: u64) -> Value {
@@ -1353,6 +1388,29 @@ mod tests {
   }
 
   #[test]
+  fn only_supported_chip_and_flash_revisions_advertise_the_update_path() {
+    assert_eq!(
+      parse_hello(&int_map(vec![(20, int(1024))])).firmware_chunk_bytes,
+      None
+    );
+    for (revision, flash, accepted) in [
+      (299, 16, false),
+      (300, 16, true),
+      (302, 16, true),
+      (399, 16, true),
+      (400, 16, false),
+      (302, 8, false),
+      (302, 32, false),
+    ] {
+      let hello = parse_hello(&int_map(vec![
+        (20, int(1024)),
+        (32, Value::Array(vec![int(revision), int(flash << 20)])),
+      ]));
+      assert_eq!(hello.firmware_chunk_bytes, accepted.then_some(1024));
+    }
+  }
+
+  #[test]
   fn reads_hello_status_and_actions() {
     let hello = int_map(vec![
       (0, int(1)),
@@ -1365,9 +1423,16 @@ mod tests {
       (9, int(64)),
       (10, int(8)),
       (11, int(65_536)),
+      (30, int(1)),
+      (
+        31,
+        Value::Array(vec![int(0x20000), "valid".into(), true.into()]),
+      ),
     ]);
     let parsed = parse_hello(&hello);
     assert_eq!(parsed.device_id, "94:A9:90:F3:F7:78");
+    assert_eq!(parsed.firmware_protocol, Some(1));
+    assert_eq!(parsed.ota, Some((0x20000, "valid".into(), true)));
     assert_eq!(parsed.modules, vec!["levelMeter"]);
     assert_eq!(parsed.model, super::super::GUITION_7);
     assert_eq!(parsed.resolution, Some([1024, 600]));
@@ -1403,7 +1468,7 @@ mod tests {
       None
     );
     assert_eq!(
-      incompatible(0),
+      incompatible(0, false),
       int_map(vec![(0, int(1)), (1, Value::Text("device".into()))])
     );
   }

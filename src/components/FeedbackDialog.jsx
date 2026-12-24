@@ -13,7 +13,7 @@ import { IconAction } from "./ui/icon-action";
 
 const INITIAL_POS = { x: 120, y: 120 };
 const DIAGNOSTICS_HELP =
-  "Includes app and window state, recent Dock operations, and up to 500 log lines. Audio and screenshots are never attached.";
+  "Includes app and window state, Hardware Display status when available, recent Dock operations, and up to 500 log lines. Audio and screenshots are never attached.";
 
 /**
  * @param {{ onClose: () => void, onDirtyChange?: (dirty: boolean) => void }} props

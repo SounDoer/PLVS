@@ -142,3 +142,33 @@ fn verifies_the_six_assets_as_a_set_bound_to_the_approved_build() {
   fs::write(dir.join("unexpected"), "").unwrap();
   assert_eq!(verify()["verified"], false);
 }
+
+#[test]
+fn authenticates_catalog_before_building_on_the_previous_rollout() {
+  let data: Value = serde_json::from_str(include_str!("fixtures/release.json")).unwrap();
+  let dir = tempdir().unwrap();
+  fs::write(dir.path().join("key"), data["publicKey"].as_str().unwrap()).unwrap();
+  for (field, valid) in [
+    ("catalog", true),
+    ("withdrawal", true),
+    ("crossSigned", false),
+  ] {
+    fs::write(dir.path().join("catalog"), data[field].as_str().unwrap()).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_plvs-firmware-verifier"))
+      .current_dir(dir.path())
+      .args([
+        "--catalog-only",
+        "--public-key",
+        "key",
+        "--catalog",
+        "catalog",
+      ])
+      .output()
+      .unwrap();
+    assert_eq!(result.status.success(), valid);
+    assert_eq!(
+      serde_json::from_slice::<Value>(&result.stdout).unwrap()["verified"],
+      valid
+    );
+  }
+}

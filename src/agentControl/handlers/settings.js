@@ -74,6 +74,35 @@ async function update(ctx) {
       planned.refusal
     );
   }
+  // Dry runs and live requests share the same cross-Workbench refusal. Resolve it
+  // before arming settlement or applying any part of a mixed settings change.
+  if (planned.changed.includes("settings.hardwareDisplay")) {
+    const installing = await settingsContext.firmwareInstallBusy?.().catch(() => true);
+    if (clock.current() !== currentRevision) {
+      throw semanticFailure(
+        "revisionConflict",
+        "$.params.expectedRevision",
+        "Settings changed during display preflight.",
+        -32004,
+        {
+          expectedRevision: currentRevision,
+          currentRevision: clock.current(),
+        }
+      );
+    }
+    if (installing !== false) {
+      throw semanticFailure(
+        "controlUnavailable",
+        "$.params.patch.hardwareDisplay",
+        "Hardware Display settings are locked during firmware installation.",
+        -32012,
+        {
+          reason: "firmwareBusy",
+          revision: currentRevision,
+        }
+      );
+    }
+  }
   if (planned.confirmation && request.params.dryRun !== true) {
     throw semanticFailure(
       "confirmationRequired",
@@ -125,6 +154,19 @@ async function update(ctx) {
   try {
     await flush();
   } catch (error) {
+    if (error?.reason === "firmwareBusy") {
+      throw semanticFailure(
+        "controlUnavailable",
+        "$.params.patch.hardwareDisplay",
+        "The display change was refused during firmware installation.",
+        -32012,
+        {
+          reason: "firmwareBusy",
+          revision: clock.current(),
+          partial: planned.changed.length > 1,
+        }
+      );
+    }
     throw semanticFailure(
       "persistenceFailed",
       "$",

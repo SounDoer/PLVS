@@ -46,6 +46,57 @@ describe("useAgentControlBridge", () => {
     });
   });
 
+  it("refuses both live and dry-run display changes during installation before other settings mutate", async () => {
+    const hardwareDisplay = {
+      enabled: true,
+      displayId: "unit",
+      workbenchId: "main",
+      preset: "follow",
+    };
+    const firmwareInstallBusy = vi.fn(async () => true);
+    const applyAgentSettings = vi.fn();
+    const flush = vi.fn();
+    mount({
+      agentSettings: { ...publicSettings, hardwareDisplay },
+      agentSettingsContext: { ...settingsContext, firmwareInstallBusy },
+      applyAgentSettings,
+      flush,
+    });
+    await waitUntilReady();
+    const patch = { hardwareDisplay: { enabled: false }, interfaceSize: "large" };
+    for (const dryRun of [true, false]) {
+      const result = await send(
+        request("settings.update", { patch, dryRun, expectedRevision: 0 }, "busy-" + dryRun)
+      );
+      expect(result.error?.data).toMatchObject({
+        reason: "controlUnavailable",
+        details: { reason: "firmwareBusy", revision: 0 },
+      });
+    }
+    const stale = await send(
+      request("settings.update", { patch, dryRun: true, expectedRevision: 1 }, "stale")
+    );
+    expect(stale.error.data.reason).toBe("revisionConflict");
+    expect(firmwareInstallBusy).toHaveBeenCalledTimes(2);
+    const current = await send(request("settings.inspect", {}, "after-busy"));
+    expect(current.result).toMatchObject({
+      revision: 0,
+      settings: { hardwareDisplay, interfaceSize: "default" },
+    });
+    expect(applyAgentSettings).not.toHaveBeenCalled();
+    expect(flush).not.toHaveBeenCalled();
+    firmwareInstallBusy.mockResolvedValue(false);
+    const preview = await send(
+      request(
+        "settings.update",
+        { patch, dryRun: true, expectedRevision: 0 },
+        "after-install-preview"
+      )
+    );
+    expect(preview.result).toMatchObject({ revision: 0, dryRun: true, changed: true });
+    expect(applyAgentSettings).not.toHaveBeenCalled();
+  });
+
   it("updates Settings atomically and returns its final state", async () => {
     const flush = vi.fn(async () => {});
     mount({ flush });

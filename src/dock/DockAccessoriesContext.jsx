@@ -128,7 +128,7 @@ const DockAccessoriesContext = createContext(/** @type {DockAccessories | null} 
  * then the bridge that publishes to the accessories.
  */
 export function DockAccessoriesProvider({ children }) {
-  const { updateControls } = useAppLifecycle();
+  const { updateControls, firmwareControls } = useAppLifecycle();
   const {
     state: workspaceState,
     setActiveTab,
@@ -259,7 +259,9 @@ export function DockAccessoriesProvider({ children }) {
   const dockAccessoryVisibility = useDockAccessoryVisibility({
     headerHeight,
     preserveOnBlur:
-      Boolean(updateControls.details) || importActive || statusFixture?.phase === "speaker-layout",
+      Boolean(updateControls.details || firmwareControls?.state.details) ||
+      importActive ||
+      statusFixture?.phase === "speaker-layout",
     active: docked && !dockSuspended,
     edge: dockEdge,
     geometryVersion: dockHeight,
@@ -547,6 +549,7 @@ export function DockAccessoriesProvider({ children }) {
           interruption: sourceMode === "live" ? liveInterruption : null,
           dismissed: dismissedStatus,
           update: dockUpdate,
+          firmware: firmwareControls?.status,
           configurationRestart,
         })
   );
@@ -604,6 +607,8 @@ export function DockAccessoriesProvider({ children }) {
     async (action, topic) => {
       if (action === "unpin-add" && placement)
         confirmPinnedAdd(placement, measurePlacementGeometry(workspaceState));
+      else if (action === "firmware") firmwareControls?.openDetails();
+      else if (action === "check-firmware") await firmwareControls?.check();
       else if (action === "update") openUpdateDetails();
       else if (action === "check-update") await updateControls.refreshUpdateCheck();
       else if (action === "settings") setSettingsOpen(true);
@@ -632,6 +637,7 @@ export function DockAccessoriesProvider({ children }) {
       docked,
       openDockMenu,
       openUpdateDetails,
+      firmwareControls,
       placement,
       confirmPinnedAdd,
       workspaceState,
@@ -692,6 +698,7 @@ export function DockAccessoriesProvider({ children }) {
       !notice &&
       !dockAccessoryVisibility.editorView &&
       !updateControls.details &&
+      !firmwareControls?.state.details &&
       !importActive,
     establish: async (fixtureId) => {
       setStatusFixture({ fixtureId, phase });

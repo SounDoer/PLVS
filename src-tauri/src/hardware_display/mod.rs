@@ -11,7 +11,9 @@
 //! during a switch, the link reports it as in use and keeps retrying.
 
 mod codec;
+mod diagnostics;
 pub mod firmware;
+pub(crate) mod firmware_cache;
 mod firmware_catalog;
 mod link;
 mod message;
@@ -30,17 +32,8 @@ use serde_json::{json, Value};
 use crate::persistence::{commands::PersistenceRuntime, HARDWARE_DISPLAY_KEY};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-/// Hardware Display ships in the dev and preview identities only while the feature is in
-/// development. Stable hides it in the frontend and refuses to enumerate or open a display here.
-pub const AVAILABLE: bool = cfg!(any(feature = "dev-identity", feature = "preview-identity"));
-
-pub(crate) fn ensure_available() -> Result<(), String> {
-  if AVAILABLE {
-    Ok(())
-  } else {
-    Err("Hardware Display is not available in this build.".into())
-  }
-}
+/// All desktop identities expose Hardware Display. Scanning still requires explicit enable.
+pub const AVAILABLE: bool = true;
 
 pub use link::LinkEvent;
 use link::{Candidate, Command, PortOpening, Sink, Trial};
@@ -61,6 +54,7 @@ struct Running {
 /// Dock is a window of its own). `run` tells a stopped link's late events from the current one's.
 #[derive(Default)]
 struct Status {
+  diagnostics: diagnostics::Snapshot,
   run: u64,
   event: Option<LinkEvent>,
   screen_on: Option<bool>,
@@ -77,8 +71,9 @@ pub struct HardwareDisplayState {
   running: Mutex<Option<Running>>,
   retiring: Mutex<Option<JoinHandle<()>>>,
   status: Arc<LinkStatus>,
-  firmware_update: Arc<Mutex<()>>,
-  firmware_candidate: Mutex<Option<firmware_catalog::Candidate>>,
+  firmware_update: Arc<std::sync::atomic::AtomicBool>,
+  firmware_generation: std::sync::atomic::AtomicU64,
+  firmware_candidate: Mutex<Option<firmware::Authorization>>,
 }
 
 struct AppSink {
@@ -93,6 +88,7 @@ impl Sink for AppSink {
       if status.run != self.run {
         return;
       }
+      status.diagnostics.observe(&event);
       match &event {
         LinkEvent::DeviceStatus { status: device, .. } => {
           if status.screen_on != device.screen_on {
@@ -154,7 +150,6 @@ pub fn hardware_display_info(state: State<'_, HardwareDisplayState>) -> Hardware
 /// The possible displays plugged in, listed without opening their ports.
 #[tauri::command]
 pub fn hardware_display_displays() -> Result<Vec<Candidate>, String> {
-  ensure_available()?;
   link::candidates()
 }
 
@@ -168,6 +163,7 @@ fn stop(state: &HardwareDisplayState, running: &mut Option<Running>) {
   }
   if let Ok(mut status) = state.status.current.lock() {
     status.run += 1;
+    status.diagnostics = diagnostics::Snapshot::default();
     status.event = None;
     status.screen_on = None;
     state.status.changed.notify_all();
@@ -262,12 +258,12 @@ pub fn hardware_display_start(
   display_id: Option<String>,
   trial_id: Option<String>,
 ) -> Result<(), String> {
-  ensure_available()?;
   let display_id = display_id.filter(|id| !id.trim().is_empty());
   let mut running = state
     .running
     .lock()
     .map_err(|_| "Hardware Display state poisoned".to_string())?;
+  state.ensure_idle()?;
   let trial_port = if let Some(id) = trial_id.filter(|_| display_id.is_none()) {
     if !current_trial(&persistence, &id)?
       || running
@@ -437,19 +433,21 @@ pub fn hardware_display_adopt_trial(
 /// Stops the link and tells every window of this Workbench, so views showing which Workbench
 /// drives the display stop counting this one.
 #[tauri::command]
-pub fn hardware_display_stop(app: AppHandle, state: State<'_, HardwareDisplayState>) {
-  let was_running = state
-    .running
-    .lock()
-    .map(|mut running| {
-      let was = running.is_some();
-      stop(&state, &mut running);
-      was
-    })
-    .unwrap_or(false);
+pub fn hardware_display_stop(
+  app: AppHandle,
+  state: State<'_, HardwareDisplayState>,
+) -> Result<(), String> {
+  let was_running = {
+    let mut running = state.running.lock().map_err(|e| e.to_string())?;
+    state.ensure_idle()?;
+    let was = running.is_some();
+    stop(&state, &mut running);
+    was
+  };
   if was_running {
     let _ = app.emit(EVENT, serde_json::json!({ "state": "stopped" }));
   }
+  Ok(())
 }
 
 /// Queues content for the display. Dropped silently when the link is not running or not
@@ -487,8 +485,28 @@ pub(crate) struct DisplayFrame {
 }
 
 impl HardwareDisplayState {
+  pub(crate) fn ensure_idle(&self) -> Result<(), String> {
+    if self
+      .firmware_update
+      .load(std::sync::atomic::Ordering::Acquire)
+    {
+      Err(firmware_cache::BUSY.into())
+    } else {
+      Ok(())
+    }
+  }
+
+  pub(crate) fn feedback_snapshot(&self) -> Value {
+    self
+      .status
+      .current
+      .try_lock()
+      .map(|s| s.diagnostics.export())
+      .unwrap_or_else(|_| json!({"status":"busy"}))
+  }
+
   pub(crate) fn screenshot(&self, connection_id: u64) -> Result<DisplayFrame, String> {
-    ensure_available()?;
+    self.ensure_idle()?;
     let timeout = Duration::from_secs(5);
     let (result, reply) = mpsc::channel();
     self
@@ -519,6 +537,7 @@ pub async fn hardware_display_set_screen_on(
   connection_id: u64,
   on: bool,
 ) -> Result<(), String> {
+  state.ensure_idle()?;
   let same_display = move |status: &Status| {
     matches!(
       &status.event,

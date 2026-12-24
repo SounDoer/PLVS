@@ -1036,6 +1036,18 @@ mod tests {
   }
 
   #[test]
+  fn feedback_log_tail_excludes_hardware_identifiers_and_untrusted_usb_text() {
+    let directory = TestDirectory::new();
+    let content=format!("{}\nordinary log line\nHardware Display: private serial\napp_lib::hardware_display::link raw USB\nconnection 11:22:33:44:55:66\n",session_start_marker("a"));
+    fs::write(directory.0.join("PLVS.log"), content).unwrap();
+    let result = feedback_log_tail(&directory.0, "PLVS", "a").to_string();
+    assert!(result.contains("ordinary log line"));
+    assert!(
+      !result.contains("private") && !result.contains("raw USB") && !result.contains("11:22")
+    );
+  }
+
+  #[test]
   fn feedback_log_tail_bounds_lines_and_isolates_the_target_session() {
     let directory = TestDirectory::new();
     let mut content = format!("{}\n", session_start_marker("a"));

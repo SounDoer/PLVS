@@ -83,6 +83,9 @@ pub async fn read_feedback_diagnostics(
   let mut report = tauri::async_runtime::spawn_blocking(move || reporter.feedback_diagnostics())
     .await
     .map_err(|_| "Unable to collect diagnostics".to_string())?;
+  report["hardwareDisplay"] = app
+    .state::<crate::hardware_display::HardwareDisplayState>()
+    .feedback_snapshot();
   report["frontend"] = frontend
     .map(|value| value.validated())
     .unwrap_or_else(|| serde_json::json!({"status":"unavailable"}));

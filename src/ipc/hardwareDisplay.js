@@ -44,8 +44,24 @@ export function checkDisplayFirmware(request) {
   return invoke("hardware_display_firmware_check", request);
 }
 
-export function installOnlineDisplayFirmware(request) {
-  return invoke("hardware_display_firmware_install_online", request);
+export function cachedDisplayFirmware(request) {
+  return invoke("hardware_display_firmware_cached", request);
+}
+
+export function stageDisplayFirmware(request) {
+  return invoke("hardware_display_firmware_stage", request);
+}
+
+export function installDisplayFirmware(request) {
+  return invoke("hardware_display_firmware_install", request);
+}
+
+export function cancelBackgroundFirmware(clearCache) {
+  return invoke("hardware_display_firmware_cancel_background", { clearCache });
+}
+
+export function firmwareInstallBusy() {
+  return invoke("hardware_display_firmware_busy");
 }
 
 export function onDisplayFirmwareProgress(handler) {

@@ -1,3 +1,5 @@
+import { displayModelName } from "../hardwareDisplay/hardwareDisplay.js";
+import { targetId } from "../hardwareDisplay/firmware/controller.js";
 import { useEffect, useState } from "react";
 import { useAppLifecycle } from "../hooks/AppLifecycleContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
@@ -24,7 +26,7 @@ import { INTERFACE_SIZE_OPTIONS } from "../preferences/interfaceSize.js";
 const DEFAULT_SETUP_DRAFT = Object.freeze({ autoCheck: true, autoDownload: false });
 
 export function UpdateSurfaces({ currentVersion }) {
-  const { updateControls: updates, crashReportSetting } = useAppLifecycle();
+  const { updateControls: updates, firmwareControls, crashReportSetting } = useAppLifecycle();
   const settings = useAppSettings();
   const { docked, dockEdge, dockSuspended, exitDockRestoringAttributes } = useDock();
   const coordinator = useCoordinatorRole();
@@ -88,7 +90,7 @@ export function UpdateSurfaces({ currentVersion }) {
   // A tutorial preview shows what an installed copy offers; the fixture refuses installing anyway.
   const installationShown =
     updates.details?.target.preview === true ? true : updates.installationSupported;
-  const payload = {
+  const desktopPayload = {
     key: setup
       ? "setup"
       : updates.details
@@ -116,6 +118,17 @@ export function UpdateSurfaces({ currentVersion }) {
     downloading: updates.downloading,
     downloadProgress: updates.downloadProgress,
   };
+  const firmwareState = firmwareControls?.state;
+  const showFirmware = !setup && firmwareState?.details && (firmwareState.busy || !updates.details);
+  const payload = showFirmware
+    ? firmwareDetails(firmwareState)
+    : { ...desktopPayload, firmware: null };
+  const confirm = (id) => {
+    if (id !== payload.targetId) return;
+    if (showFirmware) return firmwareControls.confirm(id);
+    return updates.confirmInstall(id);
+  };
+  const cancel = showFirmware ? firmwareControls.dismiss : updates.dismissDetails;
   const dockWindow = useDockUpdateWindow({
     onGeometry: setUpdateGeometry,
     active: docked && !dockSuspended && Boolean(payload.key),
@@ -123,8 +136,8 @@ export function UpdateSurfaces({ currentVersion }) {
     edge: dockEdge,
     payload,
     onAction: ({ type, payload }) => {
-      if (type === "update-confirm") void updates.confirmInstall(payload.targetId);
-      if (type === "update-dismiss") updates.dismissDetails();
+      if (type === "update-confirm") void confirm(payload.targetId);
+      if (type === "update-dismiss") cancel();
       if (type === "update-link" && typeof payload.url === "string")
         void openExternalUrl(payload.url);
       if (!setup || busy) return;
@@ -198,24 +211,26 @@ export function UpdateSurfaces({ currentVersion }) {
     },
   });
   useUiSurface({
-    active: docked && Boolean(updates.details),
-    choices: updateDetailsChoices({
-      ...payload,
-      onConfirm: () => updates.confirmInstall(payload.targetId),
-      onRestart: () => updates.confirmInstall(payload.targetId),
-      onCancel: updates.dismissDetails,
-      openExternalUrl,
-    }),
+    active: docked && Boolean(showFirmware || updates.details),
+    choices: showFirmware
+      ? []
+      : updateDetailsChoices({
+          ...payload,
+          onConfirm: () => updates.confirmInstall(payload.targetId),
+          onRestart: () => updates.confirmInstall(payload.targetId),
+          onCancel: updates.dismissDetails,
+          openExternalUrl,
+        }),
     kind: "update",
     origin: "event",
-    developmentFixture: "update.available",
-    lifetimeKey: updates.details?.target.id,
+    developmentFixture: showFirmware ? undefined : "update.available",
+    lifetimeKey: payload.targetId,
     blocking: false,
     busy: payload.busy,
     dismissible: !payload.busy,
     supportedActions: payload.busy ? [] : ["cancel"],
-    target: { phase: updates.installStatus },
-    onCancel: updates.dismissDetails,
+    target: { phase: payload.installStatus },
+    onCancel: cancel,
   });
   useDevelopmentEventFixtureAdapter("update.available", {
     establish: updates.openFixture,
@@ -278,7 +293,7 @@ export function UpdateSurfaces({ currentVersion }) {
           <DialogTitle>Welcome to PLVS</DialogTitle>
           <UpdateSetupContent
             preferences={draft}
-            appearance={payload.appearance}
+            appearance={desktopPayload.appearance}
             interfaceSize={settings.interfaceSize}
             askToSendCrashReports={askToSendCrashReports}
             onAppearanceChange={changeAppearance}
@@ -294,28 +309,52 @@ export function UpdateSurfaces({ currentVersion }) {
         </DialogContent>
       </Dialog>
       <UpdateDialog
-        open={Boolean(updates.details)}
+        open={Boolean(showFirmware || updates.details) && !setup}
         targetId={payload.key}
-        tutorialPreview={updates.details?.target.preview === true}
-        currentVersion={currentVersion}
-        targetVersion={updates.details?.target.version}
-        manualDownloadUrl={
-          updates.details?.origin === "fixture"
-            ? null
-            : releaseUrlForVersion(updates.details?.target.version)
-        }
-        releaseNotes={releaseNotes}
-        ready={updates.details?.staged === true}
-        installStatus={updates.installStatus}
-        downloading={updates.downloading}
-        downloadProgress={updates.downloadProgress}
-        onConfirm={() => updates.confirmInstall(payload.targetId)}
-        onCancel={updates.dismissDetails}
-        onRestart={() => updates.confirmInstall(payload.targetId)}
-        installationSupported={installationShown}
-        error={updates.error}
+        firmware={payload.firmware}
+        tutorialPreview={!showFirmware && updates.details?.target.preview === true}
+        currentVersion={payload.currentVersion}
+        targetVersion={payload.targetVersion}
+        manualDownloadUrl={payload.manualDownloadUrl}
+        releaseNotes={payload.releaseNotes}
+        ready={payload.ready}
+        installStatus={payload.installStatus}
+        downloading={payload.downloading}
+        downloadProgress={payload.downloadProgress}
+        onConfirm={() => confirm(payload.targetId)}
+        onCancel={cancel}
+        onRestart={() => confirm(payload.targetId)}
+        installationSupported={payload.installationSupported}
+        error={payload.error}
         openExternalUrl={openExternalUrl}
       />
     </>
   );
+}
+
+export function firmwareDetails(state) {
+  const { device, offer, phase, busy, progress, error } = state;
+  const id = targetId(state);
+  return {
+    key: id,
+    kind: "details",
+    targetId: id,
+    firmware: {
+      name: displayModelName(device.model),
+      serial: device.displayId,
+      currentVersion: device.firmware,
+      phase,
+    },
+    currentVersion: device.firmware,
+    targetVersion: offer.version,
+    manualDownloadUrl: null,
+    releaseNotes: sliceChangelogSince(offer.notes, device.firmware),
+    installationSupported: true,
+    ready: offer.ready === true,
+    busy,
+    error,
+    installStatus: busy ? "installing" : phase === "failed" ? "install-error" : "idle",
+    downloading: phase === "download",
+    downloadProgress: phase === "reboot" ? null : progress,
+  };
 }

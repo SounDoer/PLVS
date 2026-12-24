@@ -46,7 +46,7 @@ export function statusActionTarget(item) {
 
 /**
  * Current conditions, rather than a history of old notifications.
- * @param {{ notice?: {kind?: string, text: string, details?: string, helpTopic?: string, requiresAttention?: boolean}, mixCapture?: {unavailable: string[], total: number, incomplete: boolean, episode?: number}, layoutUnknown?: boolean, layoutInferred?: { name: string, channelCount: number } | null, autoChannelRoles?: string[], interruption?: {count: number, measurementId: number} | null, audioDrop?: {chunks: number, since: number, version?: number}, dismissed?: { [id: string]: string }, update?: {phase: string, text: string, action?: string}, configurationRestart?: "required" | "restarting" | null }} input
+ * @param {{ notice?: {kind?: string, text: string, details?: string, helpTopic?: string, requiresAttention?: boolean}, mixCapture?: {unavailable: string[], total: number, incomplete: boolean, episode?: number}, layoutUnknown?: boolean, layoutInferred?: { name: string, channelCount: number } | null, autoChannelRoles?: string[], interruption?: {count: number, measurementId: number} | null, audioDrop?: {chunks: number, since: number, version?: number}, dismissed?: { [id: string]: string }, firmware?: {phase:string, text:string, action:string}, update?: {phase: string, text: string, action?: string}, configurationRestart?: "required" | "restarting" | null }} input
  */
 export function buildAppStatusItems({
   notice = null,
@@ -57,6 +57,7 @@ export function buildAppStatusItems({
   audioDrop = null,
   interruption = null,
   dismissed = {},
+  firmware = null,
   update = null,
   configurationRestart = null,
 } = {}) {
@@ -159,6 +160,15 @@ export function buildAppStatusItems({
       ...(update.phase === "error" ? { helpTopic: "update" } : null),
       phase: update.phase,
       action: update.action ?? "update",
+    });
+  if (firmware)
+    items.push({
+      id: "firmware",
+      kind: firmware.phase === "error" ? "error" : "update",
+      text: firmware.text,
+      details: firmware.text,
+      phase: firmware.phase,
+      action: firmware.action,
     });
   const priority = { error: 0, warning: 1, guard: 2, info: 3, update: 4 };
   const statuses = items

@@ -111,11 +111,13 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Stop Sharing               | Disconnects all Web Display viewers and invalidates the current link                                | 停止分享           |                             |
 | Follow Desktop             | Mirrors the selected Workbench's layout, Loudness Profile and panel Holds on Hardware Display       | 跟随桌面           |                             |
 | Unsaved Layout             | Layout retained on the hardware screen after its saved Preset was deleted                           | 未保存的布局       |                             |
-| Hardware Display           | The experimental metering screen PLVS drives over USB, and the Settings section that turns it on    | 硬件显示屏         | device, monitor, screen     |
+| Hardware Display           | The metering screen PLVS drives over USB, and the Settings section that turns it on                 | 硬件显示屏         | device, monitor, screen     |
 | Display                    | The Hardware Display Settings row for controlling the backlight                                     | 显示屏             | Screen                      |
 | Turn Display Off           | Switches off the Hardware Display backlight while the USB connection stays active                   | 熄灭显示屏         | Turn Screen Off             |
 | Wake Display               | Switches the Hardware Display backlight on again                                                    | 唤醒显示屏         | Wake Screen                 |
 | Device                     | The selector in Hardware Display Settings for the connected or remembered USB display               | 设备               | Display                     |
+| Install Firmware           | Confirms an update to the selected USB display only                                                 | 安装固件           |                             |
+| PLVS Firmware Update       | Shows changes and the exact display that will receive the update                                    | PLVS 固件更新      |                             |
 | PLVS Firmware              | The software running on a supported Hardware Display                                                | PLVS 固件          | PLVS Display Firmware       |
 | Firmware                   | The Settings row for checking and installing PLVS Firmware                                          | 固件               |                             |
 | View Update                | The Settings action that opens the available or downloaded update's details                         | 查看更新           |                             |

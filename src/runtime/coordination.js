@@ -111,6 +111,7 @@ async function handleRuntimeCommand(command, prepared) {
         "applyPreset",
         "clearActiveSource",
         "setDeviceScreenOn",
+        "displayFirmware",
       ].includes(command.action)
     ) {
       if (current.busy || prepared.size)
@@ -120,6 +121,9 @@ async function handleRuntimeCommand(command, prepared) {
       }
       if (command.action === "setDeviceScreenOn" && !(command.expiresAtMs > Date.now())) {
         throw new Error("The screen power request expired before this workbench could handle it.");
+      }
+      if (command.action === "displayFirmware" && !(command.expiresAtMs > Date.now())) {
+        throw new Error("The firmware request expired before this Workbench could handle it.");
       }
       const handler = current.actions?.[command.action];
       if (!handler) throw new Error("The workbench action is not available.");

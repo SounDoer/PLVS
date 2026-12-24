@@ -20,11 +20,17 @@ export function UpdatePreferencesControls({
       "Automatic downloads require the installed version of PLVS. Download updates manually from Releases.")
     : !preferences.autoCheck
       ? "Turn on Auto Check for Updates to enable automatic downloads."
-      : "Download updates in the background. PLVS asks before installing on the next launch.";
+      : "Download PLVS and display firmware updates in the background. PLVS asks before installing each update.";
   return (
     <div className="flex flex-col gap-[var(--ui-space-1)] text-[length:var(--ui-font-m)]">
+      <p className="max-w-[28rem] text-muted-foreground">
+        Update preferences apply to PLVS and firmware for a connected Hardware Display. Each
+        installation needs your confirmation.
+      </p>
       <label className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4 text-muted-foreground">
-        <span>Auto Check for Updates</span>
+        <HoverTip tip="Check for PLVS updates and firmware updates for a connected Hardware Display.">
+          <span>Auto Check for Updates</span>
+        </HoverTip>
         <Switch
           aria-label="automatically check for updates"
           data-ui-target={uiTargets ? "setting:updates.autoCheck" : undefined}

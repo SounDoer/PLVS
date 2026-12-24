@@ -300,7 +300,7 @@ default output. Missing tools, unsupported module loading, or stale harness bina
 errors (exit 2); metric disagreement is exit 1. Passing in WSLg verifies the protocol path only;
 native Linux desktop, device-switching, multichannel, and long-running soak checks are still needed.
 
-## Experimental hardware display link
+## Hardware Display
 
 PLVS drives a Guition ESP32-P4 7" or 10.1" LCD V2 board over USB with PLVS Firmware.
 It is off until **Hardware Display** is turned on in Settings
@@ -345,8 +345,7 @@ workspace layout (`layout/layout.js`), built by the same functions as the deskto
 Header buttons run through the same transport functions as the desktop Header, with each button
 refused where it does not apply rather than toggled.
 
-The wire protocol is specified in [Hardware Display protocol](hardware-display-protocol.md). This section describes
-an experiment, not a supported feature.
+The wire protocol is specified in [Hardware Display protocol](hardware-display-protocol.md). Keep the application and the display protocol versions independent.
 
 ## Ubuntu Preview package
 

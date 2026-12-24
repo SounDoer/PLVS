@@ -145,7 +145,15 @@ fn read_boards<'de, D: Deserializer<'de>>(de: D) -> Result<BTreeMap<String, Rele
     fn visit_map<A: de::MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
       let mut boards = BTreeMap::new();
       while let Some((model, release)) = map.next_entry::<String, Release>()? {
-        if !MODELS.contains(&model.as_str()) || boards.insert(model, release).is_some() {
+        // A rollout must preserve unrelated signed entries. Only the two allowlisted
+        // models below are eligible for a package or a USB connection.
+        if model.is_empty()
+          || model.len() > 96
+          || !model
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-')
+          || boards.insert(model, release).is_some()
+        {
           return Err(de::Error::custom(
             "Invalid or duplicate model in firmware catalog.",
           ));
@@ -192,7 +200,7 @@ impl Catalog {
   }
 
   pub fn get(&self, model: &str) -> Option<&Release> {
-    self.0.get(model)
+    MODELS.contains(&model).then(|| self.0.get(model)).flatten()
   }
 }
 
@@ -295,7 +303,10 @@ pub fn valid_bootloader(region: &[u8]) -> bool {
 fn valid_image(image: &[u8], boot: bool) -> bool {
   if image.len() < 24
     || image[0] != 0xe9
+    || image[3] >> 4 != 4
     || image[12..14] != 18u16.to_le_bytes()
+    || image[15..17] != 300u16.to_le_bytes()
+    || image[17..19] != 399u16.to_le_bytes()
     || image[23] != 1
     || !(1..=16).contains(&image[1])
   {

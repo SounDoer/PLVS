@@ -460,6 +460,10 @@ pub async fn update_prepare_install(
   startup: bool,
 ) -> Result<String, String> {
   authorize(&window, &app)?;
+  let _idle = crate::hardware_display::firmware_cache::idle_guard(
+    &app.state::<PersistenceRuntime>().identity_root()?,
+  )?;
+
   tauri::async_runtime::spawn_blocking(move || {
     let runtime = app.state::<UpdateRuntime>();
     if let Some(reason) = installation_unavailable_reason() {
@@ -553,6 +557,10 @@ pub fn update_commit_install(
   token: String,
 ) -> Result<(), String> {
   authorize(&window, &app)?;
+  let _idle = crate::hardware_display::firmware_cache::idle_guard(
+    &app.state::<PersistenceRuntime>().identity_root()?,
+  )?;
+
   let runtime = app.state::<UpdateRuntime>();
   let mut pending = runtime
     .pending_worker

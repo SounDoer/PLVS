@@ -41,6 +41,7 @@ import { randomUuid } from "../lib/randomUuid.js";
  *   onLiveDialogueDetectionChange?: (value: boolean) => any,
  *   onDialogueVadEngineChange?: (value: string) => any,
  *   onHistoryRetentionChange?: (value: string | number) => boolean | Promise<boolean>,
+ *   firmwareControls?: ReturnType<typeof import("../hardwareDisplay/firmware/useFirmwareUpdates.js").useFirmwareUpdates>,
  *   updateControls: { updateInfo: { status: string, [key: string]: any }, refreshUpdateCheck: (...args: any[]) => any, details?: any, openDetails: () => void, enabled?: boolean, installationSupported?: boolean, installationUnavailableReason?: string | null },
  *   appVersion: string,
  *   loudnessProfile: ReturnType<typeof import("../hooks/LoudnessProfileContext.jsx").useLoudnessProfile>,
@@ -63,6 +64,7 @@ export function AppSettingsOverlays({
   onLiveDialogueDetectionChange = settings.setLiveDialogueDetection,
   onDialogueVadEngineChange = settings.setDialogueVadEngine,
   updateControls,
+  firmwareControls = null,
   appVersion,
   loudnessProfile,
   presets,
@@ -155,7 +157,11 @@ export function AppSettingsOverlays({
         ? `profile:${loudnessProfile.draft.authoring?.draftId}`
         : view;
   const handoff = Boolean(
-    (!modalView && (updateControls.details || pack.review || pack.completion)) ||
+    (!modalView &&
+      (updateControls.details ||
+        firmwareControls?.state.details ||
+        pack.review ||
+        pack.completion)) ||
     dockPresentation?.suspended
   );
   const session = useMemo(
@@ -412,6 +418,8 @@ export function AppSettingsOverlays({
       sectionRequest: settings.settingsSectionRequest,
       hardwarePresets: presets?.list?.map(({ id, name }) => ({ id, name })) ?? [],
       hardwarePresetBlocked: !presets?.list || presets.blocked,
+      firmwareSummary: firmwareControls?.summary,
+      onDisplayFirmware: firmwareControls?.request,
       onHardwarePreset: (displayId, presetId) =>
         presets?.list &&
         chooseHardwarePreset(displayId, presetId, presets, loudnessProfile.profiles),

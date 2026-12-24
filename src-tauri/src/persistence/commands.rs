@@ -13,6 +13,7 @@ use super::{
 #[serde(rename_all = "camelCase")]
 pub enum PersistenceErrorReason {
   Conflict,
+  FirmwareBusy,
   Storage,
   Unavailable,
   InvalidDomain,
@@ -33,6 +34,17 @@ pub struct LibraryMutationResult {
 }
 
 impl PersistenceCommandError {
+  fn firmware_guard(message: String) -> Self {
+    if message == crate::hardware_display::firmware_cache::BUSY {
+      Self {
+        reason: PersistenceErrorReason::FirmwareBusy,
+        message,
+      }
+    } else {
+      Self::storage(message)
+    }
+  }
+
   fn unavailable() -> Self {
     Self {
       reason: PersistenceErrorReason::Unavailable,
@@ -268,6 +280,17 @@ pub fn persistence_save_global_preferences(
       message: "Unknown global preference key.".to_string(),
     });
   }
+  let _idle = if values.contains_key(super::HARDWARE_DISPLAY_KEY) {
+    let root = runtime
+      .identity_root()
+      .map_err(PersistenceCommandError::storage)?;
+    Some(
+      crate::hardware_display::firmware_cache::idle_guard(&root)
+        .map_err(PersistenceCommandError::firmware_guard)?,
+    )
+  } else {
+    None
+  };
   runtime.with_session(|session| {
     session
       .library()
@@ -409,4 +432,25 @@ pub fn persistence_library_replace(
       )
       .map_err(Into::into)
   })
+}
+
+#[cfg(test)]
+mod firmware_tests {
+  use super::*;
+  #[test]
+  fn competing_workbench_display_save_has_a_non_retryable_reason() {
+    let root = tempfile::tempdir().unwrap();
+    let _owner = crate::hardware_display::firmware_cache::idle_guard(root.path()).unwrap();
+    let failure = crate::hardware_display::firmware_cache::idle_guard(root.path())
+      .map_err(PersistenceCommandError::firmware_guard)
+      .unwrap_err();
+    assert_eq!(
+      serde_json::to_value(failure).unwrap()["reason"],
+      "firmwareBusy"
+    );
+    assert_eq!(
+      PersistenceCommandError::firmware_guard("filesystem error".into()).reason,
+      PersistenceErrorReason::Storage
+    );
+  }
 }

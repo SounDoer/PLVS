@@ -80,9 +80,10 @@ was forwarded or the network changed. Stopping cannot remove copies a viewer alr
 
 ## Hardware Display
 
-In dev and preview builds, **Hardware Display** connects a compatible USB screen
-running PLVS Firmware. Choose a **Device** and, when several are running, a
-**Workbench**. The first connection uses Main and **Follow Desktop**.
+**Hardware Display** connects a compatible USB screen running PLVS Firmware.
+It starts off. PLVS scans for these displays only while the setting is on.
+Choose a **Device** and, when several are running, a **Workbench**. The first
+connection uses Main and **Follow Desktop**.
 
 Use **Preset** to choose what this screen shows.
 
@@ -137,6 +138,11 @@ its HS USB-C port or **Guition ESP32-P4 10.1"** to its middle USB-C port.
 Hover over the device name to see its USB serial number. If two displays have
 the same model name, **Device** adds the end of each serial number to tell them
 apart. If those endings match, it shows both full serial numbers.
+
+Under **Display**, use **Turn Display Off** or **Wake Display** without
+stopping measurement. Under **Firmware**, use **Check** or **View Update**.
+PLVS asks before installing. See [Hardware Display](hardware-display.md)
+for supported models, USB setup, updates, first installation and recovery.
 
 When troubleshooting a disconnect, look for `current boot reason` in the PLVS connection
 log. It describes the display's most recent startup. If USB reconnects without a restart,
@@ -276,7 +282,11 @@ A failed replacement download does not erase an older verified ready package. Up
 single release and **What’s New Since vX.Y.Z** for notes covering multiple releases since the
 installed version. The title and actions appear while the release notes load. If formatting is
 unavailable, the notes are shown as plain text.
-**Auto Check for Updates** controls startup and twelve-hour checks. **Auto Download Updates** requires checking to be enabled. Turning checking off also turns downloading
+**Auto Check for Updates** and **Auto Download Updates** also apply to
+[firmware for a connected Hardware Display](hardware-display.md#update-plvs-firmware).
+Desktop and firmware installations each need your confirmation.
+
+For the desktop app, **Auto Check for Updates** controls startup and twelve-hour checks. **Auto Download Updates** requires checking to be enabled. Turning checking off also turns downloading
 off; turning checking back on leaves downloading off. When there is no known update, **Check**
 starts a manual check even if automatic checking is off. If the check fails, **Try Again** repeats
 it. With **Auto Download Updates** on, a check also downloads a newer version in the background.

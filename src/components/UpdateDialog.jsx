@@ -14,6 +14,7 @@ const DETAILS_FIXTURES = {
 export function UpdateDialog({
   open,
   targetId = null,
+  firmware = null,
   tutorialPreview = false,
   currentVersion,
   targetVersion = null,
@@ -38,19 +39,23 @@ export function UpdateDialog({
   useUiSurface({
     active: open,
     lifetimeKey: targetId,
-    choices: updateDetailsChoices({
-      installStatus,
-      downloading,
-      installationSupported,
-      manualDownloadUrl,
-      onConfirm,
-      onCancel: handleDismiss,
-      onRestart,
-      openExternalUrl,
-    }),
+    choices: firmware
+      ? []
+      : updateDetailsChoices({
+          installStatus,
+          downloading,
+          installationSupported,
+          manualDownloadUrl,
+          onConfirm,
+          onCancel: handleDismiss,
+          onRestart,
+          openExternalUrl,
+        }),
     kind: "update",
     origin: "event",
-    developmentFixture: DETAILS_FIXTURES[tutorialPreview ? "tutorial" : "event"],
+    developmentFixture: firmware
+      ? undefined
+      : DETAILS_FIXTURES[tutorialPreview ? "tutorial" : "event"],
     blocking: false,
     busy,
     dismissible: !busy,
@@ -74,12 +79,14 @@ export function UpdateDialog({
         }}
       >
         <UpdateDetailsHeader
+          firmware={firmware}
           targetVersion={targetVersion}
           currentVersion={currentVersion}
           releaseNotes={releaseNotes}
         />
 
         <UpdateDetailsContent
+          firmware={firmware}
           releaseNotes={releaseNotes}
           targetVersion={targetVersion}
           manualDownloadUrl={manualDownloadUrl}

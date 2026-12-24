@@ -1,17 +1,24 @@
 //! Firmware packages and their transfer over the existing Hardware Display link.
 
+use std::future::Future;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::Duration;
 
 use ciborium::Value;
 use minisign_verify::PublicKey;
-use plvs_firmware_verifier::{firmware_key, Package, MAX_PACKAGE_BYTES};
-use tauri::{AppHandle, Emitter, State};
+use plvs_firmware_verifier::{firmware_key, Package};
+use tauri::{AppHandle, Emitter, Manager, State};
 
+use super::diagnostics::Attempt;
+use super::firmware_cache::{idle_guard, receipt, Cache, BUSY};
 use super::firmware_catalog::{Candidate, Feed, Offer};
 use super::link::{Command, LinkEvent};
-use super::message::int_map;
+use super::message::{int_map, Hello};
 use super::{HardwareDisplayState, LinkStatus};
+use crate::coordinator::{read_coordinator_descriptor, RuntimeOperationCoordinator};
+use crate::persistence::commands::PersistenceRuntime;
 
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(3);
 const RESTART_TIMEOUT: Duration = Duration::from_secs(20);
@@ -22,26 +29,6 @@ const FIRMWARE_PUBLIC_KEY: Option<&str> = None;
 
 pub(super) fn release_key() -> Result<PublicKey, String> {
   firmware_key(FIRMWARE_PUBLIC_KEY.ok_or("The PLVS Firmware public key is not configured.")?)
-}
-
-/// A locally prepared package, for the bench test that installs one on a named board.
-#[cfg(all(test, feature = "dev-identity"))]
-fn load(path: &str) -> Result<Package, String> {
-  use std::io::Read;
-  let file = std::fs::File::open(path).map_err(|e| e.to_string())?;
-  if !file.metadata().map_err(|e| e.to_string())?.is_file() {
-    return Err("Select a firmware package file.".into());
-  }
-  let mut bytes = Vec::new();
-  file
-    .take(MAX_PACKAGE_BYTES as u64 + 1)
-    .read_to_end(&mut bytes)
-    .map_err(|e| e.to_string())?;
-  let key = match std::env::var("PLVS_DEV_FIRMWARE_PUBLIC_KEY") {
-    Ok(encoded) => Some(firmware_key(&encoded)?),
-    Err(_) => FIRMWARE_PUBLIC_KEY.map(firmware_key).transpose()?,
-  };
-  Package::bench(&bytes, key.as_ref())
 }
 
 fn request(
@@ -108,6 +95,23 @@ fn transfer(
   Ok(())
 }
 
+fn identity(event: &LinkEvent) -> Option<(u64, &Hello)> {
+  match event {
+    LinkEvent::Connected {
+      connection_id,
+      hello,
+      trial_id: None,
+      ..
+    }
+    | LinkEvent::Incompatible {
+      connection_id: Some(connection_id),
+      hello,
+      ..
+    } => Some((*connection_id, hello)),
+    _ => None,
+  }
+}
+
 fn verify_reboot(
   status: &LinkStatus,
   run: u64,
@@ -115,32 +119,28 @@ fn verify_reboot(
   serial: &str,
   model: &str,
   version: &str,
-) -> Result<(), String> {
+) -> Result<(u64, Hello), String> {
   let current = status.current.lock().map_err(|error| error.to_string())?;
   let (current, _) = status
     .changed
     .wait_timeout_while(current, RESTART_TIMEOUT, |current| {
       current.run == run
-        && !matches!(&current.event,
-        Some(LinkEvent::Connected { connection_id, .. }) if *connection_id != connection)
+        && current
+          .event
+          .as_ref()
+          .and_then(identity)
+          .is_none_or(|(id, _)| id == connection)
     })
     .map_err(|error| error.to_string())?;
-  if current.run == run {
-    if let Some(LinkEvent::Connected {
-      connection_id,
-      hello,
-      ..
-    }) = &current.event
-    {
-      if *connection_id != connection && hello.device_id == serial && hello.model == model {
-        if hello.firmware == version {
-          return Ok(());
-        }
-        return Err(format!(
-          "The display restarted with firmware {}, expected {version}.",
-          hello.firmware
-        ));
+  if let Some((id, hello)) = current.event.as_ref().and_then(identity) {
+    if current.run == run && id != connection && hello.device_id == serial && hello.model == model {
+      if hello.firmware == version {
+        return Ok((id, hello.clone()));
       }
+      return Err(format!(
+        "The display restarted with firmware {}, expected {version}.",
+        hello.firmware
+      ));
     }
   }
   Err("The updated display did not reconnect with the expected version.".into())
@@ -150,167 +150,495 @@ fn observed_display(
   state: &HardwareDisplayState,
   display_id: &str,
   connection_id: u64,
-) -> Result<super::message::Hello, String> {
+) -> Result<Hello, String> {
   let current = state
     .status
     .current
     .lock()
     .map_err(|error| error.to_string())?;
-  match &current.event {
-    Some(LinkEvent::Connected {
-      connection_id: observed,
+  let (_, hello) = current
+    .event
+    .as_ref()
+    .and_then(identity)
+    .filter(|(id, h)| {
+      *id == connection_id && h.device_id == display_id && h.firmware_chunk_bytes.is_some()
+    })
+    .ok_or("The Hardware Display connection changed or does not support updates.")?;
+  Ok(hello.clone())
+}
+
+#[derive(Clone)]
+pub(super) struct Authorization {
+  candidate: Candidate,
+  serial: String,
+  installed: String,
+  coordinator: u64,
+}
+
+impl Authorization {
+  fn matches(&self, id: &str, connection_id: u64, hello: &Hello, coordinator: u64) -> bool {
+    self.candidate.id() == id
+      && self.candidate.connection_id == connection_id
+      && self.candidate.model == hello.model
+      && self.serial == hello.device_id
+      && self.installed == hello.firmware
+      && self.coordinator == coordinator
+  }
+}
+
+const STALE: &str = "The available update or display changed. Check for updates again.";
+
+struct Request<'a> {
+  state: &'a HardwareDisplayState,
+  persistence: &'a PersistenceRuntime,
+  app: &'a AppHandle,
+  root: PathBuf,
+  feed: Feed,
+  hello: Hello,
+  connection_id: u64,
+  coordinator: u64,
+  automatic: bool,
+  generation: u64,
+}
+
+impl<'a> Request<'a> {
+  fn new(
+    app: &'a AppHandle,
+    state: &'a HardwareDisplayState,
+    persistence: &'a PersistenceRuntime,
+    display_id: &str,
+    connection_id: u64,
+    automatic: bool,
+  ) -> Result<Self, String> {
+    let hello = observed_display(state, display_id, connection_id)?;
+    let root = persistence.identity_root()?;
+    let coordinator = read_coordinator_descriptor(&root)?.generation;
+    let request = Self {
+      state,
+      persistence,
+      app,
+      root,
       hello,
-      trial_id: None,
-      ..
-    }) if *observed == connection_id
-      && hello.device_id == display_id
-      && hello.firmware_chunk_bytes.is_some() =>
+      connection_id,
+      coordinator,
+      automatic,
+      generation: state.firmware_generation.load(Ordering::Acquire),
+      feed: Feed::configured()?,
+    };
+    request.validate(false)?;
+    Ok(request)
+  }
+
+  fn validate(&self, download: bool) -> Result<(), String> {
+    if read_coordinator_descriptor(&self.root)?.generation != self.coordinator
+      || observed_display(self.state, &self.hello.device_id, self.connection_id)? != self.hello
     {
-      Ok(hello.clone())
+      return Err(STALE.into());
     }
-    _ => Err("The Hardware Display connection changed or does not support updates.".into()),
+    let owns = self.persistence.with_session_raw(|session| {
+      let pref = session
+        .library()
+        .read_global_preference(super::HARDWARE_DISPLAY_KEY)
+        .map_err(|e| e.to_string())?;
+      Ok(pref.is_some_and(|entry| {
+        let v = entry.value;
+        v["enabled"] == true
+          && v["displayId"] == self.hello.device_id
+          && match v["workbenchId"].as_str() {
+            Some(id) => id == session.workspace_id(),
+            None => self
+              .app
+              .state::<crate::coordinator::CoordinatorRole>()
+              .is_coordinator(),
+          }
+      }))
+    })?;
+    if !owns {
+      return Err(STALE.into());
+    }
+    if self.automatic {
+      let prefs = self
+        .persistence
+        .global_preference("updatePreferences")?
+        .map(|p| p.value)
+        .unwrap_or_default();
+      if self.state.firmware_generation.load(Ordering::Acquire) != self.generation
+        || prefs["choiceMade"] != true
+        || prefs["autoCheck"] != true
+        || (download && prefs["autoDownload"] != true)
+      {
+        return Err("Automatic firmware updates are disabled.".into());
+      }
+    }
+    Ok(())
+  }
+
+  async fn cancellable<T>(
+    &self,
+    future: impl Future<Output = Result<T, String>>,
+    download: bool,
+  ) -> Result<T, String> {
+    tokio::pin!(future);
+    loop {
+      tokio::select! {
+        result=&mut future=>return result,
+        _=tokio::time::sleep(Duration::from_millis(500))=>self.validate(download)?,
+      }
+    }
+  }
+
+  fn progress(&self, id: &str, phase: &str, progress: u64) {
+    let _ = self.app.emit(
+      "hardware-display-firmware-progress",
+      serde_json::json!({
+        "connectionId":self.connection_id,"id":id,"phase":phase,"progress":progress,
+      }),
+    );
+  }
+
+  async fn check(&self, offline: bool) -> Result<Option<Offer>, String> {
+    let mut attempt = (!offline).then(|| Attempt::begin(&self.state.status, "check"));
+    let cache = self.cancellable(Cache::acquire(&self.root), false).await?;
+    self.validate(false)?;
+    let key = receipt(
+      &self.hello.model,
+      &self.hello.device_id,
+      &self.hello.firmware,
+    );
+    let ledger = cache.ledger();
+    let recent = self.automatic
+      && ledger
+        .as_ref()
+        .is_ok_and(|l| l.fresh(&key) && l.catalog(&self.feed).is_ok());
+    let catalog = if offline || recent {
+      ledger?.catalog(&self.feed)?
+    } else {
+      let bytes = self.cancellable(self.feed.catalog_bytes(), false).await?;
+      self.validate(false)?;
+      if let Some(attempt) = attempt.as_mut() {
+        attempt.stage("verify");
+      }
+      let latest = cache.refresh(&self.feed, key, bytes.as_deref())?;
+      latest.catalog(&self.feed)?
+    };
+    let (mut offer, candidate) = match catalog {
+      Some(catalog) => self.feed.resolve(
+        &catalog,
+        &self.hello.model,
+        &self.hello.firmware,
+        self.connection_id,
+      )?,
+      None if offline => return Ok(None),
+      None => (Offer::NoRelease, None),
+    };
+    if let (Offer::Available { ready, .. }, Some(candidate)) = (&mut offer, &candidate) {
+      *ready = cache.load(&self.feed, candidate)?.is_some();
+    }
+    self.validate(false)?;
+    *self
+      .state
+      .firmware_candidate
+      .lock()
+      .map_err(|e| e.to_string())? = candidate.map(|candidate| Authorization {
+      candidate,
+      serial: self.hello.device_id.clone(),
+      installed: self.hello.firmware.clone(),
+      coordinator: self.coordinator,
+    });
+    if let Some(attempt) = attempt.as_mut() {
+      attempt.target(match &offer {
+        Offer::Available { version, .. } => Some(version),
+        _ => None,
+      });
+      attempt.finish(match &offer {
+        Offer::Available { .. } => "available",
+        Offer::UpToDate => "upToDate",
+        Offer::NoRelease => "noRelease",
+        Offer::RequiresPlvs { .. } => "requiresPlvs",
+      });
+    }
+    Ok(Some(offer))
+  }
+
+  fn current(&self, cache: &Cache, id: &str) -> Result<Candidate, String> {
+    self.validate(true)?;
+    let guard = self
+      .state
+      .firmware_candidate
+      .lock()
+      .map_err(|e| e.to_string())?;
+    let auth = guard
+      .as_ref()
+      .filter(|auth| auth.matches(id, self.connection_id, &self.hello, self.coordinator))
+      .ok_or(STALE)?;
+    let catalog = cache.ledger()?.catalog(&self.feed)?.ok_or(STALE)?;
+    let (_, candidate) = self.feed.resolve(
+      &catalog,
+      &self.hello.model,
+      &self.hello.firmware,
+      self.connection_id,
+    )?;
+    candidate
+      .filter(|c| c.id() == id && c.version == auth.candidate.version)
+      .ok_or_else(|| STALE.into())
+  }
+
+  async fn prepare(
+    &self,
+    cache: &Cache,
+    id: &str,
+    attempt: &mut Attempt,
+  ) -> Result<Package, String> {
+    let candidate = self.current(cache, id)?;
+    attempt.target(Some(&candidate.version.to_string()));
+    if let Some(package) = cache.load(&self.feed, &candidate)? {
+      return Ok(package);
+    }
+    attempt.stage("download");
+    self.progress(id, "download", 0);
+    let bytes = self
+      .cancellable(
+        self
+          .feed
+          .fetch(&candidate, |n| self.progress(id, "download", n)),
+        true,
+      )
+      .await?;
+    attempt.stage("verify");
+    self.current(cache, id)?;
+    let package = cache.stage(&self.feed, &candidate, &bytes, self.automatic)?;
+    self.progress(id, "download", 100);
+    Ok(package)
   }
 }
 
 #[tauri::command]
 pub async fn hardware_display_firmware_check(
+  app: AppHandle,
   state: State<'_, HardwareDisplayState>,
+  persistence: State<'_, PersistenceRuntime>,
   display_id: String,
   connection_id: u64,
-) -> Result<Offer, String> {
-  super::ensure_available()?;
-  let hello = observed_display(&state, &display_id, connection_id)?;
-  let (offer, candidate) = Feed::configured()?
-    .check(&hello.model, &hello.firmware, connection_id)
-    .await?;
-  observed_display(&state, &display_id, connection_id)?;
-  *state
-    .firmware_candidate
-    .lock()
-    .map_err(|error| error.to_string())? = candidate;
-  Ok(offer)
-}
-
-async fn download(feed: &Feed, candidate: &Candidate) -> Result<Package, String> {
-  let bytes = feed
-    .fetch(candidate.asset.clone(), MAX_PACKAGE_BYTES)
-    .await?;
-  Package::verify(
-    &bytes,
-    &feed.key,
-    feed.channel(),
-    &candidate.model,
-    &candidate.version,
-    &candidate.digest,
-  )
+  automatic: Option<bool>,
+) -> Result<Option<Offer>, String> {
+  Request::new(
+    &app,
+    &state,
+    &persistence,
+    &display_id,
+    connection_id,
+    automatic.unwrap_or(false),
+  )?
+  .check(false)
+  .await
 }
 
 #[tauri::command]
-pub async fn hardware_display_firmware_install_online(
+pub async fn hardware_display_firmware_cached(
   app: AppHandle,
   state: State<'_, HardwareDisplayState>,
-  id: String,
+  persistence: State<'_, PersistenceRuntime>,
   display_id: String,
   connection_id: u64,
-) -> Result<(), String> {
-  super::ensure_available()?;
-  let hello = observed_display(&state, &display_id, connection_id)?;
-  let candidate = state
-    .firmware_candidate
-    .lock()
-    .map_err(|error| error.to_string())?
-    .as_ref()
-    .filter(|offer| {
-      offer.id() == id && offer.model == hello.model && offer.connection_id == connection_id
-    })
-    .cloned()
-    .ok_or("The available update changed. Check for updates again.")?;
-  let installed =
-    semver::Version::parse(&hello.firmware).map_err(|_| "Invalid current firmware version.")?;
-  if candidate.version <= installed {
-    return Err("The display is already running this version or a newer one.".into());
-  }
-  let package = download(&Feed::configured()?, &candidate).await?;
-  install(app, &state, package, display_id, connection_id).await
+) -> Result<Option<Offer>, String> {
+  Request::new(
+    &app,
+    &state,
+    &persistence,
+    &display_id,
+    connection_id,
+    false,
+  )?
+  .check(true)
+  .await
 }
 
-async fn install(
+#[tauri::command]
+pub async fn hardware_display_firmware_stage(
   app: AppHandle,
-  state: &HardwareDisplayState,
-  package: Package,
+  state: State<'_, HardwareDisplayState>,
+  persistence: State<'_, PersistenceRuntime>,
   display_id: String,
   connection_id: u64,
+  id: String,
+  automatic: Option<bool>,
 ) -> Result<(), String> {
+  let request = Request::new(
+    &app,
+    &state,
+    &persistence,
+    &display_id,
+    connection_id,
+    automatic.unwrap_or(false),
+  )?;
+  let cache = request
+    .cancellable(Cache::acquire(&request.root), true)
+    .await?;
+  let mut attempt = Attempt::begin(&state.status, "verify");
+  request.prepare(&cache, &id, &mut attempt).await?;
+  attempt.finish("ready");
+  Ok(())
+}
+
+#[tauri::command]
+pub async fn hardware_display_firmware_cancel_background(
+  state: State<'_, HardwareDisplayState>,
+  persistence: State<'_, PersistenceRuntime>,
+  clear_cache: bool,
+) -> Result<(), String> {
+  state.firmware_generation.fetch_add(1, Ordering::AcqRel);
+  if clear_cache {
+    Cache::acquire(&persistence.identity_root()?)
+      .await?
+      .clear_automatic()?;
+  }
+  Ok(())
+}
+
+#[tauri::command]
+pub fn hardware_display_firmware_busy(
+  persistence: State<'_, PersistenceRuntime>,
+) -> Result<bool, String> {
+  match idle_guard(&persistence.identity_root()?) {
+    Ok(_) => Ok(false),
+    Err(e) if e == BUSY => Ok(true),
+    Err(e) => Err(e),
+  }
+}
+
+// Holding the runtime admission lease prevents a concurrent coordinated desktop restart.
+// The second lock excludes display selection changes made by any peer Workbench.
+struct Reservation {
+  active: Arc<AtomicBool>,
+  _operation: std::fs::File,
+  _display: std::fs::File,
+}
+
+impl Reservation {
+  fn acquire(state: &HardwareDisplayState, root: &std::path::Path) -> Result<Self, String> {
+    let operation = RuntimeOperationCoordinator::try_launch_admission(root)?
+      .ok_or("A desktop operation is already in progress.")?;
+    let display = idle_guard(root)?;
+    let _running = state.running.lock().map_err(|e| e.to_string())?;
+    state.ensure_idle()?;
+    state.firmware_update.store(true, Ordering::Release);
+    Ok(Self {
+      active: state.firmware_update.clone(),
+      _display: display,
+      _operation: operation,
+    })
+  }
+}
+
+impl Drop for Reservation {
+  fn drop(&mut self) {
+    self.active.store(false, Ordering::Release);
+  }
+}
+
+#[tauri::command]
+pub async fn hardware_display_firmware_install(
+  app: AppHandle,
+  state: State<'_, HardwareDisplayState>,
+  persistence: State<'_, PersistenceRuntime>,
+  display_id: String,
+  connection_id: u64,
+  id: String,
+) -> Result<(), String> {
+  let operation = Request::new(
+    &app,
+    &state,
+    &persistence,
+    &display_id,
+    connection_id,
+    false,
+  )?;
+  let reservation = Reservation::acquire(&state, &operation.root)?;
+  let cache = operation
+    .cancellable(Cache::acquire(&operation.root), true)
+    .await?;
+  let mut attempt = Attempt::begin(&state.status, "verify");
+  let package = operation.prepare(&cache, &id, &mut attempt).await?;
+  operation.current(&cache, &id)?;
   let commands = state
     .running
     .lock()
-    .map_err(|error| error.to_string())?
+    .map_err(|e| e.to_string())?
     .as_ref()
-    .ok_or("This Workbench does not drive the Hardware Display.")?
+    .ok_or(STALE)?
     .commands
     .clone();
-  let status = Arc::clone(&state.status);
-  let reservation = Arc::clone(&state.firmware_update);
+  let status = state.status.clone();
   tauri::async_runtime::spawn_blocking(move || {
-    let _guard = reservation
-      .try_lock()
-      .map_err(|_| "A firmware update is already running.")?;
+    let _reservation = reservation;
     let (run, chunk_bytes) = {
       let current = status.current.lock().map_err(|error| error.to_string())?;
-      let Some(LinkEvent::Connected {
-        connection_id: observed,
-        hello,
-        ..
-      }) = &current.event
-      else {
-        return Err("The Hardware Display is disconnected.".into());
-      };
-      if *observed != connection_id || hello.device_id != display_id || hello.model != package.model
+      let (observed, hello) = current.event.as_ref().and_then(identity).ok_or(STALE)?;
+      if observed != connection_id
+        || hello.device_id != display_id
+        || hello.model != package.model
+        || semver::Version::parse(&hello.firmware).map_err(|_| STALE)?
+          >= semver::Version::parse(&package.version).map_err(|_| STALE)?
       {
-        return Err("The connected display does not match this firmware package.".into());
+        return Err(STALE.into());
       }
-      if hello.firmware == package.version {
-        return Err("The display is already running this version.".into());
-      }
-      let chunk_bytes = hello
-        .firmware_chunk_bytes
-        .ok_or("This display does not support USB self-update.")?;
-      (current.run, chunk_bytes as usize)
+      (
+        current.run,
+        hello.firmware_chunk_bytes.ok_or(STALE)? as usize,
+      )
     };
     let model = package.model.clone();
     let version = package.version.clone();
+    let report = |phase: &str, progress: u64| {
+      let _ = app.emit(
+        "hardware-display-firmware-progress",
+        serde_json::json!({
+          "connectionId":connection_id,"id":id,"phase":phase,"progress":progress
+        }),
+      );
+    };
+    attempt.stage("install");
+    report("install", 0);
     if let Err(error) = transfer(
-      |progress| {
-        let _ = app.emit(
-          "hardware-display-firmware-progress",
-          (connection_id, progress),
-        );
-      },
+      |n| report("install", n),
       &commands,
       connection_id,
       package,
       chunk_bytes,
     ) {
-      let _ = request(&commands, connection_id, 4, vec![]);
-      let _ = commands.send(Command::ResumeAfterFirmware { connection_id });
+      let _ = request_abort(&commands, connection_id);
       return Err(error);
     }
+    attempt.stage("reboot");
+    report("reboot", 100);
     let finish = request(&commands, connection_id, 3, vec![]);
-    // The device may reset after committing the image but before the final acknowledgement
-    // reaches the host. A fresh, matching Hello is the definitive result.
+    // A reboot can race the acknowledgement. Only a fresh matching Hello proves success.
     match verify_reboot(&status, run, connection_id, &display_id, &model, &version) {
-      Ok(()) => Ok(()),
+      Ok(_) => {
+        attempt.finish("installed");
+        if cache.remove(&model).is_err() {
+          log::warn!("Could not remove the installed firmware package.");
+        }
+        Ok(())
+      }
       Err(error) => {
         if finish.is_err() {
-          let _ = request(&commands, connection_id, 4, vec![]);
+          let _ = request_abort(&commands, connection_id);
+        } else {
+          let _ = commands.send(Command::ResumeAfterFirmware { connection_id });
         }
-        let _ = commands.send(Command::ResumeAfterFirmware { connection_id });
         Err(error)
       }
     }
   })
   .await
-  .map_err(|error| error.to_string())?
+  .map_err(|e| e.to_string())?
+}
+
+fn request_abort(commands: &mpsc::Sender<Command>, connection_id: u64) -> Result<(), String> {
+  let aborted = request(commands, connection_id, 4, vec![]);
+  let _ = commands.send(Command::ResumeAfterFirmware { connection_id });
+  aborted.map(|_| ())
 }
 
 #[cfg(test)]
@@ -330,15 +658,167 @@ mod tests {
     }
   }
 
+  #[test]
+  fn reservation_excludes_another_workbench_and_releases_on_failure() {
+    let root = tempfile::tempdir().unwrap();
+    let state = HardwareDisplayState::default();
+    let peer = HardwareDisplayState::default();
+    {
+      let _install = Reservation::acquire(&state, root.path()).unwrap();
+      assert!(state.ensure_idle().is_err());
+      assert!(idle_guard(root.path()).is_err());
+      assert!(Reservation::acquire(&peer, root.path()).is_err());
+      assert!(
+        RuntimeOperationCoordinator::try_launch_admission(root.path())
+          .unwrap()
+          .is_none()
+      );
+    }
+    assert!(state.ensure_idle().is_ok());
+    let _desktop = RuntimeOperationCoordinator::try_launch_admission(root.path())
+      .unwrap()
+      .unwrap();
+    assert!(Reservation::acquire(&peer, root.path()).is_err());
+    assert!(idle_guard(root.path()).is_ok());
+  }
+
+  fn test_hello() -> Hello {
+    use super::super::message::{int, parse_hello};
+    parse_hello(&int_map(vec![
+      (0, int(1)),
+      (1, "0.1.0".into()),
+      (2, super::super::GUITION_7.into()),
+      (3, "unit-a".into()),
+      (20, int(1024)),
+      (32, Value::Array(vec![int(302), int(16 << 20)])),
+    ]))
+  }
+
+  #[test]
+  fn confirmation_is_bound_to_offer_serial_model_version_connection_and_coordinator() {
+    let hello = test_hello();
+    let auth = Authorization {
+      serial: hello.device_id.clone(),
+      installed: hello.firmware.clone(),
+      coordinator: 3,
+      candidate: Candidate {
+        connection_id: 7,
+        model: hello.model.clone(),
+        version: semver::Version::new(0, 2, 0),
+        digest: [42; 32],
+        asset: reqwest::Url::parse("https://example.invalid/fw").unwrap(),
+      },
+    };
+    let id = auth.candidate.id();
+    assert!(auth.matches(&id, 7, &hello, 3));
+    assert!(!auth.matches("another", 7, &hello, 3));
+    assert!(!auth.matches(&id, 8, &hello, 3));
+    assert!(!auth.matches(&id, 7, &hello, 4));
+    for changed in [
+      Hello {
+        device_id: "unit-b".into(),
+        ..hello.clone()
+      },
+      Hello {
+        model: super::super::GUITION_10.into(),
+        ..hello.clone()
+      },
+      Hello {
+        firmware: "0.0.9".into(),
+        ..hello.clone()
+      },
+    ] {
+      assert!(!auth.matches(&id, 7, &changed, 3));
+    }
+  }
+
+  #[test]
+  fn reboot_requires_a_new_matching_hello_and_verifies_the_installed_version() {
+    let status = LinkStatus::default();
+    let hello = test_hello();
+    let verify = |changed: Hello, run| {
+      status.current.lock().unwrap().event = Some(LinkEvent::Connected {
+        connection_id: 8,
+        hello: changed,
+        port: "fake".into(),
+        trial_id: None,
+      });
+      verify_reboot(&status, run, 7, &hello.device_id, &hello.model, "0.2.0")
+    };
+    assert!(verify(hello.clone(), 0).is_err());
+    let installed = Hello {
+      firmware: "0.2.0".into(),
+      ..hello.clone()
+    };
+    assert!(verify(installed.clone(), 1).is_err());
+    assert!(verify(
+      Hello {
+        device_id: "another".into(),
+        ..installed.clone()
+      },
+      0
+    )
+    .is_err());
+    assert!(verify(
+      Hello {
+        model: super::super::GUITION_10.into(),
+        ..installed.clone()
+      },
+      0
+    )
+    .is_err());
+    assert_eq!(verify(installed, 0).unwrap().0, 8);
+  }
+
   #[cfg(feature = "dev-identity")]
   #[tokio::test]
   #[ignore = "writes a locally prepared package to the explicitly named development board"]
   async fn usb_firmware_package_updates_physical_display() {
-    let serial = std::env::var("PLVS_TEST_FIRMWARE_SERIAL").unwrap();
+    use plvs_firmware_verifier::{hash, Catalog, Channel, MAX_CATALOG_BYTES, MAX_PACKAGE_BYTES};
+    use std::io::{Read, Write};
+    let required = |name: &str| std::env::var(name).expect(name);
+    let read_file = |name: &str, limit: usize| {
+      let mut bytes = Vec::new();
+      std::fs::File::open(required(name))
+        .unwrap()
+        .take(limit as u64 + 1)
+        .read_to_end(&mut bytes)
+        .unwrap();
+      assert!(bytes.len() <= limit);
+      bytes
+    };
+    let serial = required("PLVS_TEST_FIRMWARE_SERIAL");
+    let model = required("PLVS_TEST_FIRMWARE_MODEL");
+    let from = required("PLVS_TEST_FIRMWARE_FROM");
+    let version = required("PLVS_TEST_FIRMWARE_VERSION");
+    let key = firmware_key(&required("PLVS_DEV_FIRMWARE_PUBLIC_KEY")).unwrap();
+    let catalog = Catalog::verify(
+      &read_file("PLVS_TEST_FIRMWARE_CATALOG", MAX_CATALOG_BYTES),
+      &key,
+      Channel::Stable,
+    )
+    .unwrap();
+    let release = catalog.get(&model).expect("approved board");
+    assert_eq!(release.version.to_string(), version);
+    assert!(release.version > semver::Version::parse(&from).unwrap());
+    assert!(release.minimum_plvs <= semver::Version::parse(env!("CARGO_PKG_VERSION")).unwrap());
+    let bytes = read_file("PLVS_TEST_FIRMWARE_PACKAGE", MAX_PACKAGE_BYTES);
+    let package = Package::verify(
+      &bytes,
+      &key,
+      Channel::Stable,
+      &model,
+      &release.version,
+      &release.digest,
+    )
+    .unwrap();
+    let digest: String = hash(&bytes).iter().map(|b| format!("{b:02x}")).collect();
+    let mut result = std::fs::File::create_new(required("PLVS_TEST_FIRMWARE_RESULT")).unwrap();
     let status = Arc::new(LinkStatus::default());
     struct Capture(
       Arc<LinkStatus>,
-      mpsc::Sender<(u64, super::super::message::Hello)>,
+      mpsc::Sender<(u64, Hello)>,
+      mpsc::Sender<(u64, u64)>,
     );
     impl super::super::link::Sink for Capture {
       fn emit(&self, event: LinkEvent) {
@@ -351,14 +831,28 @@ mod tests {
         {
           let _ = self.1.send((*connection_id, hello.clone()));
         }
-        current.event = Some(event);
+        if let LinkEvent::DeviceStatus {
+          connection_id,
+          status,
+        } = event
+        {
+          let _ = self.2.send((connection_id, status.frames_ok));
+          return;
+        }
+        if !matches!(
+          event,
+          LinkEvent::Action { .. } | LinkEvent::StatsScroll { .. } | LinkEvent::RowsDropped { .. }
+        ) {
+          current.event = Some(event);
+        }
         self.0.changed.notify_all();
       }
     }
     let (commands, receiver) = mpsc::channel();
     let (connected, hello) = mpsc::channel();
     let board = serial.clone();
-    let sink = Capture(Arc::clone(&status), connected);
+    let (received, frames) = mpsc::channel();
+    let sink = Capture(Arc::clone(&status), connected, received);
     let worker = std::thread::spawn(move || {
       super::super::link::run(
         Some(board),
@@ -374,22 +868,11 @@ mod tests {
       let (connection, hello) = hello
         .recv_timeout(RESTART_TIMEOUT)
         .map_err(|error| error.to_string())?;
-      let package = if let Ok(path) = std::env::var("PLVS_TEST_FIRMWARE_PACKAGE") {
-        load(&path)?
-      } else {
-        let feed = Feed::configured()?;
-        let (_, candidate) = feed
-          .check(&hello.model, &hello.firmware, connection)
-          .await?;
-        let candidate = candidate.ok_or("The signed catalog did not offer a compatible update.")?;
-        eprintln!("Online catalog offers {}", candidate.version);
-        download(&feed, &candidate).await?
-      };
-      let version = package.version.clone();
-      let model = package.model.clone();
-      if hello.device_id != serial || hello.model != model || hello.firmware == version {
-        return Err("The connected board or starting firmware did not match the test.".into());
+      if hello.device_id!=serial || hello.model!=model || hello.firmware!=from {
+        return Err("The connected board or starting firmware did not match the test.".to_owned());
       }
+      let (slot,_,_)=hello.ota.ok_or("The current OTA slot is unknown.")?;
+      if !matches!(slot,0x20000|0x420000){return Err("Unexpected starting partition.".into());}
       let chunk = hello
         .firmware_chunk_bytes
         .ok_or("The board cannot self-update.")? as usize;
@@ -400,7 +883,20 @@ mod tests {
       transfer(|_| {}, &commands, connection, package, chunk)?;
       let finish = request(&commands, connection, 3, vec![]);
       eprintln!("Finish acknowledgement: {finish:?}");
-      verify_reboot(&status, 0, connection, &serial, &model, &version)
+      let (new_connection, fresh)=verify_reboot(&status, 0, connection, &serial, &model, &version)?;
+      let (new_slot,valid,rollback)=fresh.ota.ok_or("No boot evidence.")?;
+      if !matches!(new_slot,0x20000|0x420000) || slot==new_slot || valid!="valid" {
+        return Err("The new OTA partition was not confirmed.".into());
+      }
+      let boot_reason=fresh.reset_reason.filter(|n|*n>0).ok_or("No boot reason.")?;
+      let deadline=std::time::Instant::now()+RESTART_TIMEOUT;
+      let frames=loop {
+        let (id,count)=frames.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now())).map_err(|e|e.to_string())?;
+        if id==new_connection && count>0 {break count;}
+      };
+      let evidence=serde_json::json!({"model":model,"from":from,"version":version,"packageSha256":digest,"connectionId":connection,"rebootConnectionId":new_connection,"bootReason":boot_reason,"frames":frames,"previousSlot":slot,"slot":new_slot,"otaState":valid,"rollbackVerified":rollback});
+      result.write_all(evidence.to_string().as_bytes()).map_err(|e|e.to_string())?;
+      result.sync_all().map_err(|e|e.to_string())
     }
     .await;
     let _ = commands.send(Command::Stop);

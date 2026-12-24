@@ -1,0 +1,111 @@
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import * as api from "../../ipc/hardwareDisplay.js";
+import { CHECK_INTERVAL_MS, createFirmwareController, firmwareDevice } from "./controller.js";
+
+export function useFirmwareUpdates(status, preferences, installationSupported, eligible) {
+  const [controller] = useState(() => createFirmwareController(api));
+  const state = useSyncExternalStore(controller.subscribe, controller.read);
+  const device = useMemo(() => firmwareDevice(status), [status]);
+  useEffect(() => {
+    controller.configure(preferences, installationSupported);
+  }, [controller, preferences, installationSupported]);
+  useEffect(() => {
+    controller.connect(device);
+  }, [controller, device]);
+  useEffect(() => {
+    controller.eligible(eligible);
+  }, [controller, eligible]);
+  useEffect(() => {
+    if (!state.device || !preferences?.choiceMade || !preferences.autoCheck) return;
+    const timer = setInterval(() => void controller.check(true), CHECK_INTERVAL_MS);
+    return () => clearInterval(timer);
+  }, [controller, state.device, preferences?.choiceMade, preferences?.autoCheck]);
+  useEffect(() => {
+    let stopped = false;
+    let unlisten;
+    void api
+      .onDisplayFirmwareProgress(controller.progress)
+      .then((stop) => {
+        if (stopped) stop();
+        else unlisten = stop;
+      })
+      .catch(() => {
+        /* The native completion result remains authoritative. */
+      });
+    return () => {
+      stopped = true;
+      unlisten?.();
+      controller.connect(null);
+    };
+  }, [controller]);
+  return useMemo(
+    () => ({
+      state,
+      summary: firmwareSummary(state),
+      status: firmwareStatus(state),
+      confirm: controller.confirm,
+      dismiss: controller.dismiss,
+      request: controller.request,
+      openDetails: () =>
+        controller.request({ action: "details", ...state.device, id: state.offer?.id }),
+      check: () => controller.check(),
+    }),
+    [controller, state]
+  );
+}
+
+export function firmwareSummary(state) {
+  const { offer, phase, installed, error, busy, device } = state;
+  const messages = {
+    checking: "Checking…",
+    download: "Downloading…",
+    install: "Installing…",
+    reboot: "Waiting for Display…",
+  };
+  const results = {
+    available: `v${offer?.version} ${offer?.ready ? "Ready" : "Available"}`,
+    upToDate: "Up to Date",
+    noRelease: "No Update Published",
+    requiresPlvs: `Requires PLVS ${offer?.minimumPlvs}`,
+  };
+  return {
+    displayId: device?.displayId,
+    connectionId: device?.connectionId,
+    id: offer?.id,
+    busy,
+    downloading: phase === "download",
+    checking: phase === "checking",
+    failed: Boolean(error),
+    message:
+      messages[phase] ??
+      (error
+        ? offer?.ready
+          ? "Check Failed · Saved Update Ready"
+          : "Update Failed"
+        : installed
+          ? `Firmware ${installed} Installed`
+          : (results[offer?.status] ?? "Not Checked")),
+  };
+}
+
+export function firmwareStatus(state) {
+  if (!state.device || state.busy) return null;
+  const { offer, error } = state;
+  if (error && !offer?.id)
+    return { phase: "error", text: "Firmware Update Failed", action: "check-firmware" };
+  if (!offer?.id) return null;
+  const phase = error
+    ? "error"
+    : state.phase === "download"
+      ? "downloading"
+      : offer.ready
+        ? "ready"
+        : "available";
+  const text = {
+    error: "Firmware Update Failed",
+    downloading: "Downloading Firmware…",
+    ready: "Firmware Update Ready",
+    available: "Firmware Update Available",
+  }[phase];
+  return { phase, text, action: "firmware" };
+}

@@ -25,6 +25,7 @@ import { useCrashReporting } from "./useCrashReporting.js";
 import { useUpdateController } from "./useUpdateController.js";
 import { useCloseConfirm } from "./useCloseConfirm.js";
 import { useInstanceIdentity } from "./useInstanceIdentity.js";
+import { useFirmwareUpdates } from "../hardwareDisplay/firmware/useFirmwareUpdates.js";
 import { useOwnHardwareDisplayStatus } from "../hardwareDisplay/useHardwareDisplay.js";
 import { setDeviceScreenOn } from "../ipc/hardwareDisplay.js";
 import { useTray } from "./useTray.js";
@@ -42,6 +43,7 @@ const LOCATE_DURATION_MS = 1200;
  *   onLocateWindow: () => Promise<void>,
  *   trayControl: ReturnType<typeof useTray>,
  *   updateBusy: boolean,
+ *   firmwareControls: ReturnType<typeof useFirmwareUpdates>,
  *   updateControls: ReturnType<typeof useUpdateController>,
  *   requestCloseAction: (action: string, dontAskAgain?: boolean) => Promise<boolean>,
  *   closeConfirm: {
@@ -150,7 +152,20 @@ export function AppLifecycleProvider({ children }) {
       activeBlockingEditors.length === 0,
   });
   const { installStatus } = updateControls;
-  const updateBusy = installStatus === "installing" || installStatus === "restarting";
+  const hardwareDisplay = useOwnHardwareDisplayStatus();
+  const desktopBusy = installStatus === "installing" || installStatus === "restarting";
+  const firmwareControls = useFirmwareUpdates(
+    hardwareDisplay,
+    updatePreferences,
+    updateControls.installationSupported,
+    !running &&
+      !fileTaskBusy &&
+      !desktopBusy &&
+      !updateControls.details &&
+      activeBlockingEditors.length === 0 &&
+      windowVisible
+  );
+  const updateBusy = desktopBusy || firmwareControls.state.busy;
 
   const sourceBusy =
     ["starting", "stopping"].includes(meterRuntime.liveLifecycle) ||
@@ -169,7 +184,6 @@ export function AppLifecycleProvider({ children }) {
         ),
       }))
     : [];
-  const hardwareDisplay = useOwnHardwareDisplayStatus();
   const isCoordinator = useCoordinatorRole();
   const publishInstanceState = useInstanceIdentity({
     sourceLabel: sourceDisplayName,
@@ -197,7 +211,9 @@ export function AppLifecycleProvider({ children }) {
       presetsBlocked: presets.blocked,
       updateBusy,
       // Set only while this Workbench drives the display.
-      hardwareDisplay,
+      hardwareDisplay: hardwareDisplay
+        ? { ...hardwareDisplay, firmwareSummary: firmwareControls.summary }
+        : null,
     },
   });
 
@@ -314,6 +330,12 @@ export function AppLifecycleProvider({ children }) {
       selectLoudnessProfile,
       applyPreset: presets.apply,
       clearActiveSource: () => dispatchShortcut?.("clear") ?? false,
+      displayFirmware: async (payload) => {
+        const request = JSON.parse(payload);
+        if (!firmwareControls.request(request)) return false;
+        if (request.action === "details") await onShowWindow();
+        return true;
+      },
       setDeviceScreenOn: (payload) => setDeviceScreenOn(JSON.parse(payload)),
     },
   });
@@ -361,6 +383,7 @@ export function AppLifecycleProvider({ children }) {
         trayControl,
         updateBusy,
         updateControls,
+        firmwareControls,
         requestCloseAction,
         closeConfirm: {
           dialogOpen: closeDialogOpen,

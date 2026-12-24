@@ -259,3 +259,13 @@ The public CLI maps that internal distinction to its documented exit class and a
 common `{ schemaVersion, ok: false, error: { code, message, details? } }` envelope. A long wait
 refused by the shared concurrency limit is instead an application error with public code
 `waitLimitReached`.
+
+## Hardware Display updates
+
+Hardware Display is available in all desktop identities and starts disabled.
+The setting remains `hardwareDisplay` and the runtime projection remains
+`runtime.hardwareDisplay`. The desktop update command family targets PLVS.
+Status may also show a firmware offer. Opening its details does not authorize
+writing a display. The install button requires user confirmation and has no
+Agent Control action. Reject device changes before mutating settings while an
+installation owns the USB connection.

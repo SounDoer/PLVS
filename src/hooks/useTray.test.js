@@ -716,10 +716,12 @@ describe("useTray", () => {
         },
       },
     };
-    invoke.mockResolvedValue([
-      { instanceId: "owner", workspaceId: "owner-space", displayName: "Owner" },
-      peer,
-    ]);
+    let installing = true;
+    invoke.mockImplementation(async (command) =>
+      command === "hardware_display_firmware_busy"
+        ? installing
+        : [{ instanceId: "owner", workspaceId: "owner-space", displayName: "Owner" }, peer]
+    );
     const { unmount } = renderHook(() => useTray(defaultProps));
     try {
       await act(async () => {});
@@ -733,6 +735,12 @@ describe("useTray", () => {
       expect(findText(menu.items, "Disable").checked).toBeUndefined();
       expect(findText(menu.items, "Owner").checked).toBe(false);
       expect(findText(menu.items, "Peer").checked).toBe(true);
+      // The owner can start an install after the OS has opened this Tray menu.
+      const snapshot = readHardwareDisplay();
+      await act(async () => findText(menu.items, "Owner").action());
+      await act(async () => findText(menu.items, "Disable").action());
+      expect(readHardwareDisplay()).toEqual(snapshot);
+      installing = false;
       await act(async () => findText(menu.items, "Turn Display Off").action());
       expect(coordination.issue).toHaveBeenCalledWith(
         "peer",

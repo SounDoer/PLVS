@@ -192,6 +192,8 @@ pub enum LinkEvent {
   },
   /// `update` names the side to update: `"device"` (its firmware) or `"host"` (PLVS).
   Incompatible {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    connection_id: Option<u64>,
     hello: message::Hello,
     update: &'static str,
   },
@@ -794,16 +796,36 @@ impl Session {
         );
       }
       if hello.protocol != message::PROTOCOL_VERSION {
-        self.conn = None;
+        // A protocol mismatch never grants display control. Negotiate only the versioned
+        // update transport, and only after independently binding the USB and Hello identities.
+        let connection_id = (hello.firmware_protocol == Some(1)
+          && hello.firmware_chunk_bytes.is_some()
+          && hello.device_id == self.display.serial
+          && hello.model == self.display.model
+          && semver::Version::parse(&hello.firmware).is_ok())
+        .then(connection_id);
+        self.conn = connection_id;
         self.screenshot = None;
-        self.handshake_deadline = Some(Instant::now() + DEVICE_TIMEOUT);
+        self.screenshot_format = None;
+        self.welcomed = None;
+        self.firmware_pending = None;
+        self.firmware_paused = true;
+        self.firmware_reconnect = false;
+        self.last_received = Instant::now();
+        self.handshake_deadline = connection_id
+          .is_none()
+          .then(|| Instant::now() + DEVICE_TIMEOUT);
         self.write(
           kind::INCOMPATIBLE,
-          None,
-          message::incompatible(hello.protocol),
+          connection_id,
+          message::incompatible(hello.protocol, connection_id.is_some()),
         )?;
         let update = message::side_to_update(hello.protocol);
-        sink.emit(LinkEvent::Incompatible { hello, update });
+        sink.emit(LinkEvent::Incompatible {
+          hello,
+          update,
+          connection_id,
+        });
         return Ok(());
       }
       if hello.model != self.display.model {
@@ -820,14 +842,9 @@ impl Session {
       // A Hello while connected means the display restarted or gave PLVS up: start a new connection.
       let again = self.conn.is_some();
       log::info!(
-        "Hardware Display: connected to {} (firmware {}, {} a Hello while connected; current boot reason {}, frames since boot {:?}, body {:?}, budget {:?})",
-        self.display.name,
-        hello.firmware,
-        if again { "after" } else { "not after" },
+        "Hardware Display: connected (boot reason {}, frames since boot {:?})",
         hello.boot_reason(),
-        hello.frames,
-        hello.body,
-        hello.link
+        hello.frames
       );
       let conn = connection_id();
       self.conn = Some(conn);
@@ -1807,7 +1824,7 @@ pub(super) fn run(
         return;
       }
       End::PortLost(reason) => {
-        log::info!("Hardware Display: port lost: {reason}");
+        log::info!("Hardware Display: port lost");
         recorder.add("portLost", json!({ "reason": reason }));
         sink.emit(LinkEvent::Disconnected { reason });
         if !wait(&commands, RETRY_AFTER) {

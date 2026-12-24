@@ -255,8 +255,23 @@ fn verify(input: Inputs) -> Result<Value, String> {
   )
 }
 
+fn run() -> Result<Value, String> {
+  let args: Vec<_> = env::args_os().skip(1).collect();
+  if args.first().is_some_and(|arg| arg == "--catalog-only") {
+    if args.len() != 5 || args[1] != "--public-key" || args[3] != "--catalog" {
+      return Err("Expected --catalog-only --public-key FILE --catalog FILE.".into());
+    }
+    let key_bytes = read(Path::new(&args[2]), 4096)?;
+    let key = firmware_key(text(&key_bytes)?)?;
+    let bytes = read(Path::new(&args[4]), MAX_CATALOG_BYTES)?;
+    Catalog::verify(&bytes, &key, Channel::Stable)?;
+    return Ok(json!({"verified":true,"catalogSha256":checksum(&bytes)}));
+  }
+  Inputs::read().and_then(verify)
+}
+
 fn main() -> ExitCode {
-  match Inputs::read().and_then(verify) {
+  match run() {
     Ok(report) => {
       println!("{report}");
       ExitCode::SUCCESS

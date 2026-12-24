@@ -68,3 +68,14 @@ on disabled controls are covered by a stylesheet contract. Use the standard arro
 
 Use the existing [visual walkthrough and comparison commands](../visual-and-capture-validation.md#ui-visual-walkthroughs)
 for repeatable scenes. Inspect intentional pixel differences in the affected region.
+
+## Firmware update presentation
+
+Use the existing Settings update row, Status item, update dialog and Dock
+accessory for Hardware Display. Keep the same release notes renderer, progress
+bar and action layout. Show the display model, full USB serial, current and
+target versions and the keep-connected warning before installation. Label the
+confirmation **Install Firmware**. It acts only on that connected display.
+Disable cancellation and dismissal through download, writing and restart after
+confirmation. Keep the USB serial out of Status. Use a suffix in Device only
+when model names collide.

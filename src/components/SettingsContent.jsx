@@ -45,14 +45,10 @@ import { IconAction } from "@/components/ui/icon-action";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
 import { writeClipboardText } from "../ipc/clipboard.js";
 import { requestScreenPower } from "../hardwareDisplay/connection/screenPower.js";
+import { firmwareInstallBusy } from "../ipc/hardwareDisplay.js";
+import { isTauri } from "../ipc/env.js";
+import { failureDetail, issueInstanceCommand } from "../runtime/coordination.js";
 import {
-  checkDisplayFirmware,
-  installOnlineDisplayFirmware,
-  onDisplayFirmwareProgress,
-} from "../ipc/hardwareDisplay.js";
-import { failureDetail } from "../runtime/coordination.js";
-import {
-  displayModelName,
   hardwareDisplayAvailable,
   hardwareDisplayChoices,
   hardwareViewRecord,
@@ -183,122 +179,62 @@ function SettingsDivider() {
 }
 
 const HARDWARE_DISPLAY_TIP =
-  "Experimental. Choose a USB display under Device. The display follows the Main Workbench by default. Choose another under Workbench.";
+  "Choose a USB display under Device. The display follows the Main Workbench by default. Choose another under Workbench.";
 
-export function DisplayFirmwareSettings({ status, managed = false }) {
-  const [candidate, setCandidate] = useState(null);
-  const [working, setWorking] = useState(null);
-  const [progress, setProgress] = useState(0);
-  const [result, setResult] = useState(null);
-  const [check, setCheck] = useState(null);
-  const display = status?.display;
-  const connectionId = managed ? undefined : status?.firmwareUpdate?.connectionId;
-  const offer = check?.connectionId === connectionId ? check?.offer : null;
-
-  async function checkForUpdate() {
-    setWorking("checking");
-    setResult(null);
-    setCheck(null);
+export function DisplayFirmwareSettings({ status, summary = null, onRequest = null }) {
+  const { display } = status;
+  const connectionId = status.firmwareUpdate?.connectionId;
+  const active =
+    connectionId && summary?.connectionId === connectionId && summary.displayId === display?.id
+      ? summary
+      : null;
+  const [failure, setFailure] = useState(null);
+  const request = async (action) => {
+    setFailure(null);
     try {
-      const offer = await checkDisplayFirmware({ displayId: display.id, connectionId });
-      setCheck({ connectionId, offer });
-    } catch (error) {
-      setCheck({ connectionId, offer: { status: "failed", error: failureDetail(error) } });
-    } finally {
-      setWorking(null);
-    }
-  }
-
-  async function confirm() {
-    if (!candidate) return;
-    const { info, display, connectionId } = candidate;
-    setWorking("downloading");
-    setResult(null);
-    setProgress(0);
-    let unlisten;
-    try {
-      unlisten = await onDisplayFirmwareProgress(([connection, percent]) => {
-        if (connection === connectionId) {
-          setWorking("installing");
-          setProgress(percent);
-        }
+      const accepted = await onRequest({
+        action,
+        displayId: display.id,
+        connectionId,
+        ...(action === "details" ? { id: active.id } : {}),
       });
-      const device = { displayId: display.id, connectionId };
-      await installOnlineDisplayFirmware({ ...device, id: info.id });
-      setCheck(null);
-      setResult({ message: `Firmware ${info.version} Installed` });
+      if (accepted === false) throw new Error("The display connection changed. Try again.");
     } catch (error) {
-      setCheck(null);
-      setResult({ error: failureDetail(error) });
-    } finally {
-      unlisten?.();
-      setWorking(null);
+      setFailure({ connectionId, message: failureDetail(error) });
     }
-  }
-
-  if (!display && !working && !result && !candidate) return null;
-  const busyText = {
-    checking: "Checking…",
-    downloading: "Downloading…",
-    installing: progress === 100 ? "Waiting for Display…" : `Updating ${progress}%`,
   };
-  const offerText = {
-    available: `v${offer?.version} Available`,
-    upToDate: "Up to Date",
-    noRelease: "No Update Published",
-    requiresPlvs: `Requires PLVS ${offer?.minimumPlvs}`,
-  };
-  const error = result?.error ?? offer?.error;
-  const message =
-    busyText[working] ??
-    error ??
-    result?.message ??
-    offerText[offer?.status] ??
-    (managed
-      ? "Managed by Another Workbench"
-      : connectionId
-        ? "Not Checked"
-        : "Updates Unavailable");
-  const firmware = display?.firmware ?? candidate?.display.firmware;
+  const failed = failure && failure.connectionId === connectionId;
   return (
-    <>
-      <SettingsUpdateRow
-        version={firmware ? `Firmware ${firmware}` : "Firmware"}
-        message={message}
-        alert={!!error && !working}
+    <SettingsUpdateRow
+      version={display?.firmware ? `Firmware ${display.firmware}` : "Firmware"}
+      message={
+        failed
+          ? failure.message
+          : (active?.message ?? (connectionId ? "Not Checked" : "Updates Unavailable"))
+      }
+      alert={Boolean(failed || active?.failed)}
+    >
+      <Button
+        variant="ghost"
+        className="px-1"
+        disabled={
+          !onRequest || !connectionId || active?.busy || active?.checking || active?.downloading
+        }
+        onClick={() => request("check")}
       >
+        {failed || active?.failed ? "Try Again" : "Check"}
+      </Button>
+      {active?.id && (
         <Button
           variant="ghost"
           className="px-1"
-          disabled={!!working || !connectionId}
-          onClick={
-            offer?.status === "available"
-              ? () => setCandidate({ info: offer, display, connectionId })
-              : checkForUpdate
-          }
+          disabled={!onRequest || active.busy || active.checking}
+          onClick={() => request("details")}
         >
-          {offer?.status === "available"
-            ? "View Update"
-            : offer?.status === "failed"
-              ? "Try Again"
-              : "Check"}
+          View Update
         </Button>
-      </SettingsUpdateRow>
-      <ConfirmDialog
-        open={candidate !== null}
-        onOpenChange={(open) => {
-          if (!open) setCandidate(null);
-        }}
-        title="Install Display Firmware?"
-        description={
-          candidate
-            ? `${displayModelName(candidate.info.model)} · ${candidate.display.id} will update from ${candidate.display.firmware} to ${candidate.info.version}. Keep the USB cable connected until the display restarts.${candidate.info.notes ? ` ${candidate.info.notes}` : ""}`
-            : ""
-        }
-        confirmLabel="Install Firmware"
-        onConfirm={confirm}
-      />
-    </>
+      )}
+    </SettingsUpdateRow>
   );
 }
 
@@ -429,6 +365,8 @@ function HardwareDisplaySection({
   hardwarePresets,
   hardwarePresetBlocked,
   onHardwarePreset,
+  firmwareSummary,
+  onDisplayFirmware,
 }) {
   const { hardwareDisplay, setHardwareDisplay } = useHardwareDisplaySetting();
   const ownStatus = useOwnHardwareDisplayStatus();
@@ -448,6 +386,21 @@ function HardwareDisplaySection({
   const driverInstanceId = instances?.find(
     ({ workspaceId }) => workspaceId === overview.drivingWorkbench?.workspaceId
   )?.instanceId;
+  const summary = ownStatus ? firmwareSummary : status.firmwareSummary;
+  const installing = Boolean(summary?.busy);
+  const [operationError, setOperationError] = useState(null);
+  const changeRouting = async (change) => {
+    try {
+      setOperationError(null);
+      if (installing || (isTauri() && (await firmwareInstallBusy()))) {
+        setOperationError("Wait for the firmware installation to finish.");
+        return;
+      }
+      change();
+    } catch (error) {
+      setOperationError(failureDetail(error));
+    }
+  };
   const [screenRequest, setScreenRequest] = useState(null);
   const [screenFailure, setScreenFailure] = useState(null);
   const onScreenPress = async () => {
@@ -478,57 +431,53 @@ function HardwareDisplaySection({
         <Switch
           aria-label="hardware display"
           data-ui-target="setting:hardwareDisplay.enabled"
+          disabled={installing}
           checked={hardwareDisplay.enabled}
-          onCheckedChange={(enabled) => {
-            const current = readHardwareDisplay();
-            const workbenchId = current.workbenchId ?? mainWorkspaceId(instances);
-            const trialId =
-              enabled &&
-              !current.enabled &&
-              current.displayId === null &&
-              workbenchId === ownWorkspaceId() &&
-              usesTransactionalPersistence
-                ? randomUuid()
-                : undefined;
-            setHardwareDisplay(
-              enabled && !current.workbenchId
-                ? { enabled, workbenchId, workbenchName: nameOf(workbenchId) }
-                : { enabled },
-              trialId
-            );
-            if (trialId) void startHardwareDisplayTrial(trialId).catch(() => {});
-          }}
+          onCheckedChange={(enabled) =>
+            changeRouting(() => {
+              const current = readHardwareDisplay();
+              const workbenchId = current.workbenchId ?? mainWorkspaceId(instances);
+              const trialId =
+                enabled &&
+                !current.enabled &&
+                current.displayId === null &&
+                workbenchId === ownWorkspaceId() &&
+                usesTransactionalPersistence
+                  ? randomUuid()
+                  : undefined;
+              setHardwareDisplay(
+                enabled && !current.workbenchId
+                  ? { enabled, workbenchId, workbenchName: nameOf(workbenchId) }
+                  : { enabled },
+                trialId
+              );
+              if (trialId) void startHardwareDisplayTrial(trialId).catch(() => {});
+            })
+          }
         />
       </SettingsRow>
+      {operationError && (
+        <p role="alert" className="text-destructive">
+          {operationError}
+        </p>
+      )}
       {hardwareDisplay.enabled ? (
         <>
-          {screen && (ownStatus || driverInstanceId) ? (
-            <>
-              <SettingsRow label="Display">
-                <Button
-                  variant="ghost"
-                  disabled={screenRequest === screen.connectionId}
-                  onClick={onScreenPress}
-                >
-                  {screen.on ? "Turn Display Off" : "Wake Display"}
-                </Button>
-              </SettingsRow>
-              {screenFailure?.connectionId === screen.connectionId ? (
-                <div
-                  role="alert"
-                  className="text-right text-[length:var(--ui-font-m)] text-destructive"
-                >
-                  {screenFailure.detail}
-                </div>
-              ) : null}
-            </>
-          ) : null}
+          <HardwareDisplayDeviceRow
+            setting={hardwareDisplay}
+            candidates={installing ? [] : candidates}
+            status={status}
+            onSelect={(displayId) => changeRouting(() => setHardwareDisplay({ displayId }))}
+          />
           {showWorkbench ? (
             <SettingsRow label="Workbench">
               <Select
+                disabled={installing}
                 value={hardwareDisplay.workbenchId ?? ""}
                 onValueChange={(workbenchId) =>
-                  setHardwareDisplay({ workbenchId, workbenchName: nameOf(workbenchId) })
+                  changeRouting(() =>
+                    setHardwareDisplay({ workbenchId, workbenchName: nameOf(workbenchId) })
+                  )
                 }
                 {...workbenchDropdown.rootProps}
               >
@@ -558,7 +507,7 @@ function HardwareDisplaySection({
             }
           >
             <Select
-              disabled={!hardwareDisplay.displayId || hardwarePresetBlocked}
+              disabled={installing || !hardwareDisplay.displayId || hardwarePresetBlocked}
               value={presetValue}
               onValueChange={(value) =>
                 onHardwarePreset(
@@ -590,13 +539,43 @@ function HardwareDisplaySection({
               </SelectContent>
             </Select>
           </SettingsRow>
-          <HardwareDisplayDeviceRow
-            setting={hardwareDisplay}
-            candidates={candidates}
+          {screen && (ownStatus || driverInstanceId) ? (
+            <>
+              <SettingsRow label="Display">
+                <Button
+                  variant="ghost"
+                  disabled={installing || screenRequest === screen.connectionId}
+                  onClick={onScreenPress}
+                >
+                  {screen.on ? "Turn Display Off" : "Wake Display"}
+                </Button>
+              </SettingsRow>
+              {screenFailure?.connectionId === screen.connectionId ? (
+                <div
+                  role="alert"
+                  className="text-right text-[length:var(--ui-font-m)] text-destructive"
+                >
+                  {screenFailure.detail}
+                </div>
+              ) : null}
+            </>
+          ) : null}
+          <DisplayFirmwareSettings
             status={status}
-            onSelect={(displayId) => setHardwareDisplay({ displayId })}
+            summary={summary}
+            onRequest={
+              ownStatus
+                ? onDisplayFirmware
+                : driverInstanceId
+                  ? (request) =>
+                      issueInstanceCommand(
+                        driverInstanceId,
+                        "displayFirmware",
+                        JSON.stringify(request)
+                      )
+                  : null
+            }
           />
-          <DisplayFirmwareSettings status={status} managed={!ownStatus} />
           {waiting ? (
             <div className="text-right text-[length:var(--ui-font-m)] text-muted-foreground">
               The selected Workbench is closed. Choose a running Workbench.
@@ -707,6 +686,8 @@ export function visibleSettingsSection(scroller, nodes) {
  *   onOpenFeedback?: (...args: any[]) => any,
  *   hardwarePresets?: Array<{id:string, name:string}>,
  *   hardwarePresetBlocked?: boolean,
+ *   firmwareSummary?: any,
+ *   onDisplayFirmware?: (request:any) => any,
  *   onHardwarePreset?: (displayId:string, presetId:string | null) => any,
  *   onOpenQuickTour?: () => void,
  * }} props
@@ -719,6 +700,8 @@ export function SettingsContent({
   hardwarePresets = [],
   hardwarePresetBlocked = false,
   onHardwarePreset = () => {},
+  firmwareSummary = null,
+  onDisplayFirmware = null,
   setSettingsOpen,
   appearance,
   setAppearanceMode,
@@ -1595,6 +1578,8 @@ export function SettingsContent({
               hardwarePresets={hardwarePresets}
               hardwarePresetBlocked={hardwarePresetBlocked}
               onHardwarePreset={onHardwarePreset}
+              firmwareSummary={firmwareSummary}
+              onDisplayFirmware={onDisplayFirmware}
             />
           ) : null}
         </div>

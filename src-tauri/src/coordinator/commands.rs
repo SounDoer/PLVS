@@ -178,6 +178,7 @@ impl RuntimeCommandMailbox {
         | "applyPreset"
         | "clearActiveSource"
         | "setDeviceScreenOn"
+        | "displayFirmware"
         | "quitInstance"
         | "prepareGlobal"
         | "abortGlobal"
@@ -187,12 +188,38 @@ impl RuntimeCommandMailbox {
     }
     let needs_payload = matches!(
       action,
-      "selectSource" | "selectLoudnessProfile" | "applyPreset" | "setDeviceScreenOn"
+      "selectSource"
+        | "selectLoudnessProfile"
+        | "applyPreset"
+        | "setDeviceScreenOn"
+        | "displayFirmware"
     );
     if needs_payload != payload.is_some()
       || payload.is_some_and(|value| value.is_empty() || value.len() > 4096)
     {
       return Err("Invalid runtime coordination payload.".to_string());
+    }
+    if action == "displayFirmware" {
+      #[derive(Deserialize)]
+      #[serde(rename_all = "camelCase", deny_unknown_fields)]
+      struct Request {
+        action: String,
+        display_id: String,
+        connection_id: u32,
+        id: Option<String>,
+      }
+      let request: Request = serde_json::from_str(payload.unwrap_or_default())
+        .map_err(|_| "Invalid firmware request.")?;
+      if request.display_id.trim().is_empty()
+        || request.connection_id == 0
+        || !matches!(
+          (request.action.as_str(), request.id.as_deref()),
+          ("check", None) | ("details", Some(_))
+        )
+        || request.id.is_some_and(|id| id.trim().is_empty())
+      {
+        return Err("Only check and details may be routed to the display Workbench.".into());
+      }
     }
     let _lock = self.lock_mailbox()?;
     if let Some(pending) = self.poll(instance_id)? {
@@ -205,7 +232,10 @@ impl RuntimeCommandMailbox {
       }
     }
     let command_id = random_id()?;
-    let expires_at_ms = if matches!(action, "clearActiveSource" | "setDeviceScreenOn") {
+    let expires_at_ms = if matches!(
+      action,
+      "clearActiveSource" | "setDeviceScreenOn" | "displayFirmware"
+    ) {
       let deadline = SystemTime::now() + TRANSIENT_COMMAND_TIMEOUT;
       Some(
         deadline
@@ -532,6 +562,34 @@ mod tests {
     let command = mailbox.poll("watch-target").unwrap().unwrap();
     assert_eq!(command.command_id, issued.command_id);
     assert_eq!(command.action, "show");
+  }
+
+  #[test]
+  fn firmware_routing_expires_and_cannot_authorize_an_install() {
+    let root = tempfile::tempdir().unwrap();
+    let mailbox = RuntimeCommandMailbox::open(root.path()).unwrap();
+    let send = |payload: &str| {
+      mailbox.issue_with_payload("owner", "operation", "displayFirmware", Some(payload))
+    };
+    for payload in [
+      r#"{"action":"check","displayId":"unit","connectionId":4}"#,
+      r#"{"action":"details","displayId":"unit","connectionId":4,"id":"offer"}"#,
+    ] {
+      send(payload).unwrap();
+      let command = mailbox.poll("owner").unwrap().unwrap();
+      assert!(command.expires_at_ms.is_some());
+      assert_eq!(command.payload.as_deref(), Some(payload));
+      mailbox.acknowledge(&command, "completed", None).unwrap();
+    }
+    for invalid in [
+      r#"{"action":"install","displayId":"unit","connectionId":4,"id":"offer"}"#,
+      r#"{"action":"check","displayId":"unit","connectionId":4,"install":true}"#,
+      r#"{"action":"details","displayId":"unit","connectionId":4}"#,
+      r#"{"action":"check","displayId":"unit","connectionId":0}"#,
+    ] {
+      assert!(send(invalid).is_err());
+      assert!(mailbox.poll("owner").unwrap().is_none());
+    }
   }
 
   #[test]

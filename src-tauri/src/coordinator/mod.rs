@@ -595,6 +595,9 @@ pub(crate) fn runtime_commit_exit(
   workspace_exit: State<'_, WorkbenchExit>,
   command_id: String,
 ) -> Result<(), String> {
+  app
+    .state::<crate::hardware_display::HardwareDisplayState>()
+    .ensure_idle()?;
   RuntimeCommandMailbox::open(&persistence.identity_root()?)?.commit_exit(
     identity.instance_id(),
     &command_id,
@@ -609,9 +612,13 @@ pub(crate) fn runtime_commit_exit(
 pub(crate) fn runtime_quit_current_workbench(
   app: tauri::AppHandle,
   workspace_exit: State<'_, WorkbenchExit>,
-) {
+) -> Result<(), String> {
+  app
+    .state::<crate::hardware_display::HardwareDisplayState>()
+    .ensure_idle()?;
   workspace_exit.0.store(true, Ordering::Release);
   app.exit(0);
+  Ok(())
 }
 
 #[tauri::command]

@@ -304,7 +304,11 @@ pub fn run() {
       hardware_display::hardware_display_send,
       hardware_display::hardware_display_set_screen_on,
       hardware_display::firmware::hardware_display_firmware_check,
-      hardware_display::firmware::hardware_display_firmware_install_online,
+      hardware_display::firmware::hardware_display_firmware_cached,
+      hardware_display::firmware::hardware_display_firmware_stage,
+      hardware_display::firmware::hardware_display_firmware_install,
+      hardware_display::firmware::hardware_display_firmware_cancel_background,
+      hardware_display::firmware::hardware_display_firmware_busy,
       ipc::commands::list_audio_devices,
       ipc::commands::list_capture_applications,
       ipc::commands::preview_audio_device,
@@ -1049,6 +1053,27 @@ pub fn run() {
     .build(update_runtime::app_context())
     .expect("error while building tauri application")
     .run(|app, event| {
+      if app
+        .try_state::<hardware_display::HardwareDisplayState>()
+        .is_some_and(|state| state.ensure_idle().is_err())
+      {
+        match &event {
+          tauri::RunEvent::ExitRequested { api, .. } => {
+            api.prevent_exit();
+            return;
+          }
+          tauri::RunEvent::WindowEvent {
+            label,
+            event: tauri::WindowEvent::CloseRequested { api, .. },
+            ..
+          } if label == "main" => {
+            api.prevent_close();
+            return;
+          }
+          _ => {}
+        }
+      }
+
       if let tauri::RunEvent::WindowEvent {
         label,
         event: tauri::WindowEvent::Destroyed,

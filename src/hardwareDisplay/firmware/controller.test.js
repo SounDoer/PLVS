@@ -1,0 +1,150 @@
+import { describe, it, expect, vi } from "vitest";
+import { createFirmwareController, targetId } from "./controller.js";
+import { firmwareStatus } from "./useFirmwareUpdates.js";
+import { buildAppStatusItems } from "../../lib/appStatus.js";
+
+const device = {
+  displayId: "A",
+  connectionId: 3,
+  model: "guition-jc1060p470c-i-w-y-lcd2",
+  firmware: "0.1.0",
+};
+const offer = {
+  id: "signed",
+  status: "available",
+  version: "0.1.2",
+  model: device.model,
+  ready: false,
+};
+const auto = { choiceMade: true, autoCheck: true, autoDownload: true };
+const details = { action: "details", ...device, id: offer.id };
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function deferred() {
+  let resolve, reject;
+  const promise = new Promise((yes, no) => {
+    resolve = yes;
+    reject = no;
+  });
+  return { promise, resolve, reject };
+}
+
+function setup() {
+  const api = {
+    installDisplayFirmware: vi.fn(async () => {}),
+    cachedDisplayFirmware: vi.fn(async () => null),
+    checkDisplayFirmware: vi.fn().mockResolvedValue(offer),
+    stageDisplayFirmware: vi.fn(async () => {}),
+    cancelBackgroundFirmware: vi.fn(async () => {}),
+  };
+  const controller = createFirmwareController(api);
+  return { api, controller };
+}
+
+describe("driving Workbench firmware updates", () => {
+  it("waits for consent and an eligible device, stages once and never installs automatically", async () => {
+    const { api, controller: c } = setup();
+    c.configure({ ...auto, choiceMade: false }, true);
+    c.connect(device);
+    await settle();
+    expect(api.checkDisplayFirmware).not.toHaveBeenCalled();
+    c.configure(auto, true);
+    await settle();
+    c.connect({ ...device });
+    expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
+    expect(api.stageDisplayFirmware).toHaveBeenCalledExactlyOnceWith({
+      displayId: "A",
+      connectionId: 3,
+      id: "signed",
+      automatic: true,
+    });
+    expect(c.read().offer.ready).toBe(true);
+    expect(c.read().details).toBe(false);
+    expect(api.installDisplayFirmware).not.toHaveBeenCalled();
+    c.configure({ ...auto, autoCheck: false }, true);
+    expect(api.cancelBackgroundFirmware).toHaveBeenCalledWith(true);
+    expect(c.read().offer.ready).toBe(false);
+    c.connect(null);
+    c.configure(auto, true);
+    expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
+  });
+  it("keeps staging off on unsupported hosts and preserves both status actions", async () => {
+    const { api, controller: c } = setup();
+    c.configure(auto, false);
+    c.connect(device);
+    await settle();
+    expect(api.stageDisplayFirmware).not.toHaveBeenCalled();
+    const items = buildAppStatusItems({
+      update: { text: "Desktop", phase: "ready" },
+      firmware: firmwareStatus(c.read()),
+    });
+    expect(items.map((item) => item.action)).toEqual(["update", "firmware"]);
+  });
+  it("discards stale answers and rejects a stale confirmation even when the same model reconnects", async () => {
+    const { api, controller: c } = setup();
+    const stale = deferred();
+    api.checkDisplayFirmware.mockImplementationOnce(() => stale.promise);
+    c.connect(device);
+    const pending = c.check();
+    c.connect({ ...device, connectionId: 4 });
+    stale.resolve(offer);
+    await pending;
+    expect(c.read().offer).toBeNull();
+    expect(c.request(details)).toBe(false);
+    await c.check();
+    expect(c.request({ ...details, connectionId: 4 })).toBe(true);
+    const old = targetId(c.read());
+    c.connect({ ...device, connectionId: 5 });
+    await c.check();
+    c.request({ ...details, connectionId: 5 });
+    expect(await c.confirm(old)).toBe(false);
+    expect(api.installDisplayFirmware).not.toHaveBeenCalled();
+  });
+  it("restores verified bytes offline, defers the reminder and keeps a signed withdrawal authoritative", async () => {
+    const { api, controller: c } = setup();
+    api.cachedDisplayFirmware.mockResolvedValue({ ...offer, ready: true });
+    api.checkDisplayFirmware.mockRejectedValueOnce(new Error("offline"));
+    c.configure(auto, true);
+    c.connect(device);
+    await settle();
+    expect(c.read()).toMatchObject({
+      details: false,
+      offer: { ready: true },
+      error: "Error: offline",
+    });
+    c.eligible(true);
+    expect(c.read().details).toBe(true);
+    c.dismiss();
+    c.eligible(true);
+    expect(c.read().details).toBe(false);
+    api.checkDisplayFirmware.mockResolvedValueOnce({ status: "noRelease" });
+    await c.check();
+    expect(c.request(details)).toBe(false);
+    expect(c.read().offer).toEqual({ status: "noRelease" });
+  });
+  it("never redirects a confirmed install on disconnect or cancels it when preferences change", async () => {
+    const { api, controller: c } = setup();
+    const pending = deferred();
+    api.installDisplayFirmware.mockImplementation(() => pending.promise);
+    c.configure(auto, true);
+    c.connect(device);
+    await settle();
+    c.request(details);
+    const installing = c.confirm(targetId(c.read()));
+    c.progress({ id: "wrong", connectionId: 3, phase: "reboot", progress: 100 });
+    c.dismiss();
+    c.connect(null);
+    c.configure(null, true);
+    expect(c.read()).toMatchObject({ busy: true, details: true, phase: "install" });
+    expect(await c.confirm(targetId(c.read()))).toBe(false);
+    c.connect({ ...device, displayId: "B", connectionId: 4 });
+    pending.reject(new Error("Unexpected display"));
+    expect(await installing).toBe(false);
+    expect(api.installDisplayFirmware).toHaveBeenCalledExactlyOnceWith({
+      displayId: "A",
+      connectionId: 3,
+      id: "signed",
+    });
+    expect(c.read()).toMatchObject({ busy: false, device: { displayId: "B" }, installed: null });
+  });
+});

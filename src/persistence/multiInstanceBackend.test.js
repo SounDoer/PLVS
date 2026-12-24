@@ -407,6 +407,60 @@ describe("multiInstanceBackend", () => {
     }
   });
 
+  it.each([true, false])(
+    "rolls back a busy display write without retry, hydration available %s",
+    async (available) => {
+      const seed = window.__PLVS_INITIAL_STATE__;
+      const prior = { enabled: true, displayId: null, workbenchId: "this", trialId: "attempt-a" };
+      const adopted = {
+        enabled: true,
+        displayId: "board",
+        workbenchId: "this",
+        adoptedTrialId: "attempt-a",
+      };
+      seed["plvs:settings"].hardwareDisplay = prior;
+      seed.globalPreferences.hardwareDisplay = prior;
+      seed.multiInstancePersistence.globalPreferenceRevisions.hardwareDisplay = 7;
+      invoke.mockImplementation(async (command) => {
+        if (command === "persistence_save_global_preferences")
+          throw { reason: "firmwareBusy", message: "Installing" };
+        if (command === "persistence_hydrate") {
+          if (!available) throw new Error("offline");
+          return {
+            globalPreferences: { hardwareDisplay: adopted },
+            globalPreferenceRevisions: { hardwareDisplay: 8 },
+          };
+        }
+      });
+      const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");
+      const backend = createMultiInstanceBackend();
+      const changed = vi.fn();
+      const unsubscribe = backend.subscribe("plvs:settings", changed);
+      try {
+        backend.set("plvs:settings", {
+          ...backend.get("plvs:settings"),
+          hardwareDisplay: { ...prior, enabled: false },
+          referenceLufs: -20,
+        });
+        await expect(backend.flush()).rejects.toMatchObject({
+          reason: "firmwareBusy",
+          preference: "hardwareDisplay",
+        });
+        expect(backend.get("plvs:settings")).toMatchObject({
+          hardwareDisplay: available ? adopted : prior,
+          referenceLufs: -20,
+        });
+        expect(changed).toHaveBeenCalledWith({ origin: "remote" });
+        await backend.flush();
+        expect(
+          invoke.mock.calls.filter(([command]) => command === "persistence_save_global_preferences")
+        ).toHaveLength(1);
+      } finally {
+        unsubscribe();
+      }
+    }
+  );
+
   it("persists an active Preset change only to the owning workspace", async () => {
     const { createMultiInstanceBackend } = await import("./multiInstanceBackend.js");
     const backend = createMultiInstanceBackend();

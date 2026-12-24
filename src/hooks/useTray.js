@@ -27,6 +27,7 @@ import {
   hardwareDisplayAvailable,
   hardwareDisplayOverview,
 } from "../hardwareDisplay/hardwareDisplay.js";
+import { firmwareInstallBusy } from "../ipc/hardwareDisplay.js";
 import { requestScreenPower } from "../hardwareDisplay/connection/screenPower.js";
 import { ownWorkspaceId, updateHardwareDisplay } from "../hardwareDisplay/hardwareDisplayStore.js";
 import { useHardwareDisplaySetting } from "../hardwareDisplay/useHardwareDisplay.js";
@@ -288,12 +289,18 @@ function hardwareDisplayDefinition(cfg, ownerId) {
 
   const key = "app:hardware-display";
   const { status, drivingWorkbench } = hardwareDisplayOverview(setting, cfg.instances);
+  const canChange = !cfg.updateBusy && !status.firmwareSummary?.busy;
   const driver = drivingWorkbench
     ? cfg.instances.find((instance) => instance.workspaceId === drivingWorkbench.workspaceId)
     : null;
   /** @type {import("../lib/nativeTrayMenu.js").TrayMenuDefinition[]} */
   const items = [
-    menuItem(`${key}:enabled`, setting.enabled ? "Disable" : "Enable", cfg.onToggleHardwareDisplay),
+    menuItem(
+      `${key}:enabled`,
+      setting.enabled ? "Disable" : "Enable",
+      cfg.onToggleHardwareDisplay,
+      canChange
+    ),
   ];
   const screen = status.screen;
   const displayId = status.display?.id;
@@ -305,7 +312,8 @@ function hardwareDisplayDefinition(cfg, ownerId) {
         `${key}:screen-${on ? "wake" : "off"}`,
         on ? "Wake Display" : "Turn Display Off",
         () =>
-          cfg.onSetScreenPower(request, driver.instanceId === ownerId ? null : driver.instanceId)
+          cfg.onSetScreenPower(request, driver.instanceId === ownerId ? null : driver.instanceId),
+        canChange
       )
     );
   }
@@ -313,8 +321,11 @@ function hardwareDisplayDefinition(cfg, ownerId) {
     items.push(separator(`${key}:workbench-separator`));
     for (const instance of cfg.instances) {
       items.push({
-        ...menuItem(`${key}:workbench:${instance.instanceId}`, instance.displayName, () =>
-          cfg.onShowOnHardwareDisplay(instance)
+        ...menuItem(
+          `${key}:workbench:${instance.instanceId}`,
+          instance.displayName,
+          () => cfg.onShowOnHardwareDisplay(instance),
+          canChange
         ),
         kind: "check",
         checked: status.id === "connected" && instance.instanceId === driver?.instanceId,
@@ -882,7 +893,8 @@ export function useTray({
   });
 
   // Hardware Display writes the shared setting, which every Workbench follows.
-  const toggleHardwareDisplay = useCallback(() => {
+  const toggleHardwareDisplay = useCallback(async () => {
+    if (updateBusyRef.current || (await firmwareInstallBusy()) !== false) return;
     const { hardwareDisplay: current, instances: running } = menuInputsRef.current;
     if (current.enabled) {
       updateHardwareDisplay({ enabled: false });
@@ -896,7 +908,8 @@ export function useTray({
         current.workbenchName,
     });
   }, []);
-  const showOnHardwareDisplay = useCallback((instance) => {
+  const showOnHardwareDisplay = useCallback(async (instance) => {
+    if (updateBusyRef.current || (await firmwareInstallBusy()) !== false) return;
     updateHardwareDisplay({
       workbenchId: instance.workspaceId,
       workbenchName: instance.displayName,
@@ -921,8 +934,9 @@ export function useTray({
       onQuitAll: stableQuitAll,
       onOpenSettings: () => reportNativeAction(stableOpenSettings),
       onOpenUpdate: () => reportNativeAction(stableOpenUpdate),
-      onToggleHardwareDisplay: toggleHardwareDisplay,
-      onShowOnHardwareDisplay: showOnHardwareDisplay,
+      onToggleHardwareDisplay: () => reportNativeAction(toggleHardwareDisplay),
+      onShowOnHardwareDisplay: (instance) =>
+        reportNativeAction(() => showOnHardwareDisplay(instance)),
       onSetScreenPower: (request, instanceId) =>
         inputs.customPanel
           ? requestScreenPower(request, instanceId)

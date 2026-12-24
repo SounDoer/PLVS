@@ -4,9 +4,9 @@ PLVS drives Guition ESP32-P4 touch displays over USB. Each board reports its
 logical dimensions in Hello. PLVS measures and prepares the values. The display lays them out,
 animates its bars and sends Header button presses back. The display receives numbers, not pixels.
 
-**Status** · Protocol version 1. Experimental: PLVS speaks it only while the Hardware Display
+**Status** · Protocol version 1. PLVS uses it only while the Hardware Display
 setting is on, as described in
-[Desktop development](desktop-development.md#experimental-hardware-display-link). The host side
+[Desktop development](desktop-development.md#hardware-display). The host side
 is `src-tauri/src/hardware_display/` (port, framing, CBOR, handshake, heartbeats) and
 `src/hardwareDisplay/` (content and actions). The display firmware lives in the separate
 PLVS-Hardware project.
@@ -127,34 +127,37 @@ side resumes a previous connection.
 
 ### Hello
 
-| Key | Name                | Type         | Example                                                                                                                    |
-| --- | ------------------- | ------------ | -------------------------------------------------------------------------------------------------------------------------- |
-| 0   | protocol            | uint         | `1`                                                                                                                        |
-| 1   | firmware            | text         | `"0.4.0"`                                                                                                                  |
-| 2   | model               | text         | `"guition-jc1060p470c-i-w-y-lcd2"`                                                                                         |
-| 3   | deviceId            | text         | `"94:A9:90:F3:F7:78"`, the USB serial number                                                                               |
-| 4   | resolution          | [uint, uint] | `[1024, 600]`                                                                                                              |
-| 5   | modules             | [text]       | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform", "spatial-scope"]` |
-| 6   | maxChannels         | uint         | `16`                                                                                                                       |
-| 7   | maxPanels           | uint         | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                                        |
-| 8   | frames              | [uint, uint] | Optional: frames received intact and damaged since boot                                                                    |
-| 9   | maxNodes            | uint         | `64`, layout nodes, panels and splits together                                                                             |
-| 10  | maxChildren         | uint         | `8`, children of one split                                                                                                 |
-| 11  | maxMessage          | uint         | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                             |
-| 12  | body                | [uint, uint] | `[784, 424]` on current firmware, the panel area below the Header, in pixels                                               |
-| 13  | gap                 | uint         | `4`, pixels between panels                                                                                                 |
-| 14  | insets              | map          | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                |
-| 15  | Reserved            | —            | Unused                                                                                                                     |
-| 16  | link                | [uint, uint] | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                     |
-| 17  | modulePanels        | map          | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                         |
-| 18  | moduleChannels      | map          | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                |
-| 19  | insetsBare          | map          | `{"chart": [8, 8, 8, 8], …}`, the insets while Config's `axes` is false; absent if it always draws axes                    |
-| 20  | firmwareChunkBytes  | uint         | Maximum firmware chunk size in bytes, up to 2048. Absent if self-update is unavailable.                                    |
-| 23  | resetReason         | uint         | Optional ESP-IDF `esp_reset_reason_t` code for the current boot. Older hosts ignore it.                                    |
-| 26  | positionedTimeTicks | bool         | Accepts time labels with explicit positions for all three history panels.                                                  |
-| 27  | approximateStats    | bool         | Renders the Measure estimate mask as an approximation mark.                                                                |
-| 28  | screenshot          | bool         | Optional support for a single RGB565 scanout request.                                                                      |
-| 29  | screenshotRotation  | uint         | Clockwise degrees from native scanout to logical orientation, required with key 28 true.                                   |
+| Key | Name                | Type               | Example                                                                                                                                  |
+| --- | ------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| 0   | protocol            | uint               | `1`                                                                                                                                      |
+| 1   | firmware            | text               | `"0.4.0"`                                                                                                                                |
+| 2   | model               | text               | `"guition-jc1060p470c-i-w-y-lcd2"`                                                                                                       |
+| 3   | deviceId            | text               | `"94:A9:90:F3:F7:78"`, the USB serial number                                                                                             |
+| 4   | resolution          | [uint, uint]       | `[1024, 600]`                                                                                                                            |
+| 5   | modules             | [text]             | `["levelMeter", "stats", "loudness", "spectrum", "stereo-map", "vectorscope", "spectrogram", "waveform", "spatial-scope"]`               |
+| 6   | maxChannels         | uint               | `16`                                                                                                                                     |
+| 7   | maxPanels           | uint               | `16`: more redraw too slowly to use (32 at 1-2 fps)                                                                                      |
+| 8   | frames              | [uint, uint]       | Optional: frames received intact and damaged since boot                                                                                  |
+| 9   | maxNodes            | uint               | `64`, layout nodes, panels and splits together                                                                                           |
+| 10  | maxChildren         | uint               | `8`, children of one split                                                                                                               |
+| 11  | maxMessage          | uint               | `65536`, bytes of the longest message it joins from Parts; absent if it cannot                                                           |
+| 12  | body                | [uint, uint]       | `[784, 424]` on current firmware, the panel area below the Header, in pixels                                                             |
+| 13  | gap                 | uint               | `4`, pixels between panels                                                                                                               |
+| 14  | insets              | map                | `{"chart": [40, 8, 12, 22], …}`, from a panel's frame to its plot: left, top, right, bottom                                              |
+| 15  | Reserved            | —                  | Unused                                                                                                                                   |
+| 16  | link                | [uint, uint]       | `[200000, 12000]`, bytes a second PLVS may send, and bytes at once after a quiet spell                                                   |
+| 17  | modulePanels        | map                | `{"spectrogram": 4, …}`, panels of one module it draws, where fewer than maxPanels                                                       |
+| 18  | moduleChannels      | map                | `{"waveform": 16}`, channels a module draws; absent means `{"waveform": 8}`                                                              |
+| 19  | insetsBare          | map                | `{"chart": [8, 8, 8, 8], …}`, the insets while Config's `axes` is false; absent if it always draws axes                                  |
+| 20  | firmwareChunkBytes  | uint               | Maximum firmware chunk size in bytes, up to 2048. Absent if self-update is unavailable.                                                  |
+| 23  | resetReason         | uint               | Optional ESP-IDF `esp_reset_reason_t` code for the current boot. Older hosts ignore it.                                                  |
+| 26  | positionedTimeTicks | bool               | Accepts time labels with explicit positions for all three history panels.                                                                |
+| 27  | approximateStats    | bool               | Renders the Measure estimate mask as an approximation mark.                                                                              |
+| 28  | screenshot          | bool               | Optional support for a single RGB565 scanout request.                                                                                    |
+| 29  | screenshotRotation  | uint               | Clockwise degrees from native scanout to logical orientation, required with key 28 true.                                                 |
+| 30  | firmwareProtocol    | uint               | Basic firmware transfer protocol. Value 1 permits negotiation independently of the display protocol.                                     |
+| 31  | ota                 | [uint, text, bool] | Running slot address, state (`initial`, `valid` or `unknown`) and verified rollback flag. An initial state does not confirm an OTA boot. |
+| 32  | hardware            | [uint, uint]       | ESP32-P4 silicon revision (e.g. 302 for v3.2) and physical flash capacity in bytes.                                                      |
 
 PLVS logs the reset reason alongside the frame counters on each connection. The same boot
 can span several USB connections, so a repeated reason alone cannot explain a disconnect.
@@ -187,7 +190,12 @@ Welcome: `0` protocol PLVS will speak, `1` a random non-zero 32-bit connection i
 for display (`"PLVS 0.27.0"`).
 
 Incompatible: `0` protocol PLVS speaks, `1` `"device"` or `"host"`, naming the side to update.
-The display shows that instead of stale readings. Only an incompatible change increments the
+The display shows that instead of stale readings. With a matching USB product, serial
+and Hello model, valid firmware version and compatible hardware, Hello keys 20 and
+30 can negotiate a basic update session. A nonzero connection ID and Incompatible
+key 2 equal to 1 acknowledge this session. Only KeepAlive, DeviceStatus and
+firmware transfers may use it. Omit the acknowledgement to refuse the session.
+Normal rendering and controls wait for a compatible handshake. Only an incompatible change increments the
 protocol version; it is independent of the PLVS and firmware versions.
 
 ### Config
@@ -817,7 +825,9 @@ of transport and the USB link.
 ### FirmwareUpdate and FirmwareUpdateResult
 
 PLVS sends firmware only if Hello reports `firmwareChunkBytes` and the package model exactly
-matches Hello's `model`. Keep all operations on that connection. PLVS pauses display content
+matches Hello's `model`. Key 32 must indicate a compatible ESP32-P4 v3.x chip
+and 16 MiB flash. The signed application header binds these requirements independently
+of the model name. Keep all operations on that connection. PLVS pauses display content
 while an update is in progress, sends one request at a time, and waits for its acknowledgement.
 
 | Operation (key 0) | Key 1                      | Key 2                 | Key 3                  |

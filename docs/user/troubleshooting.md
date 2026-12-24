@@ -158,6 +158,18 @@ which step failed and retry when offered. If installation still fails or you
 use the Windows portable package, use **Download Manually** or get the matching
 package from [GitHub Releases](https://github.com/SounDoer/PLVS/releases).
 
+## <span id="hardware-display"></span> A USB display won’t connect or update
+
+Use a USB data cable in the display’s HS port. Close serial monitors, open
+**Settings → Hardware Display**, check the selected **Device** and choose
+a running **Workbench**. If the panel is dark, tap once or select **Wake Display**.
+
+If an update stops, keep the display connected while PLVS waits for it to
+restart. Check the running firmware version before retrying. See
+[Hardware Display troubleshooting](hardware-display.md#troubleshooting)
+for a missing device, a damaged picture, touch problems, download errors
+and recovery. Keep flash backups and device identifiers private.
+
 ## <span id="preset"></span> A Preset won’t apply or save
 
 Read the message in Status first. If PLVS asks you to finish an open edit,

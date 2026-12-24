@@ -1,34 +1,33 @@
 {
   "schemaVersion": 1,
-  "revision": 2,
-  "reviewedOn": "2026-12-16",
-  "effectiveDate": "2026-12-10",
+  "reviewedOn": "2026-12-24",
+  "effectiveDate": "2026-12-24",
   "previousEffectiveDate": "2026-12-10",
-  "dateDecision": "retained",
+  "dateDecision": "updated",
   "previousPolicy": {
-    "commit": "f8b8da4e149d7b6dc7b8dc5189631954677ff413",
-    "contentSha256": "66d704db3c63ac2e54e1bc27ae100502874a98ec6a1df5d9048185e8631b583a"
+    "commit": "2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8",
+    "contentSha256": "bf32e8206064d86daf08567f998ef0b221923ec3a3b9bed9c19a3d53c71fbca9"
   },
-  "contentSha256": "bf32e8206064d86daf08567f998ef0b221923ec3a3b9bed9c19a3d53c71fbca9",
-  "changeSummary": "Clarify that optional device update requests apply only in builds offering them. Preserve the catalog, local matching, confirmation and in-memory handling disclosures.",
-  "dateRationale": "This clarification changes no data handling. The December 10 effective date and revision 2 still apply.",
-  "scope": "PLVS 0.29.0 compared with stable ab03e16d and live policy f8b8da4e. Website changes since 27342920 are product imagery only.",
+  "contentSha256": "18bf3c1e5f06d504c21f685f41887ce70736ddf16d348036df8ab82adc4d3c4e",
+  "changeSummary": "Extend shared update preferences to connected Hardware Displays. Explain model-specific package requests, signed offline storage, local check suppression and optional diagnostics.",
+  "dateRationale": "The new implementation first allows automatic firmware requests and persistent offline staging in the December 24 development candidate. These are material changes to request triggers and retention. Reconcile the public activation date before rollout.",
+  "scope": "Hardware Display candidate relative to live policy 2d651ac1. The website renderer and analytics are unchanged in this task.",
   "evidence": [
     {
-      "source": "src-tauri/src/device_link/mod.rs, firmware.rs and firmware_catalog.rs, src/deviceLink/hardwareDisplay.js",
-      "revision": "65a9494996065a7ed1795542cf11b71872b55783",
-      "notes": "Stable excludes the setting. Supported builds use a signed GitHub catalog, local model matching and a user-confirmed package request. Changes to local rendering, USB delivery and Preset export add no remote collection or new recipients."
+      "source": "src/hardwareDisplay/firmware/controller.js and src/components/UpdatePreferencesControls.jsx",
+      "revision": "Hardware Display implementation on e17a0497, 2026-12-24",
+      "notes": "Shared explicit preferences govern automatic work on an eligible connection. A manual check and separate installation confirmation remain available."
     },
     {
-      "source": "PLVS-Website: scripts/build-website.mjs, website/assets/release-events.js and website/analytics/links.js",
-      "revision": "27342920a8b2373b2e41c2e8c0ad972520e85ed7",
-      "notes": "Tagged landing pages report a shared promotion code and carry validated labels to homepage links. GPC and DNT suppress reporting. No visitor storage, credentials or HTTP referrer accompany events. The QR module is bundled locally."
+      "source": "src-tauri/src/hardware_display/firmware.rs, firmware_cache.rs and firmware_catalog.rs",
+      "revision": "Hardware Display implementation on e17a0497, 2026-12-24",
+      "notes": "The fixed GitHub catalog and per-model package URLs contain no serial. Signed bytes are checked again offline. The private ledger caps hashed check keys at 16. Automatic cleanup preserves explicitly requested downloads."
     },
     {
-      "source": "PLVS-Website: analytics/api.mjs, store.mjs, collector.mjs and backup.mjs",
-      "revision": "27342920a8b2373b2e41c2e8c0ad972520e85ed7",
-      "notes": "Owner authentication protects link metadata. Public links omit names and notes. Deletion clears separate counts and metadata. Hourly link counts follow the 90-day cleanup and seven-day backup cycle. The Hong Kong service and loopback proxy remain unchanged."
+      "source": "src-tauri/src/hardware_display/diagnostics.rs, src-tauri/src/feedback_diagnostics.rs and src/components/FeedbackDialog.jsx",
+      "revision": "Hardware Display implementation on e17a0497, 2026-12-24",
+      "notes": "An opt-in Feedback attachment includes bounded hardware fields and a preview. Hardware identifiers and raw USB data are excluded. Hardware tracing stays separate."
     }
   ],
-  "limitations": "Shared campaign codes measure events, not individuals. Provider network logs remain outside application review. Outages can delay cleanup."
+  "limitations": "No changes to live providers, website configuration or retention were made. Review the effective date and deploy the reviewed policy before enabling public distribution. Offline clients cannot learn of withdrawal until a successful refresh."
 }

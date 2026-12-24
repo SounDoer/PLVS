@@ -184,6 +184,7 @@ function AppContent() {
     crashReportSetting,
     crashReporting,
     updateControls,
+    firmwareControls,
     closeConfirm: {
       dialogOpen: closeDialogOpen,
       closeError,
@@ -641,6 +642,7 @@ function AppContent() {
               presets={presets}
               loudnessProfile={loudnessProfile}
               updateControls={updateControls}
+              firmwareControls={firmwareControls}
               appVersion={APP_VERSION}
               onAgentControlEnabledChange={setAgentControlEnabled}
               onOpenQuickTour={async () => {

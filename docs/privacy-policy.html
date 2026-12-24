@@ -1,9 +1,8 @@
 <main>
   <p class="eyebrow">
-    Effective <time data-policy-effective-date datetime="2026-12-10">December 10, 2026</time>
+    Effective <time data-policy-effective-date datetime="2026-12-24">December 24, 2026</time>
   </p>
   <h1>Privacy Policy</h1>
-  <p><strong data-policy-revision>Revision 2</strong> includes promotional links to Documentation and Sharesets.</p>
   <p class="lede">
     This policy describes the data handled by the PLVS desktop app, the PLVS website, and the
     services at <strong>list.plvs.soundoer.com</strong> and <strong>plvs-api.soundoer.com</strong>.
@@ -60,10 +59,22 @@
       independently of automatic preferences.
     </p>
     <p>
-      In builds that support optional device updates, checking for an update requests a
-      signed public catalog from GitHub. PLVS matches the model locally without sending a serial
-      number. If you confirm the update, GitHub receives a request for the model-specific package.
-      PLVS holds it in memory during verification and installation.
+      Hardware Display is off by default. When you connect a supported display with Hardware Display
+      enabled, the same update preferences also apply to PLVS Firmware. PLVS uses your existing
+      choices. With automatic checks on, PLVS checks on connection and every 12 hours while
+      connected. You can also check manually. PLVS requests a signed catalog from GitHub and matches
+      your display locally. Automatic downloads or an explicit installation request can fetch a
+      model-specific package from GitHub Releases. Its URL identifies the model and target version.
+      These requests exclude display serial numbers, audio and measurements.
+    </p>
+    <p>
+      PLVS stores the signed firmware catalog locally, together with up to 16 recent check times
+      indexed by a hash of model, USB serial number and installed version. This avoids repeated
+      requests across Workbenches. PLVS keeps at most one verified download per model for offline
+      use. A newer verified package replaces it. A successful installation or a verified withdrawal
+      removes it. Disabling automatic checks or downloads clears automatic downloads, while a
+      download you explicitly requested can remain available. PLVS asks before installation. Offline
+      devices may still use a saved update until PLVS learns of a withdrawal.
     </p>
   </section>
 
@@ -92,7 +103,10 @@
       supplied, your reply email. Diagnostics are off by default. If you select
       <strong>Attach Diagnostics</strong>, the request also contains the PLVS version, operating
       system, processor architecture, build identity, collection time, window and Dock state, screen
-      geometry and scaling, recent Dock operations, and up to 500 PLVS log lines. Structured
+      geometry and scaling, recent Dock operations, and up to 500 PLVS log lines. When available,
+      the attachment includes Hardware Display model, versions, compatibility, connection and
+      rendering state, uptime, memory, reset reason and firmware update results. The hardware
+      summary excludes serial numbers, MAC addresses, raw USB traffic and meter readings. Structured
       snapshots exclude custom names, file paths, audio and screenshots. Diagnostic log text is
       redacted from detected absolute paths onwards; free-form messages can still contain device
       labels. Use <strong>View Diagnostics</strong> to inspect the attachment. The reviewed snapshot
@@ -165,37 +179,37 @@
   <section>
     <h2 id="release-analytics">Website Analytics</h2>
     <p>
-      To see how people find releases, the homepage automatically reports visits and download
-      clicks to <strong>plvs-api.soundoer.com</strong>. We count events by hour, release and package.
-      We also include campaign labels from the link (source, campaign and content) and use a
-      recognized referring site as a fallback when the source is missing. Please keep personal
-      information out of campaign labels.
+      To see how people find releases, the homepage automatically reports visits and download clicks
+      to <strong>plvs-api.soundoer.com</strong>. We count events by hour, release and package. We
+      also include campaign labels from the link (source, campaign and content) and use a recognized
+      referring site as a fallback when the source is missing. Please keep personal information out
+      of campaign labels.
     </p>
     <p id="campaign-links">
-      Promotional links can also open Documentation or Sharesets. When you follow a tagged
-      link to either landing page, we count that visit and carry its campaign labels to links
-      back to the homepage so a package click can be attributed without counting a second visit.
-      The resulting homepage URL skips the visit count even when bookmarked or forwarded.
-      A link code is shared by everyone using the same promotion. It identifies the link,
-      never an individual visitor. The maintainer can save link details and private notes until
-      deleted. QR codes are generated in the maintainer’s browser.
+      Promotional links can also open Documentation or Sharesets. When you follow a tagged link to
+      either landing page, we count that visit and carry its campaign labels to links back to the
+      homepage so a package click can be attributed without counting a second visit. The resulting
+      homepage URL skips the visit count even when bookmarked or forwarded. A link code is shared by
+      everyone using the same promotion. It identifies the link, never an individual visitor. The
+      maintainer can save link details and private notes until deleted. QR codes are generated in
+      the maintainer’s browser.
     </p>
     <p>
-      These requests omit cookies and the referring URL. We use no visitor ID or fingerprint.
-      To opt out, enable Global Privacy Control or Do Not Track in your browser. When the browser
-      signals either preference, all three pages skip these requests. Downloads work independently
-      of analytics.
+      These requests omit cookies and the referring URL. We use no visitor ID or fingerprint. To opt
+      out, enable Global Privacy Control or Do Not Track in your browser. When the browser signals
+      either preference, all three pages skip these requests. Downloads work independently of
+      analytics.
     </p>
     <p>
       Our server in Hong Kong receives network information such as your IP address to handle
       requests. The analytics database stores grouped counts without IP addresses. We normally
-      delete these counts after 90 days. Rotating backups may retain them for seven more days.
-      We cannot identify an individual visitor in the counts.
+      delete these counts after 90 days. Rotating backups may retain them for seven more days. We
+      cannot identify an individual visitor in the counts.
     </p>
     <p>
       Separately, we keep aggregate GitHub repository traffic reports for one year and public
-      release download counts indefinitely. These reports do not tell us who downloaded a file
-      or whether someone installed PLVS.
+      release download counts indefinitely. These reports do not tell us who downloaded a file or
+      whether someone installed PLVS.
     </p>
   </section>
 
@@ -217,10 +231,9 @@
   <section>
     <h2>Changes to This Policy</h2>
     <p>
-      We publish material changes at this URL with their effective date. We label further
-      revisions on the same day with a revision number. The source
-      for this page is versioned with PLVS so its statements can be checked against the shipped
-      implementation.
+      We publish material changes at this URL with their effective date. We label further revisions
+      on the same day with a revision number. The source for this page is versioned with PLVS so its
+      statements can be checked against the shipped implementation.
     </p>
   </section>
 </main>

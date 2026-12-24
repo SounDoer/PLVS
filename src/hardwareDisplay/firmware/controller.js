@@ -1,0 +1,283 @@
+import { normalizeUpdatePreferences } from "../../lib/updatePreferences.js";
+import { isSupportedDisplayModel } from "../hardwareDisplay.js";
+
+export const CHECK_INTERVAL_MS = 12 * 60 * 60 * 1000;
+
+export function firmwareDevice(status) {
+  const connectionId = status?.firmwareUpdate?.connectionId;
+  const display = status?.display;
+  return connectionId && display?.id && display?.firmware && isSupportedDisplayModel(display.model)
+    ? { displayId: display.id, connectionId, model: display.model, firmware: display.firmware }
+    : null;
+}
+
+function connection(device) {
+  return { displayId: device.displayId, connectionId: device.connectionId };
+}
+
+function idle(device) {
+  return {
+    device,
+    offer: null,
+    phase: "idle",
+    progress: null,
+    error: null,
+    details: false,
+    installed: null,
+    busy: false,
+  };
+}
+
+/** One controller per driving Workbench. Only a local confirmation can call install. */
+export function createFirmwareController(api) {
+  let state = idle(null);
+  let preferences = normalizeUpdatePreferences(null);
+  let generation = 0;
+  let pendingDevice = null;
+  let reminder = null;
+  let mayRemind = false;
+  const seen = new Set();
+  const listeners = new Set();
+  function publish(change) {
+    state = { ...state, ...change };
+    for (const listener of listeners) listener();
+  }
+
+  function remind() {
+    if (!mayRemind || !reminder || state.details || state.busy || state.phase !== "idle") return;
+    if (!state.offer?.ready || reminder !== state.offer.id) return;
+    reminder = null;
+    publish({ details: true });
+  }
+
+  function valid(offer, device) {
+    return (
+      offer?.status !== "available" || (offer.id && offer.model === device.model && offer.version)
+    );
+  }
+
+  async function stage() {
+    const { device, offer } = state;
+    if (
+      !device ||
+      offer?.status !== "available" ||
+      offer.ready ||
+      !preferences.autoDownload ||
+      state.phase !== "idle" ||
+      state.busy
+    )
+      return;
+    const token = ++generation;
+    publish({ phase: "download", progress: null, error: null });
+    try {
+      await api.stageDisplayFirmware({ ...connection(device), id: offer.id, automatic: true });
+      if (token !== generation) return;
+      seen.add(offer.id);
+      publish({ offer: { ...offer, ready: true }, phase: "idle", progress: null });
+    } catch (error) {
+      if (token === generation) publish({ phase: "idle", error: String(error), progress: null });
+    }
+  }
+
+  async function check(automatic = false) {
+    const { device } = state;
+    if (
+      !device ||
+      state.busy ||
+      state.details ||
+      state.phase !== "idle" ||
+      (automatic && !preferences.autoCheck)
+    )
+      return false;
+    const token = ++generation;
+    publish({ phase: "checking", error: null, installed: null });
+    try {
+      const offer = await api.checkDisplayFirmware({ ...connection(device), automatic });
+      if (token !== generation) return false;
+      if (!valid(offer, device) || (!automatic && !offer))
+        throw new Error("Invalid firmware response.");
+      if (offer && offer.id !== reminder) reminder = null;
+      publish({ offer: offer ?? state.offer, phase: "idle" });
+      remind();
+      void stage();
+      return true;
+    } catch (error) {
+      if (token === generation) {
+        publish({ phase: "idle", error: String(error) });
+        remind();
+      }
+      return false;
+    }
+  }
+
+  async function restore(device, token) {
+    try {
+      const cached = await api.cachedDisplayFirmware(connection(device));
+      if (generation !== token) return;
+      if (cached?.ready && valid(cached, device)) {
+        if (!seen.has(cached.id)) reminder = cached.id;
+        seen.add(cached.id);
+        publish({ offer: cached });
+      }
+    } catch (error) {
+      if (generation !== token) return;
+      publish({ error: String(error) });
+    }
+    if (preferences.autoCheck) void check(true);
+    else remind();
+  }
+
+  function cancel(clearCache) {
+    ++generation;
+    return api.cancelBackgroundFirmware(clearCache).catch((error) => {
+      if (!state.busy) publish({ error: String(error) });
+    });
+  }
+
+  function connect(device) {
+    pendingDevice = device;
+    if (state.busy || JSON.stringify(state.device) === JSON.stringify(device)) return;
+    const previous = state.device;
+    const cancelled = previous ? cancel(false) : null;
+    const token = ++generation;
+    reminder = null;
+    publish(idle(device));
+    if (device)
+      void Promise.resolve(cancelled).then(() => {
+        if (token === generation) return restore(device, token);
+      });
+  }
+
+  function configure(value, installationSupported) {
+    const old = preferences;
+    preferences = normalizeUpdatePreferences(value);
+    preferences.autoDownload &&= installationSupported;
+    const clearing =
+      (old.autoDownload && !preferences.autoDownload) || (old.autoCheck && !preferences.autoCheck);
+    if (clearing) {
+      reminder = null;
+      if (state.busy) {
+        // The native reservation takes precedence over background cleanup.
+        void api.cancelBackgroundFirmware(true).catch(() => {});
+        return;
+      }
+      void cancel(true);
+      publish({
+        phase: "idle",
+        progress: null,
+        offer: state.offer?.ready ? { ...state.offer, ready: false } : state.offer,
+      });
+    }
+    if (!old.autoCheck && preferences.autoCheck) void check(true);
+    else if (!old.autoDownload && preferences.autoDownload) void stage();
+  }
+
+  function request({ action, displayId, connectionId, id }) {
+    if (
+      !state.device ||
+      state.busy ||
+      state.device.connectionId !== connectionId ||
+      state.device.displayId !== displayId
+    )
+      return false;
+    if (action === "check" && state.phase === "idle" && !state.details) {
+      void check();
+      return true;
+    }
+    if (action !== "details" || !id || id !== state.offer?.id || state.phase === "checking")
+      return false;
+    reminder = null;
+    publish({ details: true });
+    return true;
+  }
+
+  function dismiss() {
+    if (state.busy) return;
+    reminder = null;
+    if (state.phase === "failed")
+      publish({ details: false, offer: null, phase: "idle", error: null });
+    else publish({ details: false });
+  }
+
+  async function confirm(target) {
+    const { device, offer } = state;
+    if (
+      !state.details ||
+      !device ||
+      !offer?.id ||
+      state.busy ||
+      state.phase === "download" ||
+      target !== targetId(state)
+    )
+      return false;
+    const token = ++generation;
+    publish({
+      busy: true,
+      phase: offer.ready ? "install" : "download",
+      error: null,
+      progress: null,
+    });
+    try {
+      await api.installDisplayFirmware({ ...connection(device), id: offer.id });
+      if (generation !== token) return false;
+      if (pendingDevice?.displayId === device.displayId && pendingDevice.model === device.model) {
+        publish({ ...idle(pendingDevice), installed: offer.version });
+      } else {
+        publish({ busy: false });
+        connect(pendingDevice);
+      }
+      return true;
+    } catch (error) {
+      if (generation !== token) return false;
+      if (JSON.stringify(device) !== JSON.stringify(pendingDevice)) {
+        publish({ busy: false });
+        connect(pendingDevice);
+        publish({ error: String(error) });
+      } else {
+        publish({ busy: false, phase: "failed", progress: null, error: String(error) });
+      }
+      return false;
+    }
+  }
+
+  function progress(event) {
+    if (
+      !state.device ||
+      event.connectionId !== state.device.connectionId ||
+      event.id !== state.offer?.id
+    )
+      return;
+    if (
+      state.busy
+        ? !["download", "install", "reboot"].includes(event.phase)
+        : state.phase !== "download" || event.phase !== "download"
+    )
+      return;
+    publish({ phase: event.phase, progress: event.progress });
+  }
+
+  return {
+    connect,
+    configure,
+    check,
+    request,
+    dismiss,
+    confirm,
+    progress,
+    eligible(value) {
+      mayRemind = value;
+      remind();
+    },
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    read: () => state,
+  };
+}
+
+export function targetId(state) {
+  return state.offer?.id && state.device
+    ? `firmware:${state.device.connectionId}:${state.offer.id}`
+    : null;
+}

@@ -1,4 +1,8 @@
-import { captureDisplayScreenshot, getHardwareDisplayInfo } from "../ipc/hardwareDisplay.js";
+import {
+  captureDisplayScreenshot,
+  getHardwareDisplayInfo,
+  firmwareInstallBusy,
+} from "../ipc/hardwareDisplay.js";
 import { hardwarePresetPatch } from "../hardwareDisplay/layout/preset.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
 import { useCallback, useMemo, useRef } from "react";
@@ -580,6 +584,7 @@ export function AgentControlBridge() {
       autostartReady: settings.autostartReady,
       hardwareDisplayStatus,
       hardwareDisplayWorkbench,
+      firmwareInstallBusy,
       hardwareRouting: settings.hardwareDisplay,
       hardwarePresetIds: presets.list.map(({ id }) => id),
       hardwarePresetsBlocked: presets.blocked,

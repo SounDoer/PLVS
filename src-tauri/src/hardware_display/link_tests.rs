@@ -706,6 +706,53 @@ fn another_protocol_is_told_which_side_to_update() {
 }
 
 #[test]
+fn incompatible_display_only_negotiates_firmware_and_heartbeats_with_proven_identity() {
+  for (model, revision, supported) in [
+    (GUITION_7, 1, true),
+    (GUITION_7, 2, false),
+    (GUITION_10, 1, false),
+  ] {
+    let mut rig = Rig::new();
+    rig.say(
+      kind::HELLO,
+      int_map(vec![
+        (0, int(2)),
+        (1, "0.6.0".into()),
+        (2, model.into()),
+        (3, "94:A9".into()),
+        (20, int(1024)),
+        (30, int(revision)),
+        (32, Value::Array(vec![int(302), int(16 << 20)])),
+      ]),
+    );
+    let sent = rig.tick();
+    assert_eq!(kinds(&sent), [kind::INCOMPATIBLE]);
+    assert_eq!(sent[0].conn.is_some(), supported);
+    assert_eq!(uint(field(&sent[0].body, 2)), supported.then_some(1));
+    rig.conn = sent[0].conn;
+    rig.ask(measure());
+    rig.idle(501);
+    let sent = rig.tick();
+    if supported {
+      assert_eq!(kinds(&sent), [kind::KEEP_ALIVE]);
+      let (result, _rx) = mpsc::channel();
+      rig
+        .commands
+        .send(Command::Firmware {
+          connection_id: rig.conn.unwrap(),
+          operation: 1,
+          body: int_map(vec![(0, int(1))]),
+          result,
+        })
+        .unwrap();
+      assert_eq!(kinds(&rig.tick()), [kind::FIRMWARE_UPDATE]);
+    } else {
+      assert!(sent.is_empty());
+    }
+  }
+}
+
+#[test]
 fn content_needs_a_connection_and_carries_its_id() {
   let mut rig = Rig::new();
   rig.ask(config(1, "Stats"));

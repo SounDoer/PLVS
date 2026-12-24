@@ -462,9 +462,39 @@ pub fn observe<R: Runtime, T>(
 }
 
 /// Redact from the first absolute path onwards, including paths with spaces.
-/// Free-form logs may still contain device labels; structured snapshots never do.
+/// Hardware diagnostics are supplied only through the typed snapshot.
 pub fn sanitize_log(line: &str) -> String {
+  let lower = line.to_ascii_lowercase();
+  if [
+    "hardware display",
+    "hardware_display",
+    "hardware-display",
+    "hardwaredisplay",
+    "plvs firmware",
+    "guition-",
+    "guition esp32",
+    "plvs_operation ",
+    "usb serial",
+    "displayid",
+    "firmware update",
+  ]
+  .iter()
+  .any(|needle| lower.contains(needle))
+  {
+    return "[Hardware Display details omitted]".into();
+  }
   let bytes = line.as_bytes();
+  if bytes.windows(17).any(|group| {
+    group.iter().enumerate().all(|(i, b)| {
+      if i % 3 == 2 {
+        matches!(b, b':' | b'-')
+      } else {
+        b.is_ascii_hexdigit()
+      }
+    })
+  }) {
+    return "[Device identifier omitted]".into();
+  }
   for (index, character) in line.char_indices() {
     let drive = character.is_ascii_alphabetic()
       && bytes.get(index + 1) == Some(&b':')
