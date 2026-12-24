@@ -130,9 +130,14 @@ describe("driving Workbench firmware updates", () => {
     expect(c.request(details)).toBe(false);
     expect(c.read().offer).toEqual({ status: "noRelease" });
   });
-  it.each([false, true])(
-    "recovers a verified fallback after a failed download without retargeting open details (%s)",
-    async (open) => {
+  it.each([
+    [false, "download", "Download Failed"],
+    [true, "download", "Download Failed"],
+    [false, "cache", "Cache Error"],
+    [false, "check", "Check Failed"],
+  ])(
+    "recovers a verified fallback after a staging failure without retargeting open details (open %s, stage %s)",
+    async (open, stage, label) => {
       const { api, controller: c } = setup();
       const saved = { ...offer, id: "previous", version: "0.1.1", ready: true };
       const pending = deferred();
@@ -143,19 +148,21 @@ describe("driving Workbench firmware updates", () => {
       await settle();
       expect(c.read().phase).toBe("download");
       if (open) expect(c.request(details)).toBe(true);
-      pending.reject(new Error("offline"));
+      pending.reject(
+        stage === "download" ? new Error("offline") : { stage, message: "staging failed" }
+      );
       await settle();
       expect(c.read()).toMatchObject({
         offer: open ? offer : saved,
         phase: "idle",
         details: open,
-        error: "Error: offline",
+        error: stage === "download" ? "Error: offline" : "staging failed",
       });
       expect(firmwareSummary(c.read()).message).toBe(
-        open ? "Download Failed" : "Download Failed · Saved Update Ready"
+        open ? label : `${label} · Saved Update Ready`
       );
       expect(firmwareStatus(c.read())).toMatchObject({
-        text: open ? "Firmware Download Failed" : "Firmware Download Failed · Saved Update Ready",
+        text: open ? `Firmware ${label}` : `Firmware ${label} · Saved Update Ready`,
         action: "firmware",
       });
       expect(api.installDisplayFirmware).not.toHaveBeenCalled();

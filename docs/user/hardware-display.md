@@ -247,7 +247,8 @@ attempting another write.
 - **Firmware Download Failed.** Check your connection and free disk space.
   If the download failed after you chose **Install Firmware**, choose
   **Install Firmware** again in the dialog to retry the same update.
-  To check for a new offer instead, choose **Cancel**, then **Check** in Settings.
+  To look for another update, dismiss the dialog with **Cancel** or
+  **Skip This Time**, then choose **Check** in Settings.
 - **Check or download failed in Settings.** Choose **Try Again** to repeat
   the check after a manual or background failure. If you see
   **Saved Update Ready**, choose **View Update** to

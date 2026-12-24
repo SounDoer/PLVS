@@ -15,6 +15,7 @@ use plvs_firmware_verifier::{
 };
 use serde::{Deserialize, Serialize};
 
+use super::firmware::InstallFailure;
 use super::firmware_catalog::{Candidate, Feed, Offer};
 
 const FRESH_SECS: u64 = 12 * 60 * 60;
@@ -523,13 +524,17 @@ impl Cache {
     candidate: &Candidate,
     bytes: &[u8],
     automatic: bool,
-  ) -> Result<Package, String> {
+  ) -> Result<Package, InstallFailure> {
     // The local retention flag is outside the signed bytes. It never affects verification.
-    let verified = candidate.verify(feed, bytes)?;
-    self.publish(
-      &self.path(&candidate.model)?,
-      &[&[u8::from(automatic)], bytes],
-    )?;
+    let verified = candidate
+      .verify(feed, bytes)
+      .map_err(InstallFailure::Check)?;
+    self
+      .publish(
+        &self.path(&candidate.model).map_err(InstallFailure::Cache)?,
+        &[&[u8::from(automatic)], bytes],
+      )
+      .map_err(InstallFailure::Cache)?;
     Ok(verified)
   }
 

@@ -446,9 +446,7 @@ impl<'a> Request<'a> {
       .map_err(InstallFailure::Download)?;
     attempt.stage("verify");
     self.current(cache, id).map_err(InstallFailure::Check)?;
-    let package = cache
-      .stage(&self.feed, &candidate, &bytes, self.automatic)
-      .map_err(InstallFailure::Cache)?;
+    let package = cache.stage(&self.feed, &candidate, &bytes, self.automatic)?;
     self.progress(id, "download", 100);
     Ok(package)
   }
@@ -504,7 +502,7 @@ pub async fn hardware_display_firmware_stage(
   connection_id: u64,
   id: String,
   automatic: Option<bool>,
-) -> Result<(), String> {
+) -> Result<(), InstallFailure> {
   let request = Request::new(
     &app,
     &state,
@@ -512,10 +510,12 @@ pub async fn hardware_display_firmware_stage(
     &display_id,
     connection_id,
     automatic.unwrap_or(false),
-  )?;
+  )
+  .map_err(InstallFailure::Check)?;
   let cache = request
     .cancellable(Cache::acquire(&request.root), true)
-    .await?;
+    .await
+    .map_err(InstallFailure::Cache)?;
   let mut attempt = Attempt::begin(
     &state.status,
     "verify",
@@ -523,8 +523,7 @@ pub async fn hardware_display_firmware_stage(
   );
   request
     .prepare(&cache, &id, &mut attempt, !request.automatic)
-    .await
-    .map_err(InstallFailure::message)?;
+    .await?;
   attempt.finish("ready");
   Ok(())
 }
@@ -598,16 +597,6 @@ pub enum InstallFailure {
 impl InstallFailure {
   fn stale() -> Self {
     Self::Check(STALE.into())
-  }
-
-  fn message(self) -> String {
-    match self {
-      Self::Check(message)
-      | Self::Cache(message)
-      | Self::Download(message)
-      | Self::Install(message)
-      | Self::Reboot(message) => message,
-    }
   }
 }
 
@@ -748,17 +737,33 @@ mod tests {
 
   #[test]
   fn installation_errors_identify_the_failed_operation_without_a_progress_listener() {
-    for (stage, failure) in [
-      ("check", InstallFailure::stale()),
-      ("cache", InstallFailure::Cache("read failed".into())),
-      ("download", InstallFailure::Download("offline".into())),
-      ("install", InstallFailure::Install("write failed".into())),
-      ("reboot", InstallFailure::Reboot("no hello".into())),
+    for (stage, failure, message) in [
+      ("check", InstallFailure::stale(), STALE),
+      (
+        "cache",
+        InstallFailure::Cache("read failed".into()),
+        "read failed",
+      ),
+      (
+        "download",
+        InstallFailure::Download("offline".into()),
+        "offline",
+      ),
+      (
+        "install",
+        InstallFailure::Install("write failed".into()),
+        "write failed",
+      ),
+      (
+        "reboot",
+        InstallFailure::Reboot("no hello".into()),
+        "no hello",
+      ),
     ] {
       let payload = serde_json::to_value(&failure).unwrap();
       assert_eq!(
         payload,
-        serde_json::json!({"stage": stage, "message": failure.message()})
+        serde_json::json!({"stage": stage, "message": message})
       );
     }
   }

@@ -159,7 +159,10 @@ async fn failed_replacement_keeps_verified_bytes_and_clearing_preserves_manual_d
   let mut wrong = auto.clone();
   let replacement = data["crossSigned"].as_str().unwrap().as_bytes();
   wrong.digest = hash(replacement);
-  assert!(cache.stage(&feed, &wrong, replacement, true).is_err());
+  assert!(matches!(
+    cache.stage(&feed, &wrong, replacement, true),
+    Err(InstallFailure::Check(_))
+  ));
   assert!(cache.load(&feed, &wrong).unwrap().is_none());
   assert!(cache.load(&feed, &auto).unwrap().is_some());
   drop(cache);

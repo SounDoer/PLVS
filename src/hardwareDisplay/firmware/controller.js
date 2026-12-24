@@ -36,10 +36,13 @@ function failureAt(errorStage, error) {
   return { errorStage, error: String(error) };
 }
 
-function confirmedFailure(error) {
+function operationFailure(error, fallback) {
   // Progress is optional. Installation and restart share the update failure label.
-  const stage = ["cache", "check", "download"].includes(error?.stage) ? error.stage : "install";
-  return failureAt(stage, error?.message || error);
+  const stage = ["cache", "check", "download"].includes(error?.stage) ? error.stage : fallback;
+  return failureAt(
+    stage,
+    fallback === "download" && !error?.stage ? error : error?.message || error
+  );
 }
 
 /** One controller per driving Workbench. Only a local confirmation can call install. */
@@ -99,7 +102,7 @@ export function createFirmwareController(api) {
       publish({ offer: { ...offer, ready: true }, phase: "idle", progress: null });
     } catch (error) {
       if (token !== generation) return;
-      publish({ phase: "idle", ...failureAt("download", error), progress: null });
+      publish({ phase: "idle", ...operationFailure(error, "download"), progress: null });
       if (!state.details) void refreshLocal();
     }
   }
@@ -299,7 +302,7 @@ export function createFirmwareController(api) {
         busy: false,
         phase: "failed",
         progress: null,
-        ...confirmedFailure(error),
+        ...operationFailure(error, "install"),
       });
       connect(pendingDevice);
       return false;
