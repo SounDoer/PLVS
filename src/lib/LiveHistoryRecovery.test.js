@@ -9,7 +9,7 @@ function fixture() {
     reject = fail;
   });
   const gate = { promise, resolve, reject };
-  const readGap = vi.fn(() => gate.promise);
+  const readGap = vi.fn((_request) => gate.promise);
   const intake = new FrameIntake({ live: true, readGap });
   const push = (historySequence, historyGeneration = 7, historySkipped = false) => {
     const timestampMs = historySequence * 40;
@@ -68,6 +68,47 @@ it("does not replay a repaired peak into Live and appends the waiting rows in or
   ]);
   expect(intake.livePeakFrames.length).toBe(3);
   expect(intake.getLoudnessHistory().length).toBe(4);
+});
+
+it("retries an in-flight gap on the replacement reader without losing or replaying rows", async () => {
+  const { intake, push, gate, readGap } = fixture();
+  const release = intake.bindGapReader(() => gate.promise);
+  push(1);
+  push(3);
+  release();
+  const replacement = vi.fn(async () => ({
+    through: 2,
+    rows: [{ sequence: 2, frame: { timestampMs: 1080, peakDb: [-1] } }],
+  }));
+  intake.bindGapReader(replacement);
+  gate.reject(new Error("reader detached"));
+  await vi.waitFor(() => expect(intake.snapshotPlaybackHistory().length).toBe(3));
+  expect(replacement).toHaveBeenCalledWith({ generation: 7, after: 1, before: 3, keys: [] });
+  expect(readGap).not.toHaveBeenCalled();
+  expect(intake.snapshotPlaybackHistory().timestampAt(1)).toBe(1080);
+  expect(intake.livePeakFrames.length).toBe(2);
+});
+
+it("catches up a replacement reader across a slow page and more than twelve new frames", async () => {
+  const { intake, push, gate, readGap } = fixture();
+  push(1);
+  const page = (after, through) => ({
+    through,
+    rows: Array.from({ length: through - after }, (_, i) => {
+      const sequence = after + i + 1;
+      return { sequence, frame: { timestampMs: 1000 + sequence * 40, peakDb: [-1] } };
+    }),
+  });
+  readGap.mockImplementationOnce(() => gate.promise);
+  readGap.mockImplementation(async ({ after, before }) => page(after, before - 1));
+  intake.joinHistory(7, 20, 48000, 600, 1500, { replacing: true });
+  expect(readGap).toHaveBeenCalledWith({ generation: 7, after: 1, before: 21, keys: [] });
+  for (let i = 21; i <= 40; i++) push(i);
+  gate.resolve(page(1, 20));
+  await vi.waitFor(() => expect(intake.snapshotPlaybackHistory().length).toBe(40));
+  const history = intake.snapshotPlaybackHistory();
+  for (let i = 0; i < 40; i++) expect(history.timestampAt(i)).toBe(1040 + i * 40);
+  expect(intake.livePeakFrames.length).toBe(21);
 });
 
 it("discards a late page on Clear or History Off", async () => {

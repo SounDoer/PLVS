@@ -16,11 +16,26 @@ export async function attachLiveChannel(
     if (progress && frame?.seq) progress.decoded = frame.seq;
     receive(frame);
   };
-  const state = await invoke("attach_live_reader", {
-    requests,
-    onFrame,
-    ...(desktopStreamId && { desktopStreamId }),
-  });
+  // Tauri waits for every earlier index before unregistering an ended
+  // Channel. A permanently missing index would root its entire inbox.
+  // Use the same idempotent removal as Channel's private cleanup method.
+  function release() {
+    const runtime = /** @type {{ unregisterCallback?: (id: number) => void } | undefined} */ (
+      globalThis.window?.__TAURI_INTERNALS__
+    );
+    runtime?.unregisterCallback?.(onFrame.id);
+  }
+  let state;
+  try {
+    state = await invoke("attach_live_reader", {
+      requests,
+      onFrame,
+      ...(desktopStreamId && { desktopStreamId }),
+    });
+  } catch (error) {
+    release();
+    throw error;
+  }
   const { readerId } = state;
   return {
     state,
@@ -34,7 +49,7 @@ export async function attachLiveChannel(
     },
     detach() {
       onFrame.onmessage = () => {};
-      return invoke("detach_live_reader", { readerId });
+      return invoke("detach_live_reader", { readerId }).finally(release);
     },
   };
 }

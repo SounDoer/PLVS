@@ -96,13 +96,20 @@ export class LiveHistoryRecovery {
 
   // Attach can land in a quiet interval. Read the published prefix once,
   // merging any overlapping channel deliveries by observation sequence.
-  prime(generation, through, context) {
-    if (this.generation != null || !through) return;
-    this.generation = generation;
-    this.attachedThrough = through;
+  prime(generation, through, context, replacing = false) {
+    if (!through || through <= this.last) return;
+    if (this.generation != null) {
+      if (!replacing || generation !== this.generation) return;
+      // Preserve the existing review prefix and Snapshot boundary. Retire
+      // any old page by identity, even if its promise never settles.
+      this.reading = null;
+    } else {
+      this.generation = generation;
+      this.attachedThrough = through;
+    }
     this.context = context;
     this.joining = true;
-    this.pending = [];
+    this.pending = this.pending?.slice() ?? [];
     this.repairing = this.repair(this.pending, through);
   }
 

@@ -731,8 +731,7 @@ export function useAudioEngine({
                   readHistoryGap({ ...request, readerId })
                 );
                 if (
-                  !replacing &&
-                  rejoinId != null &&
+                  (replacing || rejoinId != null) &&
                   !historyPending &&
                   history.processedSequence
                 ) {
@@ -741,7 +740,8 @@ export function useAudioEngine({
                     history.processedSequence,
                     format?.sampleRate ?? defaultSampleRateRef.current,
                     histMaxSamplesRef.current,
-                    visualMaxSamplesRef.current
+                    visualMaxSamplesRef.current,
+                    { replacing }
                   );
                 }
                 return release;

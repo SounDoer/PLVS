@@ -249,6 +249,18 @@ describe("useAudioEngine", () => {
       );
     } else expect(readHistoryGap).not.toHaveBeenCalled();
     release();
+    vi.mocked(readHistoryGap).mockResolvedValue({ through: 20, rows: [] });
+    const releaseReplacement = onReader(
+      {
+        readerId: 14,
+        history: { processedSequence: 20, snapshot: { stamp: { generation: 5 } } },
+      },
+      true
+    );
+    expect(readHistoryGap).toHaveBeenLastCalledWith(
+      expect.objectContaining({ readerId: 14, generation: 5, before: 21 })
+    );
+    releaseReplacement();
     intake.reset();
     await intake.restoreStoppedHistory(5, 48000, 600, 1500);
     expect(stopped).toHaveBeenCalledOnce();

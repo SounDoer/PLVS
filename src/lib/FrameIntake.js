@@ -174,9 +174,11 @@ export class FrameIntake {
               const active = this._activeGap;
               if (!active) return readGap(page);
               return active(page).catch((error) => {
-                // Stop retires the registration while a page may still be in flight.
-                // Retry that same interval before committing any pending live rows.
-                if (this._activeGap || request.generation !== this.historyGeneration) throw error;
+                // A reconnect or Stop can retire this reader mid-page. Retry
+                // once on the new owner, never across a measurement reset.
+                if (this._activeGap === active || request.generation !== this.historyGeneration)
+                  throw error;
+                if (this._activeGap) return this._activeGap(page);
                 return readGap({ ...page, stopped: true });
               });
             },
@@ -675,14 +677,15 @@ export class FrameIntake {
     defaultSampleRate,
     histMaxSamples,
     visualMaxSamples,
-    { liveEdge = false } = {}
+    { liveEdge = false, replacing = false } = {}
   ) {
     if (!this._historyOff && histMaxSamples)
-      this._recovery?.prime(generation, through, {
-        histMaxSamples,
-        visualMaxSamples,
-        defaultSampleRate,
-      });
+      this._recovery?.prime(
+        generation,
+        through,
+        { histMaxSamples, visualMaxSamples, defaultSampleRate },
+        replacing
+      );
     // A late reader can receive hours of archive pages before reaching
     // the current observation. Never present those pages as the Live edge.
     if (liveEdge && this._recovery?.joining) {
