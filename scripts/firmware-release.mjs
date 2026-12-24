@@ -5,11 +5,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
+import { isDeepStrictEqual } from "node:util";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import process from "node:process";
@@ -23,6 +25,9 @@ import {
   github,
   handoff,
   models,
+  publisher,
+  stageDraft,
+  verifyCI,
   repository,
   sha,
 } from "./firmware-publication.mjs";
@@ -31,7 +36,6 @@ const command = (file, ...args) => execFileSync(file, args, { encoding: "utf8" }
 const git = (...args) => command("git", ...args);
 const gh = (...args) => command("gh", ...args);
 const readJSON = (path) => JSON.parse(readFileSync(path, "utf8"));
-const authorizations = ["PLVS_HANDOFF_ACTOR", "PLVS_HANDOFF_ACTOR_ID"];
 
 function temporary(work) {
   const dir = mkdtempSync(join(tmpdir(), "plvs-firmware-"));
@@ -123,7 +127,88 @@ export function stageCatalog(head, bytes, base) {
   });
 }
 
-export function validateRun(run, id, env) {
+export function scopeHash({ hardwareCommit, desktopCommit }) {
+  return sha(`PLVS Firmware v1\n${hardwareCommit}\n${desktopCommit}\n`);
+}
+
+export async function validateEnvironment(repo, head) {
+  const policy = await repo.read("environments/firmware-publication");
+  check(
+    policy.name === "firmware-publication" &&
+      policy.deployment_branch_policy?.protected_branches === true &&
+      policy.deployment_branch_policy?.custom_branch_policies === false,
+    "Restrict the publication environment to protected branches."
+  );
+  const main = await repo.read("branches/main");
+  check(main.protected === true && main.commit.sha === head, "Protected main has moved.");
+  await verifyCI(repo, head);
+}
+
+// Only publication material may enter the public receipt. A private plan is
+// represented by its digest. The release ID is assigned by GitHub after review.
+export function delivery(root, pin, key) {
+  const read = (name, max) => {
+    const path = join(root, name);
+    const stat = lstatSync(path);
+    check(stat.isFile() && stat.size > 0 && stat.size <= max, "Invalid delivery file.");
+    return readFileSync(path);
+  };
+  check(lstatSync(root).isDirectory(), "Expected isolated delivery.");
+  const raw = read("delivery.json", 524288);
+  check(sha(raw) === pin, "Delivery changed.");
+  const packet = JSON.parse(raw.toString("utf8"));
+  const { format, metadata, catalog, release, planSha256 } = packet;
+  check(
+    isDeepStrictEqual(Object.keys(packet).sort(), [
+      "catalog",
+      "format",
+      "metadata",
+      "planSha256",
+      "release",
+    ]) &&
+      format === 1 &&
+      typeof planSha256 === "string" &&
+      /^[0-9a-f]{64}$/.test(planSha256),
+    "Invalid delivery schema."
+  );
+  const inputs = { metadata: JSON.stringify(metadata), catalog };
+  const plan = handoff({ ...inputs, release_id: "1" }, key);
+  check(
+    typeof release === "string" && sha(release) === plan.releaseSha256,
+    "Different release notes."
+  );
+  const names = Object.keys(plan.assets);
+  check(readdirSync(root).length === names.length + 1, "Unexpected delivery files.");
+  const files = Object.fromEntries(
+    names.map((name) => {
+      const bytes = read(name, 5 * 1024 * 1024);
+      check(sha(bytes) === plan.assets[name], "Different firmware artifact.");
+      return [name, bytes];
+    })
+  );
+  return { plan, inputs, files, notes: release };
+}
+
+export async function publishDelivery({ root, pin, scope, key, repo, head, verify }) {
+  const { plan, inputs, files, notes } = delivery(root, pin, key);
+  check(
+    scope === scopeHash(plan) && plan.desktopCommit === head,
+    "Delivery is outside the approved source revisions."
+  );
+  const actor = publisher;
+  const id = await stageDraft({ repo, plan, head, actor, verify, files, notes });
+  const proof = await execute({
+    operation: "publish",
+    repo,
+    plan: { ...plan, id },
+    head,
+    actor,
+    verify,
+  });
+  return { inputs: { ...inputs, release_id: String(id) }, proof, actor };
+}
+
+export function validateRun(run, id) {
   check(
     String(run.id) === id &&
       run.run_attempt === 1 &&
@@ -135,16 +220,13 @@ export function validateRun(run, id, env) {
       run.head_branch === "main",
     "Expected a successful approved firmware publication on main."
   );
-  checkActor(run.actor, env);
-  checkActor(run.triggering_actor, env);
+  checkActor(run.actor, run.head_repository.owner);
+  checkActor(run.triggering_actor, run.head_repository.owner);
 }
 
 async function approvedReceipt(repo, id) {
-  const env = Object.fromEntries(
-    authorizations.map((name) => [name, gh("variable", "get", name, "--repo", repository)])
-  );
   const run = await repo.read(`actions/runs/${id}`);
-  validateRun(run, id, env);
+  validateRun(run, id);
   const receipt = temporary((dir) => {
     gh("run", "download", id, "--repo", repository, "--name", "catalog-rollout", "--dir", dir);
     const file = join(dir, "catalog-rollout.json");
@@ -155,8 +237,8 @@ async function approvedReceipt(repo, id) {
   check(
     receipt.runId === id &&
       receipt.proof.head === run.head_sha &&
-      receipt.actor.login === run.actor.login &&
-      receipt.actor.id === run.actor.id,
+      receipt.actor.login === publisher.login &&
+      receipt.actor.id === publisher.id,
     "Mismatched publication evidence."
   );
   return receipt;
@@ -173,27 +255,33 @@ async function main([operation, id, ...extra], env) {
     `plvs-firmware-verifier${process.platform === "win32" ? ".exe" : ""}`
   );
   const verify = verifier(key, executable);
-  if (["authorize", "publish"].includes(operation)) {
+  if (["inspect", "authorize", "publish"].includes(operation)) {
     check(id === undefined, "Dispatch inputs must come from the event.");
     const event = readJSON(env.GITHUB_EVENT_PATH);
-    authorize(env, event, head);
-    const inputs = event.inputs;
-    const plan = handoff(inputs, key);
-    if (operation === "authorize") return { approved: plan.manifestId };
-    const actor = { login: event.sender.login, id: event.sender.id };
-    const proof = await execute({
-      operation,
-      repo: github(env.GH_TOKEN),
-      plan,
+    const pin = authorize(env, event, head);
+    const repo = github(env.GH_TOKEN);
+    await validateEnvironment(repo, head);
+    if (operation === "inspect") return { delivery: pin };
+    const scope = env.PLVS_FIRMWARE_SCOPE_SHA256;
+    check(
+      typeof scope === "string" && /^[a-f0-9]{64}$/.test(scope),
+      "Missing approved source revisions."
+    );
+    if (operation === "authorize") return { delivery: pin };
+    const result = await publishDelivery({
+      root: join(env.RUNNER_TEMP, "firmware-delivery"),
+      pin,
+      scope,
+      key,
       head,
-      actor,
+      repo,
       verify,
     });
-    const receipt = { inputs, proof, actor, runId: env.GITHUB_RUN_ID };
+    const receipt = { ...result, runId: env.GITHUB_RUN_ID };
     writeFileSync(join(env.RUNNER_TEMP, "catalog-rollout.json"), JSON.stringify(receipt), {
       flag: "wx",
     });
-    return proof;
+    return result.proof;
   }
   check(
     ["stage-catalog", "verify-catalog"].includes(operation) &&

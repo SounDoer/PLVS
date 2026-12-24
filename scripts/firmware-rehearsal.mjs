@@ -1,12 +1,12 @@
 // In-memory GitHub and catalog for the offline release rehearsal. No network or repository writes.
 import { strict as assert } from "node:assert";
 import { Buffer } from "node:buffer";
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { verifier } from "./firmware-release.mjs";
-import { execute, handoff, models, repository, sha } from "./firmware-publication.mjs";
+import { verifier, publishDelivery, scopeHash } from "./firmware-release.mjs";
+import { execute, handoff, models, publisher, repository, sha } from "./firmware-publication.mjs";
 import { releaseAssetNames } from "./release-assets.mjs";
 
 const mockBytes = (object) => Buffer.from(JSON.stringify(object));
@@ -255,6 +255,86 @@ export async function rehearse(sample, verify) {
   };
 }
 
+// Use the same bytes at every retry. Never call the network client or operate on
+// a real release. The temporary key is supplied by the isolated rehearsal only.
+export async function rehearseDelivery(root, input, verify) {
+  const s = simulation(input, verify);
+  const rows = s.assets.splice(0);
+  const { repo } = s.options;
+  const read = repo.read;
+  let created = 0;
+  const accepted = new Map();
+  repo.read = (path, opts) =>
+    path === "releases?per_page=20&page=1" ? (created ? [s.release] : []) : read(path, opts);
+  repo.createDraft = (body) => {
+    assert.equal(created++, 0);
+    return Object.assign(s.release, body, { author: publisher });
+  };
+  repo.upload = (id, name, bytes) => {
+    assert.equal(id, s.release.id);
+    assert.deepEqual(bytes, input.files[name]);
+    assert.ok(!accepted.has(name));
+    accepted.set(name, Buffer.from(bytes));
+    s.assets.push(rows.find((row) => row.name === name));
+    if (accepted.size === 2) throw new Error("Upload interrupted.");
+  };
+  const download = repo.asset;
+  repo.asset = (row, tag) => {
+    const bytes = download(row, tag);
+    assert.deepEqual(bytes, accepted.get(row.name));
+    return bytes;
+  };
+  const raw = readFileSync(join(root, "delivery.json"));
+  const packet = JSON.parse(raw);
+  assert.equal(packet.metadata.manifestId, input.manifestId);
+  assert.equal(packet.catalog, input.catalog);
+  const request = {
+    root,
+    pin: sha(raw),
+    scope: scopeHash(input),
+    repo,
+    head: input.desktopCommit,
+    key: input.key,
+    verify,
+  };
+  await assert.rejects(
+    publishDelivery({ ...request, scope: sha("other source") }),
+    /approved source/
+  );
+  assert.equal(created, 0);
+  await assert.rejects(publishDelivery(request), /Upload interrupted/);
+  assert.equal(s.flags.patches, 0);
+  s.flags.offline = true;
+  await assert.rejects(publishDelivery(request), /Public download interrupted/);
+  s.flags.offline = false;
+  const { proof, actor } = await publishDelivery(request);
+  assert.equal(actor, publisher);
+  s.options.actor = publisher;
+  s.options.plan = handoff(
+    {
+      release_id: String(s.release.id),
+      metadata: JSON.stringify(packet.metadata),
+      catalog: packet.catalog,
+    },
+    input.key
+  );
+  await s.run("stage-catalog", proof);
+  s.commit();
+  const result = await s.run("verify-catalog", proof);
+  assert.equal(result.offered, true);
+  assert.equal(s.flags.patches, 1);
+  assert.equal(accepted.size, 6);
+  return {
+    simulation: true,
+    delivery: request.pin,
+    scope: request.scope,
+    drafts: created,
+    uploads: accepted.size,
+    publications: s.flags.patches,
+    offered: result.offered,
+  };
+}
+
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const [bundle, exe, dispatchFile] = process.argv.slice(2);
   assert.ok(bundle && exe, "Expected a rehearsal bundle and the local verifier executable.");
@@ -274,7 +354,13 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   );
   assert.equal(sha(key), manifest.publicKeyFileSha256);
   assert.equal(sha(catalog), manifest.catalogSha256);
-  const dispatch = dispatchFile ? JSON.parse(readFileSync(dispatchFile, "utf8")) : null;
+  const root = dispatchFile && statSync(dispatchFile).isDirectory() ? dispatchFile : null;
+  const dispatch = dispatchFile && !root ? JSON.parse(readFileSync(dispatchFile, "utf8")) : null;
   const input = { ...manifest, key, catalog, files, manifestId: sha(raw), dispatch };
-  console.log(JSON.stringify(await rehearse(input, verifier(key, resolve(exe)))));
+  const verify = verifier(key, resolve(exe));
+  console.log(
+    JSON.stringify(
+      root ? await rehearseDelivery(root, input, verify) : await rehearse(input, verify)
+    )
+  );
 }

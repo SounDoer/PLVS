@@ -49,24 +49,52 @@ Ship desktop Stable with the approved, independent `firmware/firmware.pub` first
 The desktop test pins the SHA-256 of the recovery-tested public file. A key
 rotation requires a separate review of the expected fingerprint and desktop
 trust before signing with the new key. Match the exact file bytes in the
-private signer and the public repository. Protect `main`, confirm immutable
-releases are enabled and pin the dedicated App's full bot login (including
-`[bot]`) and numeric **bot user ID** in the PLVS repository variables
-`PLVS_HANDOFF_ACTOR` and `PLVS_HANDOFF_ACTOR_ID`. Leave the App credential,
-signing secrets, raw acceptance results and private source in PLVS-Hardware.
+private signer and the public repository. Protect `main` and enable immutable
+releases. Use `$plvs-firmware-release` in the private checkout as the single
+entry point. The owner approves the exact change set, version, notes, minimum
+desktop versions and rollout after acceptance together. Stop and report any
+failure. Changing an approved input requires renewed approval.
 
-The maintainer approves the version and scope, then approves the exact signed
-artifacts, bench evidence and rollout. Only the authorized private handoff
-uses its short-lived installation token to stage the draft and dispatch
-[`firmware-release.yml`](../.github/workflows/firmware-release.yml) on PLVS
-`main`. The inputs are the decimal `release_id`, compact `metadata` JSON and
-exact signed `catalog` UTF-8 text. Metadata carries the approved version,
-source revisions, manifest ID, image and asset hashes, public key and release
-notes hashes, new catalog digest and trusted prior digest. Use `absent` only
-for a confirmed first publication.
+### Publication access
 
-The job checks the bot identity, reviewed public revision and its main CI,
-desktop Latest, prior catalog and draft. It uses the desktop verifier for
+Create the PLVS environment `firmware-publication` only with explicit permission.
+Restrict it to protected branches. Limit protected branches and workflow writers
+to trusted maintainers. This workflow requires protected `main`, a successful
+push CI run on the exact revision and a fresh dispatch by the repository owner.
+The environment needs no second reviewer prompt.
+
+- Install a separate GitHub App only on the private Hardware repository with
+  Actions read access. Keep its client ID in the PLVS environment variable
+  `PLVS_FIRMWARE_READER_ID` and private key in the environment secret
+  `PLVS_FIRMWARE_READER_KEY`. This permission covers other private workflow
+  artifacts and logs too. Guard the environment and workflow edits accordingly.
+  Keep signing keys, acceptance receipts, private logs and source out of PLVS.
+- Pin the initial approved sources in the environment variable
+  `PLVS_FIRMWARE_SCOPE_SHA256`. Hash the exact ASCII text
+  `PLVS Firmware v1\n<HARDWARE_SHA>\n<PLVS_SHA>\n` with SHA-256, using
+  lowercase full commit IDs, actual LF separators and a final LF. The
+  Hardware revision contains the approved release record. Pin this value
+  independently before building. Never derive it from an incoming artifact.
+
+### Automatic publication after acceptance
+
+Hardware produces a private Actions artifact after checking the approved
+sources, the verified production package and the required physical evidence.
+The authorized agent starts [the PLVS workflow](../.github/workflows/firmware-release.yml)
+on the approved main revision with a single input, `approval_sha256`. This
+is the digest of the exact private delivery descriptor. Keep private run
+identifiers and test data out of the public dispatch.
+
+The temporary App token reads only from Hardware. The downloader selects
+the newest matching artifact and checks for a successful owner run on the
+approved private revision. Expired or failed attempts cannot fall back to an older artifact. It validates the archive and accepts six assets and one delivery
+descriptor. The descriptor binds approved metadata, the private decision
+digest, release notes and signed catalog. It is never a seventh release file.
+The PLVS workflow checks the source pin and bytes independently, uses its
+own repository token to stage a draft and verifies the draft again before
+publication. The release author must be `github-actions[bot]`.
+
+The job checks desktop Latest, prior catalog and draft. It uses the desktop verifier for
 the catalog, both packages, inner applications, initial images and signed
 checksums. It publishes once with `make_latest: "false"`, checks immutability
 and the tag, downloads all six final URLs anonymously, repeats verification and
@@ -76,8 +104,8 @@ The job never writes to `main`.
 
 ## Catalog rollout and recovery
 
-After explicit publication and rollout approval, the maintainer or authorized
-agent can complete the following steps on a clean, current PLVS `main` with the
+After verified publication, the release skill completes these steps under
+the original approval on a clean, current PLVS `main` with the
 GitHub CLI authenticated to github.com. Record the public workflow run ID.
 Use the same ID in both commands.
 
@@ -88,7 +116,7 @@ Use the same ID in both commands.
    node scripts/firmware-release.mjs stage-catalog <PUBLIC_RUN_ID>
    ```
 
-   The command verifies the successful App-triggered run, downloads its receipt,
+   The command verifies the successful owner-triggered run, downloads its receipt,
    rechecks the published release, Latest and signed baseline, and writes only
    `firmware/catalog.json`. It leaves the file unstaged. An identical catalog
    already on main needs no further write.
@@ -107,8 +135,8 @@ Use the same ID in both commands.
    Retry this read-only check after propagation. Archive its output, the run
    link, tag, approved digests and catalog commit with the acceptance record.
 
-Resume an interrupted upload or failed publication check through the original
-approved private handoff, using the same manifest and draft ID. A fresh
+After reporting an interrupted upload or verification failure, resume with
+the same approved revisions, delivery digest and immutable files. A fresh
 dispatch verifies published assets without replacing them or publishing again.
 Resolve any mismatch first. A changed immutable binary needs a new release.
 If only catalog rollout failed, reuse the successful public run's receipt.
@@ -119,7 +147,8 @@ assets intact. Offline clients learn of withdrawal on their next signed refresh.
 
 ## Offline rehearsal
 
-Run `npx vitest run scripts/firmware-publication.test.js` for the simulated
+Run `python3 -B scripts/firmware-download.test.py` and
+`npx vitest run scripts/firmware-publication.test.js scripts/firmware-draft.test.js` for the simulated
 approval, integrity, concurrency and retry failures. To exercise real signatures
 against the in-memory GitHub simulation, use a private rehearsal bundle and a
 freshly built verifier.
@@ -128,9 +157,10 @@ freshly built verifier.
 node scripts/firmware-rehearsal.mjs <REHEARSAL_DIRECTORY> <VERIFIER_EXECUTABLE>
 ```
 
-Pass the private rehearsal dispatch JSON as an optional third argument to validate the
-actual serialized handoff metadata and release body against the same manifest.
-This simulation interrupts public download, resumes without republishing,
-stages the signed catalog in memory and verifies simulated CI and raw delivery.
+Pass a private rehearsal delivery directory as the third argument to exercise
+the source pin, draft creation, interrupted upload, verified publication and
+anonymous download recovery with the actual delivery bytes. The earlier
+dispatch JSON remains supported for old rehearsal records. The simulation
+stages the catalog in memory and verifies simulated CI and raw delivery.
 It requires no GitHub credentials. Real App authorization, production signing
 and physical acceptance require separate evidence.

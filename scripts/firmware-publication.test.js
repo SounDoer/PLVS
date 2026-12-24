@@ -1,18 +1,31 @@
 import { Buffer } from "node:buffer";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
-import { authorize, github, handoff, models, repository, sha } from "./firmware-publication.mjs";
-import { validateRun, withCatalogLock } from "./firmware-release.mjs";
+import {
+  authorize,
+  publisher,
+  github,
+  handoff,
+  models,
+  repository,
+  sha,
+} from "./firmware-publication.mjs";
+import {
+  publishDelivery,
+  validateEnvironment,
+  validateRun,
+  withCatalogLock,
+} from "./firmware-release.mjs";
 import { rehearse, sample, simulation } from "./firmware-rehearsal.mjs";
 
-const actor = { type: "Bot", id: 45, login: "release-app[bot]" };
+const actor = { type: "User", id: 45, login: "SounDoer" };
 const head = "a".repeat(40);
 const env = {
-  PLVS_HANDOFF_ACTOR: actor.login,
-  PLVS_HANDOFF_ACTOR_ID: String(actor.id),
+  GITHUB_WORKFLOW_REF: repository + "/.github/workflows/firmware-release.yml@refs/heads/main",
+  GITHUB_REPOSITORY_OWNER_ID: String(actor.id),
   GITHUB_REPOSITORY: repository,
   GITHUB_EVENT_NAME: "workflow_dispatch",
   GITHUB_REF: "refs/heads/main",
@@ -23,32 +36,55 @@ const env = {
   GITHUB_ACTOR_ID: String(actor.id),
   GITHUB_TRIGGERING_ACTOR: actor.login,
 };
-const event = { sender: actor, repository: { full_name: repository } };
+const event = {
+  sender: actor,
+  repository: { private: false, full_name: repository, owner: actor },
+  inputs: { approval_sha256: sha("delivery") },
+};
 
 describe("public firmware handoff", () => {
-  it("accepts only protected main dispatch by the pinned App and provides no catalog push path", () => {
+  it("allows only fresh owner dispatch on protected main with separate read and publication tokens", () => {
     const workflow = parse(readFileSync(".github/workflows/firmware-release.yml", "utf8"));
     expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
-    expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual([
-      "release_id",
-      "metadata",
-      "catalog",
-    ]);
+    expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(["approval_sha256"]);
     expect(workflow.permissions).toEqual({});
     expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
-    const job = workflow.jobs.publish;
-    expect(job.if).toContain("github.actor_id == vars.PLVS_HANDOFF_ACTOR_ID");
-    expect(job.if).toContain("github.ref_protected");
+    const { inspect, publish: job } = workflow.jobs;
+    expect(inspect.permissions).toEqual({ contents: "read", actions: "read" });
+    expect(inspect.steps[0].if).toContain("github.ref_protected");
+    expect(inspect.steps[0].run).toBe("exit 1");
+    expect(inspect.steps.at(-1).run).toBe("node scripts/firmware-release.mjs inspect");
+    expect(job.needs).toBe("inspect");
+    expect(job.environment).toBe("firmware-publication");
     expect(job.permissions).toEqual({ contents: "write", actions: "read" });
     expect(job.steps[0].with).toEqual({ ref: "${{ github.sha }}", "persist-credentials": false });
-    expect(JSON.stringify(job.steps)).not.toMatch(/inputs\.|secrets\.|git push|stage-catalog/);
-    expect(job.steps.filter((s) => s.env?.GH_TOKEN).map((s) => s.run)).toEqual([
-      "node scripts/firmware-release.mjs publish",
+    const reader = job.steps.findIndex((step) => step.id === "reader");
+    const authorizeIndex = job.steps.findIndex(
+      (step) => step.run === "node scripts/firmware-release.mjs authorize"
+    );
+    expect(authorizeIndex).toBeGreaterThan(0);
+    expect(reader).toBeGreaterThan(authorizeIndex);
+    expect(job.steps[reader].with).toEqual({
+      "client-id": "${{ vars.PLVS_FIRMWARE_READER_ID }}",
+      "private-key": "${{ secrets.PLVS_FIRMWARE_READER_KEY }}",
+      owner: "SounDoer",
+      repositories: "PLVS-Hardware",
+      "permission-actions": "read",
+    });
+    expect(
+      job.steps.filter((step) => step.env?.GH_TOKEN).map((step) => [step.run, step.env.GH_TOKEN])
+    ).toEqual([
+      ["node scripts/firmware-release.mjs authorize", "${{ github.token }}"],
+      ["python3 -B scripts/firmware-download.py", "${{ steps.reader.outputs.token }}"],
+      ["node scripts/firmware-release.mjs publish", "${{ github.token }}"],
     ]);
-    authorize(env, event, head);
+    expect(JSON.stringify(workflow)).not.toMatch(
+      /git push|stage-catalog|SIGNING_PRIVATE|PLVS_HANDOFF/
+    );
+    expect(authorize(env, event, head)).toBe(event.inputs.approval_sha256);
     for (const change of [
-      { PLVS_HANDOFF_ACTOR: "" },
-      { PLVS_HANDOFF_ACTOR_ID: "" },
+      { GITHUB_REPOSITORY_OWNER_ID: "46" },
+      { GITHUB_WORKFLOW_REF: "other" },
       { GITHUB_REPOSITORY: "some/fork" },
       { GITHUB_ACTOR_ID: "12" },
       { GITHUB_TRIGGERING_ACTOR: "human" },
@@ -59,7 +95,82 @@ describe("public firmware handoff", () => {
       { GITHUB_SHA: "c".repeat(40) },
     ])
       expect(() => authorize({ ...env, ...change }, event, head)).toThrow();
-    expect(() => authorize(env, { ...event, sender: { ...actor, type: "User" } }, head)).toThrow();
+    for (const change of [
+      { sender: { ...actor, type: "Bot" } },
+      { sender: { ...actor, id: 1 } },
+      { inputs: {} },
+      { inputs: { approval_sha256: "wrong" } },
+      { inputs: { ...event.inputs, catalog: "alternate" } },
+    ])
+      expect(() => authorize(env, { ...event, ...change }, head)).toThrow();
+  });
+
+  it("requires the protected branch restriction and green CI before acquiring a reader token", async () => {
+    const {
+      options: { repo },
+      flags,
+    } = simulation();
+    const original = repo.read;
+    const policy = {
+      name: "firmware-publication",
+      deployment_branch_policy: { protected_branches: true, custom_branch_policies: false },
+    };
+    repo.read = (path) => (path === "environments/firmware-publication" ? policy : original(path));
+    await validateEnvironment(repo, flags.head);
+    await expect(validateEnvironment(repo, "a".repeat(40))).rejects.toThrow(/moved/);
+    flags.ci = "failure";
+    await expect(validateEnvironment(repo, flags.head)).rejects.toThrow(/CI/);
+    flags.ci = "success";
+    policy.deployment_branch_policy.protected_branches = false;
+    await expect(validateEnvironment(repo, flags.head)).rejects.toThrow(/protected/);
+  });
+
+  it("accepts only the exact delivery and source pair, then resumes without republishing", async () => {
+    const root = mkdtempSync(join(tmpdir(), "plvs-fw-delivery-"));
+    try {
+      const s = simulation(),
+        { repo, verify } = s.options;
+      const read = repo.read;
+      repo.read = (path, opts) => (path.startsWith("releases?") ? [s.release] : read(path, opts));
+      s.release.author = publisher;
+      const bytes = Buffer.from(
+        JSON.stringify({
+          format: 1,
+          planSha256: sha("private decision"),
+          metadata: s.metadata,
+          catalog: s.inputs.catalog,
+          release: s.release.body,
+        })
+      );
+      writeFileSync(join(root, "delivery.json"), bytes);
+      for (const [name, data] of Object.entries(s.files)) writeFileSync(join(root, name), data);
+      const args = {
+        root,
+        repo,
+        verify,
+        head: s.flags.head,
+        pin: sha(bytes),
+        key: sample().key,
+        scope: sha(
+          "PLVS Firmware v1\n" + s.metadata.hardwareCommit + "\n" + s.metadata.desktopCommit + "\n"
+        ),
+      };
+      for (const change of [{ pin: sha("other") }, { scope: sha("other") }, { head: head }])
+        await expect(publishDelivery({ ...args, ...change })).rejects.toThrow();
+      expect(s.flags.patches).toBe(0);
+      const receipt = await publishDelivery(args);
+      expect(receipt.inputs).toEqual(s.inputs);
+      expect(receipt.actor).toEqual(publisher);
+      expect((await publishDelivery(args)).inputs).toEqual(s.inputs);
+      expect(s.flags.patches).toBe(1);
+      writeFileSync(join(root, "SHA256SUMS.txt"), "changed");
+      await expect(publishDelivery(args)).rejects.toThrow(/Different/);
+      writeFileSync(join(root, "private.json"), "unexpected");
+      await expect(publishDelivery(args)).rejects.toThrow(/Unexpected/);
+      expect(s.flags.patches).toBe(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("binds catalog evidence to a successfully completed run on the right workflow", () => {
@@ -75,7 +186,7 @@ describe("public firmware handoff", () => {
       actor,
       triggering_actor: actor,
     };
-    validateRun(run, "2", env);
+    validateRun(run, "2");
     for (const change of [
       { path: "other.yml" },
       { id: 3 },
@@ -84,7 +195,7 @@ describe("public firmware handoff", () => {
       { head_branch: "other" },
       { triggering_actor: { ...actor, id: 1 } },
     ])
-      expect(() => validateRun({ ...run, ...change }, "2", env)).toThrow();
+      expect(() => validateRun({ ...run, ...change }, "2")).toThrow();
   });
 
   it("requires exact approved bytes, two boards, six safe names and an explicit baseline", () => {

@@ -1,4 +1,4 @@
-// The private handoff owns approvals. Only its dedicated GitHub App may present a draft.
+// PLVS pulls verified release files with read-only access to private build artifacts.
 // All network paths are constructed locally, including anonymous public asset downloads.
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
@@ -9,6 +9,7 @@ export const repository = "SounDoer/PLVS";
 export const catalogPath = "firmware/catalog.json";
 export const models = ["guition-jc1060p470c-i-w-y-lcd2", "guition-jc8012p4a1c-i-w-y-lcd2"];
 const api = `https://api.github.com/repos/${repository}/`;
+const uploads = `https://uploads.github.com/repos/${repository}/releases/`;
 const releases = `https://github.com/${repository}/releases/`;
 const rawCatalog = `https://raw.githubusercontent.com/${repository}/main/${catalogPath}`;
 const digest = /^[a-f0-9]{64}$/;
@@ -24,33 +25,47 @@ function exactKeys(object, keys) {
   return Boolean(object && isDeepStrictEqual(Object.keys(object).sort(), [...keys].sort()));
 }
 
-export function checkActor(actor, env) {
+// Dispatch belongs to the repository owner. The repository token creates the release.
+export const publisher = Object.freeze({ login: "github-actions[bot]", id: 41898282 });
+
+export function checkActor(actor, owner) {
   check(
-    /^[a-z0-9-]+\[bot\]$/.test(env.PLVS_HANDOFF_ACTOR) &&
-      decimal.test(env.PLVS_HANDOFF_ACTOR_ID) &&
-      actor?.type === "Bot" &&
-      actor.login === env.PLVS_HANDOFF_ACTOR &&
-      String(actor.id) === env.PLVS_HANDOFF_ACTOR_ID,
-    "Only the approved handoff App may dispatch."
+    actor?.type === "User" &&
+      owner?.type === "User" &&
+      actor.login === repository.split("/")[0] &&
+      owner.login === actor.login &&
+      Number.isSafeInteger(actor.id) &&
+      actor.id > 0 &&
+      actor.id === owner.id,
+    "Only the PLVS owner may initiate publication."
   );
 }
 
 export function authorize(env, event, head) {
-  checkActor(event.sender, env);
+  checkActor(event.sender, event.repository?.owner);
+  const pin = event.inputs?.approval_sha256;
   check(
     env.GITHUB_REPOSITORY === repository &&
       event.repository?.full_name === repository &&
+      event.repository.private === false &&
       env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
+      env.GITHUB_WORKFLOW_REF ===
+        repository + "/.github/workflows/firmware-release.yml@refs/heads/main" &&
       env.GITHUB_REF === "refs/heads/main" &&
       env.GITHUB_REF_PROTECTED === "true" &&
       env.GITHUB_RUN_ATTEMPT === "1" &&
-      env.GITHUB_ACTOR === env.PLVS_HANDOFF_ACTOR &&
-      env.GITHUB_ACTOR_ID === env.PLVS_HANDOFF_ACTOR_ID &&
+      env.GITHUB_ACTOR === event.sender.login &&
+      env.GITHUB_ACTOR_ID === String(event.sender.id) &&
+      env.GITHUB_REPOSITORY_OWNER_ID === env.GITHUB_ACTOR_ID &&
       env.GITHUB_TRIGGERING_ACTOR === env.GITHUB_ACTOR &&
       env.GITHUB_SHA === head &&
-      commit.test(head),
-    "Expected the approved dispatch on protected main. Resume from the original private handoff."
+      commit.test(head) &&
+      exactKeys(event.inputs, ["approval_sha256"]) &&
+      typeof pin === "string" &&
+      digest.test(pin),
+    "Expected a fresh owner dispatch for an exact delivery on protected main."
   );
+  return pin;
 }
 
 export function handoff(inputs, key) {
@@ -94,16 +109,8 @@ export function handoff(inputs, key) {
       digest.test(m.releaseSha256),
     "Invalid source, version or manifest."
   );
-  const names = [
-    "SHA256SUMS.txt",
-    "SHA256SUMS.txt.sig",
-    ...models.flatMap((model) => [
-      `PLVS-${model}-${m.version}.plvsfw`,
-      `PLVS-${model}-${m.version}-initial.bin`,
-    ]),
-  ];
   check(
-    exactKeys(m.assets, names) &&
+    exactKeys(m.assets, firmwareAssets(m.version)) &&
       exactKeys(m.images, models) &&
       [...Object.values(m.assets), ...Object.values(m.images)].every(
         (d) => typeof d === "string" && digest.test(d)
@@ -125,9 +132,20 @@ export function handoff(inputs, key) {
   return { ...m, id: Number(release_id), catalog, tag: `firmware-v${m.version}` };
 }
 
-async function limited(response, limit) {
+function firmwareAssets(version) {
+  return [
+    "SHA256SUMS.txt",
+    "SHA256SUMS.txt.sig",
+    ...models.flatMap((model) => [
+      `PLVS-${model}-${version}.plvsfw`,
+      `PLVS-${model}-${version}-initial.bin`,
+    ]),
+  ];
+}
+
+async function limited(response, limit, status = 200) {
   check(
-    response.status === 200 && Number(response.headers.get("content-length")) <= limit,
+    response.status === status && Number(response.headers.get("content-length")) <= limit,
     "Download failed or exceeded the size limit."
   );
   const chunks = [];
@@ -144,21 +162,23 @@ export function github(token, request = fetch) {
   check(token, "GitHub authorization is missing.");
   async function send(
     url,
-    { binary = false, patch, missing = false, limit = 1048576, desktopTag } = {}
+    { binary = false, patch, post, missing = false, limit = 1048576, desktopTag } = {}
   ) {
     const headers = {};
-    if (url.startsWith(api)) {
+    if (url.startsWith(api) || url.startsWith(uploads)) {
       headers.Authorization = `Bearer ${token}`;
       headers.Accept = binary ? "application/octet-stream" : "application/vnd.github+json";
       headers["X-GitHub-Api-Version"] = "2022-11-28";
     }
-    if (patch) headers["Content-Type"] = "application/json";
+    const upload = Buffer.isBuffer(post);
+    if (patch || post)
+      headers["Content-Type"] = upload ? "application/octet-stream" : "application/json";
     const options = { redirect: "manual", signal: AbortSignal.timeout(120000) };
     let response = await request(url, {
       ...options,
       headers,
-      method: patch ? "PATCH" : "GET",
-      body: patch && JSON.stringify(patch),
+      method: post ? "POST" : patch ? "PATCH" : "GET",
+      body: upload ? post : JSON.stringify(post ?? patch),
     });
     if (missing && response.status === 404) return null;
     if (desktopTag) {
@@ -183,11 +203,14 @@ export function github(token, request = fetch) {
       );
       response = await request(location, options);
     }
-    const bytes = await limited(response, limit);
+    const bytes = await limited(response, limit, post ? 201 : 200);
     return binary ? bytes : JSON.parse(bytes.toString());
   }
   return {
     read: (path, options) => send(api + path, options),
+    createDraft: (body) => send(api + "releases", { post: body }),
+    upload: (id, name, bytes) =>
+      send(`${uploads}${id}/assets?name=${encodeURIComponent(name)}`, { post: bytes }),
     publish: (id) =>
       send(`${api}releases/${id}`, {
         patch: { draft: false, prerelease: false, make_latest: "false" },
@@ -314,7 +337,7 @@ function checkRelease(release, plan, actor, publicOnly) {
   );
 }
 
-async function inspect(repo, plan, actor, publicOnly) {
+async function inspect(repo, plan, actor, publicOnly, allowPartialDraft = false) {
   const release = await repo.read(`releases/${plan.id}`);
   checkRelease(release, plan, actor, publicOnly);
   const tag = await repo.read(`git/ref/tags/${plan.tag}`, { missing: release.draft });
@@ -326,7 +349,11 @@ async function inspect(repo, plan, actor, publicOnly) {
   );
   const assets = await repo.read(`releases/${plan.id}/assets?per_page=100`);
   const records = {};
-  check(assets.length === 6, "Expected six release files.");
+  check(
+    Array.isArray(assets) &&
+      (assets.length === 6 || (release.draft && allowPartialDraft && assets.length < 6)),
+    "Expected six release files."
+  );
   for (const row of assets) {
     check(
       Object.hasOwn(plan.assets, row.name) &&
@@ -351,7 +378,7 @@ function boards(bytes) {
   return JSON.parse(JSON.parse(bytes).payload).boards;
 }
 
-async function verifyDownload(repo, plan, state, latest, verifier, prior, unchangedCatalog) {
+async function download(repo, plan, state) {
   const files = {};
   for (const row of Object.values(state.records)) {
     const file = await repo.asset(row, state.draft ? null : plan.tag);
@@ -361,6 +388,10 @@ async function verifyDownload(repo, plan, state, latest, verifier, prior, unchan
     );
     files[row.name] = file;
   }
+  return files;
+}
+
+async function verifyFiles(plan, files, notes, latest, verifier, prior, unchangedCatalog) {
   const report = await verifier(plan, files, prior);
   check(
     report.verified === true &&
@@ -375,7 +406,7 @@ async function verifyDownload(repo, plan, state, latest, verifier, prior, unchan
     check(
       report.boards[model].imageSha256 === plan.images[model] &&
         compareVersions(latest.tag.slice(1), minimum) >= 0 &&
-        state.notes
+        notes
           .split("\n")
           .some((line) => line.includes(model) && line.includes(`| ${minimum} | Passed |`)),
       "Desktop compatibility or acceptance evidence mismatch."
@@ -396,10 +427,7 @@ async function verifyDownload(repo, plan, state, latest, verifier, prior, unchan
   return report;
 }
 
-export async function execute({ repo, plan, head, actor, verify, operation, proof, stage }) {
-  const publish = operation === "publish";
-  const landed = operation === "verify-catalog";
-  check(publish || landed || operation === "stage-catalog", "Unknown publication step.");
+async function publicationContext(repo, plan, head) {
   check(commit.test(head), "Expected precise main revision.");
   const base = await current(repo, head);
   if (plan.desktopCommit !== head) {
@@ -408,6 +436,110 @@ export async function execute({ repo, plan, head, actor, verify, operation, proo
   }
   const sourceCI = await verifyCI(repo, plan.desktopCommit);
   const latest = await desktop(repo);
+  return { base, sourceCI, latest };
+}
+
+// The tag lookup only finds published releases. Scan drafts as well, including
+// earlier pages when resuming an interrupted publication.
+async function matchingRelease(repo, tag) {
+  let match;
+  for (let page = 1; page <= 500; page++) {
+    const rows = await repo.read(`releases?per_page=20&page=${page}`, { limit: 8 * 1024 * 1024 });
+    check(Array.isArray(rows) && rows.length <= 20, "Invalid release listing.");
+    for (const row of rows) {
+      if (row.tag_name !== tag) continue;
+      check(!match, "Ambiguous firmware draft.");
+      match = row;
+    }
+    if (rows.length < 20) return match;
+  }
+  throw new Error("Truncated release listing.");
+}
+
+// Only approved handoff() metadata and its six files enter this step. An
+// earlier ID, even one returned before a lost response, is never trusted.
+export async function stageDraft({ repo, plan, head, actor, verify, files, notes }) {
+  const names = firmwareAssets(plan.version);
+  check(
+    stable.test(plan.version) &&
+      plan.tag === `firmware-v${plan.version}` &&
+      exactKeys(plan.assets, names) &&
+      exactKeys(files, names),
+    "Expected six approved files."
+  );
+  for (const name of names) {
+    const bytes = files[name];
+    check(
+      Buffer.isBuffer(bytes) &&
+        bytes.length > 0 &&
+        bytes.length <= 5 * 1024 * 1024 &&
+        sha(bytes) === plan.assets[name],
+      "Asset bytes differ from approval."
+    );
+  }
+  check(
+    typeof notes === "string" &&
+      sha(notes) === plan.releaseSha256 &&
+      notes.includes(plan.hardwareCommit) &&
+      sha(plan.catalog) === plan.catalogSha256,
+    "Changed firmware notes or catalog."
+  );
+  const { base, latest } = await publicationContext(repo, plan, head);
+  const offered = base.hash === plan.catalogSha256;
+  const existing = await matchingRelease(repo, plan.tag);
+  check(
+    base.hash === plan.baseCatalogSha256 || (offered && existing?.draft === false),
+    "Missing or changed catalog baseline."
+  );
+  await verifyFiles(plan, files, notes, latest, verify, offered ? undefined : base.bytes, offered);
+  async function unchanged() {
+    await verifyCI(repo, head);
+    check(isDeepStrictEqual(latest, await desktop(repo)), "Desktop Latest changed.");
+    check((await current(repo, head)).hash === base.hash, "Catalog changed during verification.");
+  }
+  let release = existing;
+  if (!release) {
+    check(
+      (await repo.read(`git/ref/tags/${plan.tag}`, { missing: true })) === null,
+      "Conflicting firmware tag."
+    );
+    await unchanged();
+    release = await repo.createDraft({
+      tag_name: plan.tag,
+      target_commitish: plan.desktopCommit,
+      draft: true,
+      prerelease: false,
+      make_latest: "false",
+      name: `PLVS Firmware v${plan.version}`,
+      body: notes,
+    });
+    check(release.draft === true, "Expected an unpublished draft.");
+  }
+  const id = release.id;
+  check(Number.isSafeInteger(id) && id > 0, "Invalid release ID.");
+  const selected = { ...plan, id };
+  checkRelease(release, selected, actor, offered);
+  const before = await inspect(repo, selected, actor, offered, true);
+  await download(repo, selected, before);
+  const missing = names.filter((name) => !Object.hasOwn(before.records, name));
+  if (missing.length) {
+    await unchanged();
+    for (const name of missing) {
+      check(sha(files[name]) === plan.assets[name], "Asset changed before upload.");
+      await repo.upload(id, name, files[name]);
+    }
+    const after = await inspect(repo, selected, actor, false);
+    await download(repo, selected, after);
+  }
+  await unchanged();
+  return id;
+}
+
+export async function execute({ repo, plan, head, actor, verify, operation, proof, stage }) {
+  const publish = operation === "publish";
+  const landed = operation === "verify-catalog";
+  check(publish || landed || operation === "stage-catalog", "Unknown publication step.");
+  const { base, sourceCI, latest } = await publicationContext(repo, plan, head);
   if (!publish)
     check(
       isDeepStrictEqual(latest, proof.latest),
@@ -441,8 +573,16 @@ export async function execute({ repo, plan, head, actor, verify, operation, proo
       "The approved baseline did not precede this rollout."
     );
   } else if (!offered) prior = base;
-  const validate = (s) =>
-    verifyDownload(repo, plan, s, latest, verify, prior?.bytes, offered && !landed);
+  const validate = async (s) =>
+    verifyFiles(
+      plan,
+      await download(repo, plan, s),
+      s.notes,
+      latest,
+      verify,
+      prior?.bytes,
+      offered && !landed
+    );
   async function unchanged() {
     check(
       isDeepStrictEqual(state, await inspect(repo, plan, actor, !state.draft)),
