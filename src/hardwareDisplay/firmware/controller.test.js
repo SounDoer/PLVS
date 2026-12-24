@@ -227,6 +227,41 @@ describe("driving Workbench firmware updates", () => {
     expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
   });
   it.each([true, false])(
+    "rechecks the saved package when a manual download fails (eligible: %s)",
+    async (eligible) => {
+      const { api, controller: c } = setup();
+      const saved = { ...offer, id: "saved", version: "0.1.1", ready: true };
+      api.cachedDisplayFirmware
+        .mockResolvedValueOnce(saved)
+        .mockResolvedValueOnce(eligible ? saved : offer);
+      api.installDisplayFirmware.mockRejectedValueOnce({ stage: "download", message: "offline" });
+      c.configure({ ...auto, autoDownload: false }, true);
+      c.connect(device);
+      await settle();
+      expect(c.request(details)).toBe(true);
+      const failedTarget = targetId(c.read());
+      expect(await c.confirm(failedTarget)).toBe(false);
+      expect(c.read().offer).toEqual(offer);
+      c.dismiss();
+      expect(c.request(details)).toBe(false);
+      await settle();
+      api.checkDisplayFirmware.mockRejectedValueOnce(new Error("offline"));
+      expect(await c.check()).toBe(false);
+      expect(c.read().offer).toEqual(eligible ? saved : null);
+      expect(c.request({ ...details, id: saved.id })).toBe(eligible);
+      expect(await c.confirm(failedTarget)).toBe(false);
+      expect(api.installDisplayFirmware).toHaveBeenCalledTimes(1);
+      if (eligible) {
+        expect(await c.confirm(targetId(c.read()))).toBe(true);
+        expect(api.installDisplayFirmware).toHaveBeenLastCalledWith({
+          displayId: "A",
+          connectionId: 3,
+          id: saved.id,
+        });
+      }
+    }
+  );
+  it.each([true, false])(
     "drops an offer revoked during replacement resolution (details open: %s)",
     async (open) => {
       const { api, controller: c } = setup();

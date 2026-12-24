@@ -16,10 +16,33 @@ export function useFirmwareUpdates(status, preferences, installationSupported, e
     controller.eligible(eligible);
   }, [controller, eligible]);
   useEffect(() => {
-    if (!state.device || !preferences?.choiceMade || !preferences.autoCheck) return;
-    const timer = setInterval(() => void controller.check(true), CHECK_INTERVAL_MS);
-    return () => clearInterval(timer);
-  }, [controller, state.device, preferences?.choiceMade, preferences?.autoCheck]);
+    if (
+      !state.device ||
+      !preferences?.choiceMade ||
+      !preferences.autoCheck ||
+      state.phase !== "idle" ||
+      state.busy ||
+      state.details
+    )
+      return;
+    // Native freshness starts when the catalog is saved. Count from completion
+    // and catch up after an open confirmation without changing its target.
+    const delay =
+      state.nextCheckAt == null
+        ? CHECK_INTERVAL_MS
+        : Math.max(0, Math.min(CHECK_INTERVAL_MS, state.nextCheckAt - Date.now()));
+    const timer = setTimeout(() => void controller.check(true), delay);
+    return () => clearTimeout(timer);
+  }, [
+    controller,
+    state.device,
+    state.phase,
+    state.busy,
+    state.details,
+    state.nextCheckAt,
+    preferences?.choiceMade,
+    preferences?.autoCheck,
+  ]);
   useEffect(() => {
     let stopped = false;
     let unlisten;

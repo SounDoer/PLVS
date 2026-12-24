@@ -26,6 +26,7 @@ function idle(device) {
     ...noError,
     details: false,
     installed: null,
+    nextCheckAt: null,
     failure: null,
     busy: false,
   };
@@ -109,11 +110,17 @@ export function createFirmwareController(api) {
 
   // A cached lookup changes the native authorization. Reserve the entire transition,
   // including cleanup, and never change the target under an open confirmation.
-  async function refreshLocal(cleared = null) {
+  async function refreshLocal({ cleared, savedOnly = false } = {}) {
     const { device, offer } = state;
     const token = ++generation;
-    const fallback = cleared ? null : offer;
-    publish({ phase: "checking", details: false, progress: null, offer: fallback });
+    const fallback = cleared || savedOnly ? null : offer;
+    publish({
+      phase: "checking",
+      details: false,
+      progress: null,
+      offer: fallback,
+      ...(savedOnly && noError),
+    });
     try {
       if (cleared) await cleared;
       if (generation !== token) return;
@@ -121,7 +128,8 @@ export function createFirmwareController(api) {
       if (generation === token)
         publish({
           phase: "idle",
-          offer: current && valid(current, device) ? current : null,
+          offer:
+            current && (!savedOnly || current.ready) && valid(current, device) ? current : null,
         });
     } catch (error) {
       if (generation === token)
@@ -147,13 +155,21 @@ export function createFirmwareController(api) {
       if (!valid(offer, device) || (!automatic && !offer))
         throw new Error("Invalid firmware response.");
       if (offer && offer.id !== reminder) reminder = null;
-      publish({ offer: offer ?? state.offer, phase: "idle" });
+      publish({
+        offer: offer ?? state.offer,
+        phase: "idle",
+        nextCheckAt: Date.now() + CHECK_INTERVAL_MS,
+      });
       remind();
       void stage();
       return true;
     } catch (error) {
       if (token === generation) {
-        publish({ phase: "idle", ...failureAt("check", error) });
+        publish({
+          phase: "idle",
+          ...failureAt("check", error),
+          nextCheckAt: Date.now() + CHECK_INTERVAL_MS,
+        });
         remind();
       }
       return false;
@@ -219,7 +235,7 @@ export function createFirmwareController(api) {
       }
       const { device, offer } = state;
       const cleared = cancel(true);
-      if (device && offer?.id) void refreshLocal(cleared);
+      if (device && offer?.id) void refreshLocal({ cleared });
       else publish({ phase: "idle", progress: null, details: false });
       return;
     }
@@ -254,9 +270,12 @@ export function createFirmwareController(api) {
       publish({ failure: null });
       return;
     }
-    if (state.phase === "failed")
-      publish({ details: false, offer: null, phase: "idle", ...noError });
-    else if (
+    if (state.phase === "failed") {
+      // A failed download may leave a different verified package. Reauthorize
+      // it locally only after closing the failed target's confirmation.
+      if (state.errorStage === "download" && state.device) void refreshLocal({ savedOnly: true });
+      else publish({ details: false, offer: null, phase: "idle", ...noError });
+    } else if (
       state.error &&
       state.phase === "idle" &&
       state.device &&

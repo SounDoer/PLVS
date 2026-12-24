@@ -204,6 +204,7 @@ it("offers retry or Cancel then Check after a confirmed firmware download fails"
   expect(await screen.findByText(/Package unavailable/)).toBeTruthy();
   expect(installDisplayFirmware).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(await screen.findByText("Not Checked")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: "Check" }));
   expect(await screen.findByText("No Update Published")).toBeTruthy();
 });
@@ -300,9 +301,21 @@ it("retires an open confirmation when the selected USB unit changes while Settin
 });
 
 it("keeps the twelve-hour check with the driving Workbench while Settings is closed and stops on disconnect", async () => {
-  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  vi.useFakeTimers({
+    toFake: ["Date", "setTimeout", "clearTimeout", "setInterval", "clearInterval"],
+  });
   const preferences = { choiceMade: true, autoCheck: true, autoDownload: false };
-  vi.mocked(checkDisplayFirmware).mockResolvedValue({ status: "upToDate" });
+  // Native deduplication measures the twelve hours from the saved response.
+  let savedAt;
+  const twelveHours = 12 * 60 * 60 * 1000;
+  const received = [];
+  vi.mocked(checkDisplayFirmware).mockImplementation(async () => {
+    if (savedAt !== undefined && Date.now() - savedAt < twelveHours) return null;
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    savedAt = Date.now();
+    received.push(savedAt);
+    return { status: "upToDate" };
+  });
   const view = render(<Harness preferences={preferences} />);
   try {
     await act(async () => {});
@@ -312,11 +325,14 @@ it("keeps the twelve-hour check with the driving Workbench while Settings is clo
       automatic: true,
     });
     view.rerender(<Harness preferences={preferences} showSettings={false} />);
-    const twelveHours = 12 * 60 * 60 * 1000;
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(received).toHaveLength(1);
     await act(async () => vi.advanceTimersByTimeAsync(twelveHours - 1));
     expect(checkDisplayFirmware).toHaveBeenCalledTimes(1);
     await act(async () => vi.advanceTimersByTimeAsync(1));
     expect(checkDisplayFirmware).toHaveBeenCalledTimes(2);
+    await act(async () => vi.advanceTimersByTimeAsync(3000));
+    expect(received).toHaveLength(2);
     view.rerender(
       <Harness
         preferences={preferences}
