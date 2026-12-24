@@ -62,6 +62,13 @@ it("treats digital zero dB as a real peak and records only measurement metadata"
     decodedDurationMs: 2000,
   });
   expect(JSON.stringify(result)).not.toContain("private");
+  for (const invalid of [undefined, "silent"]) {
+    const broken = structuredClone(payload);
+    broken.summary.channelPeaks[0].samplePeakMaxDb = invalid;
+    expect(() =>
+      analyze("plvs", "input.wav", "bin", () => ({ status: 0, stdout: JSON.stringify(broken) }))
+    ).toThrow(/channel peaks/);
+  }
   payload.summary.channelPeaks.shift();
   expect(() =>
     analyze("plvs", "input.wav", "bin", () => ({ status: 0, stdout: JSON.stringify(payload) }))

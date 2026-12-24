@@ -38,6 +38,9 @@ export function analyze(harness, path, decoderDir, run = spawnSync) {
   if (
     !Number.isSafeInteger(source.selectedTrack.channels) ||
     source.selectedTrack.channels !== summary.channelPeaks.length ||
+    summary.channelPeaks.some(
+      (peak) => peak?.samplePeakMaxDb !== null && !Number.isFinite(peak?.samplePeakMaxDb)
+    ) ||
     (summary.channelCount !== undefined && summary.channelCount !== summary.channelPeaks.length)
   )
     throw new Error("Incomplete channel peaks for decoded track");
