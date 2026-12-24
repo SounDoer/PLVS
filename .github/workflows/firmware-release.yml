@@ -2,6 +2,10 @@ name: Publish PLVS Firmware
 on:
   workflow_dispatch:
     inputs:
+      desktop_commit:
+        description: Approved PLVS source SHA, unchanged during recovery
+        required: true
+        type: string
       approval_sha256:
         description: Exact delivery digest from the accepted private run
         required: true
@@ -79,6 +83,7 @@ jobs:
       - name: Fetch the approved files without exposing private logs or reports
         env:
           GH_TOKEN: ${{ steps.reader.outputs.token }}
+          PLVS_FIRMWARE_DESKTOP_COMMIT: ${{ inputs.desktop_commit }}
           PLVS_FIRMWARE_APPROVAL_SHA256: ${{ inputs.approval_sha256 }}
           PLVS_FIRMWARE_SCOPE_SHA256: ${{ vars.PLVS_FIRMWARE_SCOPE_SHA256 }}
         run: python3 -B scripts/firmware-download.py

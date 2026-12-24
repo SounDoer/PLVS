@@ -81,13 +81,16 @@ The environment needs no second reviewer prompt.
 Hardware produces a private Actions artifact after checking the approved
 sources, the verified production package and the required physical evidence.
 The authorized agent starts [the PLVS workflow](../.github/workflows/firmware-release.yml)
-on the approved main revision with a single input, `approval_sha256`. This
-is the digest of the exact private delivery descriptor. Keep private run
+on the approved main revision with the original public `desktop_commit`
+and `approval_sha256`, the digest of the exact private delivery descriptor. Keep private run
 identifiers and test data out of the public dispatch.
 
 The temporary App token reads only from Hardware. The downloader selects
 the newest matching artifact and checks for a successful owner run on the
-approved private revision. Expired or failed attempts cannot fall back to an older artifact. It validates the archive and accepts six assets and one delivery
+approved private revision. Before requesting an archive it checks the two
+commits against the independent scope pin. It verifies the pair again after
+download. Expired or failed attempts cannot fall back to an older artifact.
+It validates the archive and accepts six assets and one delivery
 descriptor. The descriptor binds approved metadata, the private decision
 digest, release notes and signed catalog. It is never a seventh release file.
 The PLVS workflow checks the source pin and bytes independently, uses its
@@ -138,6 +141,9 @@ Use the same ID in both commands.
 After reporting an interrupted upload or verification failure, resume with
 the same approved revisions, delivery digest and immutable files. A fresh
 dispatch verifies published assets without replacing them or publishing again.
+If main has advanced, use the original inputs. Only an already published,
+immutable release can be verified from a later main revision. No draft can
+be created, modified or published through this recovery path.
 Resolve any mismatch first. A changed immutable binary needs a new release.
 If only catalog rollout failed, reuse the successful public run's receipt.
 For a withdrawal, put a warning on the affected release, obtain approval for
@@ -159,7 +165,8 @@ node scripts/firmware-rehearsal.mjs <REHEARSAL_DIRECTORY> <VERIFIER_EXECUTABLE>
 
 Pass a private rehearsal delivery directory as the third argument to exercise
 the source pin, draft creation, interrupted upload, verified publication and
-anonymous download recovery with the actual delivery bytes. The earlier
+anonymous download recovery with the actual delivery bytes. For a later release,
+supply the exact prior signed catalog file as the fourth argument. The earlier
 dispatch JSON remains supported for old rehearsal records. The simulation
 stages the catalog in memory and verifies simulated CI and raw delivery.
 It requires no GitHub credentials. Real App authorization, production signing

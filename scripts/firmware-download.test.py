@@ -19,6 +19,7 @@ spec.loader.exec_module(download)
 
 API = "/repos/SounDoer/PLVS-Hardware/actions"
 HEAD = "b" * 40
+DESKTOP = "a" * 40
 SCOPE = hashlib.sha256(b"PLVS Firmware v1\n" + b"b" * 40 + b"\n" + b"a" * 40 + b"\n").hexdigest()
 HOST = "example123.blob.core.windows.net"
 REDIRECT = "https://" + HOST + "/private.zip?sig=secret"
@@ -61,7 +62,7 @@ class Retrieval(unittest.TestCase):
             "format": 1, "planSha256": "a" * 64, "catalog": "signed", "release": "Guition · LCD V2",
             "metadata": {
                 "hardwareCommit": HEAD, "version": "0.2.0", "manifestId": "d" * 64,
-                "desktopCommit": "a" * 40, "baseCatalogSha256": "absent", "publicKeyFileSha256": "e" * 64,
+                "desktopCommit": DESKTOP, "baseCatalogSha256": "absent", "publicKeyFileSha256": "e" * 64,
                 "assets": {name: sha(data) for name, data in self.files.items()},
                 "images": {model: "c" * 64 for model in download.MODELS},
                 "catalogSha256": sha(b"signed"), "releaseSha256": sha("Guition · LCD V2".encode())
@@ -70,6 +71,7 @@ class Retrieval(unittest.TestCase):
         self.files["delivery.json"] = self.encode()
         self.approval = sha(self.files["delivery.json"])
         self.env = {"PLVS_FIRMWARE_SCOPE_SHA256": SCOPE, "PLVS_FIRMWARE_APPROVAL_SHA256": self.approval,
+                    "PLVS_FIRMWARE_DESKTOP_COMMIT": DESKTOP,
                     "GH_TOKEN": "fake-private-token", "RUNNER_TEMP": temp.name}
         owner = {"id": 1, "login": "SounDoer", "type": "User"}
         repo = {"id": 2, "full_name": "SounDoer/PLVS-Hardware", "private": True, "owner": owner}
@@ -167,15 +169,35 @@ class Retrieval(unittest.TestCase):
 
     def test_malformed_inputs_fail_without_a_request(self):
         for key, value in (("GH_TOKEN", ""), ("PLVS_FIRMWARE_SCOPE_SHA256", "not-a-digest"),
+                           ("PLVS_FIRMWARE_DESKTOP_COMMIT", "A" * 40),
+                           ("PLVS_FIRMWARE_DESKTOP_COMMIT", DESKTOP[:-1]),
                            ("PLVS_FIRMWARE_APPROVAL_SHA256", "a" * 63)):
             with self.subTest(key=key), patch.dict(self.env, {key: value}):
                 self.refused()
                 self.assertEqual(self.calls, [])
 
-    def test_rejects_a_different_scope(self):
-        with patch.dict(self.env, {"PLVS_FIRMWARE_SCOPE_SHA256": "0" * 64}):
-            self.refused()
-            self.assertEqual(len(self.calls), 6)
+    def test_rejects_wrong_source_pair_before_requesting_archive_location(self):
+        for changes, hardware in (({"PLVS_FIRMWARE_SCOPE_SHA256": "0" * 64}, HEAD),
+                                  ({"PLVS_FIRMWARE_DESKTOP_COMMIT": "c" * 40}, HEAD),
+                                  ({}, "d" * 40)):
+            with self.subTest(changes=changes, hardware=hardware), patch.dict(self.env, changes):
+                self.run_info["head_sha"] = self.origin["head_sha"] = hardware
+                self.refused()
+                self.assertEqual([call[2] for call in self.calls],
+                                 [API + "/artifacts?name=" + self.name + "&per_page=100&page=1",
+                                  API + "/runs/17"])
+
+    def test_recovery_uses_the_explicitly_approved_desktop_even_after_main_moves(self):
+        self.env["GITHUB_SHA"] = "e" * 40
+        self.retrieve()
+        self.assertEqual((self.destination / "delivery.json").read_bytes(), self.files["delivery.json"])
+
+    def test_rechecks_embedded_desktop_after_source_approval(self):
+        # The caller approved another desktop on the same trusted Hardware revision.
+        self.env["PLVS_FIRMWARE_DESKTOP_COMMIT"] = "c" * 40
+        self.env["PLVS_FIRMWARE_SCOPE_SHA256"] = sha(b"PLVS Firmware v1\n" + b"b" * 40 + b"\n" + b"c" * 40 + b"\n")
+        self.refused()
+        self.assertEqual(len(self.calls), 6)
 
     def test_cancelled_older_upload_does_not_block_a_fresh_handoff(self):
         self.page.update(total_count=2, artifacts=[self.older_artifact, self.artifact])
@@ -263,14 +285,16 @@ class Retrieval(unittest.TestCase):
                                 (self.record["metadata"], "version", "0.2.0-beta")):
             with self.subTest(key=key), patch.dict(row, {key: value}), self.assertRaises(ValueError):
                 raw = self.encode()
-                download.checked_files(pack({**self.files, "delivery.json": raw}), HEAD, sha(raw), SCOPE)
+                download.checked_files(pack({**self.files, "delivery.json": raw}), HEAD, sha(raw), SCOPE, DESKTOP)
         with self.assertRaises(ValueError):
-            download.checked_files(pack({**self.files, ASSETS[0]: b"different bytes"}), HEAD, self.approval, SCOPE)
+            altered = pack({**self.files, ASSETS[0]: b"different bytes"})
+            download.checked_files(altered, HEAD, self.approval, SCOPE, DESKTOP)
         value = b"z" * 4097
         self.record["metadata"]["assets"][ASSETS[0]] = sha(value)
         raw = self.encode()
         with self.assertRaises(ValueError):
-            download.checked_files(pack({**self.files, ASSETS[0]: value, "delivery.json": raw}), HEAD, sha(raw), SCOPE)
+            oversized = pack({**self.files, ASSETS[0]: value, "delivery.json": raw})
+            download.checked_files(oversized, HEAD, sha(raw), SCOPE, DESKTOP)
 
     def test_refuses_unlisted_files_duplicates_paths_and_symlinks(self):
         link = zipfile.ZipInfo(ASSETS[0])
@@ -279,13 +303,13 @@ class Retrieval(unittest.TestCase):
         data = files.pop(ASSETS[0])
         for name in (link, "../" + ASSETS[0], "/etc/hosts", "sub/file", "a\\file"):
             with self.subTest(name=name), self.assertRaises(ValueError):
-                download.checked_files(pack({**files, name: data}), HEAD, self.approval, SCOPE)
+                download.checked_files(pack({**files, name: data}), HEAD, self.approval, SCOPE, DESKTOP)
         with self.assertRaises(ValueError):
-            download.checked_files(pack({**self.files, "logs": b"private logs"}), HEAD, self.approval, SCOPE)
+            download.checked_files(pack({**self.files, "logs": b"private logs"}), HEAD, self.approval, SCOPE, DESKTOP)
         with self.assertWarns(UserWarning):
             duplicate = pack({**files, zipfile.ZipInfo(ASSETS[1]): data})
         with self.assertRaises(ValueError):
-            download.checked_files(duplicate, HEAD, self.approval, SCOPE)
+            download.checked_files(duplicate, HEAD, self.approval, SCOPE, DESKTOP)
 
 
 if __name__ == "__main__":

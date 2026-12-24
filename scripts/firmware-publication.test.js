@@ -19,7 +19,7 @@ import {
   validateRun,
   withCatalogLock,
 } from "./firmware-release.mjs";
-import { rehearse, sample, simulation } from "./firmware-rehearsal.mjs";
+import { rehearse, rehearseDelivery, sample, simulation } from "./firmware-rehearsal.mjs";
 
 const actor = { type: "User", id: 45, login: "SounDoer" };
 const head = "a".repeat(40);
@@ -39,14 +39,17 @@ const env = {
 const event = {
   sender: actor,
   repository: { private: false, full_name: repository, owner: actor },
-  inputs: { approval_sha256: sha("delivery") },
+  inputs: { approval_sha256: sha("delivery"), desktop_commit: head },
 };
 
 describe("public firmware handoff", () => {
   it("allows only fresh owner dispatch on protected main with separate read and publication tokens", () => {
     const workflow = parse(readFileSync(".github/workflows/firmware-release.yml", "utf8"));
     expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
-    expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual(["approval_sha256"]);
+    expect(Object.keys(workflow.on.workflow_dispatch.inputs)).toEqual([
+      "desktop_commit",
+      "approval_sha256",
+    ]);
     expect(workflow.permissions).toEqual({});
     expect(workflow.concurrency["cancel-in-progress"]).toBe(false);
     const { inspect, publish: job } = workflow.jobs;
@@ -99,6 +102,7 @@ describe("public firmware handoff", () => {
       { sender: { ...actor, type: "Bot" } },
       { sender: { ...actor, id: 1 } },
       { inputs: {} },
+      { inputs: { ...event.inputs, desktop_commit: "main" } },
       { inputs: { approval_sha256: "wrong" } },
       { inputs: { ...event.inputs, catalog: "alternate" } },
     ])
@@ -158,16 +162,69 @@ describe("public firmware handoff", () => {
       for (const change of [{ pin: sha("other") }, { scope: sha("other") }, { head: head }])
         await expect(publishDelivery({ ...args, ...change })).rejects.toThrow();
       expect(s.flags.patches).toBe(0);
+      const recovery = { ...args, head: "c".repeat(40) };
+      s.flags.head = recovery.head;
+      await expect(publishDelivery(recovery)).rejects.toThrow(/immutable/);
+      expect(s.flags.patches).toBe(0);
+      s.flags.head = args.head;
       const receipt = await publishDelivery(args);
       expect(receipt.inputs).toEqual(s.inputs);
       expect(receipt.actor).toEqual(publisher);
       expect((await publishDelivery(args)).inputs).toEqual(s.inputs);
       expect(s.flags.patches).toBe(1);
+      s.flags.head = recovery.head;
+      repo.createDraft =
+        repo.upload =
+        repo.publish =
+          vi.fn(() => {
+            throw new Error("Unexpected mutation");
+          });
+      expect((await publishDelivery(recovery)).inputs).toEqual(s.inputs);
+      expect(repo.publish).not.toHaveBeenCalled();
       writeFileSync(join(root, "SHA256SUMS.txt"), "changed");
       await expect(publishDelivery(args)).rejects.toThrow(/Different/);
       writeFileSync(join(root, "private.json"), "unexpected");
       await expect(publishDelivery(args)).rejects.toThrow(/Unexpected/);
       expect(s.flags.patches).toBe(1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("seeds a verified predecessor for a later release and refuses missing or altered prior bytes", async () => {
+    const root = mkdtempSync(join(tmpdir(), "plvs-fw-prior-"));
+    try {
+      const input = sample(),
+        s = simulation(input);
+      const prior = Buffer.from(
+        JSON.stringify({
+          payload: JSON.stringify({
+            boards: Object.fromEntries(models.map((model) => [model, { version: "0.1.0" }])),
+          }),
+        })
+      );
+      const packet = {
+        format: 1,
+        planSha256: sha("prior"),
+        metadata: { ...s.metadata, baseCatalogSha256: sha(prior) },
+        release: s.release.body,
+        catalog: input.catalog,
+      };
+      writeFileSync(join(root, "delivery.json"), JSON.stringify(packet));
+      for (const [name, data] of Object.entries(s.files)) writeFileSync(join(root, name), data);
+      const verify = vi.fn((plan, files, baseline) => {
+        expect(baseline).toEqual(prior);
+        return s.options.verify(plan, files, baseline);
+      });
+      for (const invalid of [undefined, Buffer.from("other")])
+        await expect(rehearseDelivery(root, input, verify, invalid)).rejects.toThrow(/baseline/);
+      expect(verify).not.toHaveBeenCalled();
+      expect(await rehearseDelivery(root, input, verify, prior)).toMatchObject({
+        uploads: 6,
+        publications: 1,
+        offered: true,
+      });
+      expect(verify).toHaveBeenCalled();
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

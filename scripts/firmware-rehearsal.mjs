@@ -165,7 +165,12 @@ export function simulation(input = sample(), verify) {
       if (path === "commits/" + flags.rollout)
         return {
           parents: [{ sha: desktopCommit }],
-          files: [{ filename: "firmware/catalog.json", status: "added" }],
+          files: [
+            {
+              filename: "firmware/catalog.json",
+              status: revisions.get(desktopCommit) ? "modified" : "added",
+            },
+          ],
         };
       if (path === "compare/" + desktopCommit + "..." + flags.head + "?per_page=1")
         return { status: "ahead" };
@@ -257,7 +262,7 @@ export async function rehearse(sample, verify) {
 
 // Use the same bytes at every retry. Never call the network client or operate on
 // a real release. The temporary key is supplied by the isolated rehearsal only.
-export async function rehearseDelivery(root, input, verify) {
+export async function rehearseDelivery(root, input, verify, prior) {
   const s = simulation(input, verify);
   const rows = s.assets.splice(0);
   const { repo } = s.options;
@@ -288,6 +293,12 @@ export async function rehearseDelivery(root, input, verify) {
   const packet = JSON.parse(raw);
   assert.equal(packet.metadata.manifestId, input.manifestId);
   assert.equal(packet.catalog, input.catalog);
+  assert.equal(
+    prior ? sha(prior) : "absent",
+    packet.metadata.baseCatalogSha256,
+    "Incorrect rehearsal baseline."
+  );
+  if (prior) s.revisions.set(input.desktopCommit, prior);
   const request = {
     root,
     pin: sha(raw),
@@ -336,7 +347,7 @@ export async function rehearseDelivery(root, input, verify) {
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const [bundle, exe, dispatchFile] = process.argv.slice(2);
+  const [bundle, exe, dispatchFile, baselineFile] = process.argv.slice(2);
   assert.ok(bundle && exe, "Expected a rehearsal bundle and the local verifier executable.");
   const read = (name) => readFileSync(join(bundle, name));
   const raw = read("manifest.json"),
@@ -355,12 +366,15 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   assert.equal(sha(key), manifest.publicKeyFileSha256);
   assert.equal(sha(catalog), manifest.catalogSha256);
   const root = dispatchFile && statSync(dispatchFile).isDirectory() ? dispatchFile : null;
+  assert.ok(root || !baselineFile, "A prior catalog requires a delivery directory.");
   const dispatch = dispatchFile && !root ? JSON.parse(readFileSync(dispatchFile, "utf8")) : null;
   const input = { ...manifest, key, catalog, files, manifestId: sha(raw), dispatch };
   const verify = verifier(key, resolve(exe));
   console.log(
     JSON.stringify(
-      root ? await rehearseDelivery(root, input, verify) : await rehearse(input, verify)
+      root
+        ? await rehearseDelivery(root, input, verify, baselineFile && readFileSync(baselineFile))
+        : await rehearse(input, verify)
     )
   );
 }

@@ -191,10 +191,7 @@ export function delivery(root, pin, key) {
 
 export async function publishDelivery({ root, pin, scope, key, repo, head, verify }) {
   const { plan, inputs, files, notes } = delivery(root, pin, key);
-  check(
-    scope === scopeHash(plan) && plan.desktopCommit === head,
-    "Delivery is outside the approved source revisions."
-  );
+  check(scope === scopeHash(plan), "Delivery is outside the approved source revisions.");
   const actor = publisher;
   const id = await stageDraft({ repo, plan, head, actor, verify, files, notes });
   const proof = await execute({

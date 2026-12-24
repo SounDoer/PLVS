@@ -96,8 +96,13 @@ def newest_artifact(token, name):
     return newest[1]
 
 
-def approved_archive(token, approval):
-    require(token and re.fullmatch(HEX, approval))
+def scope_digest(hardware, desktop):
+    return digest(f"PLVS Firmware v1\n{hardware}\n{desktop}\n".encode("ascii"))
+
+
+def approved_archive(token, approval, scope, desktop):
+    require(token and re.fullmatch(HEX, approval) and re.fullmatch(HEX, scope)
+            and re.fullmatch(r"[0-9a-f]{40}", desktop))
     name = "firmware-publication-" + approval
     artifact = newest_artifact(token, name)
     origin = artifact["workflow_run"]
@@ -123,6 +128,9 @@ def approved_archive(token, approval):
     repo_id, head = run_info()
     require(origin["head_branch"] == "main" and origin["head_sha"] == head
             and origin["repository_id"] == repo_id and origin["head_repository_id"] == repo_id)
+    # A recovery can run on newer PLVS main. Bind the approved desktop explicitly
+    # before requesting even the location of the private archive.
+    require(scope_digest(head, desktop) == scope)
     data = download(token, artifact)
     require(run_info() == (repo_id, head))
     require(newest_artifact(token, name) == artifact)
@@ -141,7 +149,7 @@ def read_member(archive, name, limit):
     return data
 
 
-def checked_files(data, head, approval, scope):
+def checked_files(data, head, approval, scope, desktop):
     # Reconstruct every allowed filename. Never extract paths supplied by an archive.
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         require(len(archive.infolist()) == 7)
@@ -157,15 +165,15 @@ def checked_files(data, head, approval, scope):
         require(set(meta) == {"version", "hardwareCommit", "desktopCommit", "manifestId", "assets",
                               "images", "releaseSha256", "catalogSha256", "baseCatalogSha256",
                               "publicKeyFileSha256"})
-        require(meta["hardwareCommit"] == head and re.fullmatch(r"[0-9a-f]{40}", meta["desktopCommit"])
+        require(meta["hardwareCommit"] == head and meta["desktopCommit"] == desktop
+                and re.fullmatch(r"[0-9a-f]{40}", meta["desktopCommit"])
                 and set(meta["images"]) == set(MODELS)
                 and all(re.fullmatch(HEX, value) for value in meta["images"].values())
                 and re.fullmatch(HEX, meta["manifestId"]) and re.fullmatch(HEX, meta["publicKeyFileSha256"])
                 and (meta["baseCatalogSha256"] == "absent" or re.fullmatch(HEX, meta["baseCatalogSha256"]))
                 and digest(delivery["release"].encode()) == meta["releaseSha256"]
                 and digest(delivery["catalog"].encode()) == meta["catalogSha256"])
-        binding = f"PLVS Firmware v1\n{meta['hardwareCommit']}\n{meta['desktopCommit']}\n"
-        require(digest(binding.encode("ascii")) == scope)
+        require(scope_digest(meta["hardwareCommit"], meta["desktopCommit"]) == scope)
         version = meta["version"]
         number = r"(?:0|[1-9][0-9]*)"
         require(re.fullmatch(rf"{number}\.{number}\.{number}", version))
@@ -187,13 +195,13 @@ def main():
     try:
         token = os.environ["GH_TOKEN"]
         scope = os.environ["PLVS_FIRMWARE_SCOPE_SHA256"]
-        require(re.fullmatch(HEX, scope))
+        desktop = os.environ["PLVS_FIRMWARE_DESKTOP_COMMIT"]
         approval = os.environ["PLVS_FIRMWARE_APPROVAL_SHA256"]
         temp = Path(os.environ["RUNNER_TEMP"])
         require(temp.is_absolute() and temp.is_dir())
         destination = temp / "firmware-delivery"
-        data, head = approved_archive(token, approval)
-        files = checked_files(data, head, approval, scope)
+        data, head = approved_archive(token, approval, scope, desktop)
+        files = checked_files(data, head, approval, scope, desktop)
         destination.mkdir(mode=0o700)
         for name, content in files.items():
             with (destination / name).open("xb") as output:

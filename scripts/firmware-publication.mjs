@@ -60,7 +60,9 @@ export function authorize(env, event, head) {
       env.GITHUB_TRIGGERING_ACTOR === env.GITHUB_ACTOR &&
       env.GITHUB_SHA === head &&
       commit.test(head) &&
-      exactKeys(event.inputs, ["approval_sha256"]) &&
+      exactKeys(event.inputs, ["approval_sha256", "desktop_commit"]) &&
+      typeof event.inputs.desktop_commit === "string" &&
+      commit.test(event.inputs.desktop_commit) &&
       typeof pin === "string" &&
       digest.test(pin),
     "Expected a fresh owner dispatch for an exact delivery on protected main."
@@ -487,6 +489,16 @@ export async function stageDraft({ repo, plan, head, actor, verify, files, notes
   const { base, latest } = await publicationContext(repo, plan, head);
   const offered = base.hash === plan.catalogSha256;
   const existing = await matchingRelease(repo, plan.tag);
+  // If main advanced, the original source pair still identifies an immutable
+  // publication. Recovery may read it, but cannot create or finish a draft.
+  const recovering = head !== plan.desktopCommit;
+  if (recovering) {
+    check(
+      existing?.draft === false && existing.immutable === true,
+      "Recovery requires a published immutable release."
+    );
+    await verifyCI(repo, head);
+  }
   check(
     base.hash === plan.baseCatalogSha256 || (offered && existing?.draft === false),
     "Missing or changed catalog baseline."
@@ -518,8 +530,8 @@ export async function stageDraft({ repo, plan, head, actor, verify, files, notes
   const id = release.id;
   check(Number.isSafeInteger(id) && id > 0, "Invalid release ID.");
   const selected = { ...plan, id };
-  checkRelease(release, selected, actor, offered);
-  const before = await inspect(repo, selected, actor, offered, true);
+  checkRelease(release, selected, actor, offered || recovering);
+  const before = await inspect(repo, selected, actor, offered || recovering, !recovering);
   await download(repo, selected, before);
   const missing = names.filter((name) => !Object.hasOwn(before.records, name));
   if (missing.length) {
@@ -545,7 +557,7 @@ export async function execute({ repo, plan, head, actor, verify, operation, proo
       isDeepStrictEqual(latest, proof.latest),
       "Latest changed since the approved publication."
     );
-  let state = await inspect(repo, plan, actor, !publish);
+  let state = await inspect(repo, plan, actor, !publish || head !== plan.desktopCommit);
   const offered = base.hash === plan.catalogSha256;
   check(
     (!state.draft && offered) || (!landed && base.hash === plan.baseCatalogSha256),
