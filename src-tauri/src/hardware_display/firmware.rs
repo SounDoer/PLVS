@@ -11,7 +11,7 @@ use minisign_verify::PublicKey;
 use plvs_firmware_verifier::{firmware_key, Package};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use super::diagnostics::Attempt;
+use super::diagnostics::{Attempt, Trigger};
 use super::firmware_cache::{idle_guard, receipt, Cache, FirmwareLease, Lookup, BUSY};
 use super::firmware_catalog::{Candidate, Feed, Offer};
 use super::link::{Command, LinkEvent};
@@ -64,7 +64,7 @@ fn transfer(
   chunk_bytes: usize,
 ) -> Result<(), String> {
   let size = package.image.len();
-  request(
+  let offset = request(
     commands,
     connection_id,
     1,
@@ -74,6 +74,9 @@ fn transfer(
       (3, Value::Bytes(package.digest.to_vec())),
     ],
   )?;
+  if offset != 0 {
+    return Err("The display reported an unexpected firmware write offset.".into());
+  }
   let mut progress = 0;
   for (index, chunk) in package.image.chunks(chunk_bytes).enumerate() {
     let offset = index * chunk_bytes;
@@ -319,17 +322,19 @@ impl<'a> Request<'a> {
   }
 
   async fn check(&self, offline: bool) -> Result<Option<Offer>, String> {
-    let mut attempt =
-      (!offline).then(|| Attempt::begin(&self.state.status, "check", self.automatic));
+    let mut attempt = (!offline).then(|| {
+      Attempt::begin(
+        &self.state.status,
+        "check",
+        Trigger::discovery(self.automatic),
+      )
+    });
     let cache = self.cancellable(Cache::acquire(&self.root), false).await?;
     self.validate(false)?;
     // A crash between the preference save and the cancellation IPC must not
     // restore an automatic download on a later manual or offline check.
     let prefs = self.persistence.global_preference("updatePreferences")?;
-    if !prefs.is_some_and(|entry| {
-      let v = entry.value;
-      v["choiceMade"] == true && v["autoCheck"] == true && v["autoDownload"] == true
-    }) {
+    if !prefs.is_some_and(|entry| super::firmware_cache::auto_download(&entry.value)) {
       cache.clear_automatic()?;
     }
     let key = receipt(
@@ -504,7 +509,11 @@ pub async fn hardware_display_firmware_stage(
   let cache = request
     .cancellable(Cache::acquire(&request.root), true)
     .await?;
-  let mut attempt = Attempt::begin(&state.status, "verify", request.automatic);
+  let mut attempt = Attempt::begin(
+    &state.status,
+    "verify",
+    Trigger::discovery(request.automatic),
+  );
   request.prepare(&cache, &id, &mut attempt).await?;
   attempt.finish("ready");
   Ok(())
@@ -585,7 +594,7 @@ pub async fn hardware_display_firmware_install(
   let cache = operation
     .cancellable(Cache::for_install(&reservation.display), true)
     .await?;
-  let mut attempt = Attempt::begin(&state.status, "verify", false);
+  let mut attempt = Attempt::begin(&state.status, "verify", Trigger::Install);
   let package = operation.prepare(&cache, &id, &mut attempt).await?;
   operation.current(&cache, &id)?;
   let commands = state

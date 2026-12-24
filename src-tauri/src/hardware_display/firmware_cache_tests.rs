@@ -127,6 +127,30 @@ async fn failed_replacement_keeps_verified_bytes_and_clearing_preserves_manual_d
   assert!(cache.stage(&feed, &wrong, replacement, true).is_err());
   assert!(cache.load(&feed, &wrong).unwrap().is_none());
   assert!(cache.load(&feed, &auto).unwrap().is_some());
+  drop(cache);
+  let root = identity.path();
+  let open = || crate::persistence::WorkspacePersistenceSession::open(root, "default").unwrap();
+  let prefs = |auto| serde_json::json!({"choiceMade":true,"autoCheck":true,"autoDownload":auto});
+  let session = open();
+  let enabled = session
+    .library()
+    .set_global_preference("updatePreferences", 0, &prefs(true))
+    .unwrap();
+  recover_at_startup(&session).unwrap();
+  let cache = Cache::acquire(root).await.unwrap();
+  assert!(cache.load(&feed, &auto).unwrap().is_some());
+  let automatic_file = cache.path(MODELS[0]).unwrap();
+  drop(cache);
+  session
+    .library()
+    .set_global_preference("updatePreferences", enabled.revision, &prefs(false))
+    .unwrap();
+  drop(session);
+  assert!(automatic_file.exists());
+  assert!(!root.join("firmware").join(CLEAR_REQUEST).exists());
+  recover_at_startup(&open()).unwrap();
+  assert!(!automatic_file.exists());
+  let cache = Cache::acquire(root).await.unwrap();
   cache.clear_automatic().unwrap();
   assert!(cache.load(&feed, &auto).unwrap().is_none());
   assert!(cache.load(&feed, &manual).unwrap().is_some());

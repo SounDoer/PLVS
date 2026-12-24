@@ -90,6 +90,12 @@ fn install(
 
 #[test]
 fn wrong_write_offset_stops_transfer_and_cancel_allows_the_same_display_to_reconnect() {
+  for reject_begin in [true, false] {
+    reject_offset_and_reconnect(reject_begin);
+  }
+}
+
+fn reject_offset_and_reconnect(reject_begin: bool) {
   let model = MODELS[0];
   let (mut rig, event) = FirmwareRig::connect(model);
   let (connection, hello) = identity(&event).unwrap();
@@ -124,7 +130,12 @@ fn wrong_write_offset_stops_transfer_and_cancel_allows_the_same_display_to_recon
       request_abort(&commands, connection).unwrap();
     });
     let next = || requests.recv_timeout(RESPONSE_TIMEOUT).unwrap();
-    for (operation, offset) in [(1, 0), (2, chunk - 1), (4, 0)] {
+    let replies = if reject_begin {
+      vec![(1, 1), (4, 0)]
+    } else {
+      vec![(1, 0), (2, chunk - 1), (4, 0)]
+    };
+    for (operation, offset) in replies {
       let frame = rig.operation(next());
       assert_eq!(frame.conn, Some(connection));
       assert_eq!(uint(field(&frame.body, 0)), Some(operation));

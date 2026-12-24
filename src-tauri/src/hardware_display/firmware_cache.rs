@@ -223,6 +223,30 @@ impl Ledger {
   }
 }
 
+pub(super) fn auto_download(value: &serde_json::Value) -> bool {
+  value["choiceMade"] == true && value["autoCheck"] == true && value["autoDownload"] == true
+}
+
+// A crash can interrupt cancellation after a preference save but before any marker
+// is written. Reconcile existing storage even if no display connects on restart.
+pub(crate) fn recover_at_startup(
+  session: &crate::persistence::WorkspacePersistenceSession,
+) -> Result<(), String> {
+  let identity = session.identity_root();
+  if !identity.join("firmware").try_exists().map_err(problem)? {
+    return Ok(());
+  }
+  let prefs = session
+    .library()
+    .read_global_preference("updatePreferences")
+    .map_err(|e| e.to_string())?;
+  if prefs.is_some_and(|entry| auto_download(&entry.value)) {
+    flush_cleanup(&private_directory(identity)?)
+  } else {
+    Cache::request_cleanup(identity)
+  }
+}
+
 impl Cache {
   pub fn request_cleanup(identity: &Path) -> Result<(), String> {
     let root = private_directory(identity)?;

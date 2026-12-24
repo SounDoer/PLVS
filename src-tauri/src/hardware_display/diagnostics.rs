@@ -116,22 +116,39 @@ impl Snapshot {
   }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Trigger {
+  Automatic,
+  Manual,
+  Install,
+}
+
+impl Trigger {
+  pub(super) fn discovery(automatic: bool) -> Self {
+    if automatic {
+      Self::Automatic
+    } else {
+      Self::Manual
+    }
+  }
+}
+
 // Record a bounded stage and outcome on every return path, including cancelled I/O.
 pub(super) struct Attempt {
   status: Arc<LinkStatus>,
   stage: &'static str,
   completed: bool,
-  automatic: bool,
+  trigger: Trigger,
   target: Option<String>,
 }
 
 impl Attempt {
-  pub(super) fn begin(status: &Arc<LinkStatus>, stage: &'static str, automatic: bool) -> Self {
+  pub(super) fn begin(status: &Arc<LinkStatus>, stage: &'static str, trigger: Trigger) -> Self {
     Self {
       status: status.clone(),
       stage,
       completed: false,
-      automatic,
+      trigger,
       target: None,
     }
   }
@@ -147,11 +164,11 @@ impl Attempt {
   fn record(&self, write: impl FnOnce(&mut Snapshot)) {
     if let Ok(mut state) = self.status.current.lock() {
       let snapshot = &mut state.diagnostics;
-      if self.automatic && snapshot.preserve_failure {
+      if self.trigger == Trigger::Automatic && snapshot.preserve_failure {
         return;
       }
       snapshot.target.clone_from(&self.target);
-      snapshot.preserve_failure = !self.automatic && !self.completed;
+      snapshot.preserve_failure = self.trigger == Trigger::Install && !self.completed;
       write(snapshot);
     }
   }
@@ -242,19 +259,19 @@ mod tests {
       60.
     );
     {
-      let mut attempt = Attempt::begin(&status, "verify", false);
+      let mut attempt = Attempt::begin(&status, "verify", Trigger::Install);
       attempt.target(Some("0.4.0"));
     }
     // The failed attempt must survive a reconnect, a cached check, an automatic
     // download of a different target, and a failed background refresh.
     status.current.lock().unwrap().diagnostics.observe(&event);
-    let mut check = Attempt::begin(&status, "check", true);
+    let mut check = Attempt::begin(&status, "check", Trigger::Automatic);
     check.target(Some("0.5.0"));
     check.finish("available");
-    let mut download = Attempt::begin(&status, "verify", true);
+    let mut download = Attempt::begin(&status, "verify", Trigger::Automatic);
     download.target(Some("0.5.0"));
     download.finish("ready");
-    drop(Attempt::begin(&status, "check", true));
+    drop(Attempt::begin(&status, "check", Trigger::Automatic));
     let snapshot = status.current.lock().unwrap().diagnostics.export();
     assert_eq!(snapshot["update"]["failureCode"], "verificationFailed");
     assert_eq!(snapshot["update"]["targetVersion"], "0.4.0");
@@ -278,12 +295,23 @@ mod tests {
     ] {
       assert!(!report.contains(forbidden));
     }
-    let mut retry = Attempt::begin(&status, "verify", false);
+    let mut retry = Attempt::begin(&status, "verify", Trigger::Install);
     retry.target(Some("0.5.0"));
     retry.finish("installed");
     let updated = status.current.lock().unwrap().diagnostics.export();
     assert_eq!(updated["update"]["lastOutcome"], "installed");
     assert_eq!(updated["update"]["targetVersion"], "0.5.0");
     assert!(updated["update"]["failureCode"].is_null());
+
+    drop(Attempt::begin(&status, "check", Trigger::discovery(false)));
+    let failed = status.current.lock().unwrap().diagnostics.export();
+    assert_eq!(failed["update"]["failureCode"], "catalogUnavailable");
+    let mut background = Attempt::begin(&status, "verify", Trigger::discovery(true));
+    background.target(Some("0.6.0"));
+    background.finish("ready");
+    let recovered = status.current.lock().unwrap().diagnostics.export();
+    assert_eq!(recovered["update"]["lastOutcome"], "ready");
+    assert_eq!(recovered["update"]["targetVersion"], "0.6.0");
+    assert!(recovered["update"]["failureCode"].is_null());
   }
 }

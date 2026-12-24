@@ -579,6 +579,9 @@ pub fn run() {
       app.manage(registration);
       app.manage(registry);
       let hydrated = session.hydrate()?;
+      if hardware_display::firmware_cache::recover_at_startup(&session).is_err() {
+        log::warn!("Could not reconcile the PLVS Firmware cache on startup.");
+      }
       app
         .state::<persistence::commands::PersistenceRuntime>()
         .install(session)?;
