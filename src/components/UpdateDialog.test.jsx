@@ -1,5 +1,5 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sliceChangelogSince } from "../lib/changelogAggregate.js";
 import { UpdateDialog } from "./UpdateDialog.jsx";
@@ -23,6 +23,30 @@ describe("UpdateDialog", () => {
   it("renders nothing when closed", () => {
     render(<UpdateDialog {...BASE_PROPS} open={false} />);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("returns keyboard focus to the firmware action when it is still available", async () => {
+    const firmware = {
+      name: 'Guition ESP32-P4 7"',
+      serial: "Unit A",
+      currentVersion: "0.1.0",
+      phase: "idle",
+    };
+    const renderCase = (open) => (
+      <>
+        <button type="button">Review firmware</button>
+        <UpdateDialog {...BASE_PROPS} open={open} firmware={firmware} targetVersion="0.2.0" />
+      </>
+    );
+    const view = render(renderCase(false));
+    const opener = screen.getByRole("button", { name: "Review firmware" });
+    opener.focus();
+    view.rerender(renderCase(true));
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(document.activeElement, { key: "Escape" });
+    expect(BASE_PROPS.onCancel).toHaveBeenCalledOnce();
+    view.rerender(renderCase(false));
+    await waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
   it("shows a neutral heading when the target version is unknown", () => {

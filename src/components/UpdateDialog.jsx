@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   UpdateDetailsContent,
   UpdateDetailsHeader,
@@ -34,6 +35,7 @@ export function UpdateDialog({
   onRestart,
   openExternalUrl,
 }) {
+  const returnFocus = useRef(/** @type {HTMLElement | null} */ (null));
   const busy = installStatus === "installing" || installStatus === "restarting";
   function handleDismiss() {
     if (!busy) onCancel();
@@ -71,6 +73,18 @@ export function UpdateDialog({
         size="lg"
         aria-describedby={undefined}
         overlayProps={{ "data-testid": "update-overlay", onClick: handleDismiss }}
+        onOpenAutoFocus={() => {
+          const opener = document.activeElement;
+          returnFocus.current =
+            firmware && opener instanceof HTMLElement && opener !== document.body ? opener : null;
+        }}
+        onCloseAutoFocus={(event) => {
+          const opener = returnFocus.current;
+          returnFocus.current = null;
+          if (!opener?.isConnected || document.activeElement !== document.body) return;
+          event.preventDefault();
+          opener.focus({ preventScroll: true });
+        }}
         onEscapeKeyDown={(event) => {
           event.preventDefault();
           handleDismiss();
