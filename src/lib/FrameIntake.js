@@ -537,7 +537,15 @@ export class FrameIntake {
   }
 
   _appendReview(
-    { frame, histMaxSamples, visualMaxSamples, defaultSampleRate, metadata, recovered },
+    {
+      frame,
+      histMaxSamples,
+      visualMaxSamples,
+      defaultSampleRate,
+      metadata,
+      recovered,
+      localLabels = undefined,
+    },
     snapshotTail = false
   ) {
     const offset = recovered ? 0 : (frame.historyOffsetMs ?? 0);
@@ -547,8 +555,13 @@ export class FrameIntake {
     const prior = this._currentChannelMetadata;
     const marker = this._pendingFrequencyMarker;
     this._currentChannelMetadata =
-      !recovered && metadata ? metadata : this._recordedLabels(frame, snapshotTail);
-    if (recovered) this._pendingFrequencyMarker = null;
+      !recovered && metadata
+        ? metadata
+        : (localLabels ?? this._recordedLabels(frame, snapshotTail));
+    // A pinned post-attachment tail can win the race with Live delivery.
+    // Its first meter tick owns the pending change just like the Live tick.
+    const suppressMarker = recovered && !snapshotTail;
+    if (suppressMarker) this._pendingFrequencyMarker = null;
     this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
     try {
       this._appendDisplayRows(
@@ -564,7 +577,7 @@ export class FrameIntake {
       this._visualTimestamp.offsetMs = oldVisual;
       this._histTimestamp.offsetMs = oldMeter;
       this._currentChannelMetadata = prior;
-      if (recovered) this._pendingFrequencyMarker = marker;
+      if (suppressMarker) this._pendingFrequencyMarker = marker;
     }
   }
 

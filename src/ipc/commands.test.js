@@ -198,10 +198,21 @@ describe("audio engine command seam", () => {
       const onFrame = vi.fn();
       const release = vi.fn();
       const onReader = vi.fn(() => release);
-      meter = await startAudioCapture({ deviceId: "default", onReader, onFrame });
+      const onLossTotal = vi.fn();
+      const onInterruptionTotal = vi.fn();
+      meter = await startAudioCapture({
+        deviceId: "default",
+        onReader,
+        onFrame,
+        onLossTotal,
+        onInterruptionTotal,
+      });
       send({ seq: 576438 });
       send({ seq: 576440 });
+      boundary = { ...boundary, measurementId: 1, droppedChunks: 3, possibleInterruptions: 2 };
       await stall();
+      expect(onLossTotal).toHaveBeenCalledWith(3);
+      expect(onInterruptionTotal).toHaveBeenCalledWith(2, 1);
       expect(release).toHaveBeenCalledOnce();
       expect(onReader).toHaveBeenLastCalledWith(expect.objectContaining({ readerId: 2 }), true);
       readers[0].onmessage({ liveBoundary: boundary, seq: 576441 });

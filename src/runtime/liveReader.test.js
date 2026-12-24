@@ -1,3 +1,4 @@
+import { createDisplayHoldMemory } from "./displayHoldMemory.js";
 import { expect, it, vi } from "vitest";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
 import { liveDisplayView } from "./liveDisplayView.js";
@@ -37,7 +38,12 @@ function session() {
   const { attach, clients } = native;
   return {
     ...native,
-    async open(options = settings(), readStopped = undefined, desktopInstruments = null) {
+    async open(
+      options = settings(),
+      readStopped = undefined,
+      desktopInstruments = null,
+      holdMemory = null
+    ) {
       const paints = [];
       let now = 0;
       const publish = vi.fn();
@@ -46,6 +52,7 @@ function session() {
         attach,
         settings: options,
         desktopInstruments,
+        holdMemory,
         readStopped,
         publish,
         failed,
@@ -159,6 +166,7 @@ it.each([1, 3])(
     const r = await s.open();
     s.record(observation(1, 100, -2), observation(2), observation(3), observation(4, 800, -3));
     for (let i = 1; i <= count; i++) r.channel.send(i);
+    r.read().intake.setPendingFrequencyMarker({ from: "L/R", to: "C" });
     s.select(selection(1, 800));
     await vi.waitFor(() => expect(r.read().snapshot?.displayAudio?.peakDb).toEqual([-3, -3]));
     expect(r.read().snapshot.snapshotPlaybackMax("peak")).toEqual([-2, -2]);
@@ -172,6 +180,13 @@ it.each([1, 3])(
       frozen: [22, 100, 800],
       keys: [r.channel.requests.spectrum[0].key],
     });
+    expect(
+      r
+        .read()
+        .intake.getSparseFrequencyChannelMarkers()
+        .query(0, 4)
+        .map((m) => m.logicalIndex)
+    ).toEqual([count]);
     expect(r.read().intake.livePeakFrames.length).toBe(count);
     s.select(selection(2));
     expect(r.read().measurementTimeMs).toBe(count * 100);
@@ -656,7 +671,8 @@ it.each([false, true])(
       },
       getElapsedMs: () => 200,
     });
-    const r = await s.open(options, stopped, instruments);
+    const memory = createDisplayHoldMemory();
+    const r = await s.open(options, stopped, instruments, memory);
     desktop.channel.send(1);
     const key = desktop.channel.requests.spectrum[0].key;
     r.channel.send(1, 1, {
@@ -685,8 +701,15 @@ it.each([false, true])(
       expect(checkpoint[1]).toBe(-2);
     }
     expect(r.read().displayAudio.spectrumResultsByKey[key].smoothDb).toEqual([-4]);
-    const late = await s.open(options, stopped, instruments);
+    const late = await s.open(options, stopped, instruments, memory);
     await check(late);
+    if (!followDesktop) {
+      const view = late.paint(3000);
+      expect(view.instruments.peakRuntime.checkpoint("level").slice(0, 2)).toEqual([
+        view.displayAudio.peakDb[0],
+        -2,
+      ]);
+    }
     await Promise.all([desktop.detach(), r.detach(), late.detach()]);
   }
 );

@@ -12,7 +12,7 @@ import { inWindowRange, spectrogramTimeWindow } from "./spectrogramTimeline.js";
 import { STEREO_MAP_MODES, projectStereoHold } from "./stereoMapMath.js";
 import { chartTimestampMs, nearestTimestampIndex } from "../lib/snapshotResolve.js";
 import { rowAt } from "../lib/historyRow.js";
-import { fileHistoryTimeAtFractionMs, filePanelRange } from "./historyMath.js";
+import { fileHistoryTimeAtFractionMs, filePanelRange, firstHistoryRow } from "./historyMath.js";
 import { formatClock } from "../hooks/useSessionTimer.js";
 
 /**
@@ -128,7 +128,7 @@ export function computeHistoryHoverPoint(
     const target = chartTimestampMs(range.startSec * 1000, range.endSec * 1000, xFrac);
     // Limit the search to visible rows. Remote readers may omit all other pages.
     const end = histSourceList.length - effectiveOffsetSamples;
-    const first = Math.max(0, end - visibleSamples);
+    const first = firstHistoryRow(histSourceList, end - 1, visibleSamples, range.startSec * 1000);
     if (target < rowAt(histSourceList, first)?.timestampMs) return null;
     const index = nearestTimestampIndex(
       { length: end - first, timestampAt: (i) => rowAt(histSourceList, first + i)?.timestampMs },

@@ -1,3 +1,4 @@
+import { fileSubscriptions } from "./fileViewInstruments.js";
 import { reconcileLivePanels, resolveDisplayConfig } from "./displayConfig.js";
 import { createLivePanelPeaks } from "../lib/livePanelPeaks.js";
 import { createLiveSpectrumHolds } from "../lib/liveSpectrumHolds.js";
@@ -290,6 +291,11 @@ it("keeps Dock peaks independent even with the same panel ID and measurement", (
   const livePanelPeaks = createLivePanelPeaks(),
     liveSpectrumHolds = createLiveSpectrumHolds();
   const intake = { livePanelPeaks, liveSpectrumHolds };
+  const file = fileSubscriptions(view);
+  expect(file.holds.map((h) => h.panelId)).toEqual(expect.arrayContaining(["dock:a", "a"]));
+  expect(file.peaks.map((h) => h.panelId)).toEqual(
+    expect.arrayContaining(["dock:a", "dock:b", "dock:c"])
+  );
   reconcileLivePanels(intake, view, 1);
   expect(view.requests.spectrum).toHaveLength(1);
   const key = view.requests.spectrum[0].key;

@@ -152,6 +152,7 @@ export async function startAudioCapture({
     install(state) {
       const { boundary } = state;
       if (stopping || boundary.streamId !== streamId) return;
+      const replacing = opened;
       if (!opened) {
         opened = true;
         if (rejoinId != null) {
@@ -163,6 +164,7 @@ export async function startAudioCapture({
         } else if (continueSession && !state.resumed) onSessionRestarted?.();
       }
       acceptBoundary(boundary);
+      if (replacing && boundary.resetVersion >= appliedVersion) reconcileLoss(boundary);
     },
   });
   try {

@@ -346,7 +346,8 @@ export async function openLiveReader({
       }
     }
     if (historyPending) return;
-    if (stopping && !followsInstruments()) intake.peakRuntime.settleBars(audio.peakDb);
+    if ((stopping || (!previous && sharedReadings)) && !followsInstruments())
+      intake.peakRuntime.settleBars(audio.peakDb);
     observe(history.snapshot);
     generation = history.snapshot.stamp.generation;
     if (!scalarCapacity) return;

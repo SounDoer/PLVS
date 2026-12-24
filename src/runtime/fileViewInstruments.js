@@ -1,3 +1,4 @@
+import { dockSubscriptions } from "./displayConfig.js";
 import { livePanelSubscriptions, spectrumHoldSubscriptions } from "../analysis/analysisRequests.js";
 import { polarEnvelopeAt } from "../math/vectorscopePolarMath.js";
 import { fileMarkerCursor } from "./fileMarkerCursor.js";
@@ -30,11 +31,18 @@ const spectrum = summaries((rows, index) => {
 });
 
 // Use the same effective panel namespace as Live. File Decay stays off.
-export function fileSubscriptions({ workspace, derived }) {
-  return {
+export function fileSubscriptions(view) {
+  const { workspace, derived } = view;
+  const subscriptions = {
     peaks: livePanelSubscriptions(workspace, derived, "file").peaks,
     holds: spectrumHoldSubscriptions(workspace, derived.spectrumRequests, "file"),
   };
+  if (view.docked && view.dock.length) {
+    const dock = dockSubscriptions(view, "file");
+    subscriptions.peaks.push(...dock.peaks);
+    subscriptions.holds.push(...dock.holds);
+  }
+  return subscriptions;
 }
 
 export function createFileViewInstruments(intake, { peaks, holds }) {

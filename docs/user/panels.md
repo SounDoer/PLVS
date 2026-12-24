@@ -124,7 +124,8 @@ A new peak restarts the timer, including brief peaks received between screen upd
 Click a Decay line to clear the lines in this panel only. Entering or leaving fullscreen
 preserves this panel’s peaks and any reset made there.
 **Hold** shows each channel's **Sample Peak Max**. Turning the line off leaves the measurement
-and the number selection intact.
+and the number selection intact. When an independent display reconnects after Stop,
+it shows the last current reading alongside the held peak.
 
 The line appears above the bar and fades near a number. Hover over the number to reveal
 the line. A Decay line's tooltip follows its current position. The line uses the Theme foreground.
@@ -499,6 +500,14 @@ its Low, Mid, High, and Neutral colours do not change with the background; Spect
 unaffected.
 
 ## Reading history
+
+After a reader reconnects, interruption and dropped chunk totals include events during the gap.
+Recovered Live readings retain their display channel labels when available. In Snapshot, a frequency
+channel change is marked at the first affected reading.
+
+A Live window can span gaps between Stop and Start. Scroll back to see the earliest retained reading.
+In File mode the final interval can be shorter than a full measurement step. Loudness includes every
+checkpoint inside that time window, including the first one after its left edge.
 
 Every chart can be zoomed, panned, and scrubbed, with a live hover probe. How far back history goes
 is set by **History Length** in [System Settings](system-settings.md). When the latest time and the selection lie beyond the same edge, only the selection arrow appears there. With **Off**, Live charts show up to one minute and new Snapshot selections are unavailable. Switching to or from Off exits Live Snapshot and clears the Live measurement. Switching between time limits keeps an open Snapshot intact.

@@ -254,6 +254,13 @@ export function buildLoudnessYAxisTicks(targetLufs, baseTicks) {
   return out;
 }
 
+// A short final File interval can fit one additional checkpoint inside
+// the time window. Keep the nominal width for scaling and decimation.
+export function firstHistoryRow(rows, end, samples, startMs) {
+  const first = Math.max(0, end - samples + 1);
+  return first > 0 && historyTimestampAt(rows, first - 1) > startMs ? first - 1 : first;
+}
+
 // Preserve the timestamp of each Live point, including the midpoint of a
 // decimation bucket. Use the effective File interval when a media span is available.
 export function historyRowFraction(rows, index, end, samples, liveSampleMs) {
@@ -321,8 +328,14 @@ export function buildHistoryPath(
   const winSamples = Math.max(2, visibleSamples);
   const offSamples = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
   const newestVisible = total - 1 - offSamples;
-  const oldestVisible = newestVisible - winSamples + 1;
-  const start = Math.max(0, oldestVisible);
+  const start = firstHistoryRow(
+    histSourceList,
+    newestVisible,
+    winSamples,
+    liveSampleMs
+      ? historyTimestampAt(histSourceList, newestVisible) - winSamples * liveSampleMs
+      : Infinity
+  );
   const end = Math.min(total - 1, newestVisible);
   if (end < start) return "";
   const count = end - start + 1;
@@ -491,8 +504,14 @@ export function buildLoudnessHistoryPathsFromIndex(
   const winSamples = Math.max(2, visibleSamples);
   const offSamples = Math.max(0, Math.min(Math.max(0, total - 1), effectiveOffsetSamples));
   const newestVisible = total - 1 - offSamples;
-  const oldestVisible = newestVisible - winSamples + 1;
-  const start = Math.max(0, oldestVisible);
+  const start = firstHistoryRow(
+    histSourceList,
+    newestVisible,
+    winSamples,
+    liveSampleMs
+      ? historyTimestampAt(histSourceList, newestVisible) - winSamples * liveSampleMs
+      : Infinity
+  );
   const end = Math.min(total - 1, newestVisible);
   if (end < start) return empty;
   const count = end - start + 1;
@@ -635,6 +654,27 @@ export function panelHistoryWindow(
     HIST_SAMPLE_SEC,
     historyMaxWindowSec
   );
+  // Resume gaps can put the first retained row outside the nominal first
+  // window. Find the last end row that still includes it, without scanning.
+  if (!file && !blocks && totalSamples > 1) {
+    const first = historyTimestampAt(history, 0);
+    const limit = first + viewport.visibleSamples * sampleMs;
+    let hi = Math.min(totalSamples, viewport.visibleSamples);
+    if (historyTimestampAt(history, hi - 1) >= limit) {
+      let lo = 0;
+      while (lo + 1 < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (historyTimestampAt(history, mid) < limit) lo = mid;
+        else hi = mid;
+      }
+      viewport.maxOffsetSamples = totalSamples - 1 - lo;
+      viewport.effectiveOffsetSamples = Math.min(
+        viewport.maxOffsetSamples,
+        Math.max(0, Math.round(time.offsetSec / HIST_SAMPLE_SEC))
+      );
+      viewport.effectiveOffsetSec = viewport.effectiveOffsetSamples * HIST_SAMPLE_SEC;
+    }
+  }
   const { visibleSamples, effectiveOffsetSamples } = viewport;
   const waveformTime = waveformBlockViewport(
     blocks,

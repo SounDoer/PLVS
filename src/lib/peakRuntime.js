@@ -146,7 +146,8 @@ export function createPeakRuntime(clock = () => performance.now()) {
     settleBars(values) {
       if (!values?.length) return;
       for (const panel of panels.values()) {
-        if (panel.input?.length !== values.length) continue;
+        // A restored Hold has channel peaks but no live input yet.
+        if ((panel.input ?? panel.samplePeaks)?.length !== values.length) continue;
         panel.envelope.settleBars(values);
         panel.input = values;
       }

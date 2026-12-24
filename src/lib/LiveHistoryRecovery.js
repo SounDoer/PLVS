@@ -9,6 +9,7 @@ const PUBLICATION_DELAYS_MS = [8, 16, 32, 64, 128];
 export class LiveHistoryRecovery {
   constructor(read, append, onRecovered = null) {
     this.onRecovered = onRecovered;
+    this.displacedLabels = new Map();
     this.joining = false;
     this.read = read;
     this.lastMeterSequence = 0;
@@ -16,6 +17,9 @@ export class LiveHistoryRecovery {
     this.append = (item, sequence = item.frame.historySequence) => {
       // Rows already stored at attachment predate this display's selection,
       // even when a Snapshot starts partway through replaying those pages.
+      const labels = this.displacedLabels.get(sequence);
+      if (labels && item.recovered) item.localLabels = labels;
+      this.displacedLabels.delete(sequence);
       append(item, this.onAppend != null && sequence > this.attachedThrough);
       if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
       this.onAppend?.(sequence);
@@ -28,6 +32,7 @@ export class LiveHistoryRecovery {
   }
 
   reset() {
+    this.displacedLabels.clear();
     this.onAppend?.(null);
     this.lastMeterSequence = 0;
     this.attachedThrough = 0;
@@ -193,6 +198,7 @@ export class LiveHistoryRecovery {
     this.pending = null;
     this.joining = false;
     for (const item of pending) this.commit(item);
+    this.displacedLabels.clear();
   }
 
   commit(item) {
@@ -212,8 +218,15 @@ export class LiveHistoryRecovery {
     if (this.pending?.length >= MAX_PENDING) {
       // A joining reader may have hours of prefix to load. Keep only the
       // newest provisional rows and page through the rest from the archive.
-      if (this.joining) this.pending.shift();
-      else this.flush();
+      if (this.joining) {
+        const displaced = this.pending.shift();
+        // Retain only local meter labels, bounded by the scalar ring.
+        if (displaced.metadata && displaced.frame.loudnessHistTick && histMaxSamples > 0) {
+          this.displacedLabels.set(displaced.frame.historySequence, displaced.metadata);
+          while (this.displacedLabels.size > histMaxSamples)
+            this.displacedLabels.delete(this.displacedLabels.keys().next().value);
+        }
+      } else this.flush();
     }
     if (this.pending) {
       this.pending.push(item);

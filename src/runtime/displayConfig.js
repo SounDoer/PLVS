@@ -27,7 +27,7 @@ export function liveChannelTopology(input, channelLabelOverrides = {}) {
 
 // A native request can serve multiple panels. Derive subscriptions before
 // deduplication so a shared key never removes a Dock panel's own Hold.
-function dockSubscriptions(live) {
+export function dockSubscriptions(live, sourceMode = "live") {
   const panelsById = {};
   const panelControlsById = {};
   for (const panel of live.dock) {
@@ -51,8 +51,8 @@ function dockSubscriptions(live) {
   };
   const requests = deriveAnalysisRequests(state);
   return {
-    ...livePanelSubscriptions(state, requests),
-    holds: spectrumHoldSubscriptions(state, requests.spectrumRequests),
+    ...livePanelSubscriptions(state, requests, sourceMode),
+    holds: spectrumHoldSubscriptions(state, requests.spectrumRequests, sourceMode),
   };
 }
 

@@ -6,9 +6,23 @@ import {
   deviceHistoryWindow,
   fileDeviceTimeViewport,
   liveDeviceTimeViewport,
+  liveTimeChanged,
 } from "./deviceHistoryWindow.js";
 
 describe("positioned time ticks", () => {
+  it("refreshes scrolled USB labels when the same offset crosses a resume gap", () => {
+    const view = (gap) =>
+      liveDeviceTimeViewport(
+        "loudness",
+        {},
+        { windowSec: 5, offsetSec: 1 },
+        Array.from({ length: 80 }, (_, i) => ({ timestampMs: i * 100 + (i >= 75 ? gap : 0) })),
+        null,
+        60
+      );
+    expect(liveTimeChanged(view(0), view(0))).toBe(false);
+    expect(liveTimeChanged(view(0), view(800))).toBe(true);
+  });
   const display = displayFromHello({ positionedTimeTicks: true });
   const size = { width: 434, height: 420 };
   it.each(["loudness", "spectrogram", "waveform"])("uses the plot clock for %s", (moduleId) => {

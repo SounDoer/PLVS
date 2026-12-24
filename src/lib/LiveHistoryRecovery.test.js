@@ -96,19 +96,36 @@ it("catches up a replacement reader across a slow page and more than twelve new 
     through,
     rows: Array.from({ length: through - after }, (_, i) => {
       const sequence = after + i + 1;
-      return { sequence, frame: { timestampMs: 1000 + sequence * 40, peakDb: [-1] } };
+      return {
+        sequence,
+        frame: {
+          timestampMs: 1000 + sequence * 40,
+          loudnessHistTick: { timestampMs: 1000 + sequence * 40 },
+          peakDb: [-1],
+        },
+      };
     }),
   });
   readGap.mockImplementationOnce(() => gate.promise);
   readGap.mockImplementation(async ({ after, before }) => page(after, before - 1));
   intake.joinHistory(7, 20, 48000, 600, 1500, { replacing: true });
   expect(readGap).toHaveBeenCalledWith({ generation: 7, after: 1, before: 21, keys: [] });
-  for (let i = 21; i <= 40; i++) push(i);
+  for (let i = 21; i <= 40; i++) {
+    intake.setCurrentChannelMetadata({
+      frequencyLabel: "left" + i,
+      vectorscopePairLabel: "pair" + i,
+    });
+    push(i);
+  }
   gate.resolve(page(1, 20));
   await vi.waitFor(() => expect(intake.snapshotPlaybackHistory().length).toBe(40));
   const history = intake.snapshotPlaybackHistory();
   for (let i = 0; i < 40; i++) expect(history.timestampAt(i)).toBe(1040 + i * 40);
   expect(intake.livePeakFrames.length).toBe(21);
+  expect(intake.getChannelMetadataSnap().toArray()[20]).toMatchObject({
+    frequencyLabel: "left21",
+    vectorscopePairLabel: "pair21",
+  });
 });
 
 it("discards a late page on Clear or History Off", async () => {

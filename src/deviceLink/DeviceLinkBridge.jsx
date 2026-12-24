@@ -99,6 +99,7 @@ import {
   deviceSelectionPositions,
   fileDeviceTimeViewport,
   liveDeviceTimeViewport,
+  liveTimeChanged,
 } from "./deviceHistoryWindow.js";
 import { renderDeviceFileName } from "./fileNameImage.js";
 
@@ -1365,7 +1366,7 @@ export function DeviceLinkBridge({ presets = undefined } = {}) {
       for (const [panelId, { moduleId, time, requested }] of configuredTimes.current) {
         if (!(requested?.offsetSec > 0) || time.fileWindow) continue;
         const effective = deviceTimeViewport(latest.current, panelId, moduleId);
-        if (effective.offsetSec !== time.offsetSec) {
+        if (liveTimeChanged(time, effective)) {
           sendConfig();
           break;
         }

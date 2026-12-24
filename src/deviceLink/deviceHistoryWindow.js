@@ -82,6 +82,12 @@ export function liveDeviceTimeViewport(
   };
 }
 
+// Live clocks are linear. Equal row offsets can span different time
+// intervals after a pause, changing the labels sent in Config.
+export function liveTimeChanged(previous, next) {
+  return previous.offsetSec !== next.offsetSec || previous.clock?.(1) !== next.clock?.(1);
+}
+
 /** Resolve the File window once for the Config and the row producers. */
 export function fileDeviceTimeViewport(
   moduleId,

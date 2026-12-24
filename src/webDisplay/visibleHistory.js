@@ -40,11 +40,11 @@ export function visibleHistory(state, history, panels) {
     );
     const { visibleSamples: width, effectiveOffsetSamples: offset } = viewport;
     const last = length - 1 - offset;
-    // The partial final interval can expose part of one more Waveform row.
+    // A short final interval may expose an extra Loudness or Waveform row.
     const media = blocks?.length ? null : fileTimeRange;
     const first = Math.max(0, last - width + 1);
     const includePrevious =
-      moduleId === "waveform" &&
+      (moduleId === "waveform" || moduleId === "loudness") &&
       media &&
       first > 0 &&
       historyTimestampAt(rows, first - 1) > media.startSec * 1000;

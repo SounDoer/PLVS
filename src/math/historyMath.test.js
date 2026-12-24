@@ -1,8 +1,10 @@
+import { computeHistoryHoverPoint } from "./hoverMath.js";
 import { adaptiveTimeTicks } from "./historyMath.js";
 import { describe, it, expect, vi } from "vitest";
 import {
   getHistoryViewport,
   panelHistoryWindow,
+  liveHistoryAxis,
   buildHistoryPath,
   buildHistoryPathFromIndex,
   buildLoudnessHistoryPathsFromIndex,
@@ -484,10 +486,28 @@ it("places irregular file times by timestamp", () => {
   expect(ticks.find((t) => t.label === "50s").frac).toBeCloseTo(Math.sqrt(0.5));
 });
 
+it("can scroll back to the first retained Live tick across resume gaps", () => {
+  const rows = Array.from({ length: 61 }, (_, i) => ({
+    timestampMs: 100 + i * 100 + (i >= 20 ? 600 : 0),
+  }));
+  for (const id of ["loudness", "spectrogram"]) {
+    const { viewport } = panelHistoryWindow(id, rows, null, { windowSec: 5, offsetSec: 60 }, false);
+    const axis = liveHistoryAxis(rows, null, viewport, 0.1);
+    expect(axis.startMs).toBeLessThan(rows[0].timestampMs);
+    expect(axis.endMs - axis.startMs).toBe(5000);
+  }
+});
+
 it("keeps a partial File interval and ignores unrelated Waveform blocks on scalar panels", () => {
   const rows = Array.from({ length: 61 }, (_, i) => ({
     timestampMs: i === 60 ? 6043 : (i + 1) * 100,
   }));
+  const points = rows.map((row) => ({ ...row, m: -20, st: -22 }));
+  const path = buildHistoryPath(points, "m", 50, 0, (v) => v, 5000, 5000, 100);
+  expect(Number(path.split(" ")[1])).toBeCloseTo(57);
+  expect(
+    computeHistoryHoverPoint(57 / 5000, points, 0, 50, 0.1, {}, ["momentary"], true)
+  ).not.toBeNull();
   for (const id of ["loudness", "spectrogram"]) {
     const window = panelHistoryWindow(
       id,
