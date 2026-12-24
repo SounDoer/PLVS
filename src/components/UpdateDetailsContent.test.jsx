@@ -49,7 +49,16 @@ describe("shared update details", () => {
     const view = render(<UpdateDetailsContent {...callbacks} />);
     expect(screen.getByText(/Guition ESP32-P4 7" · Unit A/)).toBeTruthy();
     expect(screen.getByText(/PLVS Firmware 0.1.0 → 0.1.1/)).toBeTruthy();
-    expect(updateDetailsChoices(callbacks)).toMatchObject({ none: expect.any(String) });
+    expect(
+      updateDetailsChoices({
+        ...callbacks,
+        firmware,
+        installStatus: "idle",
+        installationSupported: true,
+        downloading: false,
+        manualDownloadUrl: null,
+      })
+    ).toMatchObject({ none: expect.any(String) });
     fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
     expect(callbacks.onConfirm).toHaveBeenCalledTimes(1);
     view.rerender(

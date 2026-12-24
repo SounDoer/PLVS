@@ -85,26 +85,29 @@ export function createFirmwareController(api) {
       publish({ offer: { ...offer, ready: true }, phase: "idle", progress: null });
     } catch (error) {
       if (token !== generation) return;
-      // The native cache has rechecked both signed catalogs and the staged bytes.
-      // A visible confirmation must never silently switch to another target.
-      let saved;
-      if (!state.details) {
-        publish({ phase: "checking", progress: null });
-        try {
-          saved = await api.cachedDisplayFirmware(connection(device));
-        } catch {
-          // Preserve the original transfer failure.
-        }
-      }
-      if (token !== generation) return;
-      const restore =
-        !state.details && saved?.ready && saved.status === "available" && valid(saved, device);
-      publish({
-        offer: restore ? saved : offer,
-        phase: "idle",
-        error: String(error),
-        progress: null,
-      });
+      publish({ phase: "idle", error: String(error), progress: null });
+      if (!state.details) void refreshLocal();
+    }
+  }
+
+  // A cached lookup changes the native authorization. Reserve the entire transition,
+  // including cleanup, and never change the target under an open confirmation.
+  async function refreshLocal(cleared = null) {
+    const { device, offer } = state;
+    const token = ++generation;
+    const fallback = cleared ? null : offer;
+    publish({ phase: "checking", details: false, progress: null, offer: fallback });
+    try {
+      if (cleared) await cleared;
+      if (generation !== token) return;
+      const current = await api.cachedDisplayFirmware(connection(device));
+      if (generation === token)
+        publish({
+          phase: "idle",
+          offer: current && valid(current, device) ? current : fallback,
+        });
+    } catch (error) {
+      if (generation === token) publish({ phase: "idle", error: state.error ?? String(error) });
     }
   }
 
@@ -194,27 +197,8 @@ export function createFirmwareController(api) {
       }
       const { device, offer } = state;
       const cleared = cancel(true);
-      const token = generation;
-      // Cleanup can revoke a retained package. Re-resolve against the signed local
-      // catalog before showing another action. Never perform a network check here.
-      const refresh = device && offer?.id;
-      publish({
-        phase: refresh ? "checking" : "idle",
-        progress: null,
-        details: false,
-        offer: null,
-      });
-      if (refresh)
-        void cleared.then(async () => {
-          if (generation !== token) return;
-          try {
-            const current = await api.cachedDisplayFirmware(connection(device));
-            if (generation === token)
-              publish({ phase: "idle", offer: valid(current, device) ? current : null });
-          } catch (error) {
-            if (generation === token) publish({ phase: "idle", error: String(error) });
-          }
-        });
+      if (device && offer?.id) void refreshLocal(cleared);
+      else publish({ phase: "idle", progress: null, details: false });
       return;
     }
     if (!old.autoCheck && preferences.autoCheck) void check(true);
@@ -250,6 +234,14 @@ export function createFirmwareController(api) {
     }
     if (state.phase === "failed")
       publish({ details: false, offer: null, phase: "idle", error: null });
+    else if (
+      state.error &&
+      state.phase === "idle" &&
+      state.device &&
+      state.offer?.id &&
+      !state.offer.ready
+    )
+      void refreshLocal();
     else publish({ details: false });
   }
 

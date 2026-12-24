@@ -173,6 +173,40 @@ describe("driving Workbench firmware updates", () => {
     expect(c.read().offer).toEqual(offer);
     expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
   });
+  it.each(["requiresPlvs", "noRelease", "upToDate"])(
+    "retains %s after switching off automatic checks",
+    async (status) => {
+      const { api, controller: c } = setup();
+      const result = { status, minimumPlvs: "0.31.0" };
+      api.checkDisplayFirmware.mockResolvedValueOnce(result);
+      c.configure(auto, true);
+      c.connect(device);
+      await settle();
+      c.configure({ ...auto, autoCheck: false }, true);
+      await settle();
+      expect(c.read().offer).toEqual(result);
+      expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
+    }
+  );
+  it("restores the saved offer only after the failed replacement dialog closes", async () => {
+    const { api, controller: c } = setup();
+    const pending = deferred();
+    const saved = { ...offer, id: "saved", version: "0.1.1", ready: true };
+    api.cachedDisplayFirmware.mockResolvedValue(saved);
+    api.stageDisplayFirmware.mockImplementationOnce(() => pending.promise);
+    c.configure(auto, true);
+    c.connect(device);
+    await settle();
+    expect(c.request(details)).toBe(true);
+    pending.reject(new Error("offline"));
+    await settle();
+    expect(c.read().offer).toEqual(offer);
+    c.dismiss();
+    expect(c.request(details)).toBe(false);
+    await settle();
+    expect(c.read().offer).toEqual(saved);
+    expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
+  });
   it("never redirects a confirmed install on disconnect or cancels it when preferences change", async () => {
     const { api, controller: c } = setup();
     const pending = deferred();
