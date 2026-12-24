@@ -132,6 +132,7 @@
     "desktop:verify-check-dmg": "bash scripts/verify-macos-dmg.sh stable routine",
     "licenses:candidate": "node scripts/generate-component-notices.mjs --candidate",
     "licenses:sources": "node scripts/generate-native-notices.mjs --sources",
+    "icons:generate": "node scripts/generate-brand-icons.mjs",
     "presskit": "node scripts/marketing/build-presskit.mjs"
   },
   "simple-git-hooks": {
