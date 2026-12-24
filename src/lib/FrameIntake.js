@@ -189,6 +189,11 @@ export class FrameIntake {
                 if (!this._historyOff && !this._lastSkipped) this._displayOnly = null;
               }
               onRecovered?.();
+            },
+            () => {
+              const marker = this._pendingFrequencyMarker;
+              this._pendingFrequencyMarker = null;
+              return marker;
             }
           )
         : null;
@@ -544,7 +549,7 @@ export class FrameIntake {
       defaultSampleRate,
       metadata,
       recovered,
-      localLabels = undefined,
+      localTick = undefined,
     },
     snapshotTail = false
   ) {
@@ -557,11 +562,11 @@ export class FrameIntake {
     this._currentChannelMetadata =
       !recovered && metadata
         ? metadata
-        : (localLabels ?? this._recordedLabels(frame, snapshotTail));
+        : (localTick?.metadata ?? this._recordedLabels(frame, snapshotTail));
     // A pinned post-attachment tail can win the race with Live delivery.
     // Its first meter tick owns the pending change just like the Live tick.
-    const suppressMarker = recovered && !snapshotTail;
-    if (suppressMarker) this._pendingFrequencyMarker = null;
+    const scopedMarker = localTick || (recovered && !snapshotTail);
+    if (scopedMarker) this._pendingFrequencyMarker = localTick?.marker ?? null;
     this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
     try {
       this._appendDisplayRows(
@@ -577,7 +582,7 @@ export class FrameIntake {
       this._visualTimestamp.offsetMs = oldVisual;
       this._histTimestamp.offsetMs = oldMeter;
       this._currentChannelMetadata = prior;
-      if (suppressMarker) this._pendingFrequencyMarker = marker;
+      if (scopedMarker) this._pendingFrequencyMarker = marker;
     }
   }
 

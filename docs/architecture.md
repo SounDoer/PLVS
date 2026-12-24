@@ -274,7 +274,8 @@ same prepared desktop view, so they reuse its reader, instrument trackers and Sn
 without registering new analysis demand. The browser never boots the desktop app or a
 persistence backend. The host projects open tabs and resolved presentation inputs in
 `webDisplay/projectView.js`. Each time axis grants its visible range, including inactive
-tabs. Disjoint ranges do not grant intervening rows. Workbench totals and panel Hold
+tabs. Disjoint ranges do not grant intervening rows. The host sends the Live scroll
+bound by window width so the browser need not search timestamps outside those ranges. Workbench totals and panel Hold
 remain authoritative even when their contributing readings precede those ranges.
 
 `webDisplay/publisher.js` coalesces pending React publications and sends current readings
@@ -770,6 +771,9 @@ asynchronous history reads hold delivery credit.
   pair selection for observations after attachment while the Snapshot waits,
   including when Stop supplies the missing row first. Rows already stored at
   attachment keep their recorded labels throughout a multi-page replay.
+  During catch-up each reader binds local channel labels and changes to pending meter
+  sequences, bounded by scalar retention. Archive replay and queued delivery consume
+  the same entry even if another registration overlaps the pending interval.
   A delayed Live tick still updates Polar Level
   with its own samples, excluding future rows already in the index. Both paths
   require the last stored sequence, since writer progress can include losses.

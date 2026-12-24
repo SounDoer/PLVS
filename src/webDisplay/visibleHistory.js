@@ -20,6 +20,7 @@ export function visibleHistory(state, history, panels) {
   const base = historyStartSequence(rows);
   const file = history.sourceMode === "file";
   const times = new Map();
+  const scrollBounds = new Map();
   const remember = (i) => {
     if (i >= 0 && i < length) times.set(i, historyTimestampAt(rows, i));
   };
@@ -39,6 +40,7 @@ export function visibleHistory(state, history, panels) {
       history.historyMaxWindowSec
     );
     const { visibleSamples: width, effectiveOffsetSamples: offset } = viewport;
+    if (!file && !blocks) scrollBounds.set(width, viewport.maxOffsetSamples);
     const last = length - 1 - offset;
     // A short final interval may expose an extra Loudness or Waveform row.
     const media = blocks?.length ? null : fileTimeRange;
@@ -150,6 +152,7 @@ export function visibleHistory(state, history, panels) {
       base,
       length,
       times: [...times],
+      scrollBounds: [...scrollBounds],
       blocks: tracks.some((t) => t.kind === "blocks")
         ? fields(history.waveformBlocks, "length firstMs latestMs channels")
         : null,

@@ -503,9 +503,10 @@ unaffected.
 
 After a reader reconnects, interruption and dropped chunk totals include events during the gap.
 Recovered Live readings retain their display channel labels when available. In Snapshot, a frequency
-channel change is marked at the first affected reading.
+channel change is marked at the first affected reading, even when a display is catching up.
 
 A Live window can span gaps between Stop and Start. Scroll back to see the earliest retained reading.
+Web Display follows the same scroll limits as the desktop, including across pauses.
 In File mode the final interval can be shorter than a full measurement step. Loudness includes every
 checkpoint inside that time window, including the first one after its left edge.
 

@@ -6,6 +6,7 @@ import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
 import { expect, it, vi, afterEach } from "vitest";
 import { displayLayout } from "../workspace/displayLayout.js";
 import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
+import { panelHistoryWindow } from "../math/historyMath.js";
 import { projectConfig, projectView } from "./projectView.js";
 import { historyPage } from "./visibleHistory.js";
 import { createViewReceiver } from "./receiveView.js";
@@ -71,6 +72,19 @@ function publish({ data, setup }, cursor, generation = 1) {
   expect(text).not.toContain("private");
   return { ...page, wire: decodePacket(text) };
 }
+it("preserves the earliest Live viewport across a gap without sending hidden rows", () => {
+  const f = fixture();
+  f.state.panelControlsById.tab0.historyOffsetSec = 99;
+  f.setup = projectConfig(f.state, f.data, {});
+  for (const row of f.rows.slice(10)) row.timestampMs += 20000;
+  const list = createViewReceiver()(publish(f).wire).historyData.histSourceList;
+  const windowFor = (rows) =>
+    panelHistoryWindow("loudness", rows, null, { windowSec: 10, offsetSec: 99 }, false).viewport;
+  expect(list.timestampAt(99)).toBeUndefined();
+  expect(windowFor(list).effectiveOffsetSamples).toBe(990);
+  expect(windowFor(list)).toEqual(windowFor(f.rows));
+});
+
 it("sends disjoint visible intervals, no intervening or unrelated data, and only new rows on rollover", () => {
   const f = fixture(["loudness", "loudness"]);
   const receive = createViewReceiver();

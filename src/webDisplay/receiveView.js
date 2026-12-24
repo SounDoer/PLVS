@@ -34,7 +34,7 @@ function slab(length, rowAt, version) {
   return { length, version, rowAt, timestampAt: (i) => rowAt(i)?.timestampMs };
 }
 
-function chartInputs({ length, base, times, blocks }, tracks, version) {
+function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, version) {
   const clocks = new Map(times);
   const scalar = [],
     wave = new Map(),
@@ -85,6 +85,7 @@ function chartInputs({ length, base, times, blocks }, tracks, version) {
   const histSourceList = {
     length,
     retainedStartSequence: base,
+    scrollBounds: new Map(scrollBounds),
     rowAt(i) {
       if (i < 0 || i >= length) return;
       const row = { timestampMs: clocks.get(i) };

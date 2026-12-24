@@ -631,6 +631,19 @@ export function adaptiveTimeTicks(clock, extent, vertical, fontPx, reverse = fal
   return ticks.map((tick, key) => ({ ...tick, key }));
 }
 
+function liveScrollBound(history, totalSamples, width, sampleMs) {
+  const limit = historyTimestampAt(history, 0) + width * sampleMs;
+  let hi = Math.min(totalSamples, width);
+  if (!(historyTimestampAt(history, hi - 1) >= limit)) return 0;
+  let lo = 0;
+  while (lo + 1 < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    if (historyTimestampAt(history, mid) < limit) lo = mid;
+    else hi = mid;
+  }
+  return totalSamples - 1 - lo;
+}
+
 // Resolve one panel against the selected source. Only Waveform may extend
 // beyond scalar history. A File owns its duration even in a short viewport.
 export function panelHistoryWindow(
@@ -657,17 +670,12 @@ export function panelHistoryWindow(
   // Resume gaps can put the first retained row outside the nominal first
   // window. Find the last end row that still includes it, without scanning.
   if (!file && !blocks && totalSamples > 1) {
-    const first = historyTimestampAt(history, 0);
-    const limit = first + viewport.visibleSamples * sampleMs;
-    let hi = Math.min(totalSamples, viewport.visibleSamples);
-    if (historyTimestampAt(history, hi - 1) >= limit) {
-      let lo = 0;
-      while (lo + 1 < hi) {
-        const mid = Math.floor((lo + hi) / 2);
-        if (historyTimestampAt(history, mid) < limit) lo = mid;
-        else hi = mid;
-      }
-      viewport.maxOffsetSamples = totalSamples - 1 - lo;
+    // Sparse web histories share the host's bound for each window width.
+    const bound =
+      history.scrollBounds?.get(viewport.visibleSamples) ??
+      liveScrollBound(history, totalSamples, viewport.visibleSamples, sampleMs);
+    if (bound > viewport.maxOffsetSamples) {
+      viewport.maxOffsetSamples = bound;
       viewport.effectiveOffsetSamples = Math.min(
         viewport.maxOffsetSamples,
         Math.max(0, Math.round(time.offsetSec / HIST_SAMPLE_SEC))
