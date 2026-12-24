@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
-import { UpdateDetailsContent } from "./UpdateDetailsContent.jsx";
+import { UpdateDetailsContent, updateDetailsChoices } from "./UpdateDetailsContent.jsx";
 
 function props(overrides = {}) {
   return {
@@ -36,6 +36,43 @@ describe("shared update details", () => {
     expect(callbacks.onConfirm).toHaveBeenCalledTimes(1);
     expect(callbacks.onCancel).not.toHaveBeenCalled();
     expect(screen.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(false);
+  });
+
+  it("requires local confirmation for the named display and cannot retry a detached install", () => {
+    const firmware = {
+      name: 'Guition ESP32-P4 7"',
+      serial: "Unit A",
+      currentVersion: "0.1.0",
+      phase: "idle",
+    };
+    const callbacks = props({ firmware, targetVersion: "0.1.1", ready: true });
+    const view = render(<UpdateDetailsContent {...callbacks} />);
+    expect(screen.getByText(/Guition ESP32-P4 7" · Unit A/)).toBeTruthy();
+    expect(screen.getByText(/PLVS Firmware 0.1.0 → 0.1.1/)).toBeTruthy();
+    expect(updateDetailsChoices(callbacks)).toMatchObject({ none: expect.any(String) });
+    fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
+    expect(callbacks.onConfirm).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <UpdateDetailsContent
+        {...callbacks}
+        firmware={{ ...firmware, phase: "install" }}
+        installStatus="installing"
+      />
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Installing…" }));
+    expect(callbacks.onConfirm).toHaveBeenCalledTimes(1);
+    view.rerender(
+      <UpdateDetailsContent
+        {...callbacks}
+        firmware={{ ...firmware, detached: true }}
+        installStatus="install-error"
+        error="Display disconnected"
+      />
+    );
+    expect(screen.queryByRole("button", { name: "Install Firmware" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(callbacks.onCancel).toHaveBeenCalledTimes(1);
+    expect(callbacks.onRestart).not.toHaveBeenCalled();
   });
 
   it("shows background download progress without treating it as an error", () => {

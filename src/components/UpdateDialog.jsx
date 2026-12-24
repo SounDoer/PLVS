@@ -7,6 +7,9 @@ import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 
 const DETAILS_FIXTURES = {
+  firmware: {
+    none: "Firmware confirmation depends on a verified package and a connected display.",
+  },
   event: "update.available",
   tutorial: "tutorial.update-available",
 };
@@ -39,23 +42,21 @@ export function UpdateDialog({
   useUiSurface({
     active: open,
     lifetimeKey: targetId,
-    choices: firmware
-      ? []
-      : updateDetailsChoices({
-          installStatus,
-          downloading,
-          installationSupported,
-          manualDownloadUrl,
-          onConfirm,
-          onCancel: handleDismiss,
-          onRestart,
-          openExternalUrl,
-        }),
+    choices: updateDetailsChoices({
+      firmware,
+      installStatus,
+      downloading,
+      installationSupported,
+      manualDownloadUrl,
+      onConfirm,
+      onCancel: handleDismiss,
+      onRestart,
+      openExternalUrl,
+    }),
     kind: "update",
     origin: "event",
-    developmentFixture: firmware
-      ? undefined
-      : DETAILS_FIXTURES[tutorialPreview ? "tutorial" : "event"],
+    developmentFixture:
+      DETAILS_FIXTURES[firmware ? "firmware" : tutorialPreview ? "tutorial" : "event"],
     blocking: false,
     busy,
     dismissible: !busy,

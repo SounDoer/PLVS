@@ -23,6 +23,13 @@ import {
 } from "../agentControl/EditorDraftContext.jsx";
 import { INTERFACE_SIZE_OPTIONS } from "../preferences/interfaceSize.js";
 
+const DETAILS_FIXTURES = {
+  firmware: {
+    none: "Firmware confirmation depends on a verified package and a connected display.",
+  },
+  event: "update.available",
+};
+
 const DEFAULT_SETUP_DRAFT = Object.freeze({ autoCheck: true, autoDownload: false });
 
 export function UpdateSurfaces({ currentVersion }) {
@@ -215,18 +222,16 @@ export function UpdateSurfaces({ currentVersion }) {
   });
   useUiSurface({
     active: docked && Boolean(showFirmware || updates.details),
-    choices: showFirmware
-      ? []
-      : updateDetailsChoices({
-          ...payload,
-          onConfirm: () => updates.confirmInstall(payload.targetId),
-          onRestart: () => updates.confirmInstall(payload.targetId),
-          onCancel: updates.dismissDetails,
-          openExternalUrl,
-        }),
+    choices: updateDetailsChoices({
+      ...payload,
+      onConfirm: () => updates.confirmInstall(payload.targetId),
+      onRestart: () => updates.confirmInstall(payload.targetId),
+      onCancel: updates.dismissDetails,
+      openExternalUrl,
+    }),
     kind: "update",
     origin: "event",
-    developmentFixture: showFirmware ? undefined : "update.available",
+    developmentFixture: DETAILS_FIXTURES[showFirmware ? "firmware" : "event"],
     lifetimeKey: payload.targetId,
     blocking: false,
     busy: payload.busy,

@@ -44,6 +44,7 @@ export function UpdateDetailsHeader({
 
 /** Shared content for the normal dialog and the Dock accessory; owns no update or window state. */
 export function updateDetailsChoices({
+  firmware = null,
   installStatus,
   downloading,
   installationSupported,
@@ -53,6 +54,8 @@ export function updateDetailsChoices({
   onRestart,
   openExternalUrl,
 }) {
+  if (firmware)
+    return { none: "Firmware installation needs direct confirmation for the connected display." };
   return [
     { id: "cancel", label: "Cancel", run: onCancel },
     {
