@@ -173,3 +173,205 @@ async fn checks_expire_after_twelve_hours_and_workbench_writers_serialize() {
   drop(cache);
   assert!(Cache::acquire(identity.path()).await.is_ok());
 }
+
+// Signed with disposable Tauri test keys. The fixture contains only public material.
+fn replacement() -> (Value, Feed) {
+  let data: Value = serde_json::from_str(include_str!("firmware_cache_fixture.json")).unwrap();
+  let key = firmware_key(data["publicKey"].as_str().unwrap()).unwrap();
+  let feed = Feed::new(
+    Url::parse("https://example.invalid/catalog.json").unwrap(),
+    Url::parse("https://example.invalid/releases/").unwrap(),
+    key,
+    Policy::none(),
+  )
+  .unwrap();
+  (data, feed)
+}
+
+fn signed<'a>(data: &'a Value, field: &str) -> &'a [u8] {
+  data[field].as_str().unwrap().as_bytes()
+}
+
+#[tokio::test]
+async fn failed_new_download_restores_the_signed_previous_offer_for_offline_confirmation() {
+  use std::io::{BufRead, BufReader};
+  use std::net::TcpListener;
+
+  let (data, feed) = replacement();
+  let model = MODELS[0];
+  let identity = tempdir().unwrap();
+  let cache = Cache::acquire(identity.path()).await.unwrap();
+  let key = receipt(model, "device", "0.6.0");
+  let ledger = cache
+    .refresh(&feed, key.clone(), Some(signed(&data, "old")))
+    .unwrap();
+  let old = candidate(&feed, &ledger, model);
+  cache
+    .stage(&feed, &old, signed(&data, "oldPackage"), true)
+    .unwrap();
+
+  let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+  let url = Url::parse(&format!("http://{}/", listener.local_addr().unwrap())).unwrap();
+  let online = Feed::new(
+    url.clone(),
+    url,
+    firmware_key(data["publicKey"].as_str().unwrap()).unwrap(),
+    Policy::none(),
+  )
+  .unwrap();
+  let body = data["new"].as_str().unwrap().to_string();
+  let server = std::thread::spawn(move || {
+    for index in 0..2 {
+      let mut connection = BufReader::new(listener.accept().unwrap().0);
+      let mut line = String::new();
+      while connection.read_line(&mut line).unwrap() > 0 && line != "\r\n" {
+        line.clear();
+      }
+      if index == 0 {
+        write!(
+          connection.get_mut(),
+          "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+          body.len(),
+          body
+        )
+        .unwrap();
+      } else {
+        connection
+          .get_mut()
+          .write_all(b"HTTP/1.1 503 Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+          .unwrap();
+      }
+    }
+  });
+  let bytes = online.catalog_bytes().await.unwrap();
+  let ledger = cache
+    .refresh(&online, key.clone(), bytes.as_deref())
+    .unwrap();
+  let (offer, next) = cache
+    .resolve(&ledger, &online, model, "0.6.0", 7, Lookup::Latest)
+    .unwrap();
+  assert!(matches!(offer, Offer::Available{version,ready:false,..} if version=="0.8.0"));
+  let next = next.unwrap();
+  assert!(online
+    .fetch(&next, |_| {})
+    .await
+    .unwrap_err()
+    .contains("503"));
+  server.join().unwrap();
+  drop(cache);
+  // Reopen with a fresh connection and no server. Repeated signed checks must retain
+  // the only complete file until a valid replacement can be atomically published.
+  let cache = Cache::acquire(identity.path()).await.unwrap();
+  for ledger in [
+    cache.ledger().unwrap(),
+    cache.refresh(&feed, key.clone(), bytes.as_deref()).unwrap(),
+  ] {
+    assert!(ledger.fresh(&key));
+    let (offer, restored) = cache
+      .resolve(&ledger, &feed, model, "0.6.0", 8, Lookup::Cached)
+      .unwrap();
+    assert!(
+      matches!(offer,Offer::Available{version,ready:true,notes,..} if version=="0.7.0" && notes=="0.7.0")
+    );
+    assert_eq!(restored.unwrap().connection_id, 8);
+    let (_, confirmed) = cache
+      .resolve(
+        &ledger,
+        &feed,
+        model,
+        "0.6.0",
+        8,
+        Lookup::Confirmed(&old.id()),
+      )
+      .unwrap();
+    let selected = confirmed.unwrap();
+    assert_eq!(selected.id(), old.id());
+    assert_eq!(
+      cache.load(&feed, &selected).unwrap().unwrap().version,
+      "0.7.0"
+    );
+    let (_, newer) = cache
+      .resolve(&ledger, &feed, model, "0.7.0", 8, Lookup::Cached)
+      .unwrap();
+    assert_eq!(newer.unwrap().id(), next.id());
+  }
+  let ledger = cache.ledger().unwrap();
+  cache
+    .stage(&feed, &next, signed(&data, "newPackage"), true)
+    .unwrap();
+  let (offer, restored) = cache
+    .resolve(&ledger, &feed, model, "0.6.0", 8, Lookup::Cached)
+    .unwrap();
+  assert!(matches!(offer,Offer::Available{version,ready:true,..} if version=="0.8.0"));
+  assert_eq!(restored.unwrap().id(), next.id());
+  assert!(cache.load(&feed, &old).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn retained_metadata_cannot_override_withdrawal_incompatibility_or_broken_signatures() {
+  let (data, feed) = replacement();
+  let model = MODELS[0];
+  for reason in [
+    "withdrawal",
+    "rollback",
+    "blockedNew",
+    "changed",
+    "brokenSignature",
+    "blockedOld",
+  ] {
+    let identity = tempdir().unwrap();
+    let cache = Cache::acquire(identity.path()).await.unwrap();
+    let refresh = |field| {
+      cache
+        .refresh(&feed, "key".into(), Some(signed(&data, field)))
+        .unwrap()
+    };
+    let old = candidate(&feed, &refresh("old"), model);
+    cache
+      .stage(&feed, &old, signed(&data, "oldPackage"), false)
+      .unwrap();
+    if reason == "changed" || reason == "blockedOld" {
+      refresh(reason);
+    }
+    let mut ledger = refresh("new");
+    match reason {
+      "withdrawal" => {
+        refresh(reason);
+        assert!(!cache.path(model).unwrap().exists());
+        // Restoring a stale file cannot invent a matching signed ledger entry.
+        cache
+          .stage(&feed, &old, signed(&data, "oldPackage"), false)
+          .unwrap();
+        ledger = refresh("new");
+      }
+      "blockedNew" | "rollback" => {
+        ledger = refresh(reason);
+        assert!(ledger.retained.is_empty());
+        ledger = refresh("new");
+      }
+      "brokenSignature" => {
+        ledger
+          .retained
+          .insert(model.into(), data["wrongKey"].as_str().unwrap().into());
+        cache.save_receipt(&mut ledger, "key".into()).unwrap();
+        assert!(cache
+          .resolve(&ledger, &feed, model, "0.6.0", 9, Lookup::Cached)
+          .is_err());
+        continue;
+      }
+      _ => {}
+    }
+    assert!(ledger.retained.is_empty(), "{reason}");
+    let (_, candidate) = cache
+      .resolve(
+        &ledger,
+        &feed,
+        model,
+        "0.6.0",
+        9,
+        Lookup::Confirmed(&old.id()),
+      )
+      .unwrap();
+    assert_ne!(candidate.unwrap().id(), old.id(), "{reason}");
+  }
+}

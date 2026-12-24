@@ -504,7 +504,7 @@ orientation. Supported sizes are 1024 × 600 on Guition ESP32-P4 7"
 and 1280 × 800 on Guition ESP32-P4 10.1".
 The same target is available through MCP with `params.target.kind` set to `hardwareDisplay`.
 
-Hardware Display is currently available in dev and preview builds. With no compatible
+Hardware Display is available in all desktop builds and starts off. With no compatible
 connection or older firmware, the command returns `targetUnavailable`. It never opens a
 port or changes the display selection. Capture `--target workspace` separately for
 comparison. Live may advance between captures. A still image cannot measure physical

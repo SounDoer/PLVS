@@ -259,7 +259,9 @@ export function DockAccessoriesProvider({ children }) {
   const dockAccessoryVisibility = useDockAccessoryVisibility({
     headerHeight,
     preserveOnBlur:
-      Boolean(updateControls.details || firmwareControls?.state.details) ||
+      Boolean(
+        updateControls.details || firmwareControls?.state.details || firmwareControls?.state.failure
+      ) ||
       importActive ||
       statusFixture?.phase === "speaker-layout",
     active: docked && !dockSuspended,
@@ -699,6 +701,7 @@ export function DockAccessoriesProvider({ children }) {
       !dockAccessoryVisibility.editorView &&
       !updateControls.details &&
       !firmwareControls?.state.details &&
+      !firmwareControls?.state.failure &&
       !importActive,
     establish: async (fixtureId) => {
       setStatusFixture({ fixtureId, phase });

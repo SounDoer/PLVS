@@ -24,6 +24,7 @@ function idle(device) {
     error: null,
     details: false,
     installed: null,
+    failure: null,
     busy: false,
   };
 }
@@ -44,7 +45,15 @@ export function createFirmwareController(api) {
   }
 
   function remind() {
-    if (!mayRemind || !reminder || state.details || state.busy || state.phase !== "idle") return;
+    if (
+      !mayRemind ||
+      !reminder ||
+      state.failure ||
+      state.details ||
+      state.busy ||
+      state.phase !== "idle"
+    )
+      return;
     if (!state.offer?.ready || reminder !== state.offer.id) return;
     reminder = null;
     publish({ details: true });
@@ -75,7 +84,26 @@ export function createFirmwareController(api) {
       seen.add(offer.id);
       publish({ offer: { ...offer, ready: true }, phase: "idle", progress: null });
     } catch (error) {
-      if (token === generation) publish({ phase: "idle", error: String(error), progress: null });
+      if (token !== generation) return;
+      // The native cache has rechecked both signed catalogs and the staged bytes.
+      // A visible confirmation must never silently switch to another target.
+      let saved;
+      if (!state.details) {
+        try {
+          saved = await api.cachedDisplayFirmware(connection(device));
+        } catch {
+          // Preserve the original transfer failure.
+        }
+      }
+      if (token !== generation) return;
+      const restore =
+        !state.details && saved?.ready && saved.status === "available" && valid(saved, device);
+      publish({
+        offer: restore ? saved : offer,
+        phase: "idle",
+        error: String(error),
+        progress: null,
+      });
     }
   }
 
@@ -141,7 +169,9 @@ export function createFirmwareController(api) {
     const cancelled = previous ? cancel(false) : null;
     const token = ++generation;
     reminder = null;
-    publish(idle(device));
+    // A new serial session cannot acknowledge a failed install on the old session.
+    const failure = state.failure ?? (state.phase === "failed" && state.details ? state : null);
+    publish({ ...idle(device), failure });
     if (device)
       void Promise.resolve(cancelled).then(() => {
         if (token === generation) return restore(device, token);
@@ -176,6 +206,7 @@ export function createFirmwareController(api) {
     if (
       !state.device ||
       state.busy ||
+      state.failure ||
       state.device.connectionId !== connectionId ||
       state.device.displayId !== displayId
     )
@@ -194,6 +225,10 @@ export function createFirmwareController(api) {
   function dismiss() {
     if (state.busy) return;
     reminder = null;
+    if (state.failure) {
+      publish({ failure: null });
+      return;
+    }
     if (state.phase === "failed")
       publish({ details: false, offer: null, phase: "idle", error: null });
     else publish({ details: false });
@@ -203,6 +238,7 @@ export function createFirmwareController(api) {
     const { device, offer } = state;
     if (
       !state.details ||
+      state.failure ||
       !device ||
       !offer?.id ||
       state.busy ||
@@ -229,13 +265,8 @@ export function createFirmwareController(api) {
       return true;
     } catch (error) {
       if (generation !== token) return false;
-      if (JSON.stringify(device) !== JSON.stringify(pendingDevice)) {
-        publish({ busy: false });
-        connect(pendingDevice);
-        publish({ error: String(error) });
-      } else {
-        publish({ busy: false, phase: "failed", progress: null, error: String(error) });
-      }
+      publish({ busy: false, phase: "failed", progress: null, error: String(error) });
+      connect(pendingDevice);
       return false;
     }
   }

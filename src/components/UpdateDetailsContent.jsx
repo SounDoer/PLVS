@@ -204,11 +204,13 @@ export function UpdateDetailsContent({
         ) : null}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" disabled={busy} onClick={handleDismiss}>
-            {restartFailed ? "Close" : ready ? "Skip This Time" : "Cancel"}
+            {restartFailed || firmware?.detached ? "Close" : ready ? "Skip This Time" : "Cancel"}
           </Button>
-          <Button disabled={busy || waitingForDownload} onClick={handlePrimary}>
-            {primaryLabel}
-          </Button>
+          {!firmware?.detached && (
+            <Button disabled={busy || waitingForDownload} onClick={handlePrimary}>
+              {primaryLabel}
+            </Button>
+          )}
         </div>
       </DialogFooter>
     </>

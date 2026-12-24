@@ -89,7 +89,7 @@ export function firmwareSummary(state) {
 }
 
 export function firmwareStatus(state) {
-  if (!state.device || state.busy) return null;
+  if (!state.device || state.busy || state.phase === "checking" || state.failure) return null;
   const { offer, error } = state;
   if (error && !offer?.id)
     return { phase: "error", text: "Firmware Update Failed", action: "check-firmware" };

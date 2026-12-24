@@ -122,6 +122,30 @@ describe("driving Workbench firmware updates", () => {
     expect(c.request(details)).toBe(false);
     expect(c.read().offer).toEqual({ status: "noRelease" });
   });
+  it.each([false, true])(
+    "recovers a verified fallback after a failed download without retargeting open details (%s)",
+    async (open) => {
+      const { api, controller: c } = setup();
+      const saved = { ...offer, id: "previous", version: "0.1.1", ready: true };
+      const pending = deferred();
+      api.cachedDisplayFirmware.mockResolvedValue(saved);
+      api.stageDisplayFirmware.mockImplementationOnce(() => pending.promise);
+      c.configure(auto, true);
+      c.connect(device);
+      await settle();
+      expect(c.read().phase).toBe("download");
+      if (open) expect(c.request(details)).toBe(true);
+      pending.reject(new Error("offline"));
+      await settle();
+      expect(c.read()).toMatchObject({
+        offer: open ? offer : saved,
+        phase: "idle",
+        details: open,
+        error: "Error: offline",
+      });
+      expect(api.installDisplayFirmware).not.toHaveBeenCalled();
+    }
+  );
   it("never redirects a confirmed install on disconnect or cancels it when preferences change", async () => {
     const { api, controller: c } = setup();
     const pending = deferred();
@@ -146,5 +170,33 @@ describe("driving Workbench firmware updates", () => {
       id: "signed",
     });
     expect(c.read()).toMatchObject({ busy: false, device: { displayId: "B" }, installed: null });
+  });
+  it("keeps a restart failure visible while checking the new connection and refuses stale installs", async () => {
+    const { api, controller: c } = setup();
+    const attempt = deferred();
+    api.installDisplayFirmware.mockImplementation(() => attempt.promise);
+    c.configure(auto, true);
+    c.connect(device);
+    await settle();
+    c.request(details);
+    const id = targetId(c.read());
+    const pending = c.confirm(id);
+    c.connect(null);
+    attempt.reject(new Error("The display restarted with the previous firmware."));
+    await pending;
+    c.connect({ ...device, connectionId: 8 });
+    await settle();
+    expect(c.read().failure).toMatchObject({
+      error: expect.stringContaining("previous firmware"),
+      device,
+    });
+    expect(await c.confirm(id)).toBe(false);
+    expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(2);
+    c.dismiss();
+    expect(c.read().failure).toBeNull();
+    const checking = c.check();
+    expect(firmwareStatus(c.read())).toBeNull();
+    await checking;
+    expect(firmwareStatus(c.read()).action).toBe("firmware");
   });
 });

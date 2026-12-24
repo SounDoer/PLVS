@@ -160,6 +160,7 @@ export function AppSettingsOverlays({
     (!modalView &&
       (updateControls.details ||
         firmwareControls?.state.details ||
+        firmwareControls?.state.failure ||
         pack.review ||
         pack.completion)) ||
     dockPresentation?.suspended

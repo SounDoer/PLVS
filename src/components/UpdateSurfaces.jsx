@@ -119,7 +119,10 @@ export function UpdateSurfaces({ currentVersion }) {
     downloadProgress: updates.downloadProgress,
   };
   const firmwareState = firmwareControls?.state;
-  const showFirmware = !setup && firmwareState?.details && (firmwareState.busy || !updates.details);
+  const showFirmware =
+    !setup &&
+    (firmwareState?.details || firmwareState?.failure) &&
+    (firmwareState.busy || !updates.details);
   const payload = showFirmware
     ? firmwareDetails(firmwareState)
     : { ...desktopPayload, firmware: null };
@@ -333,13 +336,15 @@ export function UpdateSurfaces({ currentVersion }) {
 }
 
 export function firmwareDetails(state) {
-  const { device, offer, phase, busy, progress, error } = state;
-  const id = targetId(state);
+  const target = state.failure ?? state;
+  const { device, offer, phase, busy, progress, error } = target;
+  const id = targetId(target);
   return {
     key: id,
     kind: "details",
     targetId: id,
     firmware: {
+      detached: Boolean(state.failure),
       name: displayModelName(device.model),
       serial: device.displayId,
       currentVersion: device.firmware,

@@ -15,11 +15,12 @@ use plvs_firmware_verifier::{
 };
 use serde::{Deserialize, Serialize};
 
-use super::firmware_catalog::{Candidate, Feed};
+use super::firmware_catalog::{Candidate, Feed, Offer};
 
 const FRESH_SECS: u64 = 12 * 60 * 60;
 const MAX_RECEIPTS: usize = 16;
-const MAX_LEDGER: usize = MAX_CATALOG_BYTES * 2 + 4096;
+// One current signed index plus at most one distinct staged index per model.
+const MAX_LEDGER: usize = MAX_CATALOG_BYTES * 2 * (MODELS.len() + 1) + 4096;
 pub(crate) const BUSY: &str = "PLVS Firmware installation is in progress.";
 
 fn problem(error: io::Error) -> String {
@@ -103,7 +104,15 @@ pub(super) struct Cache {
 #[serde(deny_unknown_fields)]
 pub(super) struct Ledger {
   signed: Option<String>,
+  #[serde(default)]
+  retained: BTreeMap<String, String>,
   checked: BTreeMap<String, u64>,
+}
+
+pub(super) enum Lookup<'a> {
+  Latest,
+  Cached,
+  Confirmed(&'a str),
 }
 
 pub(super) fn receipt(model: &str, serial: &str, version: &str) -> String {
@@ -187,10 +196,109 @@ impl Cache {
     }
   }
 
+  // A retained offer is useful only while the newer offer is still eligible, and only
+  // for the exact signed package already on disk. Never download an older version.
+  pub fn resolve(
+    &self,
+    ledger: &Ledger,
+    feed: &Feed,
+    model: &str,
+    installed: &str,
+    connection_id: u64,
+    lookup: Lookup<'_>,
+  ) -> Result<(Offer, Option<Candidate>), String> {
+    let Some(latest) = ledger.catalog(feed)? else {
+      return Ok((Offer::NoRelease, None));
+    };
+    let (mut offer, candidate) = feed.resolve(&latest, model, installed, connection_id)?;
+    if let (Offer::Available { ready, .. }, Some(next)) = (&mut offer, &candidate) {
+      if !matches!(lookup, Lookup::Confirmed(_)) {
+        *ready = self.load(feed, next)?.is_some();
+      }
+      let previous = match lookup {
+        Lookup::Latest => false,
+        Lookup::Cached => !*ready,
+        Lookup::Confirmed(id) => next.id() != id,
+      };
+      if previous {
+        if let Some(signed) = ledger.retained.get(model) {
+          let old = Catalog::verify(signed.as_bytes(), &feed.key, feed.channel())?;
+          let (mut prior, staged) = feed.resolve(&old, model, installed, connection_id)?;
+          if let (Offer::Available { ready, .. }, Some(old)) = (&mut prior, &staged) {
+            if old.version < next.version
+              && !matches!(lookup,Lookup::Confirmed(id) if old.id()!=id)
+              && self.load(feed, old)?.is_some()
+            {
+              *ready = true;
+              return Ok((prior, staged));
+            }
+          }
+        }
+      }
+    }
+    Ok((offer, candidate))
+  }
+
+  fn retain(
+    &self,
+    feed: &Feed,
+    ledger: &Ledger,
+    catalog: &Catalog,
+    model: &str,
+  ) -> Result<Option<String>, String> {
+    let Some(next) = catalog.get(model) else {
+      return Ok(None);
+    };
+    let Some(previous) = ledger.catalog(feed).ok().flatten() else {
+      return Ok(None);
+    };
+    let Some(last) = previous.get(model) else {
+      return Ok(None);
+    };
+    let plvs = semver::Version::parse(env!("CARGO_PKG_VERSION")).map_err(|e| e.to_string())?;
+    if next.minimum_plvs > plvs
+      || last.minimum_plvs > plvs
+      || next.version < last.version
+      || (next.version == last.version && next.digest != last.digest)
+    {
+      return Ok(None);
+    }
+    let Some(bytes) = Self::staged_bytes(&self.path(model)?)? else {
+      return Ok(None);
+    };
+    let Some((0 | 1, package)) = bytes.split_first() else {
+      return Ok(None);
+    };
+    let digest = hash(package);
+    if digest == next.digest {
+      return Ok(None);
+    }
+    for signed in ledger.signed.iter().chain(ledger.retained.get(model)) {
+      let Ok(old) = Catalog::verify(signed.as_bytes(), &feed.key, feed.channel()) else {
+        continue;
+      };
+      if old.get(model).is_some_and(|entry| {
+        entry.version < next.version && entry.minimum_plvs <= plvs && entry.digest == digest
+      }) {
+        return Ok(Some(signed.clone()));
+      }
+    }
+    Ok(None)
+  }
+
   pub fn refresh(&self, feed: &Feed, key: String, signed: Option<&[u8]>) -> Result<Ledger, String> {
     let mut ledger = self.ledger().unwrap_or_default();
     if let Some(bytes) = signed {
       let catalog = Catalog::verify(bytes, &feed.key, feed.channel())?;
+      // Preserve only metadata matching the one previously verified file per model.
+      let mut retained = BTreeMap::new();
+      for model in MODELS {
+        // A damaged cache entry must not block a signed withdrawal on the other board.
+        if let Ok(Some(old)) = self.retain(feed, &ledger, &catalog, model) {
+          retained.insert(model.to_owned(), old);
+        }
+      }
+      ledger.retained = retained;
       // Persist the authenticated withdrawal before removing the corresponding files.
       // A missing remote catalog (HTTP 404) cannot revoke a signed offline offer.
       ledger.signed = Some(

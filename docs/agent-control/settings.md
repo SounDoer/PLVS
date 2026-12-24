@@ -91,10 +91,12 @@ Workbench's change arrives within about two seconds. The possible displays conne
 `runtime.hardwareDisplay.screenOn` reports the display's backlight state when available.
 It is `null` while disconnected or when the firmware does not report it.
 
-Hardware Display is offered by the dev and preview identities only. In stable,
-`availability.hardwareDisplay.writable` is false, writing `hardwareDisplay` fails with
-`controlUnavailable` and `reason: hardwareDisplayUnavailable`, and `ui show settings` refuses the
-`hardware-display` section as `surfaceUnavailable`.
+Hardware Display starts disabled and is available in stable, dev and preview.
+Use the `hardware-display` section of Settings to select a device. Check
+`availability.hardwareDisplay` before making changes. An installation blocks
+conflicting changes even from a different Workbench. Status can open update
+details. Installing PLVS Firmware requires a separate user confirmation in the
+driving Workbench. Desktop update commands do not install firmware.
 
 ## Updates and crash reports
 

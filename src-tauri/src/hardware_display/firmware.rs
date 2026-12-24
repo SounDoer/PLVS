@@ -12,7 +12,7 @@ use plvs_firmware_verifier::{firmware_key, Package};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::diagnostics::Attempt;
-use super::firmware_cache::{idle_guard, receipt, Cache, BUSY};
+use super::firmware_cache::{idle_guard, receipt, Cache, Lookup, BUSY};
 use super::firmware_catalog::{Candidate, Feed, Offer};
 use super::link::{Command, LinkEvent};
 use super::message::{int_map, Hello};
@@ -25,10 +25,13 @@ const RESTART_TIMEOUT: Duration = Duration::from_secs(20);
 
 // Populate only after the dedicated production key and its recovery procedure are approved.
 // Keep this independent of the desktop updater and never trust a fixture in a shipped app.
-const FIRMWARE_PUBLIC_KEY: Option<&str> = None;
+const FIRMWARE_PUBLIC_KEY: &str = include_str!("../../../firmware/firmware.pub");
 
 pub(super) fn release_key() -> Result<PublicKey, String> {
-  firmware_key(FIRMWARE_PUBLIC_KEY.ok_or("The PLVS Firmware public key is not configured.")?)
+  if FIRMWARE_PUBLIC_KEY.trim().is_empty() {
+    return Err("The PLVS Firmware public key is not configured.".into());
+  }
+  firmware_key(FIRMWARE_PUBLIC_KEY)
 }
 
 fn request(
@@ -310,30 +313,27 @@ impl<'a> Request<'a> {
       && ledger
         .as_ref()
         .is_ok_and(|l| l.fresh(&key) && l.catalog(&self.feed).is_ok());
-    let catalog = if offline || recent {
-      ledger?.catalog(&self.feed)?
+    let (ledger, lookup) = if offline || recent {
+      (ledger?, Lookup::Cached)
     } else {
       let bytes = self.cancellable(self.feed.catalog_bytes(), false).await?;
       self.validate(false)?;
       if let Some(attempt) = attempt.as_mut() {
         attempt.stage("verify");
       }
-      let latest = cache.refresh(&self.feed, key, bytes.as_deref())?;
-      latest.catalog(&self.feed)?
+      (
+        cache.refresh(&self.feed, key, bytes.as_deref())?,
+        Lookup::Latest,
+      )
     };
-    let (mut offer, candidate) = match catalog {
-      Some(catalog) => self.feed.resolve(
-        &catalog,
-        &self.hello.model,
-        &self.hello.firmware,
-        self.connection_id,
-      )?,
-      None if offline => return Ok(None),
-      None => (Offer::NoRelease, None),
-    };
-    if let (Offer::Available { ready, .. }, Some(candidate)) = (&mut offer, &candidate) {
-      *ready = cache.load(&self.feed, candidate)?.is_some();
-    }
+    let (offer, candidate) = cache.resolve(
+      &ledger,
+      &self.feed,
+      &self.hello.model,
+      &self.hello.firmware,
+      self.connection_id,
+      lookup,
+    )?;
     self.validate(false)?;
     *self
       .state
@@ -357,7 +357,7 @@ impl<'a> Request<'a> {
         Offer::RequiresPlvs { .. } => "requiresPlvs",
       });
     }
-    Ok(Some(offer))
+    Ok((!offline || !matches!(offer, Offer::NoRelease)).then_some(offer))
   }
 
   fn current(&self, cache: &Cache, id: &str) -> Result<Candidate, String> {
@@ -371,12 +371,13 @@ impl<'a> Request<'a> {
       .as_ref()
       .filter(|auth| auth.matches(id, self.connection_id, &self.hello, self.coordinator))
       .ok_or(STALE)?;
-    let catalog = cache.ledger()?.catalog(&self.feed)?.ok_or(STALE)?;
-    let (_, candidate) = self.feed.resolve(
-      &catalog,
+    let (_, candidate) = cache.resolve(
+      &cache.ledger()?,
+      &self.feed,
       &self.hello.model,
       &self.hello.firmware,
       self.connection_id,
+      Lookup::Confirmed(id),
     )?;
     candidate
       .filter(|c| c.id() == id && c.version == auth.candidate.version)
@@ -650,11 +651,10 @@ mod tests {
     let desktop: serde_json::Value =
       serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
     assert!(firmware_key(desktop["plugins"]["updater"]["pubkey"].as_str().unwrap()).is_err());
-    match FIRMWARE_PUBLIC_KEY {
-      Some(_) => {
-        release_key().expect("valid dedicated PLVS Firmware signing key");
-      }
-      None => assert!(release_key().is_err()),
+    if FIRMWARE_PUBLIC_KEY.trim().is_empty() {
+      assert!(release_key().is_err());
+    } else {
+      release_key().expect("valid dedicated PLVS Firmware signing key");
     }
   }
 
