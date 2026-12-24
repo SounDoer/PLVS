@@ -423,10 +423,11 @@ impl<'a> Request<'a> {
     cache: &Cache,
     id: &str,
     attempt: &mut Attempt,
+    retain_manual_download: bool,
   ) -> Result<Package, String> {
     let candidate = self.current(cache, id)?;
     attempt.target(Some(&candidate.version.to_string()));
-    if let Some(package) = cache.load(&self.feed, &candidate)? {
+    if let Some(package) = cache.load_for_use(&self.feed, &candidate, retain_manual_download)? {
       return Ok(package);
     }
     attempt.stage("download");
@@ -514,7 +515,9 @@ pub async fn hardware_display_firmware_stage(
     "verify",
     Trigger::discovery(request.automatic),
   );
-  request.prepare(&cache, &id, &mut attempt).await?;
+  request
+    .prepare(&cache, &id, &mut attempt, !request.automatic)
+    .await?;
   attempt.finish("ready");
   Ok(())
 }
@@ -595,7 +598,7 @@ pub async fn hardware_display_firmware_install(
     .cancellable(Cache::for_install(&reservation.display), true)
     .await?;
   let mut attempt = Attempt::begin(&state.status, "verify", Trigger::Install);
-  let package = operation.prepare(&cache, &id, &mut attempt).await?;
+  let package = operation.prepare(&cache, &id, &mut attempt, false).await?;
   operation.current(&cache, &id)?;
   let commands = state
     .running

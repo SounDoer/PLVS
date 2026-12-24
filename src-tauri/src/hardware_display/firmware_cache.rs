@@ -120,7 +120,21 @@ fn flush_cleanup(root: &Path) -> Result<(), String> {
   Ok(())
 }
 
+fn remove_partials(root: &Path) -> Result<(), String> {
+  // Only this lock holder creates temporary files. Earlier fragments cannot be live.
+  for entry in fs::read_dir(root).map_err(problem)? {
+    let entry = entry.map_err(problem)?;
+    if entry.file_name().to_string_lossy().starts_with(".partial-")
+      && entry.file_type().map_err(problem)?.is_file()
+    {
+      remove(&entry.path())?;
+    }
+  }
+  Ok(())
+}
+
 fn clear_automatic_files(root: &Path) -> Result<(), String> {
+  remove_partials(root)?;
   for model in MODELS {
     let path = root.join(format!("{model}.stage"));
     let metadata = match fs::symlink_metadata(&path) {
@@ -287,15 +301,8 @@ impl Cache {
     if !installing && pending(&root)? {
       let _idle = lock(&root.join("install.lock"))?.ok_or(BUSY)?;
       clear_automatic_files(&root)?;
-    }
-    // Only this lock holder creates temporary files. Earlier fragments cannot be live.
-    for entry in fs::read_dir(&root).map_err(problem)? {
-      let entry = entry.map_err(problem)?;
-      if entry.file_name().to_string_lossy().starts_with(".partial-")
-        && entry.file_type().map_err(problem)?.is_file()
-      {
-        remove(&entry.path())?;
-      }
+    } else {
+      remove_partials(&root)?;
     }
     Ok(Self {
       root,
@@ -509,18 +516,33 @@ impl Cache {
   }
 
   pub fn load(&self, feed: &Feed, candidate: &Candidate) -> Result<Option<Package>, String> {
+    self.load_for_use(feed, candidate, false)
+  }
+
+  pub fn load_for_use(
+    &self,
+    feed: &Feed,
+    candidate: &Candidate,
+    retain_manually: bool,
+  ) -> Result<Option<Package>, String> {
     let path = self.path(&candidate.model)?;
     let Some(bytes) = Self::staged_bytes(&path)? else {
       return Ok(None);
     };
-    let Some((0 | 1, bytes)) = bytes.split_first() else {
+    let Some((&retention @ (0 | 1), bytes)) = bytes.split_first() else {
       return Ok(None);
     };
     if hash(bytes) != candidate.digest {
       // A replacement may still be downloading. Promote it only after full verification.
       return Ok(None);
     }
-    candidate.verify(feed, bytes).map(Some)
+    let package = candidate.verify(feed, bytes)?;
+    // A manual staging request can wait behind an automatic download. Change only
+    // the retention flag, atomically, after authenticating the exact cached bytes.
+    if retain_manually && retention == 1 {
+      self.publish(&path, &[&[0], bytes])?;
+    }
+    Ok(Some(package))
   }
 }
 
