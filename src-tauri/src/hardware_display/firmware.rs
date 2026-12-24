@@ -424,10 +424,13 @@ impl<'a> Request<'a> {
     id: &str,
     attempt: &mut Attempt,
     retain_manual_download: bool,
-  ) -> Result<Package, String> {
-    let candidate = self.current(cache, id)?;
+  ) -> Result<Package, InstallFailure> {
+    let candidate = self.current(cache, id).map_err(InstallFailure::Check)?;
     attempt.target(Some(&candidate.version.to_string()));
-    if let Some(package) = cache.load_for_use(&self.feed, &candidate, retain_manual_download)? {
+    if let Some(package) = cache
+      .load_for_use(&self.feed, &candidate, retain_manual_download)
+      .map_err(InstallFailure::Cache)?
+    {
       return Ok(package);
     }
     attempt.stage("download");
@@ -439,10 +442,13 @@ impl<'a> Request<'a> {
           .fetch(&candidate, |n| self.progress(id, "download", n)),
         true,
       )
-      .await?;
+      .await
+      .map_err(InstallFailure::Download)?;
     attempt.stage("verify");
-    self.current(cache, id)?;
-    let package = cache.stage(&self.feed, &candidate, &bytes, self.automatic)?;
+    self.current(cache, id).map_err(InstallFailure::Check)?;
+    let package = cache
+      .stage(&self.feed, &candidate, &bytes, self.automatic)
+      .map_err(InstallFailure::Cache)?;
     self.progress(id, "download", 100);
     Ok(package)
   }
@@ -517,7 +523,8 @@ pub async fn hardware_display_firmware_stage(
   );
   request
     .prepare(&cache, &id, &mut attempt, !request.automatic)
-    .await?;
+    .await
+    .map_err(InstallFailure::message)?;
   attempt.finish("ready");
   Ok(())
 }
@@ -576,6 +583,34 @@ impl Drop for Reservation {
   }
 }
 
+// Progress events are best effort. Report the failing operation in the command
+// result even if the listener was unavailable or the cached file disappeared.
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "stage", content = "message", rename_all = "camelCase")]
+pub enum InstallFailure {
+  Check(String),
+  Cache(String),
+  Download(String),
+  Install(String),
+  Reboot(String),
+}
+
+impl InstallFailure {
+  fn stale() -> Self {
+    Self::Check(STALE.into())
+  }
+
+  fn message(self) -> String {
+    match self {
+      Self::Check(message)
+      | Self::Cache(message)
+      | Self::Download(message)
+      | Self::Install(message)
+      | Self::Reboot(message) => message,
+    }
+  }
+}
+
 #[tauri::command]
 pub async fn hardware_display_firmware_install(
   app: AppHandle,
@@ -584,7 +619,7 @@ pub async fn hardware_display_firmware_install(
   display_id: String,
   connection_id: u64,
   id: String,
-) -> Result<(), String> {
+) -> Result<(), InstallFailure> {
   let operation = Request::new(
     &app,
     &state,
@@ -592,20 +627,24 @@ pub async fn hardware_display_firmware_install(
     &display_id,
     connection_id,
     false,
-  )?;
-  let reservation = Reservation::acquire(&state, &operation.root)?;
+  )
+  .map_err(InstallFailure::Check)?;
+  let reservation = Reservation::acquire(&state, &operation.root).map_err(InstallFailure::Check)?;
   let cache = operation
     .cancellable(Cache::for_install(&reservation.display), true)
-    .await?;
+    .await
+    .map_err(InstallFailure::Cache)?;
   let mut attempt = Attempt::begin(&state.status, "verify", Trigger::Install);
   let package = operation.prepare(&cache, &id, &mut attempt, false).await?;
-  operation.current(&cache, &id)?;
+  operation
+    .current(&cache, &id)
+    .map_err(InstallFailure::Check)?;
   let commands = state
     .running
     .lock()
-    .map_err(|e| e.to_string())?
+    .map_err(|e| InstallFailure::Check(e.to_string()))?
     .as_ref()
-    .ok_or(STALE)?
+    .ok_or_else(InstallFailure::stale)?
     .commands
     .clone();
   let status = state.status.clone();
@@ -613,19 +652,28 @@ pub async fn hardware_display_firmware_install(
   tauri::async_runtime::spawn_blocking(move || {
     let _reservation = reservation;
     let (run, chunk_bytes) = {
-      let current = status.current.lock().map_err(|error| error.to_string())?;
-      let (observed, hello) = current.event.as_ref().and_then(identity).ok_or(STALE)?;
+      let current = status
+        .current
+        .lock()
+        .map_err(|error| InstallFailure::Check(error.to_string()))?;
+      let (observed, hello) = current
+        .event
+        .as_ref()
+        .and_then(identity)
+        .ok_or_else(InstallFailure::stale)?;
       if observed != connection_id
         || hello != &before
         || hello.model != package.model
-        || semver::Version::parse(&hello.firmware).map_err(|_| STALE)?
-          >= semver::Version::parse(&package.version).map_err(|_| STALE)?
+        || semver::Version::parse(&hello.firmware).map_err(|_| InstallFailure::stale())?
+          >= semver::Version::parse(&package.version).map_err(|_| InstallFailure::stale())?
       {
-        return Err(STALE.into());
+        return Err(InstallFailure::stale());
       }
       (
         current.run,
-        hello.firmware_chunk_bytes.ok_or(STALE)? as usize,
+        hello
+          .firmware_chunk_bytes
+          .ok_or_else(InstallFailure::stale)? as usize,
       )
     };
     let model = package.model.clone();
@@ -648,7 +696,7 @@ pub async fn hardware_display_firmware_install(
       chunk_bytes,
     ) {
       let _ = request_abort(&commands, connection_id);
-      return Err(error);
+      return Err(InstallFailure::Install(error));
     }
     attempt.stage("reboot");
     report("reboot", 100);
@@ -668,12 +716,12 @@ pub async fn hardware_display_firmware_install(
         } else {
           let _ = commands.send(Command::ResumeAfterFirmware { connection_id });
         }
-        Err(error)
+        Err(InstallFailure::Reboot(error))
       }
     }
   })
   .await
-  .map_err(|e| e.to_string())?
+  .map_err(|e| InstallFailure::Install(e.to_string()))?
 }
 
 fn request_abort(commands: &mpsc::Sender<Command>, connection_id: u64) -> Result<(), String> {
@@ -695,6 +743,23 @@ mod tests {
       assert!(release_key().is_err());
     } else {
       release_key().expect("valid dedicated PLVS Firmware signing key");
+    }
+  }
+
+  #[test]
+  fn installation_errors_identify_the_failed_operation_without_a_progress_listener() {
+    for (stage, failure) in [
+      ("check", InstallFailure::stale()),
+      ("cache", InstallFailure::Cache("read failed".into())),
+      ("download", InstallFailure::Download("offline".into())),
+      ("install", InstallFailure::Install("write failed".into())),
+      ("reboot", InstallFailure::Reboot("no hello".into())),
+    ] {
+      let payload = serde_json::to_value(&failure).unwrap();
+      assert_eq!(
+        payload,
+        serde_json::json!({"stage": stage, "message": failure.message()})
+      );
     }
   }
 
