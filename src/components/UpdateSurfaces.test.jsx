@@ -81,6 +81,7 @@ beforeEach(() => {
   mock.adapters.clear();
   mock.surfaces = [];
   mock.docked = false;
+  mock.settings.interfaceSize = "default";
   mock.windowError = null;
   mock.exitDock.mockClear();
   mock.updateControls = null;
@@ -89,6 +90,7 @@ beforeEach(() => {
 describe("firmware confirmation in Dock", () => {
   it("routes only the current device action and keeps shared notes across skipped firmware versions", () => {
     mock.docked = true;
+    mock.settings.interfaceSize = "extra-large";
     mock.settings.updatePreferences = { choiceMade: true, autoCheck: true, autoDownload: false };
     const device = {
       displayId: "Unit 7",
@@ -116,6 +118,7 @@ describe("firmware confirmation in Dock", () => {
     const payload = mock.dockOptions.payload;
     expect(payload).toMatchObject({
       kind: "details",
+      interfaceSize: "extra-large",
       targetId: "firmware:9:signed",
       manualDownloadUrl: null,
       firmware: { name: 'Guition ESP32-P4 7"', serial: "Unit 7", currentVersion: "0.1.0" },

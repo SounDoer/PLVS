@@ -131,7 +131,7 @@ export function UpdateSurfaces({ currentVersion }) {
     (firmwareState?.details || firmwareState?.failure) &&
     (firmwareState.busy || !updates.details);
   const payload = showFirmware
-    ? firmwareDetails(firmwareState)
+    ? { ...firmwareDetails(firmwareState), interfaceSize: settings.interfaceSize }
     : { ...desktopPayload, firmware: null };
   const confirm = (id) => {
     if (id !== payload.targetId) return;
