@@ -95,6 +95,41 @@ async fn offline_restore_reverifies_packages_and_obeys_signed_withdrawals() {
     .unwrap()
     .get(MODELS[0])
     .is_none());
+
+  // Failure to delete one model must not leave the peer authorized or on disk.
+  let ledger = cache
+    .refresh(
+      &feed,
+      "retry".into(),
+      Some(data["catalog"].as_str().unwrap().as_bytes()),
+    )
+    .unwrap();
+  let peer = candidate(&feed, &ledger, MODELS[1]);
+  cache
+    .stage(
+      &feed,
+      &peer,
+      data["packages"][MODELS[1]].as_str().unwrap().as_bytes(),
+      false,
+    )
+    .unwrap();
+  fs::create_dir(cache.path(MODELS[0]).unwrap()).unwrap();
+  assert!(cache
+    .refresh(
+      &feed,
+      "retry".into(),
+      Some(data["withdrawal"].as_str().unwrap().as_bytes())
+    )
+    .is_err());
+  assert!(!cache.path(MODELS[1]).unwrap().exists());
+  assert!(cache
+    .ledger()
+    .unwrap()
+    .catalog(&feed)
+    .unwrap()
+    .unwrap()
+    .get(MODELS[1])
+    .is_none());
 }
 
 #[tokio::test]
@@ -342,6 +377,48 @@ async fn failed_new_download_restores_the_signed_previous_offer_for_offline_conf
   assert!(matches!(offer,Offer::Available{version,ready:true,..} if version=="0.8.0"));
   assert_eq!(restored.unwrap().id(), next.id());
   assert!(cache.load(&feed, &old).unwrap().is_none());
+
+  // Restoring a signed predecessor withdraws the newer download even though
+  // the catalog still contains this model. Another Workbench sees the change.
+  let refresh = |key: &str, entry: &str| {
+    cache
+      .refresh(&feed, key.into(), Some(signed(&data, entry)))
+      .unwrap()
+  };
+  let reverted = refresh("peer", "old");
+  assert!(!cache.path(model).unwrap().exists());
+  let (offer, current) = cache
+    .resolve(&reverted, &feed, model, "0.6.0", 9, Lookup::Cached)
+    .unwrap();
+  assert!(matches!(offer, Offer::Available { ready: false, .. }));
+  assert_eq!(current.unwrap().id(), old.id());
+  assert!(cache
+    .resolve(&reverted, &feed, model, "0.8.0", 9, Lookup::Cached)
+    .unwrap()
+    .1
+    .is_none());
+
+  // An already downloaded predecessor is still explicitly authorized. Keep
+  // its bytes if the new download never finished before the rollback.
+  cache
+    .stage(&feed, &old, signed(&data, "oldPackage"), false)
+    .unwrap();
+  refresh("peer", "new");
+  refresh("peer", "old");
+  drop(cache);
+  let cache = Cache::acquire(identity.path()).await.unwrap();
+  let (offer, current) = cache
+    .resolve(
+      &cache.ledger().unwrap(),
+      &feed,
+      model,
+      "0.6.0",
+      10,
+      Lookup::Cached,
+    )
+    .unwrap();
+  assert!(matches!(offer, Offer::Available { ready: true, .. }));
+  assert_eq!(current.unwrap().id(), old.id());
 }
 
 #[tokio::test]

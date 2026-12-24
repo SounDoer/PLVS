@@ -49,7 +49,9 @@ Check the model, full serial number and versions in the dialog, then choose
 **Install Firmware**. PLVS downloads the package if needed and checks it
 again before writing. A previously verified download can install offline.
 An offline computer cannot learn that an update has been withdrawn. When
-possible, check online before installing a saved update.
+possible, check online before installing a saved update. When PLVS verifies
+a withdrawal, it removes the withdrawn download, even if the previous
+version is offered again. An installed display stays on its current version.
 
 **Keep the USB cable connected and the computer awake.** PLVS continues
 metering and collecting history, including in Live. The selected display

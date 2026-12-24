@@ -443,15 +443,33 @@ impl Cache {
           .to_owned(),
       );
       self.save_receipt(&mut ledger, key)?;
+      // A withdrawal can restore a signed predecessor instead of removing the
+      // board. Keep the exact offered bytes and eligible retained downloads only.
+      // Attempt both cleanups even if one path is inaccessible.
+      let mut cleanup = Ok(());
       for model in MODELS {
-        if catalog.get(model).is_none() {
-          self.remove(model)?;
+        if !ledger.retained.contains_key(model) {
+          cleanup = cleanup.and(self.remove_unlisted(&catalog, model));
         }
       }
+      cleanup?;
     } else {
       self.save_receipt(&mut ledger, key)?;
     }
     Ok(ledger)
+  }
+
+  fn remove_unlisted(&self, catalog: &Catalog, model: &str) -> Result<(), String> {
+    let path = self.path(model)?;
+    if let Some(entry) = catalog.get(model) {
+      let Some(bytes) = Self::staged_bytes(&path)? else {
+        return Ok(());
+      };
+      if matches!(bytes.split_first(), Some((0 | 1, package)) if hash(package) == entry.digest) {
+        return Ok(());
+      }
+    }
+    remove(&path)
   }
 
   fn save_receipt(&self, ledger: &mut Ledger, key: String) -> Result<(), String> {
