@@ -375,6 +375,7 @@ pub fn run() {
       coordinator::runtime_quit_current_workbench,
       coordinator::runtime_route_global_shortcut,
       coordinator::runtime_route_instance_transport,
+      coordinator::runtime_begin_operation,
       coordinator::runtime_issue_commands,
       coordinator::runtime_poll_command,
       coordinator::runtime_ack_command,

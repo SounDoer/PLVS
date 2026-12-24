@@ -473,6 +473,17 @@ pub struct TrayInstanceSummary {
   tray_state: Option<serde_json::Value>,
 }
 
+/// Acquire admission before the initiating Workbench changes its capture or File tasks.
+/// Peer preparation remains separate until the local state has been saved successfully.
+#[tauri::command]
+pub fn runtime_begin_operation(
+  operations: State<'_, RuntimeOperationCoordinator>,
+  persistence: State<'_, crate::persistence::commands::PersistenceRuntime>,
+  operation_id: String,
+) -> Result<(), String> {
+  operations.begin(&persistence.identity_root()?, &operation_id)
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)] // Tauri injects four independent runtime services.
 pub fn runtime_issue_commands(
@@ -485,9 +496,10 @@ pub fn runtime_issue_commands(
   action: String,
   payload: Option<String>,
 ) -> Result<Vec<IssuedRuntimeCommand>, String> {
-  if action == "prepareGlobal" {
-    operations.begin(&persistence.identity_root()?, &operation_id)?;
-  } else if matches!(action.as_str(), "abortGlobal" | "commitGlobal") {
+  if matches!(
+    action.as_str(),
+    "prepareGlobal" | "abortGlobal" | "commitGlobal"
+  ) {
     operations.require_owner(&operation_id)?;
   } else {
     operations.require_idle()?;
@@ -511,16 +523,12 @@ pub fn runtime_issue_commands(
     return Err("A selected PLVS instance is no longer running.".to_string());
   }
   let mailbox = RuntimeCommandMailbox::open(&persistence.identity_root()?)?;
-  let issued = match payload {
+  match payload {
     Some(payload) => {
       mailbox.issue_many_with_payload(&targets, &operation_id, &action, Some(&payload))
     }
     None => mailbox.issue_many(&targets, &operation_id, &action),
-  };
-  if issued.is_err() && action == "prepareGlobal" {
-    let _ = operations.finish(&operation_id);
   }
-  issued
 }
 
 #[tauri::command]

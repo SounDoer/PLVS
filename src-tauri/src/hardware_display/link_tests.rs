@@ -878,16 +878,33 @@ impl FirmwareRig {
   }
 
   pub(in crate::hardware_display) fn restart(&mut self, version: &str) -> LinkEvent {
+    self.reconnect(version, 0x420000, "valid")
+  }
+
+  pub(in crate::hardware_display) fn recover_after_abort(
+    &mut self,
+    resume: Command,
+    version: &str,
+  ) -> LinkEvent {
+    self.0.commands.send(resume).unwrap();
+    self.0.ask(config(7, "While paused"));
+    self.0.ask(state(7));
+    // The old session must stop sending keep-alives so the display asks for a new layout.
+    self.0.idle(250);
+    assert!(self.0.tick().is_empty());
+    self.reconnect(version, 0x20000, "initial")
+  }
+
+  fn reconnect(&mut self, version: &str, slot: u64, status: &str) -> LinkEvent {
     self.0.later(500);
-    let event = self.hello(version, 0x420000, "valid");
+    let event = self.hello(version, slot, status);
     assert!(!self.0.session.firmware_paused);
     self.0.ask(config(1, "Stats"));
     self.0.ask(state(1));
     self.0.ask(measure());
-    assert_eq!(
-      kinds(&self.0.tick()),
-      [kind::CONFIG, kind::STATE, kind::MEASURE]
-    );
+    let sent = self.0.tick();
+    assert_eq!(kinds(&sent), [kind::CONFIG, kind::STATE, kind::MEASURE]);
+    assert!(sent.iter().all(|frame| frame.conn == self.0.conn));
     event
   }
 }

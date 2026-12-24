@@ -49,14 +49,18 @@ fn private_directory(identity: &Path) -> Result<PathBuf, String> {
   Ok(root)
 }
 
-fn lock(path: &Path) -> Result<Option<File>, String> {
-  let file = OpenOptions::new()
+fn lock_file(path: &Path) -> Result<File, String> {
+  OpenOptions::new()
     .create(true)
     .truncate(false)
     .read(true)
     .write(true)
     .open(path)
-    .map_err(problem)?;
+    .map_err(problem)
+}
+
+fn lock(path: &Path) -> Result<Option<File>, String> {
+  let file = lock_file(path)?;
   match FileExt::try_lock(&file) {
     Ok(()) => Ok(Some(file)),
     Err(TryLockError::WouldBlock) => Ok(None),
@@ -64,8 +68,82 @@ fn lock(path: &Path) -> Result<Option<File>, String> {
   }
 }
 
-pub(crate) fn idle_guard(identity: &Path) -> Result<File, String> {
-  lock(&private_directory(identity)?.join("install.lock"))?.ok_or_else(|| BUSY.to_owned())
+const CLEAR_REQUEST: &str = "clear-automatic";
+
+// Both leases can outlive the window that changed the shared preference. A requester
+// records intent before trying either lock. Each holder checks again *after* releasing
+// its lock, so a cancellation racing the end of a transfer cannot miss the last unlock.
+#[derive(Debug)]
+pub(crate) struct FirmwareLease {
+  file: Option<File>,
+  root: PathBuf,
+}
+
+impl Drop for FirmwareLease {
+  fn drop(&mut self) {
+    drop(self.file.take());
+    if flush_cleanup(&self.root).is_err() {
+      log::warn!("PLVS Firmware will retry deferred cache cleanup.");
+    }
+  }
+}
+
+pub(crate) fn idle_guard(identity: &Path) -> Result<FirmwareLease, String> {
+  let root = private_directory(identity)?;
+  let file = lock(&root.join("install.lock"))?.ok_or_else(|| BUSY.to_owned())?;
+  Ok(FirmwareLease {
+    file: Some(file),
+    root,
+  })
+}
+
+fn pending(root: &Path) -> Result<bool, String> {
+  root.join(CLEAR_REQUEST).try_exists().map_err(problem)
+}
+
+fn flush_cleanup(root: &Path) -> Result<(), String> {
+  if !pending(root)? {
+    return Ok(());
+  }
+  // Serialize only these short probes. Otherwise two simultaneous releases could
+  // each see the other's lock, leaving the marker until a future startup.
+  // Never wait for the installation or download itself. Raw locks avoid recursive drops.
+  let cleanup = lock_file(&root.join("cleanup.lock"))?;
+  FileExt::lock(&cleanup).map_err(problem)?;
+  if let Some(_cache) = lock(&root.join("staging.lock"))? {
+    if let Some(_install) = lock(&root.join("install.lock"))? {
+      if pending(root)? {
+        clear_automatic_files(root)?;
+      }
+    }
+  }
+  Ok(())
+}
+
+fn clear_automatic_files(root: &Path) -> Result<(), String> {
+  for model in MODELS {
+    let path = root.join(format!("{model}.stage"));
+    let metadata = match fs::symlink_metadata(&path) {
+      Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+      other => other.map_err(problem)?,
+    };
+    if !metadata.file_type().is_file() {
+      return Err("Invalid cached firmware file.".into());
+    }
+    // Only the local retention byte is needed. Leave signature checks to load().
+    let mut flag = [0];
+    if metadata.len() > (MAX_PACKAGE_BYTES + 1) as u64
+      || File::open(&path)
+        .and_then(|mut f| f.read(&mut flag))
+        .map_err(problem)?
+        != 1
+      || flag[0] != 0
+    {
+      remove(&path)?;
+    }
+  }
+  // A failed removal leaves the request durable and prevents a stale offline restore.
+  remove(&root.join(CLEAR_REQUEST))
 }
 
 fn read(path: &Path, limit: usize) -> Result<Option<Vec<u8>>, String> {
@@ -97,7 +175,7 @@ fn remove(path: &Path) -> Result<(), String> {
 
 pub(super) struct Cache {
   root: PathBuf,
-  _lease: File,
+  _lease: FirmwareLease,
 }
 
 #[derive(Default, Serialize, Deserialize)]
@@ -146,8 +224,27 @@ impl Ledger {
 }
 
 impl Cache {
-  pub async fn acquire(identity: &Path) -> Result<Self, String> {
+  pub fn request_cleanup(identity: &Path) -> Result<(), String> {
     let root = private_directory(identity)?;
+    match File::create_new(root.join(CLEAR_REQUEST)) {
+      Ok(file) => file.sync_all().map_err(problem)?,
+      Err(error) if error.kind() == io::ErrorKind::AlreadyExists => (),
+      Err(error) => return Err(problem(error)),
+    }
+    flush_cleanup(&root)
+  }
+
+  pub async fn acquire(identity: &Path) -> Result<Self, String> {
+    Self::open(private_directory(identity)?, false).await
+  }
+
+  // The reservation predates any concurrent cleanup. Let this one operation
+  // consume the confirmed offline bytes, even while waiting for the staging lease.
+  pub async fn for_install(reservation: &FirmwareLease) -> Result<Self, String> {
+    Self::open(reservation.root.clone(), true).await
+  }
+
+  async fn open(root: PathBuf, installing: bool) -> Result<Self, String> {
     let start = Instant::now();
     let path = root.join("staging.lock");
     let lease = loop {
@@ -159,6 +256,14 @@ impl Cache {
       }
       tokio::time::sleep(Duration::from_millis(50)).await;
     };
+    let lease = FirmwareLease {
+      file: Some(lease),
+      root: root.clone(),
+    };
+    if !installing && pending(&root)? {
+      let _idle = lock(&root.join("install.lock"))?.ok_or(BUSY)?;
+      clear_automatic_files(&root)?;
+    }
     // Only this lock holder creates temporary files. Earlier fragments cannot be live.
     for entry in fs::read_dir(&root).map_err(problem)? {
       let entry = entry.map_err(problem)?;
@@ -359,15 +464,8 @@ impl Cache {
   }
 
   pub fn clear_automatic(&self) -> Result<(), String> {
-    for model in MODELS {
-      let path = self.path(model)?;
-      if let Some(bytes) = Self::staged_bytes(&path)? {
-        if bytes.first() != Some(&0) {
-          remove(&path)?;
-        }
-      }
-    }
-    Ok(())
+    let _idle = lock(&self.root.join("install.lock"))?.ok_or(BUSY)?;
+    clear_automatic_files(&self.root)
   }
 
   pub fn stage(

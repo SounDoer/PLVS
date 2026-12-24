@@ -88,6 +88,59 @@ fn install(
   verify_reboot(&status, 0, connection, before, &version).unwrap()
 }
 
+#[test]
+fn wrong_write_offset_stops_transfer_and_cancel_allows_the_same_display_to_reconnect() {
+  let model = MODELS[0];
+  let (mut rig, event) = FirmwareRig::connect(model);
+  let (connection, hello) = identity(&event).unwrap();
+  let chunk = hello.firmware_chunk_bytes.unwrap() as usize;
+  let (data, feed) = signed_release();
+  let bytes = data["packages"][model].as_str().unwrap().as_bytes();
+  let package = Package::verify(
+    bytes,
+    &feed.key,
+    feed.channel(),
+    model,
+    &semver::Version::new(0, 7, 0),
+    &hash(bytes),
+  )
+  .unwrap();
+  let root = tempdir().unwrap();
+  let state = HardwareDisplayState::default();
+  let reservation = Reservation::acquire(&state, root.path()).unwrap();
+  let resumed = std::thread::scope(|scope| {
+    let (commands, requests) = mpsc::channel();
+    let worker = scope.spawn(move || {
+      let _reservation = reservation;
+      let error = transfer(
+        |_| panic!("unconfirmed bytes counted as progress"),
+        &commands,
+        connection,
+        package,
+        chunk,
+      )
+      .unwrap_err();
+      assert!(error.contains("unexpected firmware write offset"));
+      request_abort(&commands, connection).unwrap();
+    });
+    let next = || requests.recv_timeout(RESPONSE_TIMEOUT).unwrap();
+    for (operation, offset) in [(1, 0), (2, chunk - 1), (4, 0)] {
+      let frame = rig.operation(next());
+      assert_eq!(frame.conn, Some(connection));
+      assert_eq!(uint(field(&frame.body, 0)), Some(operation));
+      assert!(state.ensure_idle().is_err());
+      rig.acknowledge(frame.seq, offset);
+    }
+    worker.join().unwrap();
+    rig.recover_after_abort(next(), &hello.firmware)
+  });
+  let (fresh, display) = identity(&resumed).unwrap();
+  assert_ne!(fresh, connection);
+  assert_eq!(display, hello);
+  assert!(state.ensure_idle().is_ok());
+  let _retry = Reservation::acquire(&state, root.path()).unwrap();
+}
+
 async fn round_trip(model: &'static str, automatic: bool) {
   let (data, feed) = signed_release();
   let root = tempdir().unwrap();

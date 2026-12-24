@@ -12,7 +12,7 @@ use plvs_firmware_verifier::{firmware_key, Package};
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use super::diagnostics::Attempt;
-use super::firmware_cache::{idle_guard, receipt, Cache, Lookup, BUSY};
+use super::firmware_cache::{idle_guard, receipt, Cache, FirmwareLease, Lookup, BUSY};
 use super::firmware_catalog::{Candidate, Feed, Offer};
 use super::link::{Command, LinkEvent};
 use super::message::{int_map, Hello};
@@ -319,9 +319,19 @@ impl<'a> Request<'a> {
   }
 
   async fn check(&self, offline: bool) -> Result<Option<Offer>, String> {
-    let mut attempt = (!offline).then(|| Attempt::begin(&self.state.status, "check"));
+    let mut attempt =
+      (!offline).then(|| Attempt::begin(&self.state.status, "check", self.automatic));
     let cache = self.cancellable(Cache::acquire(&self.root), false).await?;
     self.validate(false)?;
+    // A crash between the preference save and the cancellation IPC must not
+    // restore an automatic download on a later manual or offline check.
+    let prefs = self.persistence.global_preference("updatePreferences")?;
+    if !prefs.is_some_and(|entry| {
+      let v = entry.value;
+      v["choiceMade"] == true && v["autoCheck"] == true && v["autoDownload"] == true
+    }) {
+      cache.clear_automatic()?;
+    }
     let key = receipt(
       &self.hello.model,
       &self.hello.device_id,
@@ -494,7 +504,7 @@ pub async fn hardware_display_firmware_stage(
   let cache = request
     .cancellable(Cache::acquire(&request.root), true)
     .await?;
-  let mut attempt = Attempt::begin(&state.status, "verify");
+  let mut attempt = Attempt::begin(&state.status, "verify", request.automatic);
   request.prepare(&cache, &id, &mut attempt).await?;
   attempt.finish("ready");
   Ok(())
@@ -508,9 +518,7 @@ pub async fn hardware_display_firmware_cancel_background(
 ) -> Result<(), String> {
   state.firmware_generation.fetch_add(1, Ordering::AcqRel);
   if clear_cache {
-    Cache::acquire(&persistence.identity_root()?)
-      .await?
-      .clear_automatic()?;
+    Cache::request_cleanup(&persistence.identity_root()?)?;
   }
   Ok(())
 }
@@ -531,7 +539,7 @@ pub fn hardware_display_firmware_busy(
 struct Reservation {
   active: Arc<AtomicBool>,
   _operation: std::fs::File,
-  _display: std::fs::File,
+  display: FirmwareLease,
 }
 
 impl Reservation {
@@ -544,7 +552,7 @@ impl Reservation {
     state.firmware_update.store(true, Ordering::Release);
     Ok(Self {
       active: state.firmware_update.clone(),
-      _display: display,
+      display,
       _operation: operation,
     })
   }
@@ -575,9 +583,9 @@ pub async fn hardware_display_firmware_install(
   )?;
   let reservation = Reservation::acquire(&state, &operation.root)?;
   let cache = operation
-    .cancellable(Cache::acquire(&operation.root), true)
+    .cancellable(Cache::for_install(&reservation.display), true)
     .await?;
-  let mut attempt = Attempt::begin(&state.status, "verify");
+  let mut attempt = Attempt::begin(&state.status, "verify", false);
   let package = operation.prepare(&cache, &id, &mut attempt).await?;
   operation.current(&cache, &id)?;
   let commands = state

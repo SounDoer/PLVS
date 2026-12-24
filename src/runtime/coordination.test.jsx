@@ -607,6 +607,87 @@ describe("runtime coordination", () => {
     unmount();
   });
 
+  it.each(["Live", "File"])(
+    "leaves %s untouched when another Workbench is installing PLVS Firmware",
+    async (mode) => {
+      const stop = vi.fn(async () => {});
+      const start = vi.fn(async () => {});
+      const conflict = "PLVS Firmware installation is in progress.";
+      mocks.invoke.mockImplementation(async (name, params) => {
+        if (name === "runtime_begin_operation" || params?.action === "prepareGlobal") {
+          throw new Error(conflict);
+        }
+        return null;
+      });
+      const { unmount } = renderHook(() =>
+        useRuntimeCoordination({
+          blockingEditors: [],
+          running: mode === "Live",
+          measurementBusy: true,
+          stop,
+          start,
+          show: vi.fn(),
+        })
+      );
+
+      await act(async () => {
+        await expect(prepareGlobalOperation()).rejects.toThrow(conflict);
+      });
+      expect(stop).not.toHaveBeenCalled();
+      expect(mocks.flush).not.toHaveBeenCalled();
+      expect(start).not.toHaveBeenCalled();
+      expect(mocks.invoke).not.toHaveBeenCalledWith("runtime_issue_commands", expect.anything());
+      expect(mocks.invoke).not.toHaveBeenCalledWith("runtime_finish_operation", expect.anything());
+      expect(mocks.exit).not.toHaveBeenCalled();
+      unmount();
+    }
+  );
+
+  it("releases admission if stopping fails, then lets the desktop updater prepare normally", async () => {
+    let owner = null;
+    mocks.invoke.mockImplementation(async (name, params) => {
+      if (name === "runtime_poll_command") return null;
+      if (name === "runtime_begin_operation") {
+        expect(owner).toBeNull();
+        owner = params.operationId;
+        return;
+      }
+      expect(params.operationId).toBe(owner);
+      if (name === "runtime_finish_operation") owner = null;
+      if (name === "runtime_issue_commands") return [];
+    });
+    let failing = true;
+    const stop = vi.fn(async () => {
+      expect(owner).toEqual(expect.any(String));
+      if (failing) throw new Error("Stop failed");
+    });
+    const { unmount } = renderHook(() =>
+      useRuntimeCoordination({
+        blockingEditors: [],
+        running: true,
+        busy: true, // The initiating desktop updater already displays its busy state.
+        stop,
+        start: vi.fn(),
+        show: vi.fn(),
+      })
+    );
+    await act(async () => {
+      await expect(prepareGlobalOperation()).rejects.toThrow("Stop failed");
+    });
+    expect(owner).toBeNull();
+    expect(mocks.flush).not.toHaveBeenCalled();
+    expect(mocks.invoke).not.toHaveBeenCalledWith("runtime_issue_commands", expect.anything());
+    failing = false;
+    await act(async () => {
+      const operation = await prepareGlobalOperation();
+      expect(owner).toBe(operation.id);
+      await commitGlobalOperation(operation);
+    });
+    expect(owner).toBeNull();
+    expect(stop).toHaveBeenCalledTimes(2);
+    unmount();
+  });
+
   it("restores local capture without preparing peers when the local flush fails", async () => {
     const stop = vi.fn().mockResolvedValue(undefined);
     const start = vi.fn().mockResolvedValue(undefined);
@@ -625,11 +706,16 @@ describe("runtime coordination", () => {
       })
     );
 
-    await expect(prepareGlobalOperation()).rejects.toThrow("disk full");
+    await act(async () => {
+      await expect(prepareGlobalOperation()).rejects.toThrow("disk full");
+    });
 
     expect(stop).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledTimes(1);
     expect(mocks.invoke).not.toHaveBeenCalledWith("runtime_issue_commands", expect.anything());
+    const reserved = mocks.invoke.mock.calls.find(([name]) => name === "runtime_begin_operation");
+    expect(reserved?.[1].operationId).toEqual(expect.any(String));
+    expect(mocks.invoke).toHaveBeenCalledWith("runtime_finish_operation", reserved[1]);
     unmount();
   });
 
@@ -651,7 +737,9 @@ describe("runtime coordination", () => {
       })
     );
 
-    await expect(prepareGlobalOperation()).rejects.toThrow("coordinator lost");
+    await act(async () => {
+      await expect(prepareGlobalOperation()).rejects.toThrow("coordinator lost");
+    });
 
     expect(stop).toHaveBeenCalledTimes(1);
     expect(start).toHaveBeenCalledTimes(1);

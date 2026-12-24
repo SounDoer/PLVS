@@ -377,16 +377,16 @@ export function canRestartAfterPeerClose() {
 export async function prepareGlobalOperation() {
   assertNoBlockingEditors(lifecycle);
   const id = operationId();
-  const localWasRunning = await stopAndFlush(lifecycle);
-  let issued;
-  try {
-    issued = await issue("prepareGlobal", id);
-  } catch (error) {
-    await abortGlobalOperation({ id, issued: [], localWasRunning });
-    throw error;
-  }
+  // Reserve the identity before stopping Live or cancelling File work. A firmware
+  // installation in another Workbench owns the same lease until its reboot check.
+  await invoke("runtime_begin_operation", { operationId: id });
+  let localWasRunning = false;
+  let issued = [];
   let acknowledgements;
   try {
+    assertNoBlockingEditors(lifecycle);
+    localWasRunning = await stopAndFlush(lifecycle);
+    issued = await issue("prepareGlobal", id);
     acknowledgements = await waitFor(issued);
     assertNoBlockingEditors(lifecycle);
   } catch (error) {
@@ -407,12 +407,14 @@ export async function prepareGlobalOperation() {
 
 export async function abortGlobalOperation(operation) {
   try {
-    const aborts = await issue(
-      "abortGlobal",
-      operation.id,
-      operation.issued.map((command) => command.instanceId)
-    ).catch(() => []);
-    await waitFor(aborts).catch(() => {});
+    if (operation.issued.length) {
+      const aborts = await issue(
+        "abortGlobal",
+        operation.id,
+        operation.issued.map((command) => command.instanceId)
+      ).catch(() => []);
+      await waitFor(aborts).catch(() => {});
+    }
     if (operation.localWasRunning && lifecycle && !isMeasurementBusy(lifecycle))
       await lifecycle.start();
   } finally {

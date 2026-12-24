@@ -375,3 +375,131 @@ async fn retained_metadata_cannot_override_withdrawal_incompatibility_or_broken_
     assert_ne!(candidate.unwrap().id(), old.id(), "{reason}");
   }
 }
+
+#[tokio::test]
+async fn cleanup_preserves_manual_packages_and_waits_for_both_leases() {
+  let (data, feed) = fixture();
+  for order in ["install", "staging", "concurrent"] {
+    let identity = tempdir().unwrap();
+    let root = identity.path();
+    let before = Cache::acquire(root).await.unwrap();
+    let ledger = before
+      .refresh(&feed, "key".into(), Some(signed(&data, "catalog")))
+      .unwrap();
+    let automatic = candidate(&feed, &ledger, MODELS[0]);
+    let manual = candidate(&feed, &ledger, MODELS[1]);
+    let bytes = |model: &str| data["packages"][model].as_str().unwrap().as_bytes();
+    before
+      .stage(&feed, &automatic, bytes(MODELS[0]), true)
+      .unwrap();
+    before
+      .stage(&feed, &manual, bytes(MODELS[1]), false)
+      .unwrap();
+    let automatic_path = before.path(MODELS[0]).unwrap();
+    let marker = before.root.join(CLEAR_REQUEST);
+    let reservation = idle_guard(root).unwrap();
+    // A second Workbench disables automatic updates even before the install can
+    // take the staging lock. No timeout is involved in recording that request.
+    Cache::request_cleanup(root).unwrap();
+    drop(before);
+    assert!(marker.exists());
+    assert!(automatic_path.exists());
+    let install = Cache::for_install(&reservation).await.unwrap();
+    let target = if order == "install" {
+      &automatic
+    } else {
+      &manual
+    };
+    assert!(install.load(&feed, target).unwrap().is_some());
+    Cache::request_cleanup(root).unwrap();
+    assert!(automatic_path.exists());
+    if order == "concurrent" {
+      let barrier = std::sync::Barrier::new(2);
+      std::thread::scope(|scope| {
+        scope.spawn(|| {
+          barrier.wait();
+          drop(install);
+        });
+        barrier.wait();
+        drop(reservation);
+      });
+    } else if order == "install" {
+      drop(reservation);
+      assert!(automatic_path.exists());
+      drop(install);
+    } else {
+      drop(install);
+      assert!(automatic_path.exists());
+      drop(reservation);
+    }
+    assert!(!marker.exists());
+    assert!(!automatic_path.exists());
+    let restored = Cache::acquire(root).await.unwrap();
+    assert!(restored.load(&feed, &manual).unwrap().is_some());
+    let (offer, _) = restored
+      .resolve(&ledger, &feed, MODELS[0], "0.6.0", 8, Lookup::Cached)
+      .unwrap();
+    assert!(matches!(offer, Offer::Available { ready: false, .. }));
+  }
+}
+
+#[tokio::test]
+async fn a_pending_cleanup_survives_restart_and_retryable_storage_errors() {
+  let (data, feed) = fixture();
+  let identity = tempdir().unwrap();
+  let root = identity.path();
+  let cache = Cache::acquire(root).await.unwrap();
+  let ledger = cache
+    .refresh(&feed, "key".into(), Some(signed(&data, "catalog")))
+    .unwrap();
+  let auto = candidate(&feed, &ledger, MODELS[1]);
+  cache
+    .stage(
+      &feed,
+      &auto,
+      data["packages"][MODELS[1]].as_str().unwrap().as_bytes(),
+      true,
+    )
+    .unwrap();
+  let broken = cache.path(MODELS[0]).unwrap();
+  let marker = cache.root.join(CLEAR_REQUEST);
+  drop(cache);
+  // Simulate a stopped process after recording its intent but before the final unlock.
+  fs::write(&marker, []).unwrap();
+  fs::create_dir(&broken).unwrap();
+  assert!(Cache::acquire(root).await.is_err());
+  assert!(marker.exists());
+  fs::remove_dir(&broken).unwrap();
+  let recovered = Cache::acquire(root).await.unwrap();
+  assert!(!marker.exists());
+  assert!(recovered.load(&feed, &auto).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn failed_atomic_publication_leaves_verified_packages_usable_and_can_be_retried() {
+  let (data, feed) = fixture();
+  let identity = tempdir().unwrap();
+  let cache = Cache::acquire(identity.path()).await.unwrap();
+  let ledger = cache
+    .refresh(&feed, "key".into(), Some(signed(&data, "catalog")))
+    .unwrap();
+  let first = candidate(&feed, &ledger, MODELS[0]);
+  let next = candidate(&feed, &ledger, MODELS[1]);
+  let bytes = |model: &str| data["packages"][model].as_str().unwrap().as_bytes();
+  cache.stage(&feed, &first, bytes(MODELS[0]), false).unwrap();
+  let target = cache.path(MODELS[1]).unwrap();
+  fs::create_dir(&target).unwrap();
+  assert!(cache.stage(&feed, &next, bytes(MODELS[1]), true).is_err());
+  assert!(cache.load(&feed, &first).unwrap().is_some());
+  assert!(!fs::read_dir(&cache.root).unwrap().any(|entry| {
+    entry
+      .unwrap()
+      .file_name()
+      .to_string_lossy()
+      .starts_with(".partial-")
+  }));
+  fs::remove_dir(&target).unwrap();
+  cache.stage(&feed, &next, bytes(MODELS[1]), true).unwrap();
+  assert!(cache.load(&feed, &next).unwrap().is_some());
+  assert!(cache.load(&feed, &first).unwrap().is_some());
+}

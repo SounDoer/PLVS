@@ -251,6 +251,27 @@ describe("driving Workbench firmware updates", () => {
     });
     expect(c.read()).toMatchObject({ busy: false, device: { displayId: "B" }, installed: null });
   });
+  it("retries a failed cleanup request after the confirmed install without interrupting it", async () => {
+    const { api, controller: c } = setup();
+    const pending = deferred();
+    api.installDisplayFirmware.mockImplementationOnce(() => pending.promise);
+    api.cancelBackgroundFirmware.mockRejectedValueOnce(new Error("Storage unavailable"));
+    c.configure(auto, true);
+    c.connect(device);
+    await settle();
+    expect(c.request(details)).toBe(true);
+    const installing = c.confirm(targetId(c.read()));
+    c.configure(null, true);
+    await settle();
+    expect(api.cancelBackgroundFirmware).toHaveBeenCalledExactlyOnceWith(true);
+    expect(c.read().busy).toBe(true);
+    pending.resolve();
+    expect(await installing).toBe(true);
+    await settle();
+    expect(api.cancelBackgroundFirmware.mock.calls).toEqual([[true], [true]]);
+    expect(api.installDisplayFirmware).toHaveBeenCalledTimes(1);
+    expect(c.read()).toMatchObject({ busy: false, installed: offer.version });
+  });
   it("keeps a restart failure visible while checking the new connection and refuses stale installs", async () => {
     const { api, controller: c } = setup();
     const attempt = deferred();

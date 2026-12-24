@@ -21,6 +21,7 @@ pub(super) struct Snapshot {
   outcome: Option<&'static str>,
   stage: Option<&'static str>,
   failure: Option<&'static str>,
+  preserve_failure: bool,
 }
 
 fn version(text: &str) -> Option<String> {
@@ -120,32 +121,48 @@ pub(super) struct Attempt {
   status: Arc<LinkStatus>,
   stage: &'static str,
   completed: bool,
+  automatic: bool,
+  target: Option<String>,
 }
 
 impl Attempt {
-  pub(super) fn begin(status: &Arc<LinkStatus>, stage: &'static str) -> Self {
+  pub(super) fn begin(status: &Arc<LinkStatus>, stage: &'static str, automatic: bool) -> Self {
     Self {
       status: status.clone(),
       stage,
       completed: false,
+      automatic,
+      target: None,
     }
   }
   pub(super) fn stage(&mut self, stage: &'static str) {
     self.stage = stage;
   }
-  pub(super) fn target(&self, target: Option<&str>) {
-    if let Ok(mut state) = self.status.current.lock() {
-      state.diagnostics.target = target.and_then(version);
-    }
+  pub(super) fn target(&mut self, target: Option<&str>) {
+    self.target = target.and_then(version);
   }
-  pub(super) fn finish(&mut self, outcome: &'static str) {
-    self.completed = true;
+
+  // Publish target and outcome together. A reconnect can trigger automatic discovery
+  // and staging while the user is still looking at a failed installation.
+  fn record(&self, write: impl FnOnce(&mut Snapshot)) {
     if let Ok(mut state) = self.status.current.lock() {
       let snapshot = &mut state.diagnostics;
+      if self.automatic && snapshot.preserve_failure {
+        return;
+      }
+      snapshot.target.clone_from(&self.target);
+      snapshot.preserve_failure = !self.automatic && !self.completed;
+      write(snapshot);
+    }
+  }
+
+  pub(super) fn finish(&mut self, outcome: &'static str) {
+    self.completed = true;
+    self.record(|snapshot| {
       snapshot.outcome = Some(outcome);
       snapshot.failure = None;
       snapshot.stage = None;
-    }
+    });
   }
 }
 
@@ -154,8 +171,7 @@ impl Drop for Attempt {
     if self.completed {
       return;
     }
-    if let Ok(mut state) = self.status.current.lock() {
-      let snapshot = &mut state.diagnostics;
+    self.record(|snapshot| {
       snapshot.outcome = Some("failed");
       snapshot.stage = Some(self.stage);
       snapshot.failure = Some(match self.stage {
@@ -166,7 +182,7 @@ impl Drop for Attempt {
         "install" => "transferFailed",
         _ => "unavailable",
       });
-    }
+    });
   }
 }
 
@@ -221,16 +237,30 @@ mod tests {
         ])),
       });
     }
+    assert_eq!(
+      status.current.lock().unwrap().diagnostics.export()["display"]["refreshHz"],
+      60.
+    );
     {
-      let attempt = Attempt::begin(&status, "verify");
+      let mut attempt = Attempt::begin(&status, "verify", false);
       attempt.target(Some("0.4.0"));
     }
+    // The failed attempt must survive a reconnect, a cached check, an automatic
+    // download of a different target, and a failed background refresh.
+    status.current.lock().unwrap().diagnostics.observe(&event);
+    let mut check = Attempt::begin(&status, "check", true);
+    check.target(Some("0.5.0"));
+    check.finish("available");
+    let mut download = Attempt::begin(&status, "verify", true);
+    download.target(Some("0.5.0"));
+    download.finish("ready");
+    drop(Attempt::begin(&status, "check", true));
     let snapshot = status.current.lock().unwrap().diagnostics.export();
     assert_eq!(snapshot["update"]["failureCode"], "verificationFailed");
     assert_eq!(snapshot["update"]["targetVersion"], "0.4.0");
     assert_eq!(snapshot["device"]["firmware"], "0.3.0");
-    assert_eq!(snapshot["connection"]["reconnectCount"], 1);
-    assert_eq!(snapshot["display"]["refreshHz"], 60.);
+    assert_eq!(snapshot["connection"]["reconnectCount"], 2);
+    assert!(snapshot["display"]["refreshHz"].is_null());
     let report = bound_export(json!({"hardwareDisplay":snapshot,"logs":{"lines":[
       sanitize_log("Hardware Display: private-preset\\nraw USB bytes"),
       sanitize_log("USB ID 11:22:33:44:55:66"),
@@ -248,5 +278,12 @@ mod tests {
     ] {
       assert!(!report.contains(forbidden));
     }
+    let mut retry = Attempt::begin(&status, "verify", false);
+    retry.target(Some("0.5.0"));
+    retry.finish("installed");
+    let updated = status.current.lock().unwrap().diagnostics.export();
+    assert_eq!(updated["update"]["lastOutcome"], "installed");
+    assert_eq!(updated["update"]["targetVersion"], "0.5.0");
+    assert!(updated["update"]["failureCode"].is_null());
   }
 }

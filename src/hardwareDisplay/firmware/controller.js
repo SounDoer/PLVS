@@ -35,6 +35,7 @@ export function createFirmwareController(api) {
   let preferences = normalizeUpdatePreferences(null);
   let generation = 0;
   let pendingDevice = null;
+  let pendingCleanup = null;
   let reminder = null;
   let mayRemind = false;
   const seen = new Set();
@@ -191,8 +192,12 @@ export function createFirmwareController(api) {
     if (clearing) {
       reminder = null;
       if (state.busy) {
-        // The native reservation takes precedence over background cleanup.
-        void api.cancelBackgroundFirmware(true).catch(() => {});
+        // Native records a durable cleanup request without waiting on this installation.
+        // If even recording failed, retry once after the confirmed transfer releases its locks.
+        pendingCleanup = api.cancelBackgroundFirmware(true).then(
+          () => true,
+          () => false
+        );
         return;
       }
       const { device, offer } = state;
@@ -279,6 +284,17 @@ export function createFirmwareController(api) {
       publish({ busy: false, phase: "failed", progress: null, error: String(error) });
       connect(pendingDevice);
       return false;
+    } finally {
+      const cleanup = pendingCleanup;
+      pendingCleanup = null;
+      if (cleanup)
+        void cleanup.then((recorded) => {
+          if (!recorded && !preferences.autoDownload) {
+            void api.cancelBackgroundFirmware(true).catch((error) => {
+              if (!state.busy && !state.error) publish({ error: String(error) });
+            });
+          }
+        });
     }
   }
 

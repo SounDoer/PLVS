@@ -109,8 +109,16 @@ impl RuntimeOperationCoordinator {
         Err("Another identity-wide PLVS operation is already running.".to_string())
       };
     }
-    let file = Self::try_launch_admission(identity_root)?
-      .ok_or_else(|| "Another identity-wide PLVS operation is already running.".to_string())?;
+    let file = Self::try_launch_admission(identity_root)?.ok_or_else(|| {
+      // Admission is already denied. Only distinguish a live firmware reservation
+      // for the user, without taking the display lock during a normal operation.
+      use crate::hardware_display::firmware_cache::{idle_guard, BUSY};
+      if idle_guard(identity_root).is_err_and(|reason| reason == BUSY) {
+        BUSY.to_owned()
+      } else {
+        "Another identity-wide PLVS operation is already running.".to_string()
+      }
+    })?;
     *lease = Some(RuntimeOperationLease {
       operation_id: operation_id.to_string(),
       file,
@@ -814,6 +822,29 @@ mod tests {
     second.begin(&root, "operation-b").unwrap();
     second.finish("operation-b").unwrap();
     let _ = fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn a_firmware_reservation_refuses_admission_without_acquiring_a_partial_lease() {
+    use crate::hardware_display::firmware_cache::{idle_guard, BUSY};
+    let root = tempfile::tempdir().unwrap();
+    let operations = RuntimeOperationCoordinator::default();
+    {
+      let _admission = RuntimeOperationCoordinator::try_launch_admission(root.path())
+        .unwrap()
+        .unwrap();
+      let _display = idle_guard(root.path()).unwrap();
+      assert_eq!(operations.begin(root.path(), "quit").unwrap_err(), BUSY);
+      assert!(operations.require_owner("quit").is_err());
+      assert!(operations.require_idle().is_ok());
+    }
+    operations.begin(root.path(), "retry").unwrap();
+    assert!(
+      RuntimeOperationCoordinator::try_launch_admission(root.path())
+        .unwrap()
+        .is_none()
+    );
+    operations.finish("retry").unwrap();
   }
 
   #[test]

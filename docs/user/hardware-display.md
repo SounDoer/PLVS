@@ -55,6 +55,12 @@ possible, check online before installing a saved update.
 metering and collecting history, including in Live. The selected display
 pauses its normal updates during the transfer. You can’t close the dialog,
 cancel installation, switch devices or quit PLVS during installation.
+If another Workbench tries to restart PLVS, the request is refused before
+it can stop measurement or cancel file analysis.
+
+Turning off automatic downloads during installation keeps the confirmed
+transfer running. PLVS clears automatically downloaded firmware when the
+transfer ends. Downloads you requested manually are kept.
 
 After the transfer reaches 100%, wait for the display to restart. PLVS
 checks that the same display returns on the expected version and restores
@@ -242,4 +248,6 @@ attempting another write.
 If the problem persists, open **Feedback**. Include the model, installed
 and target versions and the step that failed. You can send text alone or
 choose **Attach Diagnostics**. Keep serial numbers, MAC addresses, backups
-and raw USB logs private.
+and raw USB logs private. After an installation failure, automatic checks
+won’t replace the failure in diagnostics. Preview the attachment before
+checking again manually or retrying the installation.
