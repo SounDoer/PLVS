@@ -23,10 +23,6 @@ export function UpdatePreferencesControls({
       : "Download PLVS and display firmware updates in the background. PLVS asks before installing each update.";
   return (
     <div className="flex flex-col gap-[var(--ui-space-1)] text-[length:var(--ui-font-m)]">
-      <p className="max-w-[28rem] text-muted-foreground">
-        Update preferences apply to PLVS and firmware for a connected Hardware Display. Each
-        installation needs your confirmation.
-      </p>
       <label className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4 text-muted-foreground">
         <HoverTip tip="Check for PLVS updates and firmware updates for a connected Hardware Display.">
           <span>Auto Check for Updates</span>

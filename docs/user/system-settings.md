@@ -284,6 +284,7 @@ installed version. The title and actions appear while the release notes load. If
 unavailable, the notes are shown as plain text.
 **Auto Check for Updates** and **Auto Download Updates** also apply to
 [firmware for a connected Hardware Display](hardware-display.md#update-plvs-firmware).
+Hover over **Auto Check for Updates** to see what PLVS checks.
 Desktop and firmware installations each need your confirmation.
 
 For the desktop app, **Auto Check for Updates** controls startup and twelve-hour checks. **Auto Download Updates** requires checking to be enabled. Turning checking off also turns downloading
