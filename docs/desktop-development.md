@@ -54,7 +54,9 @@ within 2 ms to count a possible interruption. These provisional thresholds need
 device validation. CPAL exposes capture and callback times but does not expose
 the native timestamp error flag or packet position to the application.
 Late deliveries count increases of at least 10 ms in delivery delay while the
-capture clock stays continuous. A zero, reversed or inconsistent clock can prevent
+capture clock stays continuous. On some loopback devices the endpoint clock trails
+the packet timestamp. This makes delivery delay unavailable while packet timestamps
+can still indicate continuity. Zero or reversed capture timestamps can prevent
 detection. The categories overlap. None specifies how many samples went missing.
 
 The storage charts use four measurements. History size sums logical

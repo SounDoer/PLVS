@@ -51,13 +51,13 @@ impl Clock {
   pub(super) fn packet(
     &mut self,
     capture: u64,
-    callback: u64,
+    _callback: u64,
     frames: usize,
     rate: u32,
     events: &Events,
   ) {
     let xruns = events.xruns.swap(0, Relaxed);
-    if capture == 0 || frames == 0 || rate == 0 || callback < capture {
+    if capture == 0 || frames == 0 || rate == 0 {
       *self = Self::default();
       #[cfg(feature = "dev-identity")]
       diagnostics::INVALID.fetch_add(1, Relaxed);
@@ -65,10 +65,14 @@ impl Clock {
     }
     let duration = (frames as u64 * 1_000_000_000).div_ceil(u64::from(rate));
     let previous = self.expected.replace(capture.saturating_add(duration));
+    // WASAPI loopback can report an older endpoint clock position than the
+    // packet timestamp. Only the delivery delay is unavailable in that case.
     #[cfg(feature = "dev-identity")]
-    let delay = callback - capture;
-    #[cfg(feature = "dev-identity")]
-    let last_delay = self.delay.replace(delay);
+    let delay_pair = {
+      let previous = self.delay;
+      self.delay = _callback.checked_sub(capture);
+      previous.zip(self.delay)
+    };
     let Some(expected) = previous else { return };
     let continuous = capture.abs_diff(expected) < GAP_NS;
     // A single bad timestamp can jump forward and immediately jump back.
@@ -85,7 +89,7 @@ impl Clock {
     self.pending = None;
     if continuous {
       #[cfg(feature = "dev-identity")]
-      if last_delay.is_some_and(|old| delay.saturating_sub(old) >= LATE_NS) {
+      if delay_pair.is_some_and(|(old, delay)| delay.saturating_sub(old) >= LATE_NS) {
         diagnostics::LATE.fetch_add(1, Relaxed);
       }
     } else if capture > expected {
@@ -155,6 +159,32 @@ mod tests {
       ]),
       0
     );
+  }
+
+  #[test]
+  fn older_endpoint_clock_preserves_loopback_capture_continuity() {
+    let events = Events::default();
+    let mut clock = Clock::default();
+    // The 192 kHz endpoint reports 1920 frames per packet, with clock
+    // positions trailing capture by 10 or 20 ms, sometimes zero at startup.
+    for (capture, callback) in [(100, 0), (110, 100), (120, 100), (140, 130), (150, 130)] {
+      if capture == 110 || capture == 140 {
+        events.xrun(false);
+      }
+      clock.packet(
+        capture * 1_000_000,
+        callback * 1_000_000,
+        1920,
+        192000,
+        &events,
+      );
+      #[cfg(feature = "dev-identity")]
+      assert_eq!(clock.delay, None);
+      assert_eq!(
+        events.interruptions.load(Relaxed),
+        u64::from(capture == 150)
+      );
+    }
   }
 
   #[test]
