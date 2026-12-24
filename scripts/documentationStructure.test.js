@@ -187,6 +187,15 @@ describe("public documents state what the code ships", () => {
     expect(named.filter(({ name }) => !valid.has(name))).toEqual([]);
   });
 
+  it("lists every Settings section accepted by UI Navigation", () => {
+    const settings = commandEntries.find((entry) => entry.id === "ui.show.settings");
+    const options = settings.options.find((option) => option.name === "--section").value.enum;
+    const listed = read("docs", "user", "cli.md").match(
+      /plvs-cli ui show settings --section <([^>]+)>/
+    );
+    expect(listed?.[1].split("|").sort()).toEqual([...options].sort());
+  });
+
   it("mentions only plvs-cli commands that exist", () => {
     const paths = commandEntries.map((entry) => entry.path.join(" "));
     // A mention is valid when it names a command (anything after it is an argument), or when it is
