@@ -226,15 +226,25 @@ describe("driving Workbench firmware updates", () => {
     expect(c.read().offer).toEqual(saved);
     expect(api.checkDisplayFirmware).toHaveBeenCalledTimes(1);
   });
-  it.each([true, false])(
-    "rechecks the saved package when a manual download fails (eligible: %s)",
-    async (eligible) => {
+  it.each([
+    ["download", true],
+    ["download", false],
+    ["cache", true],
+    ["cache", false],
+    ["check", true],
+    ["install", false],
+    ["reboot", false],
+  ])(
+    "rechecks a saved package after a failed manual replacement (%s, eligible: %s)",
+    async (stage, eligible) => {
       const { api, controller: c } = setup();
       const saved = { ...offer, id: "saved", version: "0.1.1", ready: true };
       api.cachedDisplayFirmware
         .mockResolvedValueOnce(saved)
-        .mockResolvedValueOnce(eligible ? saved : offer);
-      api.installDisplayFirmware.mockRejectedValueOnce({ stage: "download", message: "offline" });
+        .mockResolvedValueOnce(
+          eligible ? saved : { ...offer, ready: stage === "install" || stage === "reboot" }
+        );
+      api.installDisplayFirmware.mockRejectedValueOnce({ stage, message: "offline" });
       c.configure({ ...auto, autoDownload: false }, true);
       c.connect(device);
       await settle();

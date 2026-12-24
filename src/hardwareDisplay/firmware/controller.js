@@ -110,16 +110,19 @@ export function createFirmwareController(api) {
 
   // A cached lookup changes the native authorization. Reserve the entire transition,
   // including cleanup, and never change the target under an open confirmation.
-  async function refreshLocal({ cleared, savedOnly = false } = {}) {
+  async function refreshLocal(cleared = null) {
     const { device, offer } = state;
     const token = ++generation;
-    const fallback = cleared || savedOnly ? null : offer;
+    // After a failed replacement, only offer different bytes verified on disk.
+    // The failure stage alone cannot tell us whether staging succeeded.
+    const dismissed = !cleared && state.phase === "failed" ? offer?.id : null;
+    const fallback = cleared || dismissed ? null : offer;
     publish({
       phase: "checking",
       details: false,
       progress: null,
       offer: fallback,
-      ...(savedOnly && noError),
+      ...(dismissed && noError),
     });
     try {
       if (cleared) await cleared;
@@ -129,7 +132,11 @@ export function createFirmwareController(api) {
         publish({
           phase: "idle",
           offer:
-            current && (!savedOnly || current.ready) && valid(current, device) ? current : null,
+            current &&
+            valid(current, device) &&
+            (!dismissed || (current.ready && current.id !== dismissed))
+              ? current
+              : null,
         });
     } catch (error) {
       if (generation === token)
@@ -235,7 +242,7 @@ export function createFirmwareController(api) {
       }
       const { device, offer } = state;
       const cleared = cancel(true);
-      if (device && offer?.id) void refreshLocal({ cleared });
+      if (device && offer?.id) void refreshLocal(cleared);
       else publish({ phase: "idle", progress: null, details: false });
       return;
     }
@@ -271,9 +278,7 @@ export function createFirmwareController(api) {
       return;
     }
     if (state.phase === "failed") {
-      // A failed download may leave a different verified package. Reauthorize
-      // it locally only after closing the failed target's confirmation.
-      if (state.errorStage === "download" && state.device) void refreshLocal({ savedOnly: true });
+      if (state.device && state.offer?.id && !state.offer.ready) void refreshLocal();
       else publish({ details: false, offer: null, phase: "idle", ...noError });
     } else if (
       state.error &&
