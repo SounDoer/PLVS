@@ -17,12 +17,7 @@ mod link;
 mod message;
 mod record;
 
-const GUITION_7: &str = "guition-jc1060p470c-i-w-y-lcd2";
-const GUITION_10: &str = "guition-jc8012p4a1c-i-w-y-lcd2";
-
-fn supported_model(model: &str) -> bool {
-  matches!(model, GUITION_7 | GUITION_10)
-}
+use plvs_firmware_verifier::{GUITION_10, GUITION_7};
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex};

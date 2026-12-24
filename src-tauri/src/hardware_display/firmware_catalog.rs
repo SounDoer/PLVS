@@ -1,44 +1,25 @@
 //! A signed, board-specific release index, separate from the desktop updater.
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use base64::{engine::general_purpose::STANDARD, Engine};
 use minisign_verify::PublicKey;
 use reqwest::{redirect::Policy, Client, Response, StatusCode, Url};
 use semver::Version;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 
-use super::firmware::{release_key, SignedContent};
+use super::firmware::release_key;
+use plvs_firmware_verifier::{Catalog, Channel, MAX_CATALOG_BYTES};
 
 const CATALOG_URL: &str =
   "https://raw.githubusercontent.com/SounDoer/PLVS/main/firmware/catalog.json";
 const RELEASE_URL: &str = "https://github.com/SounDoer/PLVS/releases/download/";
-const MAX_CATALOG_BYTES: usize = 64 * 1024;
-const MAX_NOTES_BYTES: usize = 4000;
 
 pub(super) struct Feed {
   pub key: PublicKey,
   catalog: Url,
   releases: Url,
   client: Client,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Catalog {
-  format: u32,
-  boards: BTreeMap<String, Release>,
-}
-
-#[derive(Clone, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct Release {
-  version: Version,
-  minimum_plvs: Version,
-  asset: String,
-  sha256: String,
-  notes: String,
 }
 
 #[derive(Clone)]
@@ -112,7 +93,7 @@ impl Feed {
       return Self::new(
         catalog,
         releases,
-        super::firmware::decode_public_key(&encoded)?,
+        plvs_firmware_verifier::firmware_key(&encoded)?,
         Policy::none(),
       );
     }
@@ -150,6 +131,14 @@ impl Feed {
       key,
       client,
     })
+  }
+
+  pub(super) fn channel(&self) -> Channel {
+    #[cfg(feature = "dev-identity")]
+    if self.catalog.scheme() == "http" {
+      return Channel::Development;
+    }
+    Channel::Stable
   }
 
   pub async fn fetch(&self, url: Url, limit: usize) -> Result<Vec<u8>, String> {
@@ -196,24 +185,19 @@ impl Feed {
       return Ok((Offer::NoRelease, None));
     }
     let bytes = Self::read_body(response, MAX_CATALOG_BYTES).await?;
-    let envelope: SignedContent = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-    envelope.verify(&self.key)?;
-    self.select(&envelope.payload, model, &current, &plvs, connection_id)
+    let catalog = Catalog::verify(&bytes, &self.key, self.channel())?;
+    self.select(&catalog, model, &current, &plvs, connection_id)
   }
 
   fn select(
     &self,
-    signed_payload: &str,
+    catalog: &Catalog,
     model: &str,
     current: &Version,
     plvs: &Version,
     connection_id: u64,
   ) -> Result<(Offer, Option<Candidate>), String> {
-    let catalog: Catalog = serde_json::from_str(signed_payload).map_err(|e| e.to_string())?;
-    if catalog.format != 1 {
-      return Err("This firmware release catalog format is unsupported.".into());
-    }
-    let Some(release) = catalog.boards.get(model) else {
+    let Some(release) = catalog.get(model) else {
       return Ok((Offer::NoRelease, None));
     };
     if &release.version <= current {
@@ -227,19 +211,6 @@ impl Feed {
         None,
       ));
     }
-    if !super::supported_model(model)
-      || release.asset != format!("PLVS-{model}-{}.plvsfw", release.version)
-      || release.notes.len() > MAX_NOTES_BYTES
-      || !release.version.build.is_empty()
-      || (self.catalog.scheme() == "https" && !release.version.pre.is_empty())
-    {
-      return Err("The firmware release entry is invalid.".into());
-    }
-    let digest: [u8; 32] = STANDARD
-      .decode(&release.sha256)
-      .map_err(|_| "Invalid firmware package checksum.")?
-      .try_into()
-      .map_err(|_| "Invalid firmware package checksum.")?;
     let asset = self
       .releases
       .join(&format!("firmware-v{}/{}", release.version, release.asset))
@@ -248,7 +219,7 @@ impl Feed {
       connection_id,
       model: model.into(),
       version: release.version.clone(),
-      digest,
+      digest: release.digest,
       asset,
     };
     let offer = Offer::Available {
@@ -264,11 +235,25 @@ impl Feed {
 #[cfg(test)]
 mod tests {
   use super::*;
-  use serde_json::json;
   use std::io::{BufRead, BufReader, Write};
   use std::net::TcpListener;
 
   use super::super::{GUITION_10, GUITION_7};
+
+  fn fixture() -> (PublicKey, Catalog) {
+    let data: serde_json::Value = serde_json::from_str(include_str!(
+      "../../firmware-verifier/tests/fixtures/release.json"
+    ))
+    .unwrap();
+    let key = plvs_firmware_verifier::firmware_key(data["publicKey"].as_str().unwrap()).unwrap();
+    let catalog = Catalog::verify(
+      data["catalog"].as_str().unwrap().as_bytes(),
+      &key,
+      Channel::Stable,
+    )
+    .unwrap();
+    (key, catalog)
+  }
 
   #[tokio::test]
   async fn a_missing_catalog_is_no_release_but_a_missing_package_is_an_error() {
@@ -297,13 +282,7 @@ mod tests {
     let asset = url
       .join("releases/firmware-v0.7.0/PLVS-guition-jc1060p470c-i-w-y-lcd2-0.7.0.plvsfw")
       .unwrap();
-    let feed = Feed::new(
-      url.clone(),
-      asset.clone(),
-      release_key().unwrap(),
-      Policy::none(),
-    )
-    .unwrap();
+    let feed = Feed::new(url.clone(), asset.clone(), fixture().0, Policy::none()).unwrap();
     assert!(matches!(
       feed.check(GUITION_7, "0.6.0", 8).await.unwrap(),
       (Offer::NoRelease, None)
@@ -312,28 +291,20 @@ mod tests {
     server.join().unwrap();
   }
 
-  fn release(model: &str, version: &str, minimum_plvs: &str) -> serde_json::Value {
-    json!({
-      "version": version,
-      "minimumPlvs": minimum_plvs,
-      "asset": format!("PLVS-{model}-{version}.plvsfw"),
-      "sha256": STANDARD.encode([0; 32]),
-      "notes": "Firmware changes.",
-    })
-  }
-
   #[tokio::test]
   async fn selects_only_the_connected_model_and_requires_a_compatible_desktop() {
-    let feed = Feed::configured().unwrap();
-    let digest = json!({
-      "format": 1,
-      "boards": { (GUITION_7): release(GUITION_7, "0.7.0", "0.28.0"), (GUITION_10): release(GUITION_10, "0.7.0", "0.29.0") },
-    })
-    .to_string();
+    let (key, catalog) = fixture();
+    let feed = Feed::new(
+      Url::parse(CATALOG_URL).unwrap(),
+      Url::parse(RELEASE_URL).unwrap(),
+      key,
+      Policy::none(),
+    )
+    .unwrap();
     let desktop = Version::new(0, 28, 0);
     let current = Version::new(0, 6, 0);
     let (_, candidate) = feed
-      .select(&digest, GUITION_7, &current, &desktop, 8)
+      .select(&catalog, GUITION_7, &current, &desktop, 8)
       .unwrap();
     let candidate = candidate.unwrap();
     assert_eq!(candidate.connection_id, 8);
@@ -343,12 +314,12 @@ mod tests {
       .ends_with("firmware-v0.7.0/PLVS-guition-jc1060p470c-i-w-y-lcd2-0.7.0.plvsfw"));
     assert!(matches!(
       feed
-        .select(&digest, GUITION_10, &current, &desktop, 8)
+        .select(&catalog, GUITION_10, &current, &desktop, 8)
         .unwrap(),
       (Offer::RequiresPlvs { .. }, None)
     ));
     let (_, large) = feed
-      .select(&digest, GUITION_10, &current, &Version::new(0, 29, 0), 9)
+      .select(&catalog, GUITION_10, &current, &Version::new(0, 29, 0), 9)
       .unwrap();
     assert!(large
       .unwrap()
@@ -357,43 +328,20 @@ mod tests {
       .ends_with("firmware-v0.7.0/PLVS-guition-jc8012p4a1c-i-w-y-lcd2-0.7.0.plvsfw"));
     assert!(matches!(
       feed
-        .select(&digest, "unknown", &current, &desktop, 8)
+        .select(&catalog, "unknown", &current, &desktop, 8)
         .unwrap(),
       (Offer::NoRelease, None)
     ));
     assert!(matches!(
       feed
-        .select(&digest, GUITION_7, &Version::new(0, 7, 0), &desktop, 8)
+        .select(&catalog, GUITION_7, &Version::new(0, 7, 0), &desktop, 8)
         .unwrap(),
       (Offer::UpToDate, None)
     ));
   }
 
-  #[tokio::test]
-  async fn rejects_asset_names_outside_the_expected_release() {
-    let feed = Feed::configured().unwrap();
-    let mut entry = release(GUITION_7, "0.7.0", "0.28.0");
-    for bad_name in [
-      "../v0.28.0/latest.json".into(),
-      format!("PLVS-{GUITION_7}-0.7.0-initial.bin"),
-      format!("PLVS-{GUITION_10}-0.7.0.plvsfw"),
-      format!("PLVS-{GUITION_7}-0.7.1.plvsfw"),
-      format!("{GUITION_7}-0.7.0.plvsfw"),
-      format!("plvs-{GUITION_7}-0.7.0.plvsfw"),
-      format!("PLVS-{GUITION_7}-0.7.0.bin"),
-    ] {
-      entry["asset"] = json!(bad_name);
-      let catalog = json!({ "format": 1, "boards": { (GUITION_7): entry } }).to_string();
-      assert!(feed
-        .select(
-          &catalog,
-          GUITION_7,
-          &Version::new(0, 6, 0),
-          &Version::new(0, 28, 0),
-          8
-        )
-        .is_err());
-    }
+  #[test]
+  fn rejects_download_redirects_outside_the_approved_https_hosts() {
     assert!(!release_redirect(
       &Url::parse("https://github.com.example.com/firmware").unwrap()
     ));

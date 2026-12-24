@@ -207,6 +207,9 @@ describe("change scope", () => {
         '[[package]]\nname = "plvs"\nversion = "' +
           version +
           '"\n' +
+          '\n[[package]]\nname = "plvs-firmware-verifier"\nversion = "' +
+          version +
+          '"\n' +
           '\n[[package]]\nname = "example"\nversion = "' +
           dependency +
           '"\n'

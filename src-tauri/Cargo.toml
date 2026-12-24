@@ -1,5 +1,5 @@
 [workspace]
-members = ["linux-update-installer", "plvs-cli"]
+members = ["firmware-verifier", "linux-update-installer", "plvs-cli"]
 exclude = ["vendor/ort-sys", "vendor/voice_activity_detector"]
 resolver = "2"
 
@@ -38,7 +38,7 @@ path = "src/main.rs"
 # Off by default. `npm run desktop:dev` and `desktop:dev-optimized` enable it alongside
 # `--config src-tauri/tauri.dev.conf.json`, so build.rs reads the app identifier from the same
 # overlay Tauri does. See the comment on `emit_app_id` in build.rs.
-dev-identity = ["windows-sys/Win32_System_Memory"]
+dev-identity = ["windows-sys/Win32_System_Memory", "plvs-firmware-verifier/development"]
 # Installable test packages use an identity isolated from both local development and stable PLVS.
 # The feature also compiles the updater out of Preview builds.
 preview-identity = []
@@ -75,6 +75,7 @@ realfft = "3.4.0"
 rustfft = "6.2.0"
 sha2 = "0.11"
 minisign-verify = "0.3"
+plvs-firmware-verifier = { path = "firmware-verifier" }
 reqwest = { version = "0.13.4", default-features = false, features = ["rustls-no-provider", "system-proxy"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 tauri-plugin-opener = "2.5.4"

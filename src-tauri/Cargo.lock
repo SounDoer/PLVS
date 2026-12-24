@@ -3687,6 +3687,7 @@ dependencies = [
  "notify",
  "objc2-foundation",
  "ort",
+ "plvs-firmware-verifier",
  "pulseaudio",
  "rayon",
  "realfft",
@@ -3733,6 +3734,19 @@ name = "plvs-cli"
 version = "0.29.0"
 dependencies = [
  "serde_json",
+]
+
+[[package]]
+name = "plvs-firmware-verifier"
+version = "0.29.0"
+dependencies = [
+ "base64 0.22.1",
+ "minisign-verify",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
 ]
 
 [[package]]

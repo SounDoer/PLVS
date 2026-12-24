@@ -77,7 +77,7 @@ const versionedTextFiles = new Map([
   ["src-tauri/Cargo.toml", /^(\[workspace\.package\]\nversion = )"\d+\.\d+\.\d+"$/m],
   [
     "src-tauri/Cargo.lock",
-    /^(\[\[package\]\]\nname = "(?:plvs|plvs-cli|plvs-update-installer)"\nversion = )"\d+\.\d+\.\d+"$(?!\nsource = )/gm,
+    /^(\[\[package\]\]\nname = "(?:plvs|plvs-cli|plvs-firmware-verifier|plvs-update-installer)"\nversion = )"\d+\.\d+\.\d+"$(?!\nsource = )/gm,
   ],
   ...["agent-discovery", "installer-hooks", "preview-installer-hooks"].map((file) => [
     "src-tauri/nsis/" + file + ".nsh",
