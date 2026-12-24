@@ -123,6 +123,20 @@ pub struct Hello {
   pub approximate_stats: Option<bool>,
 }
 
+impl Hello {
+  pub(super) fn update_slot(&self) -> Option<u64> {
+    if self.firmware_protocol != Some(1) || !matches!(self.chip, Some([300..=399, 16_777_216])) {
+      return None;
+    }
+    let (slot, state, rollback) = self.ota.as_ref()?;
+    match (*slot, state.as_str(), *rollback) {
+      // Blank OTA metadata is valid only for the initial image at the first slot.
+      (0x20000, "initial", false) | (0x20000 | 0x420000, "valid", _) => Some(*slot),
+      _ => None,
+    }
+  }
+}
+
 /// The device's once-a-second DeviceStatus, passed to the frontend for diagnostics.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -880,7 +894,7 @@ fn screenshot_format(body: &Value) -> Option<super::ScreenshotFormat> {
 pub fn parse_hello(body: &Value) -> Hello {
   let screenshot_format = screenshot_format(body);
   let chip = uints(field(body, 32));
-  Hello {
+  let mut hello = Hello {
     chip,
     screenshot: screenshot_format.map(|_| true),
     screenshot_format,
@@ -892,8 +906,7 @@ pub fn parse_hello(body: &Value) -> Hello {
     shared_typography: field(body, 25).and_then(Value::as_bool),
     positioned_time_ticks: field(body, 26).and_then(Value::as_bool),
     approximate_stats: field(body, 27).and_then(Value::as_bool),
-    firmware_chunk_bytes: uint(field(body, 20))
-      .filter(|n| (1..=2048).contains(n) && matches!(chip, Some([300..=399, 16_777_216]))),
+    firmware_chunk_bytes: uint(field(body, 20)).filter(|n| (1..=2048).contains(n)),
     firmware_protocol: uint(field(body, 30)),
     ota: field(body, 31).and_then(|value| {
       let [slot, state, rollback] = value.as_array()?.as_slice() else {
@@ -937,7 +950,11 @@ pub fn parse_hello(body: &Value) -> Hello {
     frames: field(body, 8)
       .and_then(Value::as_array)
       .and_then(|items| Some([uint(items.first())?, uint(items.get(1))?])),
+  };
+  if hello.update_slot().is_none() {
+    hello.firmware_chunk_bytes = None;
   }
+  hello
 }
 
 pub(super) fn screen_power(on: bool) -> Value {
@@ -1404,6 +1421,11 @@ mod tests {
     ] {
       let hello = parse_hello(&int_map(vec![
         (20, int(1024)),
+        (30, int(1)),
+        (
+          31,
+          Value::Array(vec![int(0x20000), "initial".into(), false.into()]),
+        ),
         (32, Value::Array(vec![int(revision), int(flash << 20)])),
       ]));
       assert_eq!(hello.firmware_chunk_bytes, accepted.then_some(1024));

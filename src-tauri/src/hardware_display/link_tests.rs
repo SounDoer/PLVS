@@ -722,6 +722,10 @@ fn incompatible_display_only_negotiates_firmware_and_heartbeats_with_proven_iden
         (3, "94:A9".into()),
         (20, int(1024)),
         (30, int(revision)),
+        (
+          31,
+          Value::Array(vec![int(0x20000), "valid".into(), false.into()]),
+        ),
         (32, Value::Array(vec![int(302), int(16 << 20)])),
       ]),
     );
@@ -814,9 +818,81 @@ fn a_restarted_display_gets_a_new_connection_with_nothing_left_over() {
   assert!(matches!(rig.events()[..], [LinkEvent::Connected { .. }]));
 }
 
+fn update_hello(revision: u64, slot: u64, state: &str) -> Vec<(u64, Value)> {
+  vec![
+    (20, int(2048)),
+    (30, int(revision)),
+    (
+      31,
+      Value::Array(vec![int(slot), state.into(), false.into()]),
+    ),
+    (32, Value::Array(vec![int(302), int(16 << 20)])),
+  ]
+}
+
+#[test]
+fn normal_display_sessions_refuse_unknown_firmware_protocol_or_ota_slots_before_writing() {
+  for capabilities in [
+    vec![
+      (20, int(2048)),
+      (32, Value::Array(vec![int(302), int(16 << 20)])),
+    ],
+    update_hello(2, 0x20000, "valid"),
+    update_hello(1, 0x20000, "unknown"),
+    update_hello(1, 0x420000, "initial"),
+    update_hello(1, 0x12345, "valid"),
+  ] {
+    let mut rig = Rig::connected(capabilities);
+    let (result, replies) = mpsc::channel();
+    rig
+      .commands
+      .send(Command::Firmware {
+        connection_id: rig.conn.unwrap(),
+        operation: 1,
+        body: int_map(vec![]),
+        result,
+      })
+      .unwrap();
+    assert!(rig.tick().is_empty());
+    assert!(replies.try_recv().unwrap().is_err());
+    assert!(!rig.session.firmware_paused);
+  }
+}
+
+#[test]
+fn firmware_stays_blocked_until_the_same_trial_connection_is_adopted() {
+  let mut rig = Rig::new();
+  let trial = Arc::new(Trial::new("switch-1".into()));
+  rig.session.trial = Some(trial.clone());
+  let mut hello = update_hello(1, 0x20000, "initial");
+  hello.extend([(1, "0.1.0".into()), (2, GUITION_7.into())]);
+  rig.hello(hello);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  let connection_id = rig.conn.unwrap();
+  let send = |rig: &Rig| {
+    let (result, replies) = mpsc::channel();
+    rig
+      .commands
+      .send(Command::Firmware {
+        connection_id,
+        operation: 1,
+        body: int_map(vec![]),
+        result,
+      })
+      .unwrap();
+    replies
+  };
+  let blocked = send(&rig);
+  assert!(rig.tick().is_empty());
+  assert!(blocked.try_recv().unwrap().is_err());
+  assert!(trial.adopt(|_| Ok(true)).unwrap());
+  let _pending = send(&rig);
+  assert_eq!(kinds(&rig.tick()), [kind::FIRMWARE_UPDATE]);
+}
+
 #[test]
 fn firmware_replies_stay_on_the_request_and_content_pauses_until_reconnect() {
-  let mut rig = Rig::connected(vec![(20, int(2048))]);
+  let mut rig = Rig::connected(update_hello(1, 0x20000, "initial"));
   let connection_id = rig.conn.unwrap();
   let (result, replies) = mpsc::channel();
   rig
@@ -845,7 +921,7 @@ fn firmware_replies_stay_on_the_request_and_content_pauses_until_reconnect() {
   rig.tick();
   assert_eq!(replies.try_recv().unwrap().unwrap(), 0);
   rig.later(500);
-  rig.hello(vec![(20, int(2048))]);
+  rig.hello(update_hello(1, 0x420000, "valid"));
   assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
   assert!(!rig.session.firmware_paused);
   assert!(rig.session.history.is_empty());

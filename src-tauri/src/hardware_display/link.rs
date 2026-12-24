@@ -705,6 +705,7 @@ struct Session {
   slowest: (Duration, &'static str),
   recorder: Recorder,
   firmware_pending: Option<(u64, Sender<Result<u64, String>>)>,
+  firmware_supported: bool,
   firmware_paused: bool,
   firmware_reconnect: bool,
 }
@@ -747,6 +748,7 @@ impl Session {
       slowest: (Duration::ZERO, "nothing"),
       recorder,
       firmware_pending: None,
+      firmware_supported: false,
       firmware_paused: false,
       firmware_reconnect: false,
     }
@@ -805,6 +807,7 @@ impl Session {
           && semver::Version::parse(&hello.firmware).is_ok())
         .then(connection_id);
         self.conn = connection_id;
+        self.firmware_supported = connection_id.is_some();
         self.screenshot = None;
         self.screenshot_format = None;
         self.welcomed = None;
@@ -848,6 +851,7 @@ impl Session {
       );
       let conn = connection_id();
       self.conn = Some(conn);
+      self.firmware_supported = hello.firmware_chunk_bytes.is_some();
       self.seq = 0;
       self.screenshot = None;
       self.screenshot_format = hello.screenshot_format;
@@ -1618,6 +1622,15 @@ impl Session {
         }) => {
           if self.conn != Some(connection_id) {
             let _ = result.send(Err("The Hardware Display connection changed.".into()));
+          } else if !self.firmware_supported
+            || self
+              .trial
+              .as_ref()
+              .is_some_and(|trial| !trial.accepts_actions())
+          {
+            let _ = result.send(Err(
+              "This display does not support firmware updates.".into(),
+            ));
           } else if self.firmware_pending.is_some() && operation != 4 {
             let _ = result.send(Err("A firmware request is already pending.".into()));
           } else {

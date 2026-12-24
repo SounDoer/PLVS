@@ -191,8 +191,8 @@ for display (`"PLVS 0.27.0"`).
 
 Incompatible: `0` protocol PLVS speaks, `1` `"device"` or `"host"`, naming the side to update.
 The display shows that instead of stale readings. With a matching USB product, serial
-and Hello model, valid firmware version and compatible hardware, Hello keys 20 and
-30 can negotiate a basic update session. A nonzero connection ID and Incompatible
+and Hello model, valid firmware version and compatible hardware, Hello keys 20,
+30, 31 and 32 can negotiate a basic update session. A nonzero connection ID and Incompatible
 key 2 equal to 1 acknowledge this session. Only KeepAlive, DeviceStatus and
 firmware transfers may use it. Omit the acknowledgement to refuse the session.
 Normal rendering and controls wait for a compatible handshake. Only an incompatible change increments the
@@ -824,10 +824,19 @@ of transport and the USB link.
 
 ### FirmwareUpdate and FirmwareUpdateResult
 
-PLVS sends firmware only if Hello reports `firmwareChunkBytes` and the package model exactly
-matches Hello's `model`. Key 32 must indicate a compatible ESP32-P4 v3.x chip
-and 16 MiB flash. The signed application header binds these requirements independently
-of the model name. Keep all operations on that connection. PLVS pauses display content
+A firmware transfer requires the exact Hello model and an adopted connection.
+Both display and update-only sessions must report all four capabilities.
+
+- Key 20 advertises a chunk size from 1 to 2048 bytes.
+- Key 30 selects firmware protocol 1.
+- Key 31 reports a valid running slot at `0x20000` or `0x420000`. A newly
+  provisioned device may report `initial` at `0x20000` with no rollback flag.
+  A previous verified rollback to a valid slot still permits a retry.
+- Key 32 identifies ESP32-P4 revision 300 through 399 and 16 MiB physical
+  flash. The signed application header independently binds these limits.
+
+Missing or unsupported capabilities disable firmware transfer. A compatible
+display can still receive readings. Keep all operations on that connection. PLVS pauses display content
 while an update is in progress, sends one request at a time, and waits for its acknowledgement.
 
 | Operation (key 0) | Key 1                      | Key 2                 | Key 3                  |
@@ -843,10 +852,14 @@ missing acknowledgement during transfer stops it. The device drops incomplete wr
 connection loss, or five seconds without a firmware chunk. Each new Begin starts at byte zero.
 
 Finish verifies the image before selecting the inactive application partition and restarting.
-The restart can interrupt the last acknowledgement. PLVS verifies success against a fresh Hello
-from the same USB serial and model with the
-expected firmware version. A different version after reconnect is an error. The display
-confirms the new application with its bootloader after the display has initialized and rendered.
+The restart can interrupt the last acknowledgement. After initializing and
+rendering, the display confirms the application with its bootloader. PLVS waits
+for a fresh Hello on a new, compatible display connection. The serial, model,
+silicon revision and flash capacity must match the starting device. The Hello
+must report the expected firmware version, the supported update capabilities
+and the other slot in `valid` state with no rollback flag. An update-only
+connection, a failed boot or incomplete evidence leaves installation unconfirmed.
+PLVS keeps the verified download for recovery.
 
 ### Screenshot and ScreenshotChunk
 

@@ -119,8 +119,7 @@ fn verify_reboot(
   status: &LinkStatus,
   run: u64,
   connection: u64,
-  serial: &str,
-  model: &str,
+  before: &Hello,
   version: &str,
 ) -> Result<(u64, Hello), String> {
   let current = status.current.lock().map_err(|error| error.to_string())?;
@@ -135,18 +134,38 @@ fn verify_reboot(
           .is_none_or(|(id, _)| id == connection)
     })
     .map_err(|error| error.to_string())?;
-  if let Some((id, hello)) = current.event.as_ref().and_then(identity) {
-    if current.run == run && id != connection && hello.device_id == serial && hello.model == model {
-      if hello.firmware == version {
-        return Ok((id, hello.clone()));
-      }
-      return Err(format!(
-        "The display restarted with firmware {}, expected {version}.",
-        hello.firmware
-      ));
-    }
+  let Some(LinkEvent::Connected {
+    connection_id: id,
+    hello,
+    trial_id: None,
+    ..
+  }) = current.event.as_ref()
+  else {
+    return Err("The updated display did not resume a compatible display connection.".into());
+  };
+  if current.run != run
+    || *id == connection
+    || hello.device_id != before.device_id
+    || hello.model != before.model
+  {
+    return Err("The updated display did not reconnect with the expected identity.".into());
   }
-  Err("The updated display did not reconnect with the expected version.".into())
+  if hello.firmware != version {
+    return Err(format!(
+      "The display restarted with firmware {}, expected {version}.",
+      hello.firmware
+    ));
+  }
+  if before.update_slot().is_none()
+    || hello.update_slot().is_none()
+    || hello.update_slot() == before.update_slot()
+    || hello.firmware_chunk_bytes.is_none()
+    || hello.chip != before.chip
+    || !matches!(&hello.ota, Some((_,state,false)) if state=="valid")
+  {
+    return Err("The updated display did not confirm the new firmware partition.".into());
+  }
+  Ok((*id, hello.clone()))
 }
 
 fn observed_display(
@@ -570,13 +589,14 @@ pub async fn hardware_display_firmware_install(
     .commands
     .clone();
   let status = state.status.clone();
+  let before = operation.hello.clone();
   tauri::async_runtime::spawn_blocking(move || {
     let _reservation = reservation;
     let (run, chunk_bytes) = {
       let current = status.current.lock().map_err(|error| error.to_string())?;
       let (observed, hello) = current.event.as_ref().and_then(identity).ok_or(STALE)?;
       if observed != connection_id
-        || hello.device_id != display_id
+        || hello != &before
         || hello.model != package.model
         || semver::Version::parse(&hello.firmware).map_err(|_| STALE)?
           >= semver::Version::parse(&package.version).map_err(|_| STALE)?
@@ -614,7 +634,7 @@ pub async fn hardware_display_firmware_install(
     report("reboot", 100);
     let finish = request(&commands, connection_id, 3, vec![]);
     // A reboot can race the acknowledgement. Only a fresh matching Hello proves success.
-    match verify_reboot(&status, run, connection_id, &display_id, &model, &version) {
+    match verify_reboot(&status, run, connection_id, &before, &version) {
       Ok(_) => {
         attempt.finish("installed");
         if cache.remove(&model).is_err() {
@@ -690,6 +710,11 @@ mod tests {
       (2, super::super::GUITION_7.into()),
       (3, "unit-a".into()),
       (20, int(1024)),
+      (30, int(1)),
+      (
+        31,
+        Value::Array(vec![int(0x20000), "initial".into(), false.into()]),
+      ),
       (32, Value::Array(vec![int(302), int(16 << 20)])),
     ]))
   }
@@ -743,11 +768,12 @@ mod tests {
         port: "fake".into(),
         trial_id: None,
       });
-      verify_reboot(&status, run, 7, &hello.device_id, &hello.model, "0.2.0")
+      verify_reboot(&status, run, 7, &hello, "0.2.0")
     };
     assert!(verify(hello.clone(), 0).is_err());
     let installed = Hello {
       firmware: "0.2.0".into(),
+      ota: Some((0x420000, "valid".into(), false)),
       ..hello.clone()
     };
     assert!(verify(installed.clone(), 1).is_err());
@@ -767,6 +793,60 @@ mod tests {
       0
     )
     .is_err());
+    for ota in [
+      None,
+      Some((0x20000, "valid".into(), false)),
+      Some((0x20000, "initial".into(), false)),
+      Some((0x420000, "unknown".into(), false)),
+      Some((0x420000, "valid".into(), true)),
+      Some((0x12345, "valid".into(), false)),
+    ] {
+      assert!(verify(
+        Hello {
+          ota,
+          ..installed.clone()
+        },
+        0
+      )
+      .is_err());
+    }
+    for chip in [
+      None,
+      Some([302, 8 << 20]),
+      Some([299, 16 << 20]),
+      Some([303, 16 << 20]),
+    ] {
+      assert!(verify(
+        Hello {
+          chip,
+          ..installed.clone()
+        },
+        0
+      )
+      .is_err());
+    }
+    assert!(verify(
+      Hello {
+        firmware_protocol: Some(2),
+        ..installed.clone()
+      },
+      0
+    )
+    .is_err());
+    assert!(verify(
+      Hello {
+        firmware_chunk_bytes: None,
+        ..installed.clone()
+      },
+      0
+    )
+    .is_err());
+    status.current.lock().unwrap().event = Some(LinkEvent::Incompatible {
+      connection_id: Some(8),
+      hello: installed.clone(),
+      update: "host",
+    });
+    assert!(verify_reboot(&status, 0, 7, &hello, "0.2.0").is_err());
     assert_eq!(verify(installed, 0).unwrap().0, 8);
   }
 
@@ -871,7 +951,7 @@ mod tests {
       if hello.device_id!=serial || hello.model!=model || hello.firmware!=from {
         return Err("The connected board or starting firmware did not match the test.".to_owned());
       }
-      let (slot,_,_)=hello.ota.ok_or("The current OTA slot is unknown.")?;
+      let slot=hello.update_slot().ok_or("The current OTA slot is unknown.")?;
       if !matches!(slot,0x20000|0x420000){return Err("Unexpected starting partition.".into());}
       let chunk = hello
         .firmware_chunk_bytes
@@ -883,7 +963,7 @@ mod tests {
       transfer(|_| {}, &commands, connection, package, chunk)?;
       let finish = request(&commands, connection, 3, vec![]);
       eprintln!("Finish acknowledgement: {finish:?}");
-      let (new_connection, fresh)=verify_reboot(&status, 0, connection, &serial, &model, &version)?;
+      let (new_connection, fresh)=verify_reboot(&status, 0, connection, &hello, &version)?;
       let (new_slot,valid,rollback)=fresh.ota.ok_or("No boot evidence.")?;
       if !matches!(new_slot,0x20000|0x420000) || slot==new_slot || valid!="valid" {
         return Err("The new OTA partition was not confirmed.".into());
