@@ -46,8 +46,10 @@ before approving the desktop revision for signing. They must match the notices
 embedded in both images and remain available for earlier releases.
 
 Ship desktop Stable with the approved, independent `firmware/firmware.pub` first.
-The empty file disables production verification. Match the exact file bytes in
-the private signer and the public repository. Protect `main`, confirm immutable
+The desktop test pins the SHA-256 of the recovery-tested public file. A key
+rotation requires a separate review of the expected fingerprint and desktop
+trust before signing with the new key. Match the exact file bytes in the
+private signer and the public repository. Protect `main`, confirm immutable
 releases are enabled and pin the dedicated App's full bot login (including
 `[bot]`) and numeric **bot user ID** in the PLVS repository variables
 `PLVS_HANDOFF_ACTOR` and `PLVS_HANDOFF_ACTOR_ID`. Leave the App credential,

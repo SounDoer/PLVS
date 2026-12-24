@@ -23,15 +23,18 @@ use crate::persistence::commands::PersistenceRuntime;
 const RESPONSE_TIMEOUT: Duration = Duration::from_secs(3);
 const RESTART_TIMEOUT: Duration = Duration::from_secs(20);
 
-// Populate only after the dedicated production key and its recovery procedure are approved.
 // Keep this independent of the desktop updater and never trust a fixture in a shipped app.
 const FIRMWARE_PUBLIC_KEY: &str = include_str!("../../../firmware/firmware.pub");
 
 pub(super) fn release_key() -> Result<PublicKey, String> {
-  if FIRMWARE_PUBLIC_KEY.trim().is_empty() {
+  parse_release_key(FIRMWARE_PUBLIC_KEY)
+}
+
+fn parse_release_key(encoded: &str) -> Result<PublicKey, String> {
+  if encoded.trim().is_empty() {
     return Err("The PLVS Firmware public key is not configured.".into());
   }
-  firmware_key(FIRMWARE_PUBLIC_KEY)
+  firmware_key(encoded)
 }
 
 fn request(
@@ -728,11 +731,18 @@ mod tests {
     let desktop: serde_json::Value =
       serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
     assert!(firmware_key(desktop["plugins"]["updater"]["pubkey"].as_str().unwrap()).is_err());
-    if FIRMWARE_PUBLIC_KEY.trim().is_empty() {
-      assert!(release_key().is_err());
-    } else {
-      release_key().expect("valid dedicated PLVS Firmware signing key");
-    }
+    assert!(parse_release_key("").is_err());
+    assert!(parse_release_key("  ").is_err());
+    release_key().expect("the desktop must embed the approved PLVS Firmware public key");
+    // Pin the exact recovery-tested file so a valid rehearsal key cannot silently replace it.
+    let fingerprint: String = plvs_firmware_verifier::hash(FIRMWARE_PUBLIC_KEY.as_bytes())
+      .iter()
+      .map(|byte| format!("{byte:02x}"))
+      .collect();
+    assert_eq!(
+      fingerprint,
+      "91885ac0b2e5f38a0744e4744eda66cf4496ce2bfac59282ebf30c3803d6efdd"
+    );
   }
 
   #[test]
