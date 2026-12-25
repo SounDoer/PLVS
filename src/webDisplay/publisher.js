@@ -66,8 +66,12 @@ export function createPublisher(send, prepare, onError = console.error) {
       const view = projectView(next, input.data);
       // Equal sections need no retransmission on ordered sockets. Compare
       // their wire values, since live trackers mutate arrays in place.
-      const sections = {};
-      const frame = { ...view.frame, audio: { ...view.frame.audio } };
+      const { truePeakMaxByChannel, samplePeakMaxByChannel, ...audio } = view.frame.audio;
+      // An empty object explicitly clears prior maxima when the source stops providing them.
+      const sections = {
+        channelMaxima: encodePacket({ truePeakMaxByChannel, samplePeakMaxByChannel }),
+      };
+      const frame = { ...view.frame, audio };
       for (const name of [
         "selected",
         "vectors",

@@ -192,7 +192,8 @@ export function createViewReceiver() {
     if (sections) {
       for (const [key, value] of Object.entries(sections)) retained[key] = decodePacket(value);
       for (const [key, value] of Object.entries(retained)) {
-        if (key.endsWith("ResultsByKey")) frame.audio[key] = value;
+        if (key === "channelMaxima") Object.assign(frame.audio, value);
+        else if (key.endsWith("ResultsByKey")) frame.audio[key] = value;
         else frame[key] = value;
       }
     }
