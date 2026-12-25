@@ -221,7 +221,9 @@ impl Observation {
       "visualHistTick": visual,
       "waveformBlocks": waveform,
     });
-    (wire.encode(&meta.to_string()), stereo_bytes)
+    let json = meta.to_string();
+    let header = super::history_header::compact(json.as_bytes());
+    (wire.encode_with_header(&header), stereo_bytes)
   }
 }
 
@@ -229,7 +231,7 @@ type PageRows = Vec<(u64, Vec<u8>)>;
 
 const SEGMENT_ROWS: usize = 64;
 const SEGMENT_BYTES: usize = 512 * 1024;
-const PAGE_BYTES: usize = 8 * 1024 * 1024;
+pub(super) const PAGE_BYTES: usize = 8 * 1024 * 1024;
 
 #[derive(Clone, Copy)]
 struct Row {
@@ -529,12 +531,13 @@ impl Timeline {
         };
         for i in from..until {
           let begin = if i == 0 { 0 } else { rows[i - 1].end };
-          let bytes = &data[begin..rows[i].end];
+          // Bound the page by what a reader receives, even for very small disk rows.
+          let bytes = super::history_header::restore(&data[begin..rows[i].end])?;
           if total + bytes.len() > PAGE_BYTES && !result.is_empty() {
             return Ok((result, true));
           }
-          result.push((rows[i].sequence, bytes.to_vec()));
           total += bytes.len();
+          result.push((rows[i].sequence, bytes.into_owned()));
         }
       }
       if until < rows.len() {
@@ -548,6 +551,26 @@ impl Timeline {
 #[cfg(test)]
 mod tests {
   use super::*;
+  #[test]
+  fn compressed_history_paginates_by_expanded_wire_bytes() {
+    let mut file = Blocks::new();
+    let mut timeline = Timeline::default();
+    let json = format!(r#"{{"labels":"{}"}}"#, "x".repeat(PAGE_BYTES / 8));
+    let wire = FrameWire::new();
+    let row = wire.encode_with_header(&super::super::history_header::compact(json.as_bytes()));
+    assert!(row.len() < PAGE_BYTES / 8);
+    for sequence in 1..=8 {
+      let lease = timeline.prepare(&mut file, &row).unwrap();
+      timeline.commit(40, sequence, &row, lease, &[]);
+    }
+    let (page, more) = timeline.page(&file.file, 40, 40, 0).unwrap();
+    assert!(more);
+    assert_eq!(page.len(), 7);
+    let (last, more) = timeline.page(&file.file, 40, 40, 7).unwrap();
+    assert!(!more);
+    assert_eq!(last, [(8, wire.encode(&json))]);
+  }
+
   #[test]
   fn archived_waveform_reads_preserve_packet_boundaries_and_gaps() {
     let mut file = Blocks::new();

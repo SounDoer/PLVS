@@ -159,7 +159,12 @@ impl<'a> FrameWire<'a> {
 
   /// Lays the message out around an envelope whose descriptors came from [`Self::push`].
   pub fn encode(&self, envelope_json: &str) -> Vec<u8> {
-    let json = envelope_json.as_bytes();
+    self.encode_with_header(envelope_json.as_bytes())
+  }
+
+  // The private Live archive can compact the header. Section alignment and
+  // descriptors must remain identical when it restores the original JSON.
+  pub(crate) fn encode_with_header(&self, json: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(4 + json.len() + self.projected_section_bytes());
     out.extend_from_slice(&(json.len() as u32).to_le_bytes());
     out.extend_from_slice(json);

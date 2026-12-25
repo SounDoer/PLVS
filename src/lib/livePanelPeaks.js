@@ -8,7 +8,10 @@ import {
 import { atOrBeforeTimestampIndex } from "./snapshotResolve.js";
 import { clampCorrelation, hasPairSignal } from "../math/vectorscopeMath.js";
 import { polarDecay, stereoPeaks } from "../math/maxHold.js";
-import { deriveStereoMapRow } from "../math/stereoMapMath.js";
+import {
+  createStereoMapDerivationScratch,
+  visitSelectedStereoMapDerivedPoints,
+} from "../math/stereoMapMath.js";
 import {
   aggregatePolarLevel,
   polarPeaks,
@@ -22,7 +25,7 @@ import {
   createSpectrumPeakTracker,
   updateSpectrumPeakTracker,
 } from "../math/spectrumPeakMarkers.js";
-import { applySpectrumTilt, spectrumTiltOffsets } from "../math/spectrumMath.js";
+import { spectrumTiltOffsets } from "../math/spectrumMath.js";
 
 // One capture clock and one maximum per mode, shared by every Live surface.
 function createPlaybackTrackers() {
@@ -76,6 +79,9 @@ function createEntry(config) {
 // boundary, including while no React view exists for that tab.
 export function createLivePanelPeaks() {
   let panels = new Map();
+  const stereoGroups = new Map();
+  let stereoScratch = null;
+  const peakInputs = new Map();
   let playback = createPlaybackTrackers();
   // Advance once per changed input, independent of tab visibility and USB pacing.
   const correlations = new Map();
@@ -110,17 +116,78 @@ export function createLivePanelPeaks() {
       next.set(config.panelId, entry);
     }
     panels = next;
+    stereoGroups.clear();
+    for (const { config } of panels.values()) {
+      if (config.kind !== "stereo") continue;
+      let group = stereoGroups.get(config.key);
+      if (!group) {
+        group = { modes: new Set(), ids: [] };
+        stereoGroups.set(config.key, group);
+      }
+      group.modes.add(config.mode);
+      group.ids.push(config.panelId);
+    }
+    if (!stereoGroups.size) {
+      stereoScratch = null;
+      peakInputs.clear();
+    }
+  }
+
+  // Hold and Decay consume only opaque, unprojected values. Normalize the
+  // pair once for all subscribed modes. Each panel still owns its timers.
+  function ingestStereo(frame, time) {
+    for (const [key, group] of stereoGroups) {
+      const row = frame.stereoMapResultsByKey?.[key];
+      const grid = row?.bandCentersHz;
+      if (!grid?.length) continue;
+      const ready =
+        Number.isFinite(time) &&
+        row.pl?.length === grid.length &&
+        row.pr?.length === grid.length &&
+        row.c?.length === grid.length;
+      if (ready) {
+        if (stereoScratch?.bandCount !== grid.length) {
+          stereoScratch = createStereoMapDerivationScratch(grid.length);
+          peakInputs.clear();
+        }
+        for (const mode of group.modes) {
+          if (!peakInputs.has(mode)) peakInputs.set(mode, { values: new Array(grid.length) });
+        }
+        visitSelectedStereoMapDerivedPoints(
+          row,
+          group.modes,
+          (mode, band, value, state, opacity) => {
+            peakInputs.get(mode).values[band] = state === "valid" && opacity === 1 ? value : null;
+          },
+          stereoScratch
+        );
+      }
+      for (const id of group.ids) {
+        const entry = panels.get(id);
+        if (!sameGrid(entry.grid, grid)) entry.peaks = null;
+        entry.grid = grid;
+        if (!ready) continue;
+        const { mode, choice } = entry.config;
+        entry.peaks = stereoPeaks(
+          entry.peaks,
+          mode,
+          choice,
+          peakInputs.get(mode),
+          time,
+          choice === "decay"
+        );
+      }
+    }
   }
 
   function ingest(frame, time) {
     ingestPlayback(playback, frame, time);
     ingestCorrelations(frame);
-    let derived;
+    ingestStereo(frame, time);
     for (const entry of panels.values()) {
-      const { kind, key, mode, choice, tilt, min, max } = entry.config;
-      if (kind === "polar") continue;
-      const row =
-        kind === "markers" ? frame.spectrumResultsByKey?.[key] : frame.stereoMapResultsByKey?.[key];
+      const { kind, key, tilt, min, max } = entry.config;
+      if (kind !== "markers") continue;
+      const row = frame.spectrumResultsByKey?.[key];
       const grid = row?.bandCentersHz;
       if (!grid?.length) continue;
       if (!sameGrid(entry.grid, grid)) {
@@ -128,41 +195,20 @@ export function createLivePanelPeaks() {
         entry.tracker = null;
       }
       entry.grid = grid;
-      if (kind === "markers") {
-        if (row.smoothDb?.length !== grid.length) continue;
-        if (!entry.tracker) {
-          entry.tracker = createSpectrumPeakTracker();
-          entry.bands = Array.from(grid, (fCenter) => ({ fCenter }));
-          entry.offsets = spectrumTiltOffsets(grid, tilt);
-        }
-        const db = applySpectrumTilt(row.smoothDb, entry.offsets);
-        updateSpectrumPeakTracker(entry.tracker, {
-          bands: entry.bands,
-          octaveSmoothing: entry.config.octaveSmoothing,
-          db: Array.isArray(db) ? db : Array.from(db),
-          minHz: min,
-          maxHz: max,
-        });
-      } else if (
-        Number.isFinite(time) &&
-        row.pl?.length === grid.length &&
-        row.pr?.length === grid.length &&
-        row.c?.length === grid.length
-      ) {
-        // Hold uses the unprojected values. A change of zoom must not clip them.
-        derived ??= new Map();
-        const id = key + ":" + mode;
-        if (!derived.has(id))
-          derived.set(id, deriveStereoMapRow(mode, row, { lowerBound: -96, upperBound: 48 }));
-        entry.peaks = stereoPeaks(
-          entry.peaks,
-          mode,
-          choice,
-          derived.get(id),
-          time,
-          choice === "decay"
-        );
+      if (row.smoothDb?.length !== grid.length) continue;
+      if (!entry.tracker) {
+        entry.tracker = createSpectrumPeakTracker();
+        entry.bands = Array.from(grid, (fCenter) => ({ fCenter }));
+        entry.offsets = spectrumTiltOffsets(grid, tilt);
       }
+      updateSpectrumPeakTracker(entry.tracker, {
+        bands: entry.bands,
+        octaveSmoothing: entry.config.octaveSmoothing,
+        db: row.smoothDb,
+        offsets: entry.offsets,
+        minHz: min,
+        maxHz: max,
+      });
     }
   }
 

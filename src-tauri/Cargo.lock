@@ -3671,6 +3671,7 @@ dependencies = [
  "crossbeam-queue",
  "dirs 7.0.0",
  "firered-vad",
+ "flate2",
  "fs4",
  "futures",
  "futures-util",

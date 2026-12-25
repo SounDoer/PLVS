@@ -56,6 +56,7 @@ fn pack(x: f32) -> i16 {
 // every key in the measurement has successfully prepared its row.
 pub(super) struct Prepared {
   row: Vec<u8>,
+  samples: Vec<i16>,
   restored: Option<Vec<u8>>,
   lease: Option<Arc<Lease>>,
 }
@@ -136,11 +137,14 @@ impl Series {
     {
       return Err(io::ErrorKind::InvalidData.into());
     }
-    let mut row = Vec::with_capacity(1 + 2 * (entry.smooth_db.len() + entry.smooth_db_b.len()));
-    row.push(u8::from(!entry.smooth_db_b.is_empty()));
-    for &v in entry.smooth_db.iter().chain(&entry.smooth_db_b) {
-      row.extend(pack(v).to_le_bytes());
-    }
+    let samples: Vec<_> = entry
+      .smooth_db
+      .iter()
+      .chain(&entry.smooth_db_b)
+      .copied()
+      .map(pack)
+      .collect();
+    let row = super::history_spectrum::encode(&samples, !entry.smooth_db_b.is_empty());
     let restored = if self.grid == grid {
       self
         .parked
@@ -161,6 +165,7 @@ impl Series {
     };
     Ok(Prepared {
       row,
+      samples,
       lease,
       restored,
     })
@@ -173,6 +178,7 @@ impl Series {
     grid: &[f64],
     Prepared {
       row,
+      samples,
       lease,
       restored,
     }: Prepared,
@@ -189,14 +195,9 @@ impl Series {
       self.tail = restored;
     }
     // A key may acquire a second plane later. Never underestimate its row width.
-    self.max_row_bytes = self.max_row_bytes.max(row.len() - 1);
-    let samples = row[1..].as_chunks::<2>().0;
-    if self.tail_peak.len() < samples.len() {
-      self.tail_peak.resize(samples.len(), i16::MIN);
-    }
-    for (level, &bytes) in self.tail_peak.iter_mut().zip(samples) {
-      *level = (*level).max(i16::from_le_bytes(bytes));
-    }
+    // Reader budgets and Hold always use the full decoded row.
+    self.max_row_bytes = self.max_row_bytes.max(samples.len() * 2);
+    merge_peak(&mut self.tail_peak, &samples);
     if let Some(lease) = lease {
       self.sealed.push_back(Arc::new(Sealed {
         lease,
@@ -299,25 +300,11 @@ impl Series {
       };
       let mut position = block * BLOCK_ROWS;
       while position < limit && position < (block + 1) * BLOCK_ROWS {
-        let Some((&secondary @ 0..=1, rest)) = bytes.split_first() else {
-          return Err(io::ErrorKind::InvalidData.into());
-        };
-        let width = (1 + secondary as usize) * self.grid.len() * 2;
-        let Some((row, rest)) = rest.split_at_checked(width) else {
-          return Err(io::ErrorKind::InvalidData.into());
-        };
-        if position >= cursor {
-          rows.push(
-            row
-              .as_chunks::<2>()
-              .0
-              .iter()
-              .copied()
-              .map(i16::from_le_bytes)
-              .collect(),
-          );
+        if let Some(row) =
+          super::history_spectrum::take(&mut bytes, self.grid.len(), position >= cursor)?
+        {
+          rows.push(row);
         }
-        bytes = rest;
         position += 1;
       }
       cursor = position;
@@ -493,6 +480,67 @@ fn inactive_history_expires_by_measurement_time_and_resumes_after_compaction() {
   let rows = frozen.range(&file.file, 0, frozen.times.len()).unwrap();
   assert_eq!(rows[1], [-100, -1000]);
   assert_eq!(rows.last().unwrap(), &[-4000, -1000]);
+}
+
+#[test]
+fn mixed_width_spectrum_rows_keep_hold_and_seek_across_a_parked_block() {
+  let mut file = Blocks::new();
+  let mut series = Series::default();
+  let grid = vec![100.; 911];
+  let mut reference = Vec::new();
+  for i in 0..BLOCK_ROWS + 3 {
+    let mut row = SpectrumVisualEntry {
+      smooth_db: vec![-20.; grid.len()],
+      smooth_db_b: vec![],
+    };
+    let mut expected = vec![-2000; grid.len()];
+    if i == 1 {
+      // Large alternating changes force a raw row among compressed rows.
+      for j in (0..grid.len()).step_by(2) {
+        row.smooth_db[j] = f32::NEG_INFINITY;
+        expected[j] = i16::MIN;
+      }
+    }
+    if i % 3 == 0 {
+      row.smooth_db_b = vec![-42.25; grid.len()];
+      expected.extend(vec![-4225; grid.len()]);
+    }
+    if i == BLOCK_ROWS - 1 {
+      row.smooth_db[910] = -0.5;
+      expected[910] = -50;
+    }
+    series
+      .append(&mut file, i as u64 * 40, &grid, &row)
+      .unwrap();
+    reference.push(expected);
+    if i == 3 || i == BLOCK_ROWS {
+      series.park(&mut file).unwrap();
+      assert_eq!(series.range(&file.file, 1, i + 1).unwrap(), reference[1..]);
+    }
+  }
+  assert_eq!(series.max_row_bytes, 911 * 4);
+  assert_eq!(
+    series.range(&file.file, 0, reference.len()).unwrap(),
+    reference
+  );
+  assert_eq!(
+    series.peak_through(&file.file, BLOCK_ROWS).unwrap()[910],
+    -50
+  );
+  assert_eq!(
+    series
+      .peak_range(&file.file, BLOCK_ROWS, reference.len())
+      .unwrap()[910],
+    -2000
+  );
+  assert_eq!(
+    series.columns(&file.file, &[40, 41, 120]).unwrap(),
+    [
+      Some(reference[1].clone()),
+      None,
+      Some(reference[3][..911].to_vec())
+    ]
+  );
 }
 
 #[test]

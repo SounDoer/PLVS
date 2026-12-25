@@ -4,6 +4,8 @@ mod file_timeline;
 mod history_blocks;
 mod history_file;
 mod history_handoff;
+mod history_header;
+mod history_spectrum;
 mod history_stereo;
 mod history_timeline;
 #[cfg(all(windows, feature = "dev-identity"))]

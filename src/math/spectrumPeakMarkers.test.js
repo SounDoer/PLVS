@@ -19,6 +19,32 @@ describe("updateSpectrumPeakTracker", () => {
     expect(updateSpectrumPeakTracker(tracker, frame([-60, -60, -60, -60, -60]))).toEqual([]);
   });
 
+  it("matches the Live conversion to JS numbers before smoothing without tilt", () => {
+    const live = createSpectrumPeakTracker();
+    const reference = createSpectrumPeakTracker();
+    for (const level of [-20, -33, -15]) {
+      const db = Float32Array.of(-70, -65, level, -60, -80);
+      updateSpectrumPeakTracker(live, { ...frame(db), offsets: null });
+      updateSpectrumPeakTracker(reference, frame(Array.from(db)));
+      expect(live).toEqual(reference);
+    }
+  });
+
+  it("matches pre-tilted markers across Float32 frames without changing a saved checkpoint", () => {
+    const live = createSpectrumPeakTracker();
+    const reference = createSpectrumPeakTracker();
+    const offsets = Float64Array.of(-4.1, -2.25, 0.2, 3.1, 6.2);
+    let saved;
+    for (const level of [-20, -30, -15]) {
+      const db = Float32Array.of(-70, -65, level, -60, -80);
+      updateSpectrumPeakTracker(live, { ...frame(db), offsets });
+      updateSpectrumPeakTracker(reference, frame(Array.from(db, (v, i) => v + offsets[i])));
+      expect(live).toEqual(reference);
+      saved ??= live.detectDb;
+    }
+    expect(saved[2]).toBe(-19.8);
+  });
+
   it("labels only peaks in the visible range", () => {
     const tracker = createSpectrumPeakTracker();
     expect(

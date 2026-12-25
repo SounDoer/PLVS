@@ -47,11 +47,28 @@ export function resetSpectrumPeakTracker(tracker) {
  * identity to carry.
  *
  * @param {ReturnType<typeof createSpectrumPeakTracker>} tracker
- * @param {{ bands: { fCenter: number }[], db: number[], octaveSmoothing?:string,minHz: number, maxHz: number }} frame
+ * @param {{ bands: { fCenter: number }[], octaveSmoothing?:string,minHz: number, maxHz: number } & ({ db: number[] } | { db: number[] | Float32Array, offsets: Float64Array | null })} frame
  *   the curve as displayed, and the visible range its peaks must lie in
  */
-export function updateSpectrumPeakTracker(tracker, { bands, db, minHz, maxHz, octaveSmoothing }) {
-  tracker.detectDb = smoothDbList(tracker.detectDb, db, PEAK_LABEL_DETECT_SMOOTHING_ALPHA);
+export function updateSpectrumPeakTracker(tracker, frame) {
+  const { bands, minHz, maxHz, octaveSmoothing } = frame;
+  if (!("offsets" in frame)) {
+    tracker.detectDb = smoothDbList(tracker.detectDb, frame.db, PEAK_LABEL_DETECT_SMOOTHING_ALPHA);
+  } else {
+    const { db, offsets } = frame;
+    // Tilt and smooth in one pass. Keep the previous array immutable for File
+    // checkpoints and do the arithmetic in JS numbers even for Float32 input.
+    const previous = tracker.detectDb;
+    const continuing = previous?.length === db.length;
+    const next = new Array(db.length);
+    for (let i = 0; i < db.length; i++) {
+      const value = offsets ? (Number.isFinite(db[i]) ? db[i] + offsets[i] : NaN) : db[i];
+      next[i] = continuing
+        ? previous[i] + (value - previous[i]) * PEAK_LABEL_DETECT_SMOOTHING_ALPHA
+        : value;
+    }
+    tracker.detectDb = next;
+  }
   const candidates = findSpectrumPeakCandidates(bands, tracker.detectDb, {
     // Nothing under the exit bar can be kept or entered, so there is no point costing out its
     // prominence.

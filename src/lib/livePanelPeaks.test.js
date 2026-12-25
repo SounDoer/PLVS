@@ -93,6 +93,31 @@ it("keeps Stereo Map extremes independent across reorder, clear, mode and key ch
   expect(peaks.read("b", "other").peaks).toBeNull();
 });
 
+it("keeps independent Stereo Map Holds across shared modes, quiet bands and restarted clocks", () => {
+  const peaks = new FrameIntake({ live: true }).livePanelPeaks;
+  const config = { kind: "stereo", choice: "hold", key: "lr", mode: "msRatioDb" };
+  peaks.reconcile([
+    { ...config, panelId: "a" },
+    { ...config, panelId: "b", mode: "correlation" },
+    { ...config, panelId: "c", key: "rl" },
+  ]);
+  const row = (sign) => ({
+    bandCentersHz: [100, 200, 300],
+    pl: [1, 1e-5, 0],
+    pr: [1, 1e-5, 0],
+    c: [sign, 0, 0],
+  });
+  const push = (time) => peaks.ingest({ stereoMapResultsByKey: { lr: row(1), rl: row(-1) } }, time);
+  push(100);
+  const values = (id, key = "lr") => peaks.read(id, key).peaks.values;
+  expect(values("a").minimum[0]).toBe(-Infinity);
+  expect(values("c", "rl").maximum[0]).toBe(Infinity);
+  expect(values("b").maximum).toEqual([1, null, null]);
+  peaks.reset();
+  push(0);
+  expect(values("b").maximum).toEqual([1, null, null]);
+});
+
 it("updates Polar Level on every history tick without a mounted canvas", () => {
   const intake = new FrameIntake({ live: true });
   const peaks = intake.livePanelPeaks;

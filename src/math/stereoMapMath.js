@@ -236,7 +236,7 @@ function prepareDerivation(row, scratch, instrumentation) {
     const sourcePl = row.pl[index];
     const sourcePr = row.pr[index];
     const sourceC = row.c[index];
-    if (![sourcePl, sourcePr, sourceC].every(Number.isFinite)) {
+    if (!Number.isFinite(sourcePl) || !Number.isFinite(sourcePr) || !Number.isFinite(sourceC)) {
       scratch.scale[index] = Number.NaN;
       scratch.energyDb[index] = Number.NaN;
       continue;
@@ -334,6 +334,10 @@ export function visitSelectedStereoMapDerivedPoints(row, modes, visitor, scratch
   return visitDerivedModes(row, selected, visitor, scratch, instrumentation);
 }
 
+// Only temporary normalization buffers are reusable. The caller owns the
+// returned points, values and energies for as long as that frame is visible.
+let availableScratch = null;
+
 /**
  * Derive a complete primitive row. `values` retains unclipped measurements for Hold; `points`
  * contains the strict display states consumed by Workspace, history snapshots, and Dock plots.
@@ -345,7 +349,11 @@ export function deriveStereoMapRow(mode, row, range) {
   validateMode(mode);
   const { lowerBound, upperBound } = validateRange(range);
   validatePrimitiveRow(row);
-  const scratch = createStereoMapDerivationScratch(row.pl.length);
+  const scratch =
+    availableScratch?.bandCount === row.pl.length
+      ? availableScratch
+      : createStereoMapDerivationScratch(row.pl.length);
+  availableScratch = null;
   const values = new Array(row.pl.length);
   const points = new Array(row.pl.length);
   const energy = new Array(row.pl.length);
@@ -362,6 +370,7 @@ export function deriveStereoMapRow(mode, row, range) {
     },
     scratch
   );
+  availableScratch = scratch;
 
   return {
     mode,
