@@ -28,7 +28,7 @@ pub fn web_display_publish(
   state: tauri::State<'_, WebDisplay>,
   clients: Vec<u64>,
   packet: Option<String>,
-) -> Result<Option<Vec<u64>>, String> {
+) -> Result<Option<server::Audience>, String> {
   if window.label() != "main" {
     return Ok(None);
   }

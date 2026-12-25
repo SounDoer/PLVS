@@ -14,8 +14,9 @@ use serde_json::Value;
 
 use super::websocket::{self, Opcode};
 
-/// Frames a page may have waiting. At 50 frames a second this is 160 ms of backlog.
-const QUEUE_FRAMES: usize = 8;
+// Keep the ordered prefix short. The publisher can regenerate unsent
+// updates from the last accepted cursor without disconnecting the page.
+const QUEUE_FRAMES: usize = 2;
 const PING_INTERVAL: Duration = Duration::from_secs(5);
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 const ACCEPT_POLL: Duration = Duration::from_millis(50);
@@ -56,7 +57,6 @@ struct Client {
 // with secondary errors. Never log arbitrary close text, IDs or addresses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Disconnect {
-  QueueFull,
   PacketTooLarge,
   WriterGone,
   SharingStopped,
@@ -90,6 +90,7 @@ struct Writes {
 #[derive(Default)]
 struct PageCounters {
   disconnect: OnceLock<Disconnect>,
+  deferred: AtomicU64,
   // Only the loopback stats window resets these counters.
   queued: AtomicU64,
   dropped: AtomicU64,
@@ -117,6 +118,28 @@ impl Shared {
     if let Some(client) = client {
       let _ = client.queue.try_send(Outgoing::Close);
       let _ = client.stream.shutdown(Shutdown::Both);
+    }
+  }
+}
+
+/// The usual reply is just the live audience. A full queue also reports
+/// which addressed viewers did not accept this particular publication.
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+pub enum Audience {
+  Ready(Vec<u64>),
+  Partial {
+    clients: Vec<u64>,
+    deferred: Vec<u64>,
+  },
+}
+
+#[cfg(test)]
+impl Audience {
+  fn ready(self) -> Vec<u64> {
+    match self {
+      Self::Ready(ids) => ids,
+      Self::Partial { .. } => panic!("unexpected backpressure"),
     }
   }
 }
@@ -178,12 +201,12 @@ impl Server {
     self.address
   }
 
-  /// Only explicitly addressed sockets get a delta. On overflow invalidate that
-  /// socket's baseline. It must rejoin with a fresh view before accepting deltas.
-  pub fn publish(&self, audience: &[u64], packet: Option<String>) -> Vec<u64> {
+  /// A full queue declines the new delta. Never evict an accepted predecessor.
+  pub fn publish(&self, audience: &[u64], packet: Option<String>) -> Audience {
     let Ok(mut clients) = self.shared.clients.lock() else {
-      return vec![];
+      return Audience::Ready(vec![]);
     };
+    let mut deferred = vec![];
     if let Some(packet) = packet {
       let bytes = Arc::new(packet.into_bytes());
       clients.retain(|id, client| {
@@ -198,7 +221,12 @@ impl Server {
               client.counters.queued.fetch_add(1, Ordering::Relaxed);
               return true;
             }
-            Err(TrySendError::Full(_)) => Disconnect::QueueFull,
+            Err(TrySendError::Full(_)) => {
+              client.counters.deferred.fetch_add(1, Ordering::Relaxed);
+              client.counters.dropped.fetch_add(1, Ordering::Relaxed);
+              deferred.push(*id);
+              return true;
+            }
             Err(TrySendError::Disconnected(_)) => Disconnect::WriterGone,
           }
         };
@@ -208,7 +236,12 @@ impl Server {
         false
       });
     }
-    clients.keys().copied().collect()
+    let clients = clients.keys().copied().collect();
+    if deferred.is_empty() {
+      Audience::Ready(clients)
+    } else {
+      Audience::Partial { clients, deferred }
+    }
   }
 
   #[allow(dead_code)] // Diagnostics: read by tests until page statistics reach Settings.
@@ -523,10 +556,11 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
   // One writer per admitted socket. Log here, outside the publisher and its locks.
   let reason = counters.disconnect.get().copied().unwrap_or(reason);
   log::info!(
-    "Web Display disconnect reason={reason:?} lifetime_ms={} written_frames={} max_write_ms={}",
+    "Web Display disconnect reason={reason:?} lifetime_ms={} written_frames={} max_write_ms={} deferred_updates={}",
     started.elapsed().as_millis(),
     writes.completed,
-    writes.max_duration.as_millis()
+    writes.max_duration.as_millis(),
+    counters.deferred.load(Ordering::Relaxed)
   );
   result
 }
@@ -743,10 +777,10 @@ mod tests {
       hello,
       json!({"type":"hello", "session": server.shared.session})
     );
-    let ids = server.publish(&[], None);
+    let ids = server.publish(&[], None).ready();
     let (mut second, _) = open_socket(&server, "http://{host}");
     assert_eq!(read_json(&mut second), hello);
-    let both = server.publish(&ids, Some("one".into()));
+    let both = server.publish(&ids, Some("one".into())).ready();
     server.publish(&both, Some("two".into()));
     assert_eq!(read_frame(&mut first), (2, b"one".to_vec()));
     assert_eq!(read_frame(&mut first), (2, b"two".to_vec()));
@@ -772,7 +806,7 @@ mod tests {
     assert!(head.contains("Sec-WebSocket-Protocol: plvs-view"));
     assert!(!head.contains(token));
     read_json(&mut viewer);
-    let page = counters(&server, server.publish(&[], None)[0]);
+    let page = counters(&server, server.publish(&[], None).ready()[0]);
     server.stop();
     assert_eq!(page.disconnect.get(), Some(&Disconnect::SharingStopped));
     // The Close frame races the socket shutdown, so it may or may not arrive. Nothing else may.
@@ -804,7 +838,7 @@ mod tests {
     let (mut socket, _) = open_socket(&server, "http://{host}");
     read_json(&mut socket);
     assert_eq!(server.client_count(), 1);
-    let page = counters(&server, server.publish(&[], None)[0]);
+    let page = counters(&server, server.publish(&[], None).ready()[0]);
     // A masked close frame with no payload.
     socket.write_all(&[0x88, 0x80, 1, 2, 3, 4]).unwrap();
     wait_for(|| server.client_count() == 0);
@@ -825,7 +859,7 @@ mod tests {
     ] {
       let (mut page, _) = invited_socket(&server, "http://{host}", token);
       read_json(&mut page);
-      let stats = counters(&server, server.publish(&[], None)[0]);
+      let stats = counters(&server, server.publish(&[], None).ready()[0]);
       let [hi, lo] = code.to_be_bytes();
       page
         .write_all(&[0x88, 0x82, 1, 2, 3, 4, hi ^ 1, lo ^ 2])
@@ -835,7 +869,7 @@ mod tests {
     }
     let (mut page, _) = invited_socket(&server, "http://{host}", token);
     read_json(&mut page);
-    let stats = counters(&server, server.publish(&[], None)[0]);
+    let stats = counters(&server, server.publish(&[], None).ready()[0]);
     page.shutdown(Shutdown::Write).unwrap();
     wait_for(|| server.client_count() == 0);
     assert_eq!(
@@ -845,47 +879,64 @@ mod tests {
 
     let (mut page, _) = invited_socket(&server, "http://{host}", token);
     read_json(&mut page);
-    let audience = server.publish(&[], None);
+    let audience = server.publish(&[], None).ready();
     let stats = counters(&server, audience[0]);
     assert!(server
       .publish(&audience, Some("x".repeat(8 * 1024 * 1024 + 1)))
+      .ready()
       .is_empty());
     assert_eq!(stats.disconnect.get(), Some(&Disconnect::PacketTooLarge));
   }
 
   #[test]
-  fn isolates_a_stalled_page_and_requires_a_fresh_audience_on_rejoin() {
+  fn defers_only_a_stalled_page_and_requires_a_fresh_audience_on_real_rejoin() {
     let server = start(2);
     let (mut stalled, _) = open_socket(&server, "http://{host}");
     let hello = read_json(&mut stalled);
-    let stalled_ids = server.publish(&[], None);
+    let stalled_ids = server.publish(&[], None).ready();
     assert_eq!(stalled_ids.len(), 1);
     let stalled_page = counters(&server, stalled_ids[0]);
     let (mut healthy, _) = open_socket(&server, "http://{host}");
     assert_eq!(read_json(&mut healthy), hello);
-    let both = server.publish(&[], None);
+    let both = server.publish(&[], None).ready();
     assert_eq!(both.len(), 2);
     // Both get the same frames. Drain only the healthy socket until the other queue fills.
     let padding = "x".repeat(256 * 1024);
+    let mut accepted = 0;
     for sequence in 0..400 {
       let packet = format!("{sequence}:{padding}");
       let remaining = server.publish(&both, Some(packet.clone()));
       let (opcode, bytes) = read_frame(&mut healthy);
       assert_eq!(opcode, 2);
       assert!(bytes == packet.as_bytes(), "expected frame {sequence}");
-      if remaining.len() == 1 {
+      if let Audience::Partial { clients, deferred } = remaining {
+        assert_eq!(clients.len(), 2);
+        assert_eq!(deferred, stalled_ids);
         break;
       }
+      accepted += 1;
     }
-    assert_eq!(server.dropped_frames(), 1);
-    assert_eq!(stalled_page.disconnect.get(), Some(&Disconnect::QueueFull));
-    let survivor = server.publish(&[], None);
-    assert_eq!(survivor.len(), 1);
+    assert_eq!(stalled_page.deferred.load(Ordering::Relaxed), 1);
+    assert_eq!(server.dropped_frames(), 0);
+    assert!(stalled_page.disconnect.get().is_none());
+    for sequence in 0..accepted {
+      let (opcode, bytes) = read_frame(&mut stalled);
+      assert_eq!(opcode, 2);
+      assert!(bytes == format!("{sequence}:{padding}").as_bytes());
+    }
+    server.publish(&both, Some("resumed".into())).ready();
+    for page in [&mut stalled, &mut healthy] {
+      assert_eq!(read_frame(page), (2, b"resumed".to_vec()));
+    }
+    stalled.write_all(&[0x88, 0x80, 1, 2, 3, 4]).unwrap();
+    wait_for(|| server.client_count() == 1);
+    assert_eq!(stalled_page.disconnect.get(), Some(&Disconnect::PeerClose));
+    let survivor = server.publish(&[], None).ready();
     assert_ne!(survivor, stalled_ids);
     assert!(counters(&server, survivor[0]).disconnect.get().is_none());
     let (mut returning, _) = open_socket(&server, "http://{host}");
     assert_eq!(read_json(&mut returning), hello);
-    let current = server.publish(&both, Some("delta".into()));
+    let current = server.publish(&both, Some("delta".into())).ready();
     assert_eq!(current.len(), 2);
     assert!(!current.contains(&stalled_ids[0]));
     server.publish(&current, Some("baseline".into()));

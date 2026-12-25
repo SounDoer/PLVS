@@ -28,6 +28,7 @@ function stream(send) {
   const setup = {
     config: {
       state: {
+        panelsById: { meter: { moduleId: "loudness" } },
         panelControlsById: {
           meter: { historyWindowSec: 60, historyOffsetSec: 0, linkTimeViewport: false },
         },
@@ -89,6 +90,114 @@ it("sends unchanged channel maxima only on join, propagating mutation and remova
       expect(audio.truePeakMaxByChannel).toBeUndefined();
       expect(audio.samplePeakMaxByChannel).toEqual([-4, -5]);
     }
+  } finally {
+    f.close();
+    vi.useRealTimers();
+  }
+});
+
+function guests(count) {
+  const clients = Array.from({ length: count }, (_, i) => i + 1);
+  const readers = new Map(clients.map((id) => [id, createViewReceiver()]));
+  const blocked = new Set();
+  const views = new Map();
+  const attempts = [];
+  const deliveries = [];
+  const host = stream(async (ids, text) => {
+    if (!text) return clients;
+    const deferred = [];
+    deliveries.push([...ids]);
+    for (const id of ids) {
+      if (blocked.has(id)) {
+        attempts.push(id);
+        deferred.push(id);
+      } else {
+        views.set(id, readers.get(id)(decodePacket(text)));
+      }
+    }
+    return deferred.length ? { clients, deferred } : clients;
+  });
+  return { ...host, blocked, attempts, deliveries, view: (id) => views.get(id) };
+}
+
+it("resumes from each viewer's accepted history and Hold while healthy viewers share Live", async () => {
+  vi.useFakeTimers();
+  const f = guests(4);
+  try {
+    await f.step(1);
+    f.blocked.add(1);
+    f.audio.truePeakMaxByChannel[0] = -1;
+    for (let n = 2; n <= 171; n++) await f.step(n);
+    expect(f.view(1).frameData.displayAudio.frameSequence).toBe(1);
+    expect(f.attempts.length).toBeLessThan(15);
+    expect(f.deliveries.at(-1)).toEqual([2, 3, 4]);
+    for (const id of [2, 3, 4]) expect(f.view(id).frameData.displayAudio.frameSequence).toBe(171);
+    f.blocked.clear();
+    // The input is now quiet. The retry must run without another host event.
+    await vi.advanceTimersByTimeAsync(180);
+    const v = f.view(1);
+    expect(v.frameData.displayAudio.frameSequence).toBe(171);
+    expect(v.frameData.displayAudio.truePeakMaxByChannel).toEqual([-1, -2]);
+    const history = v.historyData.histSourceList;
+    expect(Array.from({ length: 171 }, (_, i) => history.rowAt(i).m)).toEqual(
+      Array.from({ length: 171 }, (_, i) => -i - 1)
+    );
+    await f.step(172);
+    expect([...f.deliveries.at(-1)].sort()).toEqual([1, 2, 3, 4]);
+  } finally {
+    f.close();
+    vi.useRealTimers();
+  }
+});
+
+it("retries an unaccepted first view and discards a waiting Live cursor on File Snapshot", async () => {
+  vi.useFakeTimers();
+  const f = guests(2);
+  try {
+    f.blocked.add(2);
+    await f.step(1);
+    expect(f.view(2)).toBeUndefined();
+    f.blocked.clear();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(f.view(2).historyData.histSourceList.rowAt(0).m).toBe(-1);
+    f.blocked.add(2);
+    await f.step(2);
+    Object.assign(f.history, {
+      sourceMode: "file",
+      running: false,
+      histSourceList: [{ timestampMs: 0, m: -42, st: -23 }],
+      selectedOffset: 0,
+      selectedMediaTimestampMs: 0,
+    });
+    await f.step(3);
+    expect(f.view(1).historyData.sourceMode).toBe("file");
+    expect(f.view(2).historyData.sourceMode).toBe("live");
+    f.blocked.clear();
+    await vi.advanceTimersByTimeAsync(100);
+    const h = f.view(2).historyData;
+    expect(h.sourceMode).toBe("file");
+    expect(h.selectedOffset).toBe(0);
+    expect(h.histSourceList.length).toBe(1);
+    expect(h.histSourceList.rowAt(0).m).toBe(-42);
+  } finally {
+    f.close();
+    vi.useRealTimers();
+  }
+});
+
+it("bounds retries when all viewers are blocked and cancels them when sharing ends", async () => {
+  vi.useFakeTimers();
+  const f = guests(1);
+  try {
+    f.blocked.add(1);
+    await f.step(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.attempts.length).toBeGreaterThan(1);
+    expect(f.attempts.length).toBeLessThan(15);
+    f.close();
+    const attempts = f.attempts.length;
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.attempts.length).toBe(attempts);
   } finally {
     f.close();
     vi.useRealTimers();

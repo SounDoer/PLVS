@@ -302,8 +302,11 @@ bound by window width so the browser need not search timestamps outside those ra
 remain authoritative even when their contributing readings precede those ranges.
 Custom colors use a viewer-local theme name and ID. Palette library IDs stay on Desktop.
 The Live feed includes a Vectorscope path only when an open Lissajous tab uses that pair.
-Spectrum and Stereo Map frequency grids travel separately from changing values. Each
-viewer gets the current grids on join and whenever their wire values change.
+Spectrum and Stereo Map frequency grids and per-channel maxima travel separately
+from changing values. Each viewer gets them on join and whenever their wire values
+change. An empty maxima section clears previously available readings. Short channel
+vectors can use Float64 to preserve JSON number precision. A spectrum vector can use
+centi-dB codes only when every value round-trips to the same Float32 as before.
 
 `webDisplay/publisher.js` coalesces pending React publications and sends current readings
 alongside bounded history pages. It encodes all viewer groups before awaiting the first
@@ -312,9 +315,19 @@ Live viewers and new baselines go first. During simultaneous recovery the first
 older page rotates among groups. After a soft 2 ms budget for preparing group
 packets, the remaining groups still receive fresh readings and the new tail.
 Deferred older rows and cold retries keep their place for the next publication.
-A new measurement, source, frozen view or configuration
-replaces the baseline. The server addresses bounded socket queues separately. On overflow
-only that socket must rejoin with a fresh baseline. Reconnect checks the listener session
+A new measurement, source, frozen view or configuration replaces the baseline.
+
+Each socket queues at most two messages behind the active write. A publication
+normally returns the connected viewer IDs. If any queue is full, it returns
+`{ clients, deferred }` with the connected IDs and the subset that declined
+this packet. The publisher advances only the accepted cursors. It retries
+deferred viewers separately after 32, 64 and then at most 100 ms, even if the
+input goes quiet. It uses the latest input and the last accepted history and
+section state. Evicting a queued delta would invalidate its successors. A source
+change also invalidates waiting cursors. A failed socket write or a packet over
+the size limit still ends that connection.
+
+Reconnect checks the listener session
 to avoid following another Workbench on the same port. This identifier is for continuity
 only. Turning on Web Display in Settings binds one private IPv4 address. The link contains a
 fresh invitation in its fragment. The browser sends it during the WebSocket upgrade and
@@ -324,9 +337,9 @@ listener, all clients and the invitation. HTTP and WebSocket traffic is unencryp
 dev diagnostic port is loopback-only and has no invitation requirement.
 
 For each admitted socket the dev log records one `Web Display disconnect` line.
-The first removal owns the reason so later shutdown errors cannot mask a full
-queue. The writer reports socket lifetime, completed binary writes and longest
-binary write in milliseconds, including an interrupted attempt. These are host
+The first removal owns the reason so later shutdown errors cannot mask it.
+The writer reports socket lifetime, deferred update count, completed binary writes
+and longest binary write in milliseconds, including an interrupted attempt. These are host
 observations and cannot establish delivery or paint time. The browser may signal
 inactivity (4001), an update failure (4002) or pagehide (4003) in a WebSocket
 Close frame. Treat these signals as advisory. The disconnect record excludes

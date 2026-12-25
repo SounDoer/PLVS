@@ -5,6 +5,8 @@ import { encodePacket } from "./wire.js";
 // A soft limit between viewer groups. Always finish the current readings
 // and at least one older page, even when a single group exceeds this time.
 const BACKFILL_BUDGET_MS = 2;
+const RETRY_MIN_MS = 32;
+const RETRY_MAX_MS = 100;
 
 // One in-flight IPC call, one replaceable input. Viewers on the same baseline
 // share encoding. A late join never restarts another viewer's recovery.
@@ -47,6 +49,13 @@ export function createPublisher(send, prepare, onError = console.error) {
         else prepared = null;
         return;
       }
+      // No need to prepare a view when every socket is still cooling down.
+      const now = performance.now();
+      const eligible = groups.filter((g) => !g.retryAt || g.retryAt <= now);
+      if (!eligible.length) {
+        wait = Math.min(...groups.map((g) => g.retryAt - now));
+        return;
+      }
       const input = latest;
       const next = prepare(input, prepared);
       const { historyData: h, frameData: f } = input.data;
@@ -58,20 +67,31 @@ export function createPublisher(send, prepare, onError = console.error) {
         h.histSourceList,
         h.fileDisplayIntake,
       ];
+      let order = eligible;
       if (!prepared || identity.some((x, i) => x !== prepared.identity[i])) {
         generation++;
-        groups = [{ ids: groups.flatMap((group) => group.ids) }];
+        // A waiting viewer also needs a fresh baseline, but must keep its
+        // independent retry deadline while other viewers change sources.
+        order = [{ ids: eligible.flatMap((group) => group.ids) }];
+        groups = [
+          ...order,
+          ...groups
+            .filter((g) => !eligible.includes(g))
+            .map(({ ids, retryAt, delay }) => ({ ids, retryAt, delay })),
+        ];
       }
       prepared = { ...next, identity };
       const view = projectView(next, input.data);
       // Equal sections need no retransmission on ordered sockets. Compare
       // their wire values, since live trackers mutate arrays in place.
-      const { truePeakMaxByChannel, samplePeakMaxByChannel, ...audio } = view.frame.audio;
+      const frame = { ...view.frame, audio: { ...view.frame.audio } };
+      const channelMaxima = {};
+      for (const name of ["truePeakMaxByChannel", "samplePeakMaxByChannel"]) {
+        channelMaxima[name] = frame.audio[name];
+        delete frame.audio[name];
+      }
       // An empty object explicitly clears prior maxima when the source stops providing them.
-      const sections = {
-        channelMaxima: encodePacket({ truePeakMaxByChannel, samplePeakMaxByChannel }),
-      };
-      const frame = { ...view.frame, audio };
+      const sections = { channelMaxima: encodePacket(channelMaxima) };
       for (const name of [
         "selected",
         "vectors",
@@ -89,14 +109,13 @@ export function createPublisher(send, prepare, onError = console.error) {
       // History lookups use indices relative to this publication's retained
       // start. Encode every group before yielding to IPC so a Live rollover
       // cannot shift a late viewer's rows under the same timeline.
-      let order = groups;
-      if (groups.length > 1) {
+      if (order.length > 1) {
         // Keep viewers already at Live and new baselines ahead of old pages.
         // Rotate the first recovery slot without reordering the stored cursors.
-        const recovering = groups.filter((g) => g.more);
+        const recovering = order.filter((g) => g.more);
         const first = recovering.length > 1 ? backfillTurn++ % recovering.length : 0;
         order = [
-          ...groups.filter((g) => !g.more),
+          ...order.filter((g) => !g.more),
           ...recovering.slice(first),
           ...recovering.slice(0, first),
         ];
@@ -120,20 +139,34 @@ export function createPublisher(send, prepare, onError = console.error) {
       });
       let ids;
       for (const { group, packet, cursor, more } of deliveries) {
-        ids = await send(group.ids, packet);
-        if (stopped || ids == null) {
+        const reply = await send(group.ids, packet);
+        if (stopped || reply == null) {
           stopped = true;
           return;
         }
+        ids = reply.clients ?? reply;
+        if (reply.deferred?.length) {
+          // Split before advancing any cursor. The socket still owns its
+          // accepted prefix. Regenerate its next delta from that exact point.
+          const delay = Math.min(RETRY_MAX_MS, group.delay ? group.delay * 2 : RETRY_MIN_MS);
+          const deferred = reply.deferred;
+          groups.push({ ...group, ids: deferred, delay, retryAt: performance.now() + delay });
+          group.ids = group.ids.filter((id) => !deferred.includes(id));
+        }
+        group.retryAt = 0;
+        group.delay = 0;
         group.sections = sections;
         group.cursor = cursor;
         group.more = more;
-        if (more) wait = 24;
+        if (more && group.ids.length) wait = 24;
       }
       reconcile(ids);
-      if (groups.some((g) => !g.cursor)) wait = 0;
+      for (const g of groups) {
+        if (g.retryAt) wait = Math.min(wait, Math.max(0, g.retryAt - performance.now()));
+        else if (!g.cursor) wait = 0;
+      }
       // Once caught up the same delta applies to all current viewers.
-      const ready = groups.filter((g) => g.cursor && !g.more);
+      const ready = groups.filter((g) => g.cursor && !g.more && !g.retryAt);
       if (ready.length > 1)
         groups = [
           ...groups.filter((g) => !ready.includes(g)),
