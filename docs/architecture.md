@@ -290,6 +290,10 @@ viewer gets the current grids on join and whenever their wire values change.
 `webDisplay/publisher.js` coalesces pending React publications and sends current readings
 alongside bounded history pages. It encodes all viewer groups before awaiting the first
 IPC call because Live history can roll over and shift row indices during that wait.
+Live viewers and new baselines go first. During simultaneous recovery the first
+older page rotates among groups. After a soft 2 ms budget for preparing group
+packets, the remaining groups still receive fresh readings and the new tail.
+Deferred older rows and cold retries keep their place for the next publication.
 A new measurement, source, frozen view or configuration
 replaces the baseline. The server addresses bounded socket queues separately. On overflow
 only that socket must rejoin with a fresh baseline. Reconnect checks the listener session

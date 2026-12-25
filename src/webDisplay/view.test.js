@@ -273,7 +273,10 @@ it("revisits cold spectrum columns and excludes the previous archive when switch
   expect(first.more).toBe(true);
   expect(receive(first.wire).frameData.displayAudio.integrated).toBe(-21);
   columns.pending.clear();
-  const second = publish(f, first.next);
+  const deferred = historyPage(projectView(f.setup, f.data).history, first.next, false);
+  expect(deferred.more).toBe(true);
+  expect(deferred.packet.pages[0].changes).toEqual([]);
+  const second = publish(f, deferred.next);
   expect(second.more).toBe(false);
   expect(
     receive(second.wire).historyData.getSpectrogramSnapsForKey(f.setup.panels[0].key).rowAt(0)
@@ -296,10 +299,11 @@ it("sends only the selected spatial bands and preserves silence in large analysi
   expect(view.historyData.visualWaveformHist).toEqual([
     { timestampMs: 100, spatialBands: Array(60).fill(4) },
   ]);
-  const values = new Float32Array(80).fill(-12.25);
+  const values = new Float32Array(2100).fill(-12.25);
   values[5] = -Infinity;
-  expect(decodePacket(encodePacket(values.subarray(2, 72)))).toEqual(
-    Array.from(values.subarray(2, 72))
+  values[2050] = 3.75;
+  expect(decodePacket(encodePacket(values.subarray(2, 2092)))).toEqual(
+    Array.from(values.subarray(2, 2092))
   );
 });
 
@@ -494,6 +498,73 @@ it("continues each viewer's own recovery until both have caught up", async () =>
     expect(row(id, 400)).toBeUndefined();
   }
   publisher.close();
+});
+
+it("keeps Live current for all viewers while slow history reads take turns, then drops old work on File", async () => {
+  vi.useFakeTimers();
+  const f = fixture(["loudness"], 2000);
+  f.state.panelControlsById.tab0.historyWindowSec = 120;
+  f.setup = projectConfig(f.state, f.data, {});
+  let elapsed = 0;
+  const clock = vi.spyOn(performance, "now").mockImplementation(() => elapsed);
+  for (const [i, row] of f.rows.entries())
+    Object.defineProperty(row, "m", {
+      get() {
+        elapsed += 0.1;
+        return i;
+      },
+    });
+  const receivers = [null, createViewReceiver(), createViewReceiver()];
+  let audience = [1];
+  const views = [];
+  const publisher = createPublisher(
+    async (ids, packet) => {
+      for (const id of ids) views[id] = receivers[id](decodePacket(packet));
+      return audience;
+    },
+    () => f.setup
+  );
+  const step = async () => {
+    publisher.update(f);
+    await vi.advanceTimersByTimeAsync(2);
+  };
+  try {
+    await step();
+    audience = [1, 2];
+    await step();
+    const oldest = (id) =>
+      f.rows.findIndex((_, i) => views[id].historyData.histSourceList.rowAt(i).m != null);
+    const initial = audience.map(oldest);
+    expect(initial[0]).toBeLessThan(initial[1]);
+    let previous = initial;
+    for (let i = 2000; i < 2002; i++) {
+      f.rows.push({ timestampMs: i * 100, m: i, st: -23, raw: "private" });
+      f.data.frameData.displayAudio.integrated = -i;
+      await step();
+      for (const id of audience) {
+        expect(views[id].historyData.histSourceList.rowAt(i).m).toBe(i);
+        expect(views[id].frameData.displayAudio.integrated).toBe(-i);
+      }
+      const next = audience.map(oldest);
+      expect(next.filter((n, j) => n < previous[j])).toHaveLength(1);
+      previous = next;
+    }
+    expect(previous.every((n, j) => n < initial[j])).toBe(true);
+    Object.assign(f.data.historyData, {
+      histSourceList: [{ timestampMs: 43, m: -9, st: -23 }],
+      sourceMode: "file",
+      running: false,
+    });
+    await step();
+    await vi.advanceTimersByTimeAsync(100);
+    for (const id of audience) {
+      expect(views[id].historyData.histSourceList.length).toBe(1);
+      expect(views[id].historyData.histSourceList.rowAt(0).m).toBe(-9);
+    }
+  } finally {
+    publisher.close();
+    clock.mockRestore();
+  }
 });
 
 it("keeps a late viewer's history aligned when Live rolls over during delivery", async () => {

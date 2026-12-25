@@ -2,6 +2,10 @@ import { historyPage } from "./visibleHistory.js";
 import { projectView } from "./projectView.js";
 import { encodePacket } from "./wire.js";
 
+// A soft limit between viewer groups. Always finish the current readings
+// and at least one older page, even when a single group exceeds this time.
+const BACKFILL_BUDGET_MS = 2;
+
 // One in-flight IPC call, one replaceable input. Viewers on the same baseline
 // share encoding. A late join never restarts another viewer's recovery.
 export function createPublisher(send, prepare, onError = console.error) {
@@ -12,6 +16,7 @@ export function createPublisher(send, prepare, onError = console.error) {
     stopped = false,
     dirty = false;
   let groups = [],
+    backfillTurn = 0,
     generation = 0;
   function reconcile(ids) {
     const joined = new Set(ids);
@@ -80,8 +85,24 @@ export function createPublisher(send, prepare, onError = console.error) {
       // History lookups use indices relative to this publication's retained
       // start. Encode every group before yielding to IPC so a Live rollover
       // cannot shift a late viewer's rows under the same timeline.
-      const deliveries = groups.map((group) => {
-        const page = historyPage(view.history, group.cursor ?? new Map());
+      let order = groups;
+      if (groups.length > 1) {
+        // Keep viewers already at Live and new baselines ahead of old pages.
+        // Rotate the first recovery slot without reordering the stored cursors.
+        const recovering = groups.filter((g) => g.more);
+        const first = recovering.length > 1 ? backfillTurn++ % recovering.length : 0;
+        order = [
+          ...groups.filter((g) => !g.more),
+          ...recovering.slice(first),
+          ...recovering.slice(0, first),
+        ];
+      }
+      const deadline = performance.now() + BACKFILL_BUDGET_MS;
+      let advanced = false;
+      const deliveries = order.map((group) => {
+        const backfill = !group.more || !advanced || performance.now() < deadline;
+        if (group.more) advanced = true;
+        const page = historyPage(view.history, group.cursor ?? new Map(), backfill);
         const packet = encodePacket({
           generation,
           config: group.cursor ? undefined : next.config,

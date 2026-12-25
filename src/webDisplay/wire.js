@@ -10,9 +10,11 @@ export function encodePacket(packet) {
       if (list.length >= 32 && (typed || value.every((n) => typeof n === "number"))) {
         const array = value instanceof Float32Array ? value : Float32Array.from(list);
         const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
+        if ("toBase64" in bytes && typeof bytes.toBase64 === "function")
+          return { $f32: bytes.toBase64() };
         let binary = "";
         for (let i = 0; i < bytes.length; i += 8192)
-          binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
         return { $f32: btoa(binary) };
       }
       if (typed) return Array.from(list);

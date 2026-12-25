@@ -170,7 +170,7 @@ export function visibleHistory(state, history, panels) {
 // New tail and one bounded slice of older rows per publication. A page and
 // its current readings travel together. No snapshot or source is retained by
 // a viewer cursor beyond its lifetime.
-export function historyPage({ timeline, tracks }, previous) {
+export function historyPage({ timeline, tracks }, previous, backfill = true) {
   const next = new Map();
   let more = false;
   const pages = tracks.map(({ id, kind, key, source, first, last, read, step, bands }) => {
@@ -190,7 +190,9 @@ export function historyPage({ timeline, tracks }, previous) {
     const tail = reset ? last + 1 : Math.max(first, prior.last + 1);
     const edge = reset ? last + 1 : Math.max(first, prior.start);
     const start =
-      !reset && prior.retry.size ? edge : Math.max(first, edge - (limit - (last - tail + 1)));
+      !reset && (!backfill || prior.retry.size)
+        ? edge
+        : Math.max(first, edge - (limit - (last - tail + 1)));
     // Cold columns are read asynchronously by the existing reader. Keep the
     // oldest unfinished slice pending, while continuing to send the new tail.
     const changes = new Map();
@@ -200,7 +202,13 @@ export function historyPage({ timeline, tracks }, previous) {
       if (source.columns?.pending?.size && (!row || kind === "blocks")) retry.add(n);
       if (row || (kind !== "spectrum" && kind !== "markers")) changes.set(n, row);
     }
-    if (!reset) for (const n of prior.retry) if (n >= first && n <= last) append(n);
+    if (!reset) {
+      for (const n of prior.retry) {
+        if (n < first || n > last) continue;
+        if (backfill) append(n);
+        else retry.add(n);
+      }
+    }
     const add = (from, to) => {
       for (let n = from; n <= to; n++) append(n);
     };
