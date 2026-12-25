@@ -84,6 +84,11 @@ visible charts fill in while Live updates continue for everyone. With **History 
 set to **Off**, viewers can still see the rolling Live charts, including up to one minute
 of visible data from before they joined. PLVS does not record this interval for Snapshot.
 
+If a viewer repeatedly reconnects, check the dev app log for **Web Display disconnect**.
+Each entry shows why the host ended or lost a connection, how long it lasted and how
+long the slowest data write took. **QueueFull** means the host ran out of room for
+pending updates to that viewer. It does not identify the cause of the delay.
+
 Turn off **Web Display** to disconnect everyone and retire the link. Sharing continues when you
 hide the window. It ends when the Workbench exits. Start again for a fresh link if the old one
 was forwarded or the network changed. Stopping cannot remove copies a viewer already saved.

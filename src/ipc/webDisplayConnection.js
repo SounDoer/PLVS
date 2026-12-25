@@ -9,6 +9,10 @@ export function openWebDisplayConnection(
   url,
   { WebSocketImpl = WebSocket, show, invitation = "" }
 ) {
+  // Private WebSocket close codes identify page exits without sending error text.
+  const pageTimeout = 4001,
+    updateFailed = 4002,
+    pageHidden = 4003;
   let socket,
     session,
     timer,
@@ -27,7 +31,7 @@ export function openWebDisplayConnection(
     current.binaryType = "arraybuffer";
     function watch() {
       clearTimeout(timeout);
-      timeout = setTimeout(() => current.close(), 12000);
+      timeout = setTimeout(() => current.close(pageTimeout), 12000);
     }
     watch();
     let ready = false;
@@ -55,7 +59,7 @@ export function openWebDisplayConnection(
         show(view);
       } catch (error) {
         console.error(error);
-        current.close();
+        current.close(updateFailed);
       }
     };
     current.onclose = () => {
@@ -72,13 +76,13 @@ export function openWebDisplayConnection(
       delay = Math.min(8000, delay * 2);
     };
   }
-  function disconnect() {
+  function disconnect(code = 1000) {
     suspended = true;
     clearTimeout(timeout);
     clearTimeout(timer);
     const current = socket;
     socket = null;
-    current?.close();
+    current?.close(code);
   }
   function stop() {
     stopped = true;
@@ -87,7 +91,7 @@ export function openWebDisplayConnection(
   // The browser can cache the page as it stands and show it again after sharing has ended.
   function suspend() {
     if (stopped) return;
-    disconnect();
+    disconnect(pageHidden);
     show(null, "Reconnecting to PLVS…");
   }
   connect();

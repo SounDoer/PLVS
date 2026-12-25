@@ -5,10 +5,10 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
-use std::sync::{Arc, Mutex};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender, TrySendError};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
@@ -52,9 +52,45 @@ struct Client {
   counters: Arc<PageCounters>,
 }
 
-/// Frames offered to one page since its last `stats` report.
+// The first removal owns the reason. Shutdown can wake both socket threads
+// with secondary errors. Never log arbitrary close text, IDs or addresses.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Disconnect {
+  QueueFull,
+  PacketTooLarge,
+  WriterGone,
+  SharingStopped,
+  Setup(io::ErrorKind),
+  Read(io::ErrorKind),
+  Write(io::ErrorKind),
+  PeerClose,
+  PageTimeout,
+  PageUpdateFailed,
+  PageHidden,
+}
+
+impl Disconnect {
+  fn peer(payload: &[u8]) -> Self {
+    // Private close codes from webDisplayConnection.js are advisory.
+    match payload.first_chunk::<2>().copied().map(u16::from_be_bytes) {
+      Some(4001) => Self::PageTimeout,
+      Some(4002) => Self::PageUpdateFailed,
+      Some(4003) => Self::PageHidden,
+      _ => Self::PeerClose,
+    }
+  }
+}
+
+#[derive(Default)]
+struct Writes {
+  completed: u64,
+  max_duration: Duration,
+}
+
 #[derive(Default)]
 struct PageCounters {
+  disconnect: OnceLock<Disconnect>,
+  // Only the loopback stats window resets these counters.
   queued: AtomicU64,
   dropped: AtomicU64,
 }
@@ -72,8 +108,13 @@ struct Shared {
 }
 
 impl Shared {
-  fn close_client(&self, id: u64) {
-    if let Some(client) = self.clients.lock().ok().and_then(|mut c| c.remove(&id)) {
+  fn close_client(&self, id: u64, reason: Disconnect) {
+    let client = self.clients.lock().ok().and_then(|mut clients| {
+      let client = clients.remove(&id)?;
+      let _ = client.counters.disconnect.set(reason);
+      Some(client)
+    });
+    if let Some(client) = client {
       let _ = client.queue.try_send(Outgoing::Close);
       let _ = client.stream.shutdown(Shutdown::Both);
     }
@@ -149,19 +190,22 @@ impl Server {
         if !audience.contains(id) {
           return true;
         }
-        if bytes.len() <= 8 * 1024 * 1024
-          && client
-            .queue
-            .try_send(Outgoing::Frame(bytes.clone()))
-            .is_ok()
-        {
-          client.counters.queued.fetch_add(1, Ordering::Relaxed);
-          true
+        let reason = if bytes.len() > 8 * 1024 * 1024 {
+          Disconnect::PacketTooLarge
         } else {
-          self.shared.dropped_frames.fetch_add(1, Ordering::Relaxed);
-          let _ = client.stream.shutdown(Shutdown::Both);
-          false
-        }
+          match client.queue.try_send(Outgoing::Frame(bytes.clone())) {
+            Ok(()) => {
+              client.counters.queued.fetch_add(1, Ordering::Relaxed);
+              return true;
+            }
+            Err(TrySendError::Full(_)) => Disconnect::QueueFull,
+            Err(TrySendError::Disconnected(_)) => Disconnect::WriterGone,
+          }
+        };
+        let _ = client.counters.disconnect.set(reason);
+        self.shared.dropped_frames.fetch_add(1, Ordering::Relaxed);
+        let _ = client.stream.shutdown(Shutdown::Both);
+        false
       });
     }
     clients.keys().copied().collect()
@@ -190,7 +234,7 @@ impl Server {
       .map(|c| c.keys().copied().collect())
       .unwrap_or_default();
     for id in ids {
-      self.shared.close_client(id);
+      self.shared.close_client(id, Disconnect::SharingStopped);
     }
     for thread in self.threads.drain(..) {
       let _ = thread.join();
@@ -424,43 +468,66 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
     );
   }
 
-  if let Err(error) =
-    stream.write_all(websocket::handshake_response(key, shared.invitation.is_some()).as_bytes())
-  {
-    shared.close_client(id);
-    return Err(error);
-  }
-  let mut reader = stream.try_clone()?;
-  reader.set_read_timeout(None)?;
-  let reader_shared = shared.clone();
-  std::thread::Builder::new()
-    .name("web-display-reader".into())
-    .spawn(move || {
-      loop {
-        match websocket::read_client_frame(&mut reader) {
-          Ok(frame) if frame.opcode == Opcode::Ping => {
-            let _ = queue.try_send(Outgoing::Pong(frame.payload));
-          }
-          Ok(frame) if frame.opcode == Opcode::Close => break,
-          Ok(frame) if frame.opcode == Opcode::Text => {
-            let queued = counters.queued.swap(0, Ordering::Relaxed);
-            let dropped = counters.dropped.swap(0, Ordering::Relaxed);
-            if reader_shared.invitation.is_none() {
-              if let Some(line) = page_report(id, &peer, queued, dropped, &frame.payload) {
-                log::info!("{line}");
+  let started = Instant::now();
+  let mut writes = Writes::default();
+  let reader_counters = counters.clone();
+  let setup = (|| -> io::Result<()> {
+    stream.write_all(websocket::handshake_response(key, shared.invitation.is_some()).as_bytes())?;
+    let mut reader = stream.try_clone()?;
+    reader.set_read_timeout(None)?;
+    let reader_shared = shared.clone();
+    std::thread::Builder::new()
+      .name("web-display-reader".into())
+      .spawn(move || {
+        let reason = loop {
+          match websocket::read_client_frame(&mut reader) {
+            Ok(frame) if frame.opcode == Opcode::Ping => {
+              let _ = queue.try_send(Outgoing::Pong(frame.payload));
+            }
+            Ok(frame) if frame.opcode == Opcode::Close => break Disconnect::peer(&frame.payload),
+            Ok(frame) if frame.opcode == Opcode::Text => {
+              let queued = reader_counters.queued.swap(0, Ordering::Relaxed);
+              let dropped = reader_counters.dropped.swap(0, Ordering::Relaxed);
+              if reader_shared.invitation.is_none() {
+                if let Some(line) = page_report(id, &peer, queued, dropped, &frame.payload) {
+                  log::info!("{line}");
+                }
               }
             }
+            Ok(_) => {}
+            Err(error) => break Disconnect::Read(error.kind()),
           }
-          Ok(_) => {}
-          Err(_) => break,
-        }
-      }
-      reader_shared.close_client(id);
-    })?;
+        };
+        reader_shared.close_client(id, reason);
+      })?;
+    Ok(())
+  })();
 
-  let result = write_loop(&mut stream, &outgoing, &shared.stop);
-  shared.close_client(id);
+  let (result, reason) = match setup {
+    Err(error) => {
+      let kind = error.kind();
+      (Err(error), Disconnect::Setup(kind))
+    }
+    Ok(()) => {
+      let result = write_loop(&mut stream, &outgoing, &shared.stop, &mut writes);
+      let reason = match &result {
+        _ if shared.stop.load(Ordering::Relaxed) => Disconnect::SharingStopped,
+        Err(error) => Disconnect::Write(error.kind()),
+        Ok(()) => Disconnect::WriterGone,
+      };
+      (result, reason)
+    }
+  };
+  shared.close_client(id, reason);
   let _ = stream.shutdown(Shutdown::Both);
+  // One writer per admitted socket. Log here, outside the publisher and its locks.
+  let reason = counters.disconnect.get().copied().unwrap_or(reason);
+  log::info!(
+    "Web Display disconnect reason={reason:?} lifetime_ms={} written_frames={} max_write_ms={}",
+    started.elapsed().as_millis(),
+    writes.completed,
+    writes.max_duration.as_millis()
+  );
   result
 }
 
@@ -492,6 +559,7 @@ fn write_loop(
   stream: &mut TcpStream,
   outgoing: &mpsc::Receiver<Outgoing>,
   stop: &AtomicBool,
+  writes: &mut Writes,
 ) -> io::Result<()> {
   loop {
     let message = match outgoing.recv_timeout(PING_INTERVAL) {
@@ -506,7 +574,13 @@ fn write_loop(
       // A quiet connection is pinged, so a page that vanished is noticed by a failed write.
       None => write_frame(stream, Opcode::Ping, &[])?,
       Some(Outgoing::Text(text)) => write_frame(stream, Opcode::Text, text.as_bytes())?,
-      Some(Outgoing::Frame(frame)) => write_frame(stream, Opcode::Binary, &frame)?,
+      Some(Outgoing::Frame(frame)) => {
+        let start = Instant::now();
+        let result = write_frame(stream, Opcode::Binary, &frame);
+        writes.max_duration = writes.max_duration.max(start.elapsed());
+        result?;
+        writes.completed += 1;
+      }
       Some(Outgoing::Pong(bytes)) => write_frame(stream, Opcode::Pong, &bytes)?,
       Some(Outgoing::Close) => return write_frame(stream, Opcode::Close, &[]),
     }
@@ -614,6 +688,10 @@ mod tests {
     serde_json::from_slice(&payload).unwrap()
   }
 
+  fn counters(server: &Server, id: u64) -> Arc<PageCounters> {
+    server.shared.clients.lock().unwrap()[&id].counters.clone()
+  }
+
   fn wait_for(condition: impl Fn() -> bool) {
     for _ in 0..200 {
       if condition() {
@@ -694,7 +772,9 @@ mod tests {
     assert!(head.contains("Sec-WebSocket-Protocol: plvs-view"));
     assert!(!head.contains(token));
     read_json(&mut viewer);
+    let page = counters(&server, server.publish(&[], None)[0]);
     server.stop();
+    assert_eq!(page.disconnect.get(), Some(&Disconnect::SharingStopped));
     // The Close frame races the socket shutdown, so it may or may not arrive. Nothing else may.
     let mut rest = Vec::new();
     if let Err(error) = viewer.read_to_end(&mut rest) {
@@ -724,10 +804,53 @@ mod tests {
     let (mut socket, _) = open_socket(&server, "http://{host}");
     read_json(&mut socket);
     assert_eq!(server.client_count(), 1);
+    let page = counters(&server, server.publish(&[], None)[0]);
     // A masked close frame with no payload.
     socket.write_all(&[0x88, 0x80, 1, 2, 3, 4]).unwrap();
     wait_for(|| server.client_count() == 0);
+    assert_eq!(page.disconnect.get(), Some(&Disconnect::PeerClose));
     server.stop();
+  }
+
+  #[test]
+  fn distinguishes_page_reports_from_eof_and_oversized_publications() {
+    let server = make_server(1, true);
+    let url = server.invitation();
+    let token = url.split_once('#').unwrap().1;
+    for (code, expected) in [
+      (4001u16, Disconnect::PageTimeout),
+      (4002, Disconnect::PageUpdateFailed),
+      (4003, Disconnect::PageHidden),
+      (4099, Disconnect::PeerClose),
+    ] {
+      let (mut page, _) = invited_socket(&server, "http://{host}", token);
+      read_json(&mut page);
+      let stats = counters(&server, server.publish(&[], None)[0]);
+      let [hi, lo] = code.to_be_bytes();
+      page
+        .write_all(&[0x88, 0x82, 1, 2, 3, 4, hi ^ 1, lo ^ 2])
+        .unwrap();
+      wait_for(|| server.client_count() == 0);
+      assert_eq!(stats.disconnect.get(), Some(&expected));
+    }
+    let (mut page, _) = invited_socket(&server, "http://{host}", token);
+    read_json(&mut page);
+    let stats = counters(&server, server.publish(&[], None)[0]);
+    page.shutdown(Shutdown::Write).unwrap();
+    wait_for(|| server.client_count() == 0);
+    assert_eq!(
+      stats.disconnect.get(),
+      Some(&Disconnect::Read(io::ErrorKind::UnexpectedEof))
+    );
+
+    let (mut page, _) = invited_socket(&server, "http://{host}", token);
+    read_json(&mut page);
+    let audience = server.publish(&[], None);
+    let stats = counters(&server, audience[0]);
+    assert!(server
+      .publish(&audience, Some("x".repeat(8 * 1024 * 1024 + 1)))
+      .is_empty());
+    assert_eq!(stats.disconnect.get(), Some(&Disconnect::PacketTooLarge));
   }
 
   #[test]
@@ -737,6 +860,7 @@ mod tests {
     let hello = read_json(&mut stalled);
     let stalled_ids = server.publish(&[], None);
     assert_eq!(stalled_ids.len(), 1);
+    let stalled_page = counters(&server, stalled_ids[0]);
     let (mut healthy, _) = open_socket(&server, "http://{host}");
     assert_eq!(read_json(&mut healthy), hello);
     let both = server.publish(&[], None);
@@ -754,9 +878,11 @@ mod tests {
       }
     }
     assert_eq!(server.dropped_frames(), 1);
+    assert_eq!(stalled_page.disconnect.get(), Some(&Disconnect::QueueFull));
     let survivor = server.publish(&[], None);
     assert_eq!(survivor.len(), 1);
     assert_ne!(survivor, stalled_ids);
+    assert!(counters(&server, survivor[0]).disconnect.get().is_none());
     let (mut returning, _) = open_socket(&server, "http://{host}");
     assert_eq!(read_json(&mut returning), hello);
     let current = server.publish(&both, Some("delta".into()));

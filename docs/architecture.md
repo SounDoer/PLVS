@@ -305,6 +305,15 @@ name is echoed. No viewer operation is routed to a Workbench command. Stopping d
 listener, all clients and the invitation. HTTP and WebSocket traffic is unencrypted. The
 dev diagnostic port is loopback-only and has no invitation requirement.
 
+For each admitted socket the dev log records one `Web Display disconnect` line.
+The first removal owns the reason so later shutdown errors cannot mask a full
+queue. The writer reports socket lifetime, completed binary writes and longest
+binary write in milliseconds, including an interrupted attempt. These are host
+observations and cannot establish delivery or paint time. The browser may signal
+inactivity (4001), an update failure (4002) or pagehide (4003) in a WebSocket
+Close frame. Treat these signals as advisory. The disconnect record excludes
+close text, invitations, addresses, viewer IDs and measurement data.
+
 Only Loudness, Waveform and
 Spectrogram subscribe to history at the panel scope to resolve a time viewport shared by the
 chart and its settings. Other panels read shared history directly when needed. The scope stays
