@@ -646,11 +646,57 @@ export async function readSpectrumPage(
   return result;
 }
 
-export async function readSpectrumColumns(token, key, times, readerId = undefined) {
-  const reply = await invoke("spectrum_columns", { readerId, token, key, times });
+// A Snapshot token pins one immutable cut. Live reads have no such identity.
+// Keep only unsettled requests in this WebView, never a second history cache.
+const pendingColumns = new Set();
+
+async function fetchColumns(token, key, times, readerId, additionalReaderIds = undefined) {
+  const reply = await invoke("spectrum_columns", {
+    readerId,
+    token,
+    key,
+    times,
+    additionalReaderIds,
+  });
   /** @type {{values:(Int16Array|null)[]}} */
   const result = decodeFrameWire(reply);
   return result.values;
+}
+
+export async function readSpectrumColumns(token, key, times, readerId = undefined) {
+  if (!Number.isSafeInteger(token)) return fetchColumns(token, key, times, readerId);
+  let request;
+  for (const pending of pendingColumns) {
+    if (pending.token !== token || pending.key !== key || pending.times.length !== times.length)
+      continue;
+    // Once sent, only readers covered by the native permission check may join.
+    if (pending.sent && !pending.readers.has(readerId)) continue;
+    if (times.every((t, i) => t === pending.times[i])) {
+      request = pending;
+      break;
+    }
+  }
+  if (!request) {
+    const batch = { token, key, times, readers: new Set(), sent: false, result: null };
+    pendingColumns.add(batch);
+    // Collect this turn's callers without waiting for another paint or a timer.
+    batch.result = Promise.resolve()
+      .then(() => {
+        batch.sent = true;
+        const [first, ...others] = [...batch.readers].filter((id) => id != null);
+        return fetchColumns(token, key, times, first, others.length ? others : undefined);
+      })
+      .finally(() => pendingColumns.delete(batch));
+    request = batch;
+  }
+  request.readers.add(readerId);
+  try {
+    return await request.result;
+  } catch (error) {
+    // A detached or busy participant cannot veto another reader's page.
+    if (request.readers.size === 1) throw error;
+    return fetchColumns(token, key, times, readerId);
+  }
 }
 
 // Pages belong to one frozen selection. A clock value can occur more than

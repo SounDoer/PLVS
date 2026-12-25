@@ -1127,6 +1127,7 @@ pub(crate) async fn waveform_columns(
 pub(crate) async fn spectrum_columns(
   window: tauri::WebviewWindow,
   reader_id: Option<u64>,
+  additional_reader_ids: Option<Vec<u64>>,
   token: Option<u64>,
   key: String,
   times: Vec<u64>,
@@ -1137,13 +1138,19 @@ pub(crate) async fn spectrum_columns(
     return Err("invalid column selection".into());
   }
   let permit = readers::permit(&window, reader_id)?;
+  let mut additional = Vec::new();
+  for id in additional_reader_ids.unwrap_or_default() {
+    if let Some(p) = readers::permit(&window, Some(id))? {
+      additional.push(p);
+    }
+  }
   let session = window.try_state::<Session>().ok_or("history unavailable")?;
   let views = session
     .views
     .lock()
     .map_err(|_| "history unavailable")?
     .clone();
-  readers::read(permit, move || {
+  readers::read_group(permit, additional, move || {
     let cut = {
       let views = views.lock().map_err(|_| "history unavailable")?;
       match token {

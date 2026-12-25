@@ -109,9 +109,21 @@ pub(super) async fn read<T: Send + 'static>(
   permit: Option<Permit>,
   work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
+  read_group(permit, Vec::new(), work).await
+}
+
+pub(super) async fn read_group<T: Send + 'static>(
+  permit: Option<Permit>,
+  additional: Vec<Permit>,
+  work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
   tauri::async_runtime::spawn_blocking(move || {
     let check = || {
-      if permit.as_ref().is_some_and(|p| p.0.strong_count() == 0) {
+      if permit
+        .iter()
+        .chain(&additional)
+        .any(|p| p.0.strong_count() == 0)
+      {
         Err("Display detached".to_string())
       } else {
         Ok(())
@@ -130,6 +142,39 @@ pub(super) async fn read<T: Send + 'static>(
 mod tests {
   use super::*;
   use crate::engine::live_history::{acknowledge_wakeup, notify_readers, Follower};
+
+  #[test]
+  fn shared_columns_charge_each_reader_and_discard_the_page_if_a_participant_leaves() {
+    let session = Session::new(std::env::temp_dir());
+    let host = session.reader("main", 1);
+    let other = session.reader("main", 2);
+    let _occupied: Vec<_> = (0..3).map(|_| host.acquire().unwrap()).collect();
+    let result = tauri::async_runtime::block_on(read_group(
+      Some(host.acquire().unwrap()),
+      vec![other.acquire().unwrap()],
+      move || {
+        drop(other);
+        Ok(vec![17])
+      },
+    ));
+    assert_eq!(result.unwrap_err(), "Display detached");
+    let retry = host.acquire().unwrap();
+    assert!(host.acquire().is_err());
+    assert_eq!(
+      tauri::async_runtime::block_on(read(Some(retry), || Ok(17))).unwrap(),
+      17
+    );
+
+    let gone = session.reader("main", 3);
+    let pending = gone.acquire().unwrap();
+    drop(gone);
+    let refused = tauri::async_runtime::block_on(read_group(
+      Some(host.acquire().unwrap()),
+      vec![pending],
+      || -> Result<(), String> { panic!("detached reader started a shared page") },
+    ));
+    assert_eq!(refused.unwrap_err(), "Display detached");
+  }
 
   #[test]
   fn two_followers_in_one_window_have_independent_credit_and_cancellation() {

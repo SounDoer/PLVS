@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
-import { followLiveHistory, readLiveHistoryRange } from "./commands.js";
+import { HistoryColumns } from "../lib/HistoryColumns.js";
+import { followLiveHistory, readLiveHistoryRange, readSpectrumColumns } from "./commands.js";
 
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: vi.fn(),
@@ -43,6 +44,108 @@ function page(ids, more = false, sequence = 9, generation = 1) {
     sections
   );
 }
+
+describe("Snapshot Spectrum columns", () => {
+  it("reads identical frozen columns once, then keeps independent copies when a view leaves", async () => {
+    const call = vi.mocked(invoke).mockClear();
+    const samples = Int16Array.of(-1600, -2712);
+    call.mockResolvedValueOnce(
+      encode(
+        {
+          values: [{ $bin: 0, dtype: "i16", len: 2 }, null],
+        },
+        [samples.buffer]
+      )
+    );
+    const views = [undefined, 12, 41].map((id) => {
+      const view = new HistoryColumns(
+        (token, times) => readSpectrumColumns(token, "pair", times, id),
+        true
+      );
+      view.attach(7);
+      return view;
+    });
+    await Promise.all(
+      views.map(
+        (view) =>
+          new Promise((resolve) => {
+            view.subscribe(() => resolve(true));
+            view.get(80);
+            view.get(40);
+          })
+      )
+    );
+    expect(call).toHaveBeenCalledExactlyOnceWith("spectrum_columns", {
+      token: 7,
+      key: "pair",
+      times: [40, 80],
+      readerId: 12,
+      additionalReaderIds: [41],
+    });
+    expect(views[0].get(40)).toEqual(samples);
+    expect(views[0].get(40).buffer).not.toBe(views[1].get(40).buffer);
+    views[0].release();
+    expect(views[1].get(40)).toEqual(samples);
+    expect(views[2].get(80)).toBeNull();
+    for (const view of views.slice(1)) view.release();
+  });
+
+  it("only joins reads already authorized for this reader and forgets settled requests", async () => {
+    const call = vi.mocked(invoke).mockClear();
+    let resolvePage;
+    const pending = new Promise((resolve) => {
+      resolvePage = resolve;
+    });
+    call
+      .mockReturnValueOnce(pending)
+      .mockResolvedValueOnce(encode({ values: [23] }))
+      .mockResolvedValueOnce(encode({ values: [23] }));
+    const get = (id) => readSpectrumColumns(4, "a", [80], id);
+    const first = get(15);
+    await Promise.resolve();
+    const joined = get(15);
+    expect(await get(16)).toEqual([23]);
+    resolvePage(encode({ values: [17] }));
+    expect(await Promise.all([first, joined])).toEqual([[17], [17]]);
+    expect(await get(15)).toEqual([23]);
+    expect(call).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not pool Live, different cuts, analysis keys or partial time overlaps", async () => {
+    const call = vi.mocked(invoke).mockClear();
+    for (let i = 0; i < 6; i++) call.mockResolvedValueOnce(encode({ values: [i] }));
+    const read = (token, key, times) => readSpectrumColumns(token, key, times, 8);
+    const pages = await Promise.all([
+      read(null, "a", [1]),
+      read(null, "a", [1]),
+      read(7, "a", [1, 2]),
+      read(7, "a", [1, 3]),
+      read(8, "a", [1, 2]),
+      read(7, "b", [1, 2]),
+    ]);
+    expect(pages).toEqual([[0], [1], [2], [3], [4], [5]]);
+  });
+
+  it("retries separately after a shared refusal and does not retain the failed page", async () => {
+    const call = vi.mocked(invoke).mockClear();
+    call
+      .mockRejectedValueOnce("Display detached")
+      .mockResolvedValueOnce(encode({ values: [42] }))
+      .mockRejectedValueOnce("Display detached")
+      .mockResolvedValueOnce(encode({ values: [43] }));
+    const get = (id = undefined) => readSpectrumColumns(5, "a", [40], id);
+    expect(await Promise.allSettled([get(), get(16)])).toEqual([
+      { status: "fulfilled", value: [42] },
+      { status: "rejected", reason: "Display detached" },
+    ]);
+    expect(call.mock.calls.map(([, args]) => args)).toMatchObject([
+      { readerId: 16 },
+      { readerId: undefined },
+      { readerId: 16 },
+    ]);
+    expect(await get()).toEqual([43]);
+  });
+});
 
 describe("Live history range", () => {
   it("keeps equal timestamps and exposes skipped observations across pages", async () => {
