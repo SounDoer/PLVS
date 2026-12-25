@@ -296,7 +296,9 @@ function visitDerivedModes(row, modes, visitor, scratch, instrumentation) {
     const opacity = gated
       ? undefined
       : Math.min(1, Math.max(0, (db - scratch.gateDb) / GATE_FADE_DB));
-    for (const mode of modes) {
+    // Both callers supply arrays. Avoid creating a new iterator per band.
+    for (let i = 0; i < modes.length; i++) {
+      const mode = modes[i];
       const value = gated
         ? null
         : deriveValueFromScalars(

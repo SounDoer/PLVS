@@ -373,14 +373,23 @@ it("invalidates Tilt when only interior grid centers change", () => {
 });
 
 it("keeps the ceiling closure out of the Hold hit edge and breaks invalid spans", () => {
-  const contour = buildSpectrumContour(
-    [1, 2, 4, 8, 16, 32],
-    [-30, 30, -30, NaN, -30, -30],
-    { minHz: 1, maxHz: 32, yMinDb: -60, yMaxDb: 0 },
-    { includeHitEdge: true }
-  );
+  const centers = [1, 2, 4, 8, 16, 32];
+  const db = [-30, 30, -30, NaN, -30, -30];
+  const range = { minHz: 1, maxHz: 32, yMinDb: -60, yMaxDb: 0 };
+  const contour = buildSpectrumContour(centers, db, range, { includeHitEdge: true });
   expect(contour.hitEdge).toBe(
     "M 0.00 130.00 L 100.00 0.00 M 300.00 0.00 L 400.00 130.00 M 800.00 130.00 L 1000.00 130.00"
   );
   expect(contour.fillEdge.match(/Z/g)).toHaveLength(2);
+  const held = buildSpectrumContour(centers, db, range, {
+    includeStroke: false,
+    includeHitEdge: true,
+  });
+  expect(held).toEqual({ ...contour, path: "" });
+  expect(buildSpectrumSvgFromBandsAndDb(centers, db, range)).toBe(contour.path);
+
+  centers[1] = Math.sqrt(2);
+  expect(buildSpectrumSvgFromBandsAndDb(centers, db, range)).toContain(
+    "L 50.00 0.00 M 250.00 0.00"
+  );
 });

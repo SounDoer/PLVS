@@ -796,19 +796,25 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   const displayPaths = useMemo(() => {
     if (panelVisible === false) return null;
     const startedAt = beginPanelCpuSample();
+    // Hold supplies the fill when available. Only the current curve has a stroke.
+    const hold = (values) =>
+      values
+        ? buildSpectrumContour(panelSpectrumCenters, values, spectrumRange, {
+            includeStroke: false,
+            includeHitEdge: clearMaxHoldOnClick,
+          })
+        : null;
+    const curve = (values, held) =>
+      buildSpectrumContour(panelSpectrumCenters, values, spectrumRange, {
+        includeFill: spectrumMaxHold === "off" || !held,
+      });
+    const maxHold = hold(readoutMaxDb);
+    const maxHoldB = hold(readoutMaxDbB);
     const paths = {
-      curve: buildSpectrumContour(panelSpectrumCenters, panelSpectrumData?.dbList, spectrumRange),
-      curveB: buildSpectrumContour(panelSpectrumCenters, panelSpectrumData?.dbListB, spectrumRange),
-      maxHold: readoutMaxDb
-        ? buildSpectrumContour(panelSpectrumCenters, readoutMaxDb, spectrumRange, {
-            includeHitEdge: clearMaxHoldOnClick,
-          })
-        : null,
-      maxHoldB: readoutMaxDbB
-        ? buildSpectrumContour(panelSpectrumCenters, readoutMaxDbB, spectrumRange, {
-            includeHitEdge: clearMaxHoldOnClick,
-          })
-        : null,
+      curve: curve(panelSpectrumData?.dbList, maxHold),
+      curveB: curve(panelSpectrumData?.dbListB, maxHoldB),
+      maxHold,
+      maxHoldB,
     };
     finishPanelCpuSample("spectrum", "buildPaths", startedAt);
     return paths;
@@ -820,6 +826,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     readoutMaxDb,
     readoutMaxDbB,
     spectrumRange,
+    spectrumMaxHold,
   ]);
   if (!displayPaths) return null;
   const displayPanelSpectrumPath = displayPaths.curve?.path;

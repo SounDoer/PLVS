@@ -176,8 +176,27 @@ export function segmentColor(mode, value, range, colors, colorBlendPercent = 100
 
 // A gradient needs one stop per band. Format RGBA directly so the canvas
 // never has to build and then parse an intermediate RGB string per stop.
-export function gradientStopColor(mode, value, range, colors, colorBlendPercent, alpha) {
+export function gradientStopColor(
+  mode,
+  value,
+  range,
+  colors,
+  colorBlendPercent,
+  alpha,
+  opaqueColors
+) {
   const { r, g, b } = segmentRgb(mode, value, range, colors, colorBlendPercent);
+  // Gradient blends produce integer RGB. Cache the final color, never a rounded
+  // signal or opacity. Fades stay exact and cannot grow the cache.
+  if (opaqueColors && alpha === 1 && (r & 255) === r && (g & 255) === g && (b & 255) === b) {
+    const key = (r << 16) | (g << 8) | b;
+    const cached = opaqueColors.get(key);
+    if (cached) return cached;
+    if (opaqueColors.size >= 2048) opaqueColors.clear();
+    const css = `rgba(${r}, ${g}, ${b}, 1)`;
+    opaqueColors.set(key, css);
+    return css;
+  }
   return `rgba(${r}, ${g}, ${b}, ${clamp01(alpha)})`;
 }
 

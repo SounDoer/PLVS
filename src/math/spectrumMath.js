@@ -11,28 +11,37 @@ function spectrumGrid(
 ) {
   const key = `${centers.length}:${minHz}:${maxHz}`;
   const cached = grids.get(key);
-  if (cached?.centers.every((hz, i) => hz === centers[i])) return cached.x;
+  if (cached?.centers.every((hz, i) => hz === centers[i])) return cached;
   const x = Array.from(centers, (hz) => (W * Math.log(hz / minHz)) / Math.log(maxHz / minHz));
+  // Keep the unrounded grid for clipping. Only the final SVG spelling is reusable.
+  const grid = { centers: Array.from(centers), x, labels: x.map((v) => v.toFixed(2)) };
   if (grids.size >= 8) grids.clear();
-  grids.set(key, { centers: Array.from(centers), x });
-  return x;
+  grids.set(key, grid);
+  return grid;
 }
 
 export function buildSpectrumSvgFromBandsAndDb(centers, db, range = {}) {
-  return buildSpectrumContour(centers, db, range)?.path ?? "";
+  return buildSpectrumContour(centers, db, range, { includeFill: false })?.path ?? "";
 }
 
 // Split each segment where it crosses the plot. Only the area can follow the
 // upper frame while both endpoints are above it. Never stroke that closure.
-export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge = false } = {}) {
+export function buildSpectrumContour(
+  centers,
+  db,
+  range = {},
+  { includeHitEdge = false, includeFill = true, includeStroke = true } = {}
+) {
   if (!centers.length || centers.length !== db?.length) return null;
-  const xs = spectrumGrid(centers, range);
+  const { x: xs, labels } = spectrumGrid(centers, range);
   const { yMinDb, yRangeDb } = normalizeSpectrumRange(range);
   const project = (d) => (Number.isFinite(d) ? H - ((d - yMinDb) / yRangeDb) * H : NaN);
+  let hasStroke = false;
   let path = "",
     fillEdge = "",
     hitEdge = "",
     last = "",
+    lastY = "",
     lastHit = "",
     startX = "",
     endX = "";
@@ -69,27 +78,37 @@ export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge =
       continue;
     }
     const cross = (bound) => left + ((right - left) * (bound - a)) / (b - a);
-    const l = (a > H ? cross(H) : left).toFixed(2),
-      r = (b > H ? cross(H) : right).toFixed(2);
-    const u = Math.min(H, Math.max(0, a)).toFixed(2),
-      v = Math.min(H, Math.max(0, b)).toFixed(2);
-    const p = `${a < 0 && b >= 0 ? cross(0).toFixed(2) : l} ${u}`;
-    const q = `${b < 0 && a >= 0 ? cross(0).toFixed(2) : r} ${v}`;
+    // Adjacent visible segments share an exact endpoint. A clipped endpoint
+    // belongs to just one segment and must still be calculated independently.
+    const shared = last && a >= 0 && a <= H && left === x0;
+    const l = a > H ? cross(H).toFixed(2) : left === x0 ? labels[i - 1] : "0.00";
+    const r = b > H ? cross(H).toFixed(2) : right === x1 ? labels[i] : W.toFixed(2);
+    const u = shared ? lastY : Math.min(H, Math.max(0, a)).toFixed(2);
+    const v = Math.min(H, Math.max(0, b)).toFixed(2);
+    const p = shared ? last : `${a < 0 && b >= 0 ? cross(0).toFixed(2) : l} ${u}`;
+    const crossesTop = b < 0 && a >= 0;
+    const q = `${crossesTop ? cross(0).toFixed(2) : r} ${v}`;
+    lastY = v;
     const visible = Math.max(a, b) >= 0 && p !== q;
-    if (visible) path += (p === last ? "" : `${path ? " " : ""}M ${p}`) + ` L ${q}`;
+    if (visible) {
+      hasStroke = true;
+      if (includeStroke) path += (p === last ? "" : `${path ? " " : ""}M ${p}`) + ` L ${q}`;
+    }
     last = visible ? q : "";
     if (l === r || (u === "260.00" && v === "260.00")) {
       close();
       continue;
     }
-    if (!endX) {
-      startX = l;
-      fillEdge += `${fillEdge ? " " : ""}M ${l} ${u}`;
+    if (includeFill) {
+      if (!endX) {
+        startX = l;
+        fillEdge += `${fillEdge ? " " : ""}M ${l} ${u}`;
+      }
+      if (a < 0 && b >= 0) fillEdge += ` L ${p}`;
+      fillEdge += ` L ${q}`;
+      if (crossesTop) fillEdge += ` L ${r} ${v}`;
+      endX = r;
     }
-    if (a < 0 && b >= 0) fillEdge += ` L ${p}`;
-    if (b < 0 && a >= 0) fillEdge += ` L ${q}`;
-    fillEdge += ` L ${r} ${v}`;
-    endX = r;
     if (includeHitEdge && visible) {
       hitEdge += (lastHit === p ? "" : `${hitEdge ? " " : ""}M ${p}`) + ` L ${q}`;
       lastHit = q;
@@ -97,7 +116,7 @@ export function buildSpectrumContour(centers, db, range = {}, { includeHitEdge =
     if (b > H) close();
   }
   close();
-  return path || fillEdge ? { path, hasArea: !!fillEdge, fillEdge, hitEdge } : null;
+  return hasStroke || fillEdge ? { path, hasArea: !!fillEdge, fillEdge, hitEdge } : null;
 }
 
 /**

@@ -147,6 +147,33 @@ describe("StereoMapPlot", () => {
     expect(ctx.gradients[0].stops).toHaveLength(3);
   });
 
+  it("keeps live and held coordinates separate across changes of grid and zoom", () => {
+    const ctx = contextStub();
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));
+    const plot = (center, max) => (
+      <StereoMapPlot
+        mode={STEREO_MAP_MODES.CORRELATION}
+        bandCentersHz={[100, center, 10000]}
+        xMinHz={100}
+        xMaxHz={max}
+        points={threeBandPoints()}
+        range={RANGE}
+        holdVisible
+        holdValues={{ maximum: [1, 1, 1], minimum: [-1, -1, -1] }}
+        themeColors={TEST_CHANNEL_COLORS}
+      />
+    );
+    const { rerender } = render(plot(1000, 10000));
+    expect(ctx.strokedPaths.at(-1)[1].x).toBeCloseTo(500);
+    rerender(plot(100 * Math.sqrt(10), 10000));
+    expect(ctx.strokedPaths.at(-1)[1].x).toBeCloseTo(250);
+    rerender(plot(100 * Math.sqrt(10), 1000));
+    expect(ctx.strokedPaths.at(-1)[1].x).toBeCloseTo(500);
+    expect(ctx.strokedPaths.at(-1)[1].y).toBe(130);
+    expect(ctx.filledPaths.at(-2)[2].y).toBe(0);
+    expect(ctx.filledPaths.at(-1)[2].y).toBe(260);
+  });
+
   it("breaks the curve at an invalid band instead of interpolating across it", () => {
     const ctx = contextStub();
     vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(standIn(ctx));

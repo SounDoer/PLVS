@@ -20,6 +20,7 @@ describe("shared Stereo Map curve and readout colors", () => {
   const live = resolveColors(theme, "live");
   const snap = resolveColors(theme, "snap");
   it("matches live and snapshot readout colors at every gradient stop", () => {
+    const opaqueColors = new Map();
     for (const palette of [live, snap]) {
       for (const mode of [MODE.POSITION, MODE.CORRELATION, MODE.MONO_LOSS_DB]) {
         const range =
@@ -28,8 +29,8 @@ describe("shared Stereo Map curve and readout colors", () => {
             : { lowerBound: -1, upperBound: 1 };
         for (const value of [-24, -12, -1, -0.3, 0, 0.2, 1]) {
           const color = segmentColor(mode, value, range, palette, 50);
-          for (const alpha of [-1, 0, 0.125, 1, 2]) {
-            expect(gradientStopColor(mode, value, range, palette, 50, alpha)).toBe(
+          for (const alpha of [1, -1, 0, 0.125, 0.999999, 1, 2]) {
+            expect(gradientStopColor(mode, value, range, palette, 50, alpha, opaqueColors)).toBe(
               withAlpha(color, alpha)
             );
           }

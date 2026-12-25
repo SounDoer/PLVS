@@ -40,13 +40,41 @@ function yFor(value, range) {
   return ((range.upperBound - value) / (range.upperBound - range.lowerBound)) * VIEW_H;
 }
 
+// Draw synchronously from canvas-local scratch. Live and both Hold lobes coexist
+// until the last stroke, so each vertex gets its own slot for this draw.
+function preparePlot(scratch, centers, minHz, maxHz) {
+  scratch.used = 0;
+  if (
+    scratch.minHz !== minHz ||
+    scratch.maxHz !== maxHz ||
+    scratch.centers?.length !== centers.length ||
+    !scratch.centers.every((hz, i) => hz === centers[i])
+  ) {
+    scratch.minHz = minHz;
+    scratch.maxHz = maxHz;
+    scratch.centers = Array.from(centers);
+    scratch.x = scratch.centers.map((hz) => xFor(hz, minHz, maxHz));
+  }
+  return scratch;
+}
+
+function vertex(scratch, index, value, range, opacity) {
+  const slot = scratch.used++;
+  const point = (scratch.vertices[slot] ??= {});
+  point.x = scratch.x[index];
+  point.y = yFor(value, range);
+  point.value = value;
+  point.opacity = opacity;
+  return point;
+}
+
 /**
  * Splits a per-band point/value list into runs broken at invalid points — each run is one
  * continuous stretch to be drawn; a break between runs is a real curve break (no interpolation
  * across an invalid band).
  * @param {number} energyFadePercent
  */
-function buildRuns(bandCentersHz, points, xMinHz, xMaxHz, range, energyFadePercent) {
+function buildRuns(scratch, points, range, energyFadePercent) {
   const runs = [];
   let current = null;
   for (let index = 0; index < points.length; index += 1) {
@@ -55,26 +83,21 @@ function buildRuns(bandCentersHz, points, xMinHz, xMaxHz, range, energyFadePerce
       current = null;
       continue;
     }
-    const entry = {
-      x: xFor(bandCentersHz[index], xMinHz, xMaxHz),
-      y: yFor(point.value, range),
-      value: point.value,
-      opacity: energyFadeOpacity(
-        Number.isFinite(point.opacity) ? point.opacity : 1,
-        energyFadePercent
-      ),
-    };
     if (!current) {
       current = [];
       runs.push(current);
     }
-    current.push(entry);
+    const opacity = energyFadeOpacity(
+      Number.isFinite(point.opacity) ? point.opacity : 1,
+      energyFadePercent
+    );
+    current.push(vertex(scratch, index, point.value, range, opacity));
   }
   return runs;
 }
 
 /** Same run-splitting as {@link buildRuns}, for a raw Hold extrema array (number|null per band). */
-function buildHoldRuns(bandCentersHz, values, xMinHz, xMaxHz, range, sign, points, fade) {
+function buildHoldRuns(scratch, values, range, sign, points, fade) {
   if (!values) return [];
   const runs = [];
   let current = null;
@@ -87,17 +110,13 @@ function buildHoldRuns(bandCentersHz, values, xMinHz, xMaxHz, range, sign, point
       continue;
     }
     const clipped = projectStereoHold(raw, range, sign);
-    const entry = {
-      x: xFor(bandCentersHz[index], xMinHz, xMaxHz),
-      y: yFor(clipped, range),
-      value: clipped,
-      opacity: live ? energyFadeOpacity(live.opacity, fade) : 1,
-    };
     if (!current) {
       current = [];
       runs.push(current);
     }
-    current.push(entry);
+    current.push(
+      vertex(scratch, index, clipped, range, live ? energyFadeOpacity(live.opacity, fade) : 1)
+    );
   }
   return runs;
 }
@@ -130,7 +149,8 @@ function drawGradientRun(
   colorBlendPercent,
   scaleX,
   scaleY,
-  stroke
+  stroke,
+  opaqueColors
 ) {
   if (run.length < 2) return;
   const x0 = run[0].x * scaleX;
@@ -151,7 +171,15 @@ function drawGradientRun(
       const t = clamp01((point.x * scaleX - x0) / span);
       gradient.addColorStop(
         t,
-        gradientStopColor(mode, point.value, range, colors, colorBlendPercent, point.opacity)
+        gradientStopColor(
+          mode,
+          point.value,
+          range,
+          colors,
+          colorBlendPercent,
+          point.opacity,
+          opaqueColors
+        )
       );
     };
     const blendWidth = clamp01(colorBlendPercent / 100);
@@ -294,10 +322,9 @@ function drawBinaryRun(
 /**
  * @param {string} mode
  */
-function heldRuns(mode, bandCentersHz, hold, xMinHz, xMaxHz, range, points = null, fade = 0) {
+function heldRuns(mode, scratch, hold, range, points = null, fade = 0) {
   if (!hold) return [];
-  const runs = (values, sign) =>
-    buildHoldRuns(bandCentersHz, values, xMinHz, xMaxHz, range, sign, points, fade);
+  const runs = (values, sign) => buildHoldRuns(scratch, values, range, sign, points, fade);
   const all =
     mode === STEREO_MAP_MODES.MONO_LOSS_DB
       ? runs(hold, -1)
@@ -313,7 +340,8 @@ export function hitsStereoMapEdge(event, mode, centers, hold, minHz, maxHz, rang
     y = event.clientY - rect.top;
   const sx = rect.width / VIEW_W,
     sy = rect.height / VIEW_H;
-  for (const run of heldRuns(mode, centers, hold, minHz, maxHz, range)) {
+  const scratch = preparePlot({ vertices: [] }, centers, minHz, maxHz);
+  for (const run of heldRuns(mode, scratch, hold, range)) {
     for (let i = 1; i < run.length; i++) {
       const a = run[i - 1],
         b = run[i];
@@ -480,6 +508,7 @@ export function StereoMapPlot({
   const resolvedThemeColors = useResolvedTheme(selectStereoMapCanvasColors);
   const themeColors = themeColorsOverride ?? resolvedThemeColors;
   const canvasRef = useRef(null);
+  const scratchRef = useRef(null);
   const redrawRef = useRef({
     signature: null,
     bandCentersHz: null,
@@ -592,7 +621,9 @@ export function StereoMapPlot({
     // No line is drawn at zero, but the runs still fill down to it.
     const baselineY = yFor(0, range) * scaleY;
 
-    const runs = buildRuns(bandCentersHz, points, xMinHz, xMaxHz, range, fadeStrength);
+    scratchRef.current ??= { vertices: [], opaqueColors: new Map() };
+    const scratch = preparePlot(scratchRef.current, bandCentersHz, xMinHz, xMaxHz);
+    const runs = buildRuns(scratch, points, range, fadeStrength);
     ctx.lineWidth = lineWidth;
     ctx.lineCap = "round";
     // Position/Correlation/Mono Loss vary continuously and are drawn with one gradient-colored path
@@ -615,22 +646,14 @@ export function StereoMapPlot({
           colorBlend,
           scaleX,
           scaleY,
-          stroke
+          stroke,
+          scratch.opaqueColors
         );
       else drawBinaryRun(ctx, run, mode, range, colors, baselineY, alpha, scaleX, scaleY, stroke);
     }
     const history = holdVisible && holdValues;
     if (history) {
-      for (const run of heldRuns(
-        mode,
-        bandCentersHz,
-        holdValues,
-        xMinHz,
-        xMaxHz,
-        range,
-        points,
-        fadeStrength
-      ))
+      for (const run of heldRuns(mode, scratch, holdValues, range, points, fadeStrength))
         draw(run, fillOpacity, false);
     }
     for (const run of runs) draw(run, history ? 0 : fillOpacity, true);
