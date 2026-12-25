@@ -18,6 +18,7 @@ import { SPECTROGRAM_DB_MIN } from "../config/scales.js";
 import { standIn } from "../testing/standIn.js";
 import { computeSpectrogramHoverPoint } from "../math/hoverMath.js";
 import { heatmapProjection } from "../math/heatmapProjection.js";
+import { SpectrumHistorySlab } from "../lib/SpectrumHistorySlab.js";
 const BANDS = [{ fCenter: 1000 }];
 
 function Harness({
@@ -26,6 +27,8 @@ function Harness({
   colormapLut,
   enabled = true,
   canvasSize = null,
+  oldestMs = 0,
+  newestMs = 40,
   dbFloor = SPECTROGRAM_DB_MIN,
 }) {
   const canvasRef = useRef(null);
@@ -35,8 +38,8 @@ function Harness({
     orientation,
     canvasRef,
     snapRef,
-    oldestMs: 0,
-    newestMs: 40,
+    oldestMs,
+    newestMs,
     sampleMs: 40,
     selectedOffset: -1,
     frozenSnaps: null,
@@ -237,6 +240,60 @@ describe("useSpectrogramCanvas", () => {
     const { data } = putImageData.mock.lastCall[0];
     return Array.from(data.slice(0, 4));
   }
+
+  it("fills archived columns on the painted time grid as Live advances during a read", async () => {
+    const span = 1_800_000;
+    const canvasSize = { width: 900, height: 1 };
+    const colormapLut = lutOf(255);
+    const snaps = new SpectrumHistorySlab(50_000, BANDS, async (_, times) =>
+      times.map(() => Int16Array.of(-2000))
+    );
+    const append = (timestampMs) => snaps.push({ timestampMs, bands: BANDS, dbList: [-20] });
+    for (let t = 0; t <= span; t += 40) append(t);
+    const tree = (oldestMs) => (
+      <Harness
+        snaps={snaps}
+        colormapLut={colormapLut}
+        canvasSize={canvasSize}
+        oldestMs={oldestMs}
+        newestMs={oldestMs + span}
+      />
+    );
+    const nextLoad = () =>
+      new Promise((resolve) => {
+        const unsubscribe = snaps.columns.subscribe(() => {
+          unsubscribe();
+          resolve(true);
+        });
+      });
+    const loaded = nextLoad();
+    const { rerender } = render(tree(0));
+    rafCallback();
+    expect(oldestColumn()[3]).toBe(0);
+    append(span + 40);
+    await loaded;
+    rerender(tree(40));
+    rafCallback();
+    const paintedColumns = () => {
+      const { data } = putImageData.mock.lastCall[0];
+      return Array.from({ length: canvasSize.width }, (_, x) => data[4 * x + 3] > 0);
+    };
+    expect(paintedColumns().filter(Boolean)).toHaveLength(canvasSize.width);
+    expect(snaps.columns.pending.size).toBe(0);
+
+    // Another reader evicts old rows while the chart advances one pixel across a real gap.
+    snaps.columns.capacity = 2;
+    const evicted = nextLoad();
+    snaps.rowAt(0);
+    append(span + 2040);
+    await evicted;
+    rerender(tree(2040));
+    rafCallback();
+    const painted = paintedColumns();
+    expect(painted.at(-1)).toBe(false);
+    expect(painted.filter(Boolean)).toHaveLength(canvasSize.width - 1);
+    expect(snaps.columns.pending.size).toBe(0);
+  });
 
   it("redraws every column when the colour ramp changes", () => {
     const snaps = twoRowView();
@@ -489,7 +546,7 @@ describe("useSpectrogramCanvas", () => {
     const snaps = {
       length: timestamps.length,
       timestampAt: (index) => timestamps[index] ?? NaN,
-      rowAt: (index) => ({ timestampMs: timestamps[index], dbList: [-20] }),
+      rowAt: vi.fn((index) => ({ timestampMs: timestamps[index], dbList: [-20] })),
     };
     const imageData = new ImageData(20, 1);
     const colormapLut = new Uint8Array(256 * 3);
@@ -509,8 +566,10 @@ describe("useSpectrogramCanvas", () => {
     );
 
     const alphas = Array.from({ length: 20 }, (_, index) => imageData.data[index * 4 + 3]);
-    expect(alphas.some((alpha) => alpha === 0)).toBe(true);
-    expect(alphas.some((alpha) => alpha > 0)).toBe(true);
+    // Six column centers fall in the gap, from 2250 through 3750 ms.
+    expect(alphas.slice(7, 13)).toEqual([0, 0, 0, 0, 0, 0]);
+    expect(alphas.filter((alpha) => alpha > 0)).toHaveLength(14);
+    expect(snaps.rowAt).toHaveBeenCalledTimes(14);
   });
 
   // Proves the default dbFloor value (SPECTROGRAM_DB_MIN) reproduces exactly today's 2D output.

@@ -127,6 +127,9 @@ the frequency, note and adjusted level of the same cell winner. Check validity
 before Tilt. The calibrated bank floor represents a saturated measurement, so it cannot
 distinguish exact silence from a weaker signal.
 
+When archived rows arrive in Live, fill missing 2D Spectrogram columns using the same
+time grid as the scrolling image. Preserve painted columns and leave real time gaps blank.
+
 ### Loudness
 
 Momentary (M) uses Primary Data and Short-term (ST) uses Secondary Data. Give

@@ -332,6 +332,9 @@ theme. Choose the channel, tilt, smoothing, and level floor.
 The link buttons sit to the right of **Frequency Range** and **Time Range** when available.
 In 3D, a changed **Elevation** or **Azimuth** has a reset button to its right after adjustment.
 
+When you zoom out in Live, the 2D Heatmap can take a moment to load older history.
+Columns already on screen keep scrolling as the missing columns fill in.
+
 In 2D Heatmap, the hover age follows the cursor's time-axis position relative to the latest
 history time, including any time scrolled out of view. It stays fixed when the history is frozen.
 If Surface cannot render, the panel shows **3D Surface unavailable** and keeps the selected mode.

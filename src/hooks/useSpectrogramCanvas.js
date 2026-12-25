@@ -152,6 +152,10 @@ export function spectrogramStripRange(view, stripOldestMs, newestMs) {
   return { startIdx, endIdx };
 }
 
+function isDenseWindow(startIdx, endIdx, width) {
+  return endIdx - startIdx + 1 > width * 4;
+}
+
 /**
  * @param {number} startIdx
  * @param {number} endIdx
@@ -160,6 +164,7 @@ export function spectrogramStripRange(view, stripOldestMs, newestMs) {
  * @param {number} sampleMs
  * @param {number} dbFloor
  * @param {Float64Array|null} [columnTimes] Frame timestamps per column, NaN in gaps.
+ * @param {boolean} [dense] Use the same sampling rule for strips as for the complete window.
  */
 export function paintSpectrogramImageData(
   imageData,
@@ -174,7 +179,8 @@ export function paintSpectrogramImageData(
   dbFloor,
   xFrom = 0,
   xTo = imageData.width,
-  columnTimes = null
+  columnTimes = null,
+  dense = isDenseWindow(startIdx, endIdx, imageData.width)
 ) {
   const { data, width: W, height: H } = imageData;
   const words = new Uint32Array(data.buffer, data.byteOffset, W * H);
@@ -189,18 +195,19 @@ export function paintSpectrogramImageData(
   columnTimes?.fill(NaN, xFrom, xTo);
   const packed = packedColormap(colormapLut);
 
+  // rowAt may schedule an archive read. Check coverage first so revisiting a real gap never
+  // asks for the frame before it again.
   // At long zoom levels, thousands of frames collapse into a few hundred physical pixels. Resolve
   // the newest active frame per pixel instead of walking every retained frame; work is bounded by
   // canvas width while real timestamp gaps remain transparent.
-  if (endIdx - startIdx + 1 > W * 4) {
+  if (dense) {
     for (let x = xFrom; x < xTo; x++) {
       const targetMs = oldestMs + ((x + 0.5) / W) * span;
       const index = upperBoundTimestamp(snaps, targetMs, startIdx, endIdx) - 1;
       if (index < startIdx || index > endIdx) continue;
+      if (!(targetMs < spectrogramFrameEndMs(snaps, index, sampleMs))) continue;
       const snap = snaps.rowAt(index);
       if (!snap || (!snap.dbAt && !snap.dbList) || !Number.isFinite(snap.timestampMs)) continue;
-      const frameEndMs = spectrogramFrameEndMs(snaps, index, sampleMs);
-      if (!(targetMs >= snap.timestampMs && targetMs < frameEndMs)) continue;
       if (columnTimes) columnTimes[x] = snap.timestampMs;
       paintSpan(words, W, H, x, x + 1, snap, projection, packed, dbFloor);
     }
@@ -208,17 +215,16 @@ export function paintSpectrogramImageData(
   }
 
   for (let i = startIdx; i <= endIdx; i++) {
-    const snap = snaps.rowAt(i);
-    if (!snap || (!snap.dbAt && !snap.dbList)) continue;
-    const ts = snap.timestampMs;
+    const ts = snaps.timestampAt(i);
     if (!Number.isFinite(ts)) continue;
     // Place the column at the x of its real timestamp; tiny scheduling jitter is stitched to the
     // next frame, while real gaps in time stay unpainted (blank).
     const xStart = Math.max(xFrom, Math.round(((ts - oldestMs) / span) * W));
     const endMs = spectrogramFrameEndMs(snaps, i, sampleMs);
     const xEnd = Math.min(xTo, Math.round(((endMs - oldestMs) / span) * W));
-    const colW = xEnd - xStart;
-    if (colW <= 0) continue;
+    if (xEnd <= xStart) continue;
+    const snap = snaps.rowAt(i);
+    if (!snap || (!snap.dbAt && !snap.dbList)) continue;
     columnTimes?.fill(ts, xStart, xEnd);
     paintSpan(words, W, H, xStart, xEnd, snap, projection, packed, dbFloor);
   }
@@ -450,7 +456,7 @@ export function useSpectrogramCanvas({
           ? "scrubbing"
           : frozenSnaps
             ? "frozen"
-            : cache.paintedSnaps !== snaps || cache.columnsVersion !== snaps.columns?.version
+            : cache.paintedSnaps !== snaps
               ? "newView"
               : cache.paintedColormapLut !== colormapLut || cache.paintedDbFloor !== dbFloor
                 ? "colourMapping"
@@ -489,13 +495,17 @@ export function useSpectrogramCanvas({
       // alone.
       recordPanelCpuEvent("spectrogram2d", xFrom > 0 ? "slidStrip" : "fullRepaint");
 
-      const stripOldestMs = paintedOldestMs + (xFrom / W) * paintedSpan;
-      const strip =
-        xFrom > 0
-          ? spectrogramStripRange(snaps, stripOldestMs, paintedOldestMs + paintedSpan)
-          : { startIdx, endIdx };
-
-      if (strip.endIdx >= strip.startIdx) {
+      const dense = isDenseWindow(startIdx, endIdx, W);
+      function paintRange(from, to) {
+        const strip =
+          from === 0 && to === W
+            ? { startIdx, endIdx }
+            : spectrogramStripRange(
+                snaps,
+                paintedOldestMs + (from / W) * paintedSpan,
+                paintedOldestMs + (to / W) * paintedSpan
+              );
+        if (strip.endIdx < strip.startIdx) return NaN;
         paintSpectrogramImageData(
           cache.imageData,
           snaps,
@@ -507,19 +517,35 @@ export function useSpectrogramCanvas({
           cache.projection,
           colormapLut,
           dbFloor,
-          xFrom,
-          W,
-          cache.columnTimes
+          from,
+          to,
+          cache.columnTimes,
+          dense
         );
+        return snaps.timestampAt(strip.endIdx);
       }
+
+      // Archive reads resolve against the grid that requested them. Even a fraction of a
+      // column of Live motion can select entirely different rows on a long time axis.
+      // Fill only holes on the scrolled grid so cache eviction cannot erase painted history.
+      if (xFrom > 0 && cache.columnsVersion !== snaps.columns?.version) {
+        for (let x = 0; x < xFrom;) {
+          if (Number.isFinite(cache.columnTimes[x])) {
+            x++;
+            continue;
+          }
+          const from = x;
+          while (x < xFrom && !Number.isFinite(cache.columnTimes[x])) x++;
+          paintRange(from, x);
+        }
+      }
+      cache.paintedNewestRowMs = paintRange(xFrom, W);
       cache.paintedOldestMs = paintedOldestMs;
       cache.paintedSpan = paintedSpan;
       cache.paintedSnaps = snaps;
       cache.columnsVersion = snaps.columns?.version;
       cache.paintedColormapLut = colormapLut;
       cache.paintedDbFloor = dbFloor;
-      cache.paintedNewestRowMs =
-        strip.endIdx >= strip.startIdx ? snaps.timestampAt(strip.endIdx) : NaN;
       if (orientation === "right-to-left") {
         ctx.putImageData(cache.imageData, 0, 0);
       } else {
