@@ -33,8 +33,7 @@ import {
 import { unprojectFloor } from "../../math/spectrogram3dProjection.js";
 import { hzFromFrac } from "../../math/spectrogramMath.js";
 import {
-  spectrogramTimeWindow,
-  spectrogramRenderTimeWindow,
+  spectrogramWindows,
   resolveStableSpectrogramSampleMs,
 } from "../../math/spectrogramTimeline";
 import { inspectChart, useChartHover } from "../../hooks/useChartHover";
@@ -339,31 +338,19 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
     spectrogramSnaps,
     VISUAL_HIST_SAMPLE_SEC * 1000
   );
-  // Visible time window from the master (loudness history) timeline; frames are placed by timestamp.
-  // Computed inline (not memoized): histSourceList is a stable, mutated-in-place ring reference in
-  // live mode, so a useMemo keyed on it never recomputes as data arrives and would freeze the
-  // window at its first (empty -> NaN) value. spectrogramTimeWindow is O(1), so recomputing each
-  // render is free and keeps the window advancing with live capture.
-  const timeWindow = fileTimeRange
-    ? { oldestMs: fileTimeRange.startSec * 1000, newestMs: fileTimeRange.endSec * 1000 }
-    : spectrogramTimeWindow(
-        histSourceList ?? [],
-        effectiveOffsetSamples,
-        visibleSamples,
-        sourceMode === "file" ? undefined : HIST_SAMPLE_SEC * 1000
-      );
+  // The Live ring mutates in place. Resolve both windows on each paint.
+  const { master: timeWindow, paint: paintTimeWindow } = spectrogramWindows(
+    histSourceList,
+    spectrogramSnaps,
+    { effectiveOffsetSamples, visibleSamples },
+    fileTimeRange,
+    sourceMode,
+    running,
+    selectedOffset
+  );
   const oldestMs = timeWindow?.oldestMs ?? NaN;
   const newestMs = timeWindow?.newestMs ?? NaN;
   const ageReferenceMs = latestHistoryTimestampMs(histSourceList) ?? newestMs;
-  // The shared timeline advances at ~10 Hz, while this panel already receives timestamped visual
-  // rows at 25 Hz. At the live edge only, let the canvas use that finer clock (bounded to one
-  // history interval) so motion does not wait for the next master row. Axes, hover, markers, file
-  // analysis, paused history, and scrubbed/offset views continue to use the unchanged master window.
-  const canAdvancePaintWindow =
-    sourceMode === "live" && running === true && selectedOffset < 0 && effectiveOffsetSamples <= 0;
-  const paintTimeWindow = canAdvancePaintWindow
-    ? spectrogramRenderTimeWindow(timeWindow, spectrogramSnaps, HIST_SAMPLE_SEC * 1000)
-    : timeWindow;
   const paintOldestMs = paintTimeWindow?.oldestMs ?? NaN;
   const paintNewestMs = paintTimeWindow?.newestMs ?? NaN;
   const heatmapCache = useSpectrogramCanvas({

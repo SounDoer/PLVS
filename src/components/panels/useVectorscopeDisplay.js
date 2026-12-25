@@ -1,4 +1,8 @@
-import { readPanelPeaks, displayPeakControls } from "../../lib/displayPeakControls.js";
+import {
+  readPanelPeaks,
+  displayPeakControls,
+  vectorscopeSnapshotOptions,
+} from "../../lib/displayPeakControls.js";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
 import { notifyPanelHoldClear } from "../../lib/panelHoldClear.js";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -153,12 +157,10 @@ export function useVectorscopeDisplay() {
   const { frame: snapResolved, holding } = useSnapshotFrame(
     `${vectorscopeKey}:${vectorscopeMode}:${normalizedPanelControls.vectorscopePolarLevelMaxHold}`,
     isSnapshot
-      ? resolveVectorscopeSnapshotForKey?.(vectorscopeKey, {
-          withPolarLevel: vectorscopeMode === "polarLevel",
-          withMaxHold:
-            vectorscopeMode === "polarLevel" &&
-            normalizedPanelControls.vectorscopePolarLevelMaxHold === "hold",
-        })
+      ? resolveVectorscopeSnapshotForKey?.(
+          vectorscopeKey,
+          vectorscopeSnapshotOptions(normalizedPanelControls)
+        )
       : null
   );
   const snapshotMissing = snapResolved?.missing === true;

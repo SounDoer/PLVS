@@ -8,28 +8,19 @@ import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { subscribePeakChange } from "../lib/levelMeterPeak.js";
 
 export function startWebDisplayHost() {
-  let size;
-  const extent = () => document.querySelector('[data-visual-capture-surface="workspace"]');
-  function prepare({ workspace, data, interfaceSize }, prior) {
+  function prepare({ workspace, data, interfaceSize, extent }, prior) {
     const theme = themeRuntime.getSnapshot();
     const deps = [
       workspace,
       interfaceSize,
       theme,
-      size,
+      extent,
       data.panelChromeData,
       data.profile,
       data.frameData.peakLabelContext,
     ];
     if (prior && deps.every((x, i) => prior.deps[i] === x)) return prior;
-    const root = extent();
-    const state = displayLayout(workspace, {
-      width: root?.clientWidth || window.innerWidth,
-      height: root?.clientHeight || window.innerHeight,
-      dividerPx:
-        parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--ui-space-1")) *
-          parseFloat(getComputedStyle(document.documentElement).fontSize) || 4,
-    });
+    const state = displayLayout(workspace, extent);
     const id = data.frameData.resolvedThemeId;
     const next = projectConfig(state, data, { interfaceSize, id, custom: listCustomThemes()[id] });
     return { ...next, deps };
@@ -44,15 +35,9 @@ export function startWebDisplayHost() {
     subscribePanelHoldClear(refresh),
     themeRuntime.subscribe((t) => t, refresh),
   ];
-  const observer = new ResizeObserver(() => {
-    size = {};
-    refresh();
-  });
-  observer.observe(extent() ?? document.documentElement);
   return {
     update: host.update,
     close() {
-      observer.disconnect();
       for (const unsubscribe of unsubs) unsubscribe();
       host.close();
     },

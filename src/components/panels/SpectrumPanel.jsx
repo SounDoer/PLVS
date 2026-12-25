@@ -2,6 +2,7 @@ import {
   readPanelPeaks,
   readSpectrumHold,
   displayPeakControls,
+  spectrumSnapshotOptions,
 } from "../../lib/displayPeakControls.js";
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
 import { SpectrumPeakOverlay } from "./SpectrumPeakOverlay.jsx";
@@ -145,7 +146,8 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
     sourceMode,
     selectedOffset >= 0
   ).spectrumMaxHold;
-  const maxHoldEnabled = spectrumMaxHold === "hold";
+  const snapshotOptions = spectrumSnapshotOptions(spectrumMaxHold);
+  const maxHoldEnabled = snapshotOptions.withMaxHold;
   const spectrumPeakMarkers = normalizedPanelControls.spectrumPeakMarkers;
   // Two overlaid curves name their channel in the hover readout; colour alone is not a label.
   const effectiveSpectrumChannel = normalizePanelControls(effectivePanelControls).spectrumChannel;
@@ -254,9 +256,7 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   // request-keyed live result.
   const { frame: snapResolved, holding } = useSnapshotFrame(
     `${spectrumKey}:${spectrumMaxHold}`,
-    isSnapshot
-      ? resolveSpectrumSnapshotForKey?.(spectrumKey, { withMaxHold: maxHoldEnabled })
-      : null
+    isSnapshot ? resolveSpectrumSnapshotForKey?.(spectrumKey, snapshotOptions) : null
   );
   const snapshotMissing = snapResolved?.missing === true;
   const rawLiveSpectrumResult = isSnapshot

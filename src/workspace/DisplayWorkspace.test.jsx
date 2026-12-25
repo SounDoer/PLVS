@@ -46,6 +46,13 @@ const data = {
   metricsData: { statsMetrics: buildStatsMetrics(audio) },
   panelChromeData: {},
 };
+it("uses stored proportions before the first normal workspace measurement in Dock", () => {
+  expect(displayLayout(host, null).tree.sizes).toEqual([null, null]);
+  expect(
+    displayLayout({ ...host, tree: { ...host.tree, sizes: [0.6, 0.4] } }, null).tree.sizes
+  ).toEqual([0.6, 0.4]);
+});
+
 it("isolates viewer choices, keeps pin proportions and drops removed tabs", () => {
   const original = structuredClone(host);
   const state = displayLayout(host, measure);
@@ -221,4 +228,26 @@ it("reveals hidden headers locally without replacing the instrument and clears a
   } finally {
     vi.useRealTimers();
   }
+});
+
+it("applies the workspace History palette only to a Live Snapshot", () => {
+  const state = displayLayout(host, measure);
+  const view = (sourceMode, selectedOffset) => (
+    <DisplayWorkspace
+      {...data}
+      state={state}
+      historyData={{ ...data.historyData, sourceMode, selectedOffset }}
+    />
+  );
+  const { container, rerender } = render(view("live", -1));
+  const panel = container.querySelector("[data-leaf-body]");
+  expect(panel.closest("[data-history]")).toBeNull();
+  rerender(view("live", 0));
+  expect(panel.closest("[data-history]")).toBeTruthy();
+  rerender(view("file", 2));
+  expect(panel.closest("[data-history]")).toBeNull();
+  rerender(view("live", 2));
+  expect(panel.closest("[data-history]")).toBeTruthy();
+  rerender(view("live", -1));
+  expect(panel.closest("[data-history]")).toBeNull();
 });

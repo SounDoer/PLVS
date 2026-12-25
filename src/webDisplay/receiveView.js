@@ -1,7 +1,11 @@
-import { decodePacket } from "./wire.js";
-import { buildStatsMetrics } from "../lib/statsCatalog.js";
-import { PEAK_RELEASE } from "../lib/levelMeterPeak.js";
-import { decayToward } from "../math/peakDecay.js";
+import {
+  decodePacket,
+  spectrumSnapshotKey,
+  vectorscopeSnapshotKey,
+  stereoMapSnapshotKey,
+} from "./wire.js";
+import { buildStatsMetrics, loudnessTraceRules } from "../lib/statsCatalog.js";
+import { PEAK_RELEASE, samplePeakChannel } from "../lib/levelMeterPeak.js";
 
 function applyPages(previous, pages) {
   const tracks = new Map();
@@ -150,20 +154,20 @@ function peakRuntime(frame, state) {
   return {
     sample(id) {
       const c = state.panelControlsById[id];
-      const age = performance.now() - arrived;
+      const now = performance.now();
+      const rate = PEAK_RELEASE[c.levelMeterRelease] ?? PEAK_RELEASE.medium;
       return (frame.meters[id] ?? []).map((channel, i) => {
-        const input = frame.audio.peakDb?.[i] ?? -Infinity;
-        const until = channel.until - frame.now + arrived;
-        const bar = Math.max(
-          input,
-          channel.bar - (age * (PEAK_RELEASE[c.levelMeterRelease] ?? 24)) / 1000
+        const sample = samplePeakChannel(
+          channel,
+          frame.audio.peakDb?.[i],
+          rate,
+          c.levelMeterMaxHold,
+          frame.now,
+          frame.now,
+          frame.now + (now - arrived)
         );
-        if (c.levelMeterMaxHold !== "decay") return { ...channel, bar, until };
-        const now = arrived + age;
-        const line = Number.isFinite(channel.line)
-          ? decayToward(channel.line, input, until, arrived, now)
-          : -Infinity;
-        return { ...channel, bar, until, line, held: now < until ? channel.held : undefined };
+        sample.until = channel.until - frame.now + arrived;
+        return sample;
       });
     },
   };
@@ -172,6 +176,7 @@ function peakRuntime(frame, state) {
 export function createViewReceiver() {
   let generation = -1,
     config,
+    traceRules,
     retained = {},
     tracks = new Map(),
     version = 0;
@@ -179,6 +184,7 @@ export function createViewReceiver() {
     if (incoming < generation || (!setup && incoming !== generation)) return null;
     if (setup) {
       config = setup;
+      traceRules = loudnessTraceRules(setup.profile);
       retained = {};
       generation = incoming;
       tracks = new Map();
@@ -206,7 +212,6 @@ export function createViewReceiver() {
       }
     }
     const playbackMax = (mode) => frame.playback[mode];
-    const rules = profile?.rules ?? [];
     return {
       state,
       profile,
@@ -239,24 +244,21 @@ export function createViewReceiver() {
             ]
           : null,
         ...chartInputs(timeline, tracks, version),
-        momentaryRules: rules.filter((rule) => rule.metricId === "momentary"),
-        shortTermRules: rules.filter((rule) => rule.metricId === "shortTerm"),
+        ...traceRules,
         getVectorscopeHistoryForKey(key) {
           const rows = frame.vectors[key];
           return rows ? slab(rows.length, (i) => rows[i], version) : null;
         },
-        resolveSpectrumSnapshotForKey: (key, { withMaxHold = false } = {}) =>
-          selected[JSON.stringify([key, withMaxHold])],
-        resolveVectorscopeSnapshotForKey: (
-          key,
-          { withMaxHold = false, withPolarLevel = withMaxHold } = {}
-        ) => selected[JSON.stringify([key, withMaxHold, withPolarLevel])],
-        resolveStereoMapSnapshotForKey: (key, mode, range, { withHold = false } = {}) =>
-          selected[JSON.stringify([key, mode, range.lowerBound, range.upperBound, withHold])],
+        resolveSpectrumSnapshotForKey: (key, options) =>
+          selected[spectrumSnapshotKey(key, options)],
+        resolveVectorscopeSnapshotForKey: (key, options) =>
+          selected[vectorscopeSnapshotKey(key, options)],
+        resolveStereoMapSnapshotForKey: (key, mode, range, options) =>
+          selected[stereoMapSnapshotKey(key, mode, range, options)],
       },
       metricsData: {
         statsMetrics: buildStatsMetrics(audio),
-        dialogueActiveNow: audio.dialogueActiveNow,
+        dialogueActiveNow: audio.dialogueActiveNow ?? false,
         dialogueOffHint: frame.dialogueOffHint,
       },
     };

@@ -1,3 +1,4 @@
+import { loudnessTraceRules } from "../lib/statsCatalog.js";
 import { useMemo, useCallback } from "react";
 import { useFileViewInstruments } from "../runtime/useFileViewInstruments.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
@@ -58,15 +59,10 @@ export function useDisplayData({
     );
   }, [workspaceState]);
   const referenceLufs = loudnessProfile.referenceLufs;
-  // Only the two metrics the history chart draws can tint their traces; split them out here so the
-  // panel and the dock read the same rules from one place.
-  const loudnessTraceRules = useMemo(() => {
-    const rules = loudnessProfile.document?.rules ?? [];
-    return {
-      momentary: rules.filter((rule) => rule.metricId === "momentary"),
-      shortTerm: rules.filter((rule) => rule.metricId === "shortTerm"),
-    };
-  }, [loudnessProfile.document]);
+  const traceRules = useMemo(
+    () => loudnessTraceRules(loudnessProfile.document),
+    [loudnessProfile.document]
+  );
 
   const vectorscopePairUi = normalizedPanelControls.vectorscopePair;
   const spectrumChannelUi = normalizedPanelControls.spectrumChannel;
@@ -202,8 +198,7 @@ export function useDisplayData({
     setHistoryOffsetSec,
     running,
     referenceLufs,
-    momentaryRules: loudnessTraceRules.momentary,
-    shortTermRules: loudnessTraceRules.shortTerm,
+    ...traceRules,
     hasHistoryData,
     readOnly: !operations,
     historyChartInteractive: !!operations && historyChartInteractive,

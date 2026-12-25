@@ -1,30 +1,35 @@
 import { useCallback, useMemo } from "react";
 import { normalizePanelControls } from "../lib/panelControls.js";
-import { resolvePanelAxes, writeLocalRange } from "./axisViewports.js";
-
+import { resolveAxisViewport, writeLocalRange } from "./axisViewports.js";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
+import { usePanelView } from "./PanelBody.jsx";
 
-/**
- * Builds the axis-viewport half of a panel's instance data. Both places that mount a panel — the
- * normal leaf and the fullscreen overlay — call this, so the two cannot drift.
- *
- * The panel receives a range, whether it came from the group, and two setters that already know
- * where to write. It never learns that a shared viewport exists.
- */
-export function usePanelAxisViewports(panelId) {
-  const { state, setAxisViewport, joinAxisViewport, leaveAxisViewport, setPanelControlsForPanel } =
-    useWorkspaceStore();
-
-  const axisViewports = useMemo(() => {
-    return resolvePanelAxes(state, panelId);
-  }, [panelId, state]);
+// The shared view resolves the axes. Only desktop supplies their writers.
+export function useDesktopPanel(panelId, hiddenBy = null) {
+  const {
+    state,
+    setAxisViewport,
+    joinAxisViewport,
+    leaveAxisViewport,
+    setPanelControlsForPanel,
+    resetPanelControlsForPanel,
+  } = useWorkspaceStore();
+  const onPanelControlsChange = useCallback(
+    (next) => {
+      if (panelId) setPanelControlsForPanel(panelId, next);
+    },
+    [panelId, setPanelControlsForPanel]
+  );
+  const onReset = useCallback(() => {
+    if (panelId) resetPanelControlsForPanel(panelId);
+  }, [panelId, resetPanelControlsForPanel]);
 
   const setAxisViewportValue = useCallback(
     (kindId, nextViewport) => {
       if (!panelId) return;
       // While linked the gesture moves the group; while not, it moves this panel's own control.
       // Which one is not the panel's business, which is why it goes through here.
-      if (axisViewports?.[kindId]?.linked) {
+      if (resolveAxisViewport(state, panelId, kindId)?.linked) {
         setAxisViewport(kindId, nextViewport);
         return;
       }
@@ -37,7 +42,7 @@ export function usePanelAxisViewports(panelId) {
         })
       );
     },
-    [axisViewports, panelId, setAxisViewport, setPanelControlsForPanel, state]
+    [panelId, setAxisViewport, setPanelControlsForPanel, state]
   );
 
   const setAxisViewportRange = useCallback(
@@ -54,13 +59,15 @@ export function usePanelAxisViewports(panelId) {
     [joinAxisViewport, leaveAxisViewport, panelId]
   );
 
-  return useMemo(
+  const editor = useMemo(
     () => ({
-      axisViewports,
+      onPanelControlsChange,
       setAxisViewportValue,
       setAxisViewportRange,
       setAxisViewportLinked,
     }),
-    [axisViewports, setAxisViewportLinked, setAxisViewportRange, setAxisViewportValue]
+    [onPanelControlsChange, setAxisViewportLinked, setAxisViewportRange, setAxisViewportValue]
   );
+  const view = usePanelView(state, panelId, hiddenBy, editor);
+  return { view, onReset };
 }

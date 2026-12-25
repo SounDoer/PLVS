@@ -1,3 +1,4 @@
+import { WorkspaceSurface, FileHistoryNotice } from "../workspace/WorkspaceSurface.jsx";
 import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
 import { TruncatingLabel } from "./TruncatingLabel.jsx";
 import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
@@ -21,7 +22,6 @@ import {
   SHELL_FOOTER_OVERLAY,
   SHELL_INNER,
   SHELL_INNER_FOCUS,
-  SHELL_PAGE,
   SHELL_TOP_REVEAL_HOT_ZONE,
 } from "@/lib/shellLayout";
 
@@ -86,15 +86,10 @@ export function AppShell({
       ) : (
         <>
           {fileDropProps ? <FileDropOverlay {...fileDropProps} /> : null}
-          <div
+          <WorkspaceSurface
             data-visual-capture-surface="main"
             data-visual-capture-ready="true"
-            data-history={
-              historyState.selectedOffset >= 0 && historyState.sourceMode !== "file"
-                ? ""
-                : undefined
-            }
-            className={SHELL_PAGE}
+            historyState={historyState}
           >
             <DragProvider onDrop={onDrop}>
               <div
@@ -133,16 +128,11 @@ export function AppShell({
                 ) : null}
 
                 {fileHistoryRestore ? (
-                  <main
+                  <FileHistoryNotice
+                    pending={fileHistoryRestore.pending}
                     data-visual-capture-surface="workspace"
                     data-visual-capture-ready="true"
-                    className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[var(--ui-space-1)] px-4 text-center text-[length:var(--ui-font-m)] text-muted-foreground"
                   >
-                    <p role="status">
-                      {fileHistoryRestore.pending
-                        ? "Preparing browsing history…"
-                        : "Browsing history was released to free memory. Whole-file results are still available."}
-                    </p>
                     <Button
                       variant="secondary"
                       data-ui-target="file-history:restore"
@@ -151,7 +141,7 @@ export function AppShell({
                     >
                       Restore History
                     </Button>
-                  </main>
+                  </FileHistoryNotice>
                 ) : (
                   <SplitLayout />
                 )}
@@ -202,7 +192,7 @@ export function AppShell({
 
             {children}
             <RecordingIndicator state={recordingState} />
-          </div>
+          </WorkspaceSurface>
         </>
       )}
     </>

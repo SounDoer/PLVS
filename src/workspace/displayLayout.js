@@ -1,16 +1,25 @@
 import { getPanelControls } from "./panelControlInstances.js";
-import { isNodeEmpty, pinnedSize, resolveSplitPixels } from "./splitPixels.js";
+import {
+  isNodeEmpty,
+  pinnedSize,
+  resolveSplitPixels,
+  visibleChildIndices,
+  leafTabs,
+} from "./splitPixels.js";
 import { normalizeAxisViewport, AXIS_VIEWPORTS } from "./axisViewports.js";
 
 // Resolve locks in host pixels once. Clients apply these ratios after their local gaps.
 // Traverse the shared tree only. Closed panels and Dock slots never enter the view.
-export function displayLayout(state, { width, height, dividerPx }) {
+export function displayLayout(state, extent) {
+  // On a cold start in Dock, use the stored split ratios until a normal
+  // workspace has been measured. Dock pixels cannot resolve workspace pins.
+  const { width, height, dividerPx } = extent ?? { width: 0, height: 0, dividerPx: 0 };
   const instances = new Map();
   /** @returns {any} */
   function visit(node, w, h, direction = "h") {
     if (!node || isNodeEmpty(node, state.panelsById)) return null;
     if (node.type === "leaf") {
-      const tabs = node.tabs.filter((id) => state.panelsById[id]);
+      const { tabs, activeTab } = leafTabs(node, state.panelsById);
       for (const id of tabs) {
         const { moduleId, customTitle } = state.panelsById[id];
         instances.set(id, { id, moduleId, customTitle });
@@ -27,17 +36,23 @@ export function displayLayout(state, { width, height, dividerPx }) {
         ...(crossRatio != null ? { cross, crossRatio } : {}),
         type: "leaf",
         tabs,
-        activeTab: tabs.includes(node.activeTab) ? node.activeTab : tabs[0],
+        activeTab,
       };
     }
     const horizontal = node.direction === "h";
-    const indices = node.children
-      .map((_, i) => i)
-      .filter((i) => !isNodeEmpty(node.children[i], state.panelsById));
+    const indices = visibleChildIndices(node, state.panelsById);
     const children = indices.map((i) => node.children[i]);
     if (children.length === 1) return visit(children[0], w, h, direction);
+    const sizes = indices.map((i) => node.sizes[i] ?? null);
+    if (!extent)
+      return {
+        type: "split",
+        direction: node.direction,
+        sizes,
+        children: children.map((child) => visit(child, 0, 0, node.direction)),
+      };
     const pixels = resolveSplitPixels({
-      sizes: indices.map((i) => node.sizes[i] ?? null),
+      sizes,
       pinnedPx: children.map((child) => pinnedSize(child, state, horizontal ? "width" : "height")),
       containerPx: horizontal ? w : h,
       dividerPx,

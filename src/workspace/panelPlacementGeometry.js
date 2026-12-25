@@ -1,11 +1,19 @@
+import { visibleChildIndices as visibleIndices } from "./splitPixels.js";
 import { UI_PREFERENCES } from "../preferences/data.js";
 import { findLeafWithTab } from "./treeUtils.js";
 
+export function workspaceElement() {
+  return document.querySelector('[data-visual-capture-surface="workspace"]');
+}
+
+export function workspaceDividerPx() {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return rem * UI_PREFERENCES.spaceRem[1];
+}
+
 function measureAddBounds() {
-  const workspace = document.querySelector('[data-visual-capture-surface="workspace"]');
-  const width = workspace?.getBoundingClientRect().width;
-  const dividerWidth =
-    parseFloat(getComputedStyle(document.documentElement).fontSize) * UI_PREFERENCES.spaceRem[1];
+  const width = workspaceElement()?.getBoundingClientRect().width;
+  const dividerWidth = workspaceDividerPx();
   return { availableWidth: width > 0 ? width - dividerWidth : undefined, dividerWidth };
 }
 
@@ -36,12 +44,6 @@ function getNodeAtPath(root, path) {
     node = node?.children?.[idx];
   }
   return node ?? null;
-}
-
-function nodeHasVisiblePanels(node, panelsById) {
-  if (!node) return false;
-  if (node.type === "leaf") return node.tabs.some((id) => panelsById[id]);
-  return node.children.some((child) => nodeHasVisiblePanels(child, panelsById));
 }
 
 /**
@@ -78,9 +80,7 @@ export function measurePinSplits(state, path, leafEl, mode) {
     const childElements = Array.from(splitEl.children).filter(
       (el) => el.hasAttribute("data-leaf") || el.hasAttribute("data-split")
     );
-    const visibleChildIndices = parentNode.children
-      .map((child, idx) => (nodeHasVisiblePanels(child, state.panelsById) ? idx : null))
-      .filter((idx) => idx !== null);
+    const visibleChildIndices = visibleIndices(parentNode, state.panelsById);
     snapshots.push({
       path: parentPath,
       childIdx: path[depth],

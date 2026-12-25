@@ -1,4 +1,4 @@
-import { displayPeakControls } from "../../lib/displayPeakControls.js";
+import { displayPeakControls, stereoMapSnapshotOptions } from "../../lib/displayPeakControls.js";
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
 import { PanelNotice } from "./PanelNotice.jsx";
 import { useSnapshotFrame } from "./useSnapshotFrame.js";
@@ -148,7 +148,8 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
     sourceMode,
     selectedOffset >= 0
   ).stereoMapMaxHold;
-  const holdVisible = maxHold !== "off";
+  const snapshotOptions = stereoMapSnapshotOptions(maxHold);
+  const holdVisible = snapshotOptions.withHold;
   // What this panel analyses: the requested pair, or the fallback while the source lacks it.
   const effectivePanelControls = useEffectiveChannelControls("stereo-map", panelControls);
   const stereoMapKey = stereoMapRequestKeyFromControls(effectivePanelControls);
@@ -265,9 +266,7 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
 
   const { frame: snapResolved, holding } = useSnapshotFrame(
     `${stereoMapKey}:${mode}:${range.lowerBound}:${range.upperBound}:${maxHold}`,
-    isSnapshot
-      ? resolveStereoMapSnapshotForKey?.(stereoMapKey, mode, range, { withHold: holdVisible })
-      : null
+    isSnapshot ? resolveStereoMapSnapshotForKey?.(stereoMapKey, mode, range, snapshotOptions) : null
   );
   const snapshotReadState = snapResolved?.readState;
   const snapshotMissing = snapResolved?.missing === true;

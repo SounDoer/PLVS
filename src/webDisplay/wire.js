@@ -40,3 +40,17 @@ export function fields(source, names) {
   if (!source) return undefined;
   return Object.fromEntries(names.split(" ").map((name) => [name, source[name]]));
 }
+
+// Multiple tabs can request the same analysis key with different overlays.
+export function spectrumSnapshotKey(key, { withMaxHold = false } = {}) {
+  return JSON.stringify([key, withMaxHold]);
+}
+export function vectorscopeSnapshotKey(
+  key,
+  { withMaxHold = false, withPolarLevel = withMaxHold } = {}
+) {
+  return JSON.stringify([key, withMaxHold, withPolarLevel]);
+}
+export function stereoMapSnapshotKey(key, mode, range, { withHold = false } = {}) {
+  return JSON.stringify([key, mode, range.lowerBound, range.upperBound, withHold]);
+}

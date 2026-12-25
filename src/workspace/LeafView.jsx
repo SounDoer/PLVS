@@ -1,23 +1,19 @@
 import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
-import { PanelBody, usePanelFit } from "./PanelBody.jsx";
-import { shouldMountSplitBody } from "./panelVisibility.js";
+import { PanelView } from "./PanelBody.jsx";
+import { leafTabs } from "./splitPixels.js";
 import { measurePinSplits } from "./panelPlacementGeometry.js";
-import { useCallback, useMemo, useRef } from "react";
+import { useRef } from "react";
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pin, PinOff, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { POPOVER_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
 import { PANEL_HEADER_ACTION_BUTTON, PANEL_HEADER_PIN_ICON } from "@/lib/shellLayout";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
 import { useDrag } from "./DragContext.jsx";
-import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
-import { usePanelAxisViewports } from "./usePanelAxisViewports.js";
+import { useDesktopPanel } from "./useDesktopPanel.js";
 import { HoverTip } from "@/components/HoverTip";
 import { DesktopPanelActions } from "./DesktopPanelActions.jsx";
 import { PanelHeader } from "./PanelHeader.jsx";
-import { PanelFrame } from "./PanelFrame.jsx";
-import { resolvePanelDisplayName, resolvePanelModuleId } from "./panelInstances.js";
-import { resolvePanelDefinition } from "./registry.jsx";
-import { getPanelControls } from "./panelControlInstances.js";
+import { resolvePanelDisplayName } from "./panelInstances.js";
 import { IconAction } from "@/components/ui/icon-action";
 import { useUiNavigationTarget } from "../uiNavigation/UiNavigationContext.jsx";
 
@@ -101,35 +97,13 @@ function DropPlacementPreview({ zone, panelTitle, pinned }) {
 
 /** @param {{ node: import("./types.js").LeafNode, path: number[], style?: import("react").CSSProperties }} props */
 export function LeafView({ node, path, style }) {
-  const {
-    state,
-    removePanel,
-    setActiveTab,
-    setFullscreen,
-    setPanelControlsForPanel,
-    resetPanelControlsForPanel,
-    setPanelPinned,
-    hoveredPanelId,
-  } = useWorkspaceStore();
+  const { state, removePanel, setActiveTab, setFullscreen, setPanelPinned, hoveredPanelId } =
+    useWorkspaceStore();
   const leafRef = useRef(null);
   const { dragState, dragLabel, hoverDrop, onTabMouseDown } = useDrag();
 
-  const visibleTabs = node.tabs.filter((id) => state.panelsById[id]);
-  const activeTab = visibleTabs.includes(node.activeTab) ? node.activeTab : visibleTabs[0];
-  const ActiveComponent = activeTab ? resolvePanelDefinition(state, activeTab)?.Component : null;
-  const activeModuleId = activeTab ? resolvePanelModuleId(state, activeTab) : null;
-  const panelControls = activeTab ? getPanelControls(state, activeTab) : null;
-  const onPanelControlsChange = useCallback(
-    (nextPanelControls) => {
-      if (!activeTab) return;
-      setPanelControlsForPanel(activeTab, nextPanelControls);
-    },
-    [activeTab, setPanelControlsForPanel]
-  );
-  const onPanelControlsReset = useCallback(() => {
-    if (!activeTab) return;
-    resetPanelControlsForPanel(activeTab);
-  }, [activeTab, resetPanelControlsForPanel]);
+  const { tabs: visibleTabs, activeTab } = leafTabs(node, state.panelsById);
+  const { view, onReset } = useDesktopPanel(activeTab, state.fullscreenId);
   const zoneHint = getZoneHint(hoverDrop, path);
   const isDragging = !!dragState;
   const isPanelHoverHighlighted = hoveredPanelId != null && visibleTabs.includes(hoveredPanelId);
@@ -140,29 +114,6 @@ export function LeafView({ node, path, style }) {
   const slotPinnedByOther = Boolean(slotPinnedId && slotPinnedId !== activeTab);
   const slotPinnedTitle = slotPinnedId ? resolvePanelDisplayName(state, slotPinnedId) : "";
   const pathAttr = JSON.stringify(path);
-  const axisViewportData = usePanelAxisViewports(activeTab);
-  const fit = usePanelFit(activeModuleId, panelControls);
-  const { axesCollapsed } = fit;
-  const panelInstanceData = useMemo(
-    () => ({
-      panelControls,
-      onPanelControlsChange: activeTab ? onPanelControlsChange : undefined,
-      ...axisViewportData,
-      axesCollapsed,
-      panelVisible: !state.fullscreenId,
-      panelInFullscreen: Boolean(activeTab && activeTab === state.fullscreenId),
-      panelId: activeTab,
-    }),
-    [
-      activeTab,
-      axesCollapsed,
-      axisViewportData,
-      onPanelControlsChange,
-      panelControls,
-      state.fullscreenId,
-    ]
-  );
-
   function getCurrentLeafSize() {
     const el = leafRef.current;
     if (!el) return { width: 0, height: 0 };
@@ -203,13 +154,13 @@ export function LeafView({ node, path, style }) {
     activeTab ? { show: () => setFullscreen(activeTab) } : {}
   );
 
-  const content = (
-    <PanelFrame
+  return (
+    <PanelView
+      view={view}
       ref={leafRef}
       data-leaf
       data-leaf-path={pathAttr}
       data-visual-panel-id={activeTab}
-      data-ui-panel={activeTab}
       data-visual-capture-ready={activeTab ? "true" : undefined}
       className={cn(
         isPanelHoverHighlighted && "ring-2 ring-primary ring-offset-0",
@@ -258,8 +209,8 @@ export function LeafView({ node, path, style }) {
         >
           <DesktopPanelActions
             state={state}
-            instance={panelInstanceData}
-            onReset={onPanelControlsReset}
+            instance={view.instance}
+            onReset={onReset}
             onFullscreen={() => activeTab && setFullscreen(activeTab)}
             pin={
               <HoverTip
@@ -302,24 +253,6 @@ export function LeafView({ node, path, style }) {
           </DesktopPanelActions>
         </PanelHeader>
       }
-    >
-      <PanelBody
-        fit={fit}
-        activeModuleId={activeModuleId}
-        panelInstanceData={panelInstanceData}
-        ActiveComponent={
-          shouldMountSplitBody(activeModuleId, state.fullscreenId) ? ActiveComponent : null
-        }
-      />
-    </PanelFrame>
-  );
-  return (
-    <PanelHistoryScope
-      moduleId={activeModuleId}
-      axisViewportData={axisViewportData}
-      controls={panelControls}
-    >
-      {content}
-    </PanelHistoryScope>
+    />
   );
 }

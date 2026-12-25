@@ -76,6 +76,14 @@ custom theme name stays on the computer. Switching tabs, inspecting a reading or
 enlarging a panel stays local to that browser. If you enter Snapshot, move through history,
 change the layout or switch to File, viewers follow. They cannot control the Workbench.
 
+Live Snapshot uses the same history colors as the desktop. If PLVS releases a file's
+browsing history, viewers see the same status message. Use **Restore History** on
+the desktop to bring the panels back.
+
+When you enter the Dock, viewers keep the full Workspace layout and its last measured
+pin proportions. If you start in the Dock, viewers see the saved split proportions
+until you open the Workspace for the first time.
+
 Web Display follows the Workspace settings for **Hide Panel Headers** and
 **Hide Axes & Labels**, even while the host uses the Dock. To reveal a hidden
 header, move the pointer to the top edge of the panel, tap that edge, or press Tab

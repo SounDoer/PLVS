@@ -10,6 +10,23 @@ export function displayPeakControls(controls, sourceMode, isSnapshot) {
   };
 }
 
+// Panels and remote projections must request the same retained snapshot.
+export function spectrumSnapshotOptions(maxHold) {
+  return { withMaxHold: maxHold === "hold" };
+}
+
+export function vectorscopeSnapshotOptions(controls) {
+  const withPolarLevel = controls.vectorscopeMode === "polarLevel";
+  return {
+    withPolarLevel,
+    withMaxHold: withPolarLevel && controls.vectorscopePolarLevelMaxHold === "hold",
+  };
+}
+
+export function stereoMapSnapshotOptions(maxHold) {
+  return { withHold: maxHold !== "off" };
+}
+
 // A registered reader can be between revisions. Only standalone panels
 // without an owner may accumulate their own peaks during that interval.
 const waitingPeaks = Object.freeze({ config: {}, tracker: null, envelope: null, held: null });

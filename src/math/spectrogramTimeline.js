@@ -6,7 +6,7 @@
  * blank space and the heatmap shares one time-linear x mapping with the time axis, selection line,
  * and frequency markers.
  */
-import { historyWindowBounds } from "../lib/historyCadence.js";
+import { historyWindowBounds, HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 import { rowAt } from "../lib/historyRow.js";
 
 /**
@@ -104,6 +104,26 @@ export function spectrogramTimeWindow(
       : timestampAt(historyEntries, Math.max(0, oldestIdx)),
     newestMs,
   };
+}
+
+// Keep axes and hover on the master window. Only the paint window can
+// follow finer visual ticks at the running Live edge, including on Web.
+export function spectrogramWindows(
+  rows,
+  frames,
+  viewport,
+  fileTimeRange,
+  sourceMode,
+  running,
+  selectedOffset
+) {
+  const { effectiveOffsetSamples: offset, visibleSamples: width } = viewport;
+  const period = HIST_SAMPLE_SEC * 1000;
+  const master = fileTimeRange
+    ? { oldestMs: fileTimeRange.startSec * 1000, newestMs: fileTimeRange.endSec * 1000 }
+    : spectrogramTimeWindow(rows, offset, width, sourceMode === "file" ? undefined : period);
+  const liveEdge = sourceMode === "live" && running === true && selectedOffset < 0 && offset <= 0;
+  return { master, paint: liveEdge ? spectrogramRenderTimeWindow(master, frames, period) : master };
 }
 
 /**

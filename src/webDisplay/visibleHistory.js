@@ -1,16 +1,14 @@
-import { HIST_SAMPLE_SEC } from "../lib/historyCadence.js";
 import { historyStartSequence, rowAt } from "../lib/historyRow.js";
 import { historyTimestampAt } from "../lib/historyTimestamps.js";
-import { panelHistoryWindow } from "../math/historyMath.js";
 import {
-  inWindowRange,
-  spectrogramTimeWindow,
-  spectrogramRenderTimeWindow,
-} from "../math/spectrogramTimeline.js";
+  panelHistoryWindow,
+  firstLoudnessRow,
+  firstHistoryRow,
+  loudnessPeriodMs,
+} from "../math/historyMath.js";
+import { inWindowRange, spectrogramWindows } from "../math/spectrogramTimeline.js";
 import { resolveAxisViewport } from "../workspace/axisViewports.js";
 import { fields } from "./wire.js";
-
-const sampleMs = HIST_SAMPLE_SEC * 1000;
 
 // Closed intervals of lifetime row numbers. A rolling history retains the
 // identity of the overlap even when its logical index zero changes.
@@ -43,14 +41,14 @@ export function visibleHistory(state, history, panels) {
     const { visibleSamples: width, effectiveOffsetSamples: offset } = viewport;
     if (!file && !blocks) scrollBounds.set(width, viewport.maxOffsetSamples);
     const last = length - 1 - offset;
-    // A short final interval may expose an extra Loudness or Waveform row.
     const media = blocks?.length ? null : fileTimeRange;
     const first = Math.max(0, last - width + 1);
-    const includePrevious =
-      (moduleId === "waveform" || moduleId === "loudness") &&
-      media &&
-      first > 0 &&
-      historyTimestampAt(rows, first - 1) > media.startSec * 1000;
+    const firstScalar =
+      moduleId === "loudness"
+        ? firstLoudnessRow(rows, last, width, loudnessPeriodMs(history.sourceMode, media, width))
+        : moduleId === "waveform" && media
+          ? firstHistoryRow(rows, last, width, media.startSec * 1000)
+          : first;
     remember(0);
     remember(length - 1);
     remember(first);
@@ -103,12 +101,15 @@ export function visibleHistory(state, history, panels) {
           ? history.snapshotSpectrumByKey?.[key]
           : history.getSpectrogramSnapsForKey?.(key);
       if (!slab?.length || !length) continue;
-      let window = spectrogramTimeWindow(rows, offset, width, sampleMs);
-      if (media) {
-        window = { oldestMs: media.startSec * 1000, newestMs: media.endSec * 1000 };
-      } else if (history.running && history.selectedOffset < 0 && offset === 0) {
-        window = spectrogramRenderTimeWindow(window, slab, sampleMs);
-      }
+      const { paint: window } = spectrogramWindows(
+        rows,
+        slab,
+        viewport,
+        media,
+        history.sourceMode,
+        history.running,
+        history.selectedOffset
+      );
       if (!window) continue;
       const { startIdx, endIdx } = inWindowRange(slab, window.oldestMs, window.newestMs);
       const origin = historyStartSequence(slab);
@@ -147,7 +148,7 @@ export function visibleHistory(state, history, panels) {
         id,
         kind: moduleId,
         source: rows,
-        first: base + first - (includePrevious ? 1 : 0),
+        first: base + firstScalar,
         last: base + last,
         read: (seq) => fields(rowAt(rows, seq - base), names),
       });

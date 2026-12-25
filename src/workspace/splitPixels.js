@@ -1,3 +1,31 @@
+/**
+ * @param {number[]} visibleSizes
+ */
+export function splitSizing(visibleSizes, pinnedPixels = []) {
+  const isPinned = (i) => Number.isFinite(pinnedPixels[i]) && pinnedPixels[i] > 0;
+  const fixedSizes = visibleSizes.filter((s, i) => s !== null && !isPinned(i));
+  const fixedTotal = fixedSizes.reduce((sum, s) => sum + s, 0);
+  const unpinnedCount = visibleSizes.filter((_, i) => !isPinned(i)).length;
+  const pinnedTotalPx = pinnedPixels.reduce(
+    (sum, px) => (Number.isFinite(px) && px > 0 ? sum + px : sum),
+    0
+  );
+  return {
+    fixedTotal,
+    normalizeFixed: fixedSizes.length === unpinnedCount || fixedTotal >= 1,
+    pinnedTotalPx,
+  };
+}
+
+export function visibleChildIndices(node, panelsById) {
+  return node.children.flatMap((child, i) => (isNodeEmpty(child, panelsById) ? [] : [i]));
+}
+
+export function leafTabs(node, panelsById) {
+  const tabs = node.tabs.filter((id) => panelsById[id]);
+  return { tabs, activeTab: tabs.includes(node.activeTab) ? node.activeTab : tabs[0] };
+}
+
 export function isNodeEmpty(node, panelsById) {
   if (node.type === "leaf") return !node.tabs.some((id) => panelsById[id]);
   return node.children.every((child) => isNodeEmpty(child, panelsById));
@@ -30,12 +58,8 @@ export function pinnedSize(node, state, dimension) {
  */
 export function resolveSplitPixels({ sizes, pinnedPx, containerPx, dividerPx }) {
   const isPinned = (i) => Number.isFinite(pinnedPx[i]) && pinnedPx[i] > 0;
-  const fixed = sizes.filter((s, i) => s !== null && !isPinned(i));
-  const fixedTotal = fixed.reduce((sum, s) => sum + s, 0);
-  const unpinnedCount = sizes.filter((_, i) => !isPinned(i)).length;
-  const normalizeFixed = fixed.length === unpinnedCount || fixedTotal >= 1;
-  const pinnedTotal = pinnedPx.reduce((sum, px, i) => (isPinned(i) ? sum + px : sum), 0);
-  const available = Math.max(0, containerPx - dividerPx * (sizes.length - 1) - pinnedTotal);
+  const { fixedTotal, normalizeFixed, pinnedTotalPx } = splitSizing(sizes, pinnedPx);
+  const available = Math.max(0, containerPx - dividerPx * (sizes.length - 1) - pinnedTotalPx);
   const divisor = normalizeFixed && fixedTotal > 0 ? fixedTotal : 1;
   const pixels = sizes.map((s, i) => {
     if (isPinned(i)) return pinnedPx[i];

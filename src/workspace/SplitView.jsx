@@ -1,4 +1,9 @@
-import { isNodeEmpty, pinnedSize } from "./splitPixels.js";
+import {
+  isNodeEmpty,
+  pinnedSize,
+  splitSizing,
+  visibleChildIndices as visibleIndices,
+} from "./splitPixels.js";
 export { isNodeEmpty } from "./splitPixels.js";
 import { Fragment } from "react";
 import { cn } from "@/lib/utils";
@@ -25,19 +30,9 @@ function formatPx(value) {
  * @param {number} dividerCount
  */
 export function getSplitSizingContext(visibleSizes, dividerCount, pinnedPixels = []) {
-  const isPinned = (i) => Number.isFinite(pinnedPixels[i]) && pinnedPixels[i] > 0;
-  const fixedSizes = visibleSizes.filter((s, i) => s !== null && !isPinned(i));
-  const fixedTotal = fixedSizes.reduce((sum, s) => sum + s, 0);
-  const unpinnedCount = visibleSizes.filter((_, i) => !isPinned(i)).length;
-  const pinnedTotalPx = pinnedPixels.reduce(
-    (sum, px) => (Number.isFinite(px) && px > 0 ? sum + px : sum),
-    0
-  );
   return {
     dividerTotalRem: dividerCount * SPLIT_DIVIDER_SIZE_REM,
-    fixedTotal,
-    normalizeFixed: fixedSizes.length === unpinnedCount || fixedTotal >= 1,
-    pinnedTotalPx,
+    ...splitSizing(visibleSizes, pinnedPixels),
   };
 }
 
@@ -73,6 +68,10 @@ export function getPinnedSizeForNode(node, state, direction) {
   return pinnedSize(node, state, dimension);
 }
 
+export function splitGapClass(direction) {
+  return direction === "h" ? "shrink-0 w-[var(--ui-space-1)]" : "shrink-0 h-[var(--ui-space-1)]";
+}
+
 export function SplitView({ node, path, style, state, Leaf, Divider }) {
   const { panelsById } = state;
 
@@ -84,10 +83,7 @@ export function SplitView({ node, path, style, state, Leaf, Divider }) {
   const isH = node.direction === "h";
 
   // Collect indices of non-empty children to drive correct divider placement and resize indices.
-  const visibleChildIndices = node.children
-    .map((child, i) => (isNodeEmpty(child, panelsById) ? null : i))
-    .filter((i) => i !== null);
-
+  const visibleChildIndices = visibleIndices(node, panelsById);
   const visibleSizes = visibleChildIndices.map((i) => node.sizes[i]);
   const visiblePinnedPixels = visibleChildIndices.map((i) =>
     getPinnedSizeForNode(node.children[i], state, node.direction)

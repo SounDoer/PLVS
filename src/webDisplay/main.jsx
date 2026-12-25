@@ -5,12 +5,9 @@ import { openWebDisplayConnection, webDisplaySocketUrl } from "../ipc/webDisplay
 import { startWebDisplayStats } from "../ipc/webDisplayStats.js";
 import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
 import {
-  applyLayoutToDocument,
-  applyThemeToDocument,
+  applyPanelAppearance,
   initializePanelDocument,
 } from "../preferences/applyDocumentTheme.js";
-import { resolveInterfacePreferences, UI_PREFERENCES } from "../preferences/data.js";
-import { SHELL_PAGE, SHELL_INNER } from "../lib/shellLayout.js";
 import "../index.css";
 
 if (!isWebDisplay()) throw Error("Expected a Web Display build.");
@@ -28,16 +25,9 @@ function show(view, message) {
   if (view.appearance !== appearance) {
     appearance = view.appearance;
     const { id, custom, interfaceSize } = appearance;
-    applyLayoutToDocument(resolveInterfacePreferences(UI_PREFERENCES, interfaceSize));
-    applyThemeToDocument(id, custom ? { [id]: custom } : {});
+    applyPanelAppearance(id, interfaceSize, custom ? { [id]: custom } : {});
   }
-  root.render(
-    <div className={SHELL_PAGE}>
-      <div className={SHELL_INNER}>
-        <DisplayWorkspace {...view} />
-      </div>
-    </div>
-  );
+  root.render(<DisplayWorkspace {...view} />);
 }
 initializePanelDocument("plvs-dark", "default");
 show(null, "Connecting to PLVS…");

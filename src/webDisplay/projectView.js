@@ -6,11 +6,21 @@ import {
   stereoMapRequestKeyFromControls,
   vectorscopeRequestKeyFromControls,
 } from "../analysis/analysisRequests.js";
-import { displayPeakControls } from "../lib/displayPeakControls.js";
+import {
+  displayPeakControls,
+  spectrumSnapshotOptions,
+  vectorscopeSnapshotOptions,
+  stereoMapSnapshotOptions,
+} from "../lib/displayPeakControls.js";
 import { stereoMapRangeForMode } from "../math/stereoMapMath.js";
 import { selectPolarWindow } from "../math/vectorscopePolarMath.js";
 import { visibleHistory } from "./visibleHistory.js";
-import { fields } from "./wire.js";
+import {
+  fields,
+  spectrumSnapshotKey,
+  vectorscopeSnapshotKey,
+  stereoMapSnapshotKey,
+} from "./wire.js";
 
 const keyFor = {
   spectrum: spectrumRequestKeyFromControls,
@@ -47,10 +57,6 @@ export function projectConfig(state, data, appearance) {
       appearance: theme,
       profile: fields(profile, "referenceLufs rules"),
       panelChromeData: {
-        ...fields(
-          panelChromeData,
-          "channelCount vectorscopePairOptions stereoMapPairOptions stereoMapPairDisplayLabel spectrumChannelOptions spectrumViewLegend"
-        ),
         // Dock can be visible on the host while the browser still shows the workspace.
         ...fields(
           data.workspacePresentation ?? panelChromeData,
@@ -114,23 +120,23 @@ export function projectView({ config, panels }, data) {
     if (!key || moduleId === "spectrogram") continue;
     if (snapshot) {
       if (moduleId === "spectrum") {
-        const hold = c.spectrumMaxHold === "hold";
-        selected[JSON.stringify([key, hold])] = h.resolveSpectrumSnapshotForKey?.(key, {
-          withMaxHold: hold,
-        });
+        const options = spectrumSnapshotOptions(c.spectrumMaxHold);
+        selected[spectrumSnapshotKey(key, options)] = h.resolveSpectrumSnapshotForKey?.(
+          key,
+          options
+        );
       } else if (moduleId === "vectorscope") {
-        const level = c.vectorscopeMode === "polarLevel";
-        const hold = level && c.vectorscopePolarLevelMaxHold === "hold";
-        selected[JSON.stringify([key, hold, level])] = h.resolveVectorscopeSnapshotForKey?.(key, {
-          withPolarLevel: level,
-          withMaxHold: hold,
-        });
+        const options = vectorscopeSnapshotOptions(c);
+        selected[vectorscopeSnapshotKey(key, options)] = h.resolveVectorscopeSnapshotForKey?.(
+          key,
+          options
+        );
       } else {
         const mode = c.stereoMapMode;
         const range = stereoMapRangeForMode(mode, c);
-        const hold = c.stereoMapMaxHold !== "off";
-        selected[JSON.stringify([key, mode, range.lowerBound, range.upperBound, hold])] =
-          h.resolveStereoMapSnapshotForKey?.(key, mode, range, { withHold: hold });
+        const options = stereoMapSnapshotOptions(c.stereoMapMaxHold);
+        selected[stereoMapSnapshotKey(key, mode, range, options)] =
+          h.resolveStereoMapSnapshotForKey?.(key, mode, range, options);
       }
       continue;
     }
@@ -182,6 +188,7 @@ export function projectView({ config, panels }, data) {
       },
       ...fields(f, "peakFrozen hasTpMaxValue measurementResetEpoch correlation"),
       history: {
+        fileHistoryStatus: data.fileHistoryStatus,
         fileCursor:
           h.sourceMode === "file" && snapshot
             ? fileCursor(h.histSourceList, h.selectedMediaTimestampMs)

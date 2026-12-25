@@ -3,6 +3,7 @@ import { render, renderHook, cleanup } from "@testing-library/react";
 import { createElement } from "react";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
+import { createPeakEnvelope } from "../lib/levelMeterPeak.js";
 import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
 import { historyStartSequence } from "../lib/historyRow.js";
 import { BUILTIN_THEMES_V2 } from "../theme/builtinThemesV2.js";
@@ -10,7 +11,7 @@ import { compileTheme } from "../theme/compileTheme.js";
 import { expect, it, vi, afterEach } from "vitest";
 import { displayLayout } from "../workspace/displayLayout.js";
 import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
-import { historyRowFraction, panelHistoryWindow } from "../math/historyMath.js";
+import { buildHistoryPath, historyRowFraction, panelHistoryWindow } from "../math/historyMath.js";
 import { projectConfig, projectView } from "./projectView.js";
 import { historyPage } from "./visibleHistory.js";
 import { createViewReceiver } from "./receiveView.js";
@@ -39,7 +40,7 @@ function fixture(modules = ["loudness"], length = 1000) {
     raw: "private",
   }));
   const data = {
-    panelChromeData: {},
+    panelChromeData: { vectorscopePairOptions: ["private"], spectrumViewLegend: "private" },
     metricsData: {},
     profile: { name: "private", rules: [], referenceLufs: -23 },
     frameData: {
@@ -76,6 +77,58 @@ function publish({ data, setup }, cursor, generation = 1) {
   expect(text).not.toContain("private");
   return { ...page, wire: decodePacket(text) };
 }
+it("shows released File history and preparation without exposing the restore action", () => {
+  const f = fixture(["stats"]);
+  f.data.historyData.sourceMode = "file";
+  const receive = createViewReceiver();
+  const display = () => createElement(DisplayWorkspace, receive(publish(f).wire));
+  try {
+    f.data.fileHistoryStatus = "released";
+    const viewer = render(display());
+    expect(viewer.getByRole("status").textContent).toContain("released");
+    expect(viewer.queryByRole("button")).toBeNull();
+    f.data.fileHistoryStatus = "preparing";
+    viewer.rerender(display());
+    expect(viewer.getByRole("status").textContent).toContain("Preparing");
+    delete f.data.fileHistoryStatus;
+    viewer.rerender(display());
+    expect(viewer.getByRole("button", { name: "enlarge panel" })).toBeTruthy();
+  } finally {
+    cleanup();
+  }
+});
+
+it("repaints the same peak release across different host and viewer clocks", () => {
+  const f = fixture(["levelMeter"]);
+  Object.assign(f.state.panelControlsById.tab0, {
+    levelMeterMode: "peak",
+    levelMeterRelease: "medium",
+    levelMeterMaxHold: "decay",
+  });
+  const envelope = createPeakEnvelope();
+  envelope.advance([-3], "medium", "decay", 100);
+  envelope.advance([-70], "medium", "decay", 200);
+  f.data.frameData.displayAudio.peakDb = [-70];
+  f.data.frameData.peakRuntime = { sample: () => envelope.sample(200) };
+  const clock = vi.spyOn(performance, "now").mockReturnValue(200);
+  try {
+    const { wire } = publish(f);
+    clock.mockReturnValue(5000);
+    const { frameData } = createViewReceiver()(wire);
+    for (const elapsed of [0, 200, 1200]) {
+      clock.mockReturnValue(5000 + elapsed);
+      const [expected] = envelope.sample(200 + elapsed);
+      const [actual] = frameData.peakRuntime.sample("tab0");
+      expect(actual.bar).toBeCloseTo(expected.bar);
+      expect(actual.line).toBeCloseTo(expected.line);
+      expect(actual.held).toBe(expected.held);
+      expect(actual.until).toBe(expected.until + 4800);
+    }
+  } finally {
+    clock.mockRestore();
+  }
+});
+
 it("shares custom colors without sending the library name or identifiers", () => {
   const f = fixture();
   const custom = {
@@ -106,6 +159,18 @@ it("preserves the earliest Live viewport across a gap without sending hidden row
   expect(list.timestampAt(99)).toBeUndefined();
   expect(windowFor(list).effectiveOffsetSamples).toBe(990);
   expect(windowFor(list)).toEqual(windowFor(f.rows));
+});
+
+it.each([-1, 0, 1])("matches the left edge of Live Loudness at a %i ms tail shift", (shift) => {
+  const f = fixture(["loudness"], 100);
+  f.state.panelControlsById.tab0.historyWindowSec = 5;
+  f.rows.at(-1).timestampMs += shift;
+  const received = createViewReceiver()(publish(f).wire).historyData.histSourceList;
+  // 50 periods of 100 ms. Row 49 is inside only when the final interval is short.
+  expect(received.rowAt(48).m).toBeUndefined();
+  expect(received.rowAt(49).m).toBe(shift < 0 ? 49 : undefined);
+  const path = (rows) => buildHistoryPath(rows, "m", 50, 0, (v) => v, 600, 600, 100);
+  expect(path(received)).toBe(path(f.rows));
 });
 
 it("sends disjoint visible intervals, no intervening or unrelated data, and only new rows on rollover", () => {

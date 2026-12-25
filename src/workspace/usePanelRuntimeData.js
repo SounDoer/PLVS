@@ -16,14 +16,14 @@ import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDisplayData } from "./useDisplayData.js";
 
-export function usePanelRuntimeData(panelPresentation) {
+export function usePanelRuntimeData(panelPresentation, fileHistoryStatus = null) {
   const meterRuntime = useMeterRuntime();
   const { sourceMode, running } = meterRuntime;
   const { selectedOffset, setSelectedOffset, selectSnapshot } = useMeterDisplayState();
   const { display, routing } = useMeterRuntimeAssembly();
   const { state: workspaceState } = useWorkspaceStore();
   const { sharedTimeViewport, setHistoryWindowSec, setHistoryOffsetSec } = useSharedTimeViewport();
-  const { docked } = useDock();
+  const { docked, dockTransitioning } = useDock();
   const { resolvedThemeId, historyRetentionSec, interfaceSize } = useAppSettings();
   const loudnessProfile = useLoudnessProfile();
   const {
@@ -91,6 +91,11 @@ export function usePanelRuntimeData(panelPresentation) {
     });
   }, [intakeRef, spectrumLiveLabel, vectorscopeLiveLabel]);
 
-  useWebDisplayHost(data, workspaceState, interfaceSize);
+  useWebDisplayHost(
+    fileHistoryStatus ? { ...data, fileHistoryStatus } : data,
+    workspaceState,
+    interfaceSize,
+    docked || dockTransitioning || !!fileHistoryStatus
+  );
   return data;
 }

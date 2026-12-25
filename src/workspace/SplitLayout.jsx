@@ -1,21 +1,17 @@
-import { memo, useCallback, useEffect, useMemo, useRef } from "react";
+import { resolvePanelDefinition } from "./registry.jsx";
+import { memo, useCallback, useEffect, useRef } from "react";
 import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
 import { cn } from "@/lib/utils";
 import { RESIZE_HANDLE_LINE_CLASS } from "@/lib/shellLayout";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
-import { SpectrumStateProvider } from "../components/panels/SpectrumState.jsx";
+import { WorkspaceLayout } from "./WorkspaceSurface.jsx";
 import { LeafView } from "./LeafView.jsx";
-import { PanelInstanceProvider } from "./AudioDataContext.jsx";
-import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
-import { usePanelAxisViewports } from "./usePanelAxisViewports.js";
+import { PanelView } from "./PanelBody.jsx";
+import { useDesktopPanel } from "./useDesktopPanel.js";
 import { DesktopPanelActions } from "./DesktopPanelActions.jsx";
 import { PanelHeader } from "./PanelHeader.jsx";
-import { PanelFrame, EmptyWorkspace } from "./PanelFrame.jsx";
-import { resolvePanelModuleId } from "./panelInstances.js";
-import { resolvePanelDefinition } from "./registry.jsx";
-import { getPanelControls } from "./panelControlInstances.js";
 import { LAYER_FLOATING } from "../components/ui/layers.js";
-import { SplitView, isNodeEmpty } from "./SplitView.jsx";
+import { isNodeEmpty, splitGapClass } from "./SplitView.jsx";
 export { getSplitSizingContext, getSplitChildStyle, getPinnedSizeForNode } from "./SplitView.jsx";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 
@@ -178,10 +174,11 @@ function SplitDivider({
       // The rail is exactly the shell gap, so the space between two panels equals the space
       // around them. The pseudo-element widens the grab zone to 8px without widening the gap.
       className={cn(
-        "group relative z-10 flex shrink-0 items-center justify-center before:absolute before:content-['']",
+        splitGapClass(direction),
+        "group relative z-10 flex items-center justify-center before:absolute before:content-['']",
         isH
-          ? "w-[var(--ui-space-1)] cursor-ew-resize before:inset-y-0 before:-inset-x-0.5"
-          : "h-[var(--ui-space-1)] cursor-ns-resize before:inset-x-0 before:-inset-y-0.5"
+          ? "cursor-ew-resize before:inset-y-0 before:-inset-x-0.5"
+          : "cursor-ns-resize before:inset-x-0 before:-inset-y-0.5"
       )}
       onMouseDown={handleMouseDown}
     >
@@ -195,38 +192,11 @@ function SplitDivider({
 // ---------------------------------------------------------------------------
 
 function FullscreenOverlay() {
-  const { state, setFullscreen, setPanelControlsForPanel, resetPanelControlsForPanel } =
-    useWorkspaceStore();
+  const { state, setFullscreen } = useWorkspaceStore();
   const { fullscreenId } = state;
-  const def = fullscreenId ? resolvePanelDefinition(state, fullscreenId) : null;
-  const Component = def?.Component ?? null;
-  const fullscreenModuleId = fullscreenId ? resolvePanelModuleId(state, fullscreenId) : null;
-  const panelControls = fullscreenId ? getPanelControls(state, fullscreenId) : null;
+  const { view, onReset } = useDesktopPanel(fullscreenId);
   const isPinned = Boolean(fullscreenId && state.pinnedPanelsById?.[fullscreenId]);
-  const onPanelControlsChange = useCallback(
-    (nextPanelControls) => {
-      if (!fullscreenId) return;
-      setPanelControlsForPanel(fullscreenId, nextPanelControls);
-    },
-    [fullscreenId, setPanelControlsForPanel]
-  );
-  const onPanelControlsReset = useCallback(() => {
-    if (!fullscreenId) return;
-    resetPanelControlsForPanel(fullscreenId);
-  }, [fullscreenId, resetPanelControlsForPanel]);
-  const axisViewportData = usePanelAxisViewports(fullscreenId);
-  const panelInstanceData = useMemo(
-    () => ({
-      panelControls,
-      onPanelControlsChange: fullscreenId ? onPanelControlsChange : undefined,
-      ...axisViewportData,
-      panelVisible: true,
-      panelId: fullscreenId,
-    }),
-    [axisViewportData, fullscreenId, onPanelControlsChange, panelControls]
-  );
-
-  const showing = Boolean(fullscreenId && def && Component);
+  const showing = Boolean(fullscreenId && view.ActiveComponent);
   // Agent Control can read the shown panel's pin state while its split-layout control is hidden.
   useUiNavigationTarget(
     "fullscreenPin",
@@ -247,11 +217,11 @@ function FullscreenOverlay() {
 
   if (!showing) return null;
 
-  const content = (
-    <PanelFrame
+  return (
+    <PanelView
+      view={view}
       fullscreen
       data-visual-panel-id={fullscreenId}
-      data-ui-panel={fullscreenId}
       data-visual-capture-ready="true"
       className={LAYER_FLOATING}
       tabIndex={-1}
@@ -265,96 +235,31 @@ function FullscreenOverlay() {
           <DesktopPanelActions
             fullscreen
             state={state}
-            instance={panelInstanceData}
-            onReset={onPanelControlsReset}
+            instance={view.instance}
+            onReset={onReset}
             onFullscreen={() => setFullscreen(null)}
           />
         </PanelHeader>
       }
-    >
-      <div data-ui-part="body" className="flex min-h-0 flex-1 overflow-hidden">
-        <PanelInstanceProvider value={panelInstanceData}>
-          <Component />
-        </PanelInstanceProvider>
-      </div>
-    </PanelFrame>
-  );
-  return (
-    <PanelHistoryScope
-      moduleId={fullscreenModuleId}
-      axisViewportData={axisViewportData}
-      controls={panelControls}
-    >
-      {content}
-    </PanelHistoryScope>
+    />
   );
 }
 
 // ---------------------------------------------------------------------------
-// SplitContent — root layout component
-// ---------------------------------------------------------------------------
-
-function SplitContent() {
-  const { state, setFullscreen } = useWorkspaceStore();
-  const { tree } = state;
-
-  // Stable ref for keyboard shortcuts (registered once)
-  const shortcutRef = useRef(null);
-  shortcutRef.current = { state, setFullscreen };
-
-  useEffect(() => {
-    function onKeyDown(e) {
-      if (e.defaultPrevented || e.repeat || e.key !== "Escape") return;
-      if (
-        e.target.closest?.(
-          'input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]'
-        )
-      )
-        return;
-      const { state: s, setFullscreen: full } = shortcutRef.current;
-
-      if (s.fullscreenId) {
-        e.preventDefault();
-        full(null);
-      }
-    }
-    // Consume after child controls and before the window-level workspace shortcut.
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
-
-  return (
-    <main
-      data-visual-capture-surface="workspace"
-      data-visual-capture-ready="true"
-      className="relative flex min-h-0 flex-1 overflow-hidden"
-    >
-      {tree ? (
-        <SplitView
-          state={state}
-          Leaf={LeafView}
-          Divider={SplitDivider}
-          node={tree}
-          path={[]}
-          style={{
-            flex: "1 1 0",
-            minWidth: 0,
-            minHeight: 0,
-            visibility: state.fullscreenId ? "hidden" : undefined,
-          }}
-        />
-      ) : (
-        <EmptyWorkspace />
-      )}
-      <FullscreenOverlay />
-    </main>
-  );
-}
+// SplitLayout
 
 export const SplitLayout = memo(function SplitLayout() {
+  const { state, setFullscreen } = useWorkspaceStore();
+  const restore = useCallback(() => setFullscreen(null), [setFullscreen]);
   return (
-    <SpectrumStateProvider>
-      <SplitContent />
-    </SpectrumStateProvider>
+    <WorkspaceLayout
+      data-visual-capture-surface="workspace"
+      data-visual-capture-ready="true"
+      state={state}
+      Leaf={LeafView}
+      Divider={SplitDivider}
+      onRestore={state.fullscreenId ? restore : null}
+      overlay={state.fullscreenId ? <FullscreenOverlay /> : null}
+    />
   );
 });

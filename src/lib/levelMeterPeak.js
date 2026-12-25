@@ -3,6 +3,23 @@ import { DECAY_HOLD_MS, decayToward } from "../math/peakDecay.js";
 /** dB per second. Keep time and level independent of the visible scale. */
 export const PEAK_RELEASE = Object.freeze({ slow: 12, medium: 24, fast: 48 });
 
+// Pure repaint shared with browser viewers. Only a host measurement
+// can capture a new hold or restart its timer.
+export function samplePeakChannel(channel, input, rate, hold, last, lastLine, now) {
+  const value = Number.isFinite(input) ? input : -Infinity;
+  const bar = Math.max(value, channel.bar - (rate * Math.max(0, now - last)) / 1000);
+  if (hold !== "decay") return { ...channel, bar };
+  const line = Number.isFinite(channel.line)
+    ? decayToward(channel.line, value, channel.until, lastLine, now)
+    : -Infinity;
+  return {
+    ...channel,
+    bar,
+    line,
+    held: now < channel.until ? (channel.captured ?? channel.held) : undefined,
+  };
+}
+
 export function createPeakEnvelope() {
   /** @type {{bar:number, line:number, until:number, captured:number, held?:number}[]} */
   let channels = [];
@@ -82,16 +99,9 @@ export function createPeakEnvelope() {
   // Project each paint from the last measurement. A second view or a Hardware Display
   // read must not advance the measurement clock or restart the hold timer.
   function sample(now) {
-    const dt = Math.max(0, now - last);
-    return channels.map((c, i) => {
-      const value = Number.isFinite(input[i]) ? input[i] : -Infinity;
-      const bar = Math.max(value, c.bar - (previousRate * dt) / 1000);
-      if (hold !== "decay") return { ...c, bar };
-      const line = Number.isFinite(c.line)
-        ? decayToward(c.line, value, c.until, lastLine, now)
-        : -Infinity;
-      return { ...c, bar, line, held: now < c.until ? c.captured : undefined };
-    });
+    return channels.map((channel, i) =>
+      samplePeakChannel(channel, input[i], previousRate, hold, last, lastLine, now)
+    );
   }
 
   // Send sparse dB anchors, never pixels. They survive dropped intermediate Measures,

@@ -1,7 +1,13 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { PanelInstanceProvider } from "./AudioDataContext.jsx";
+import { PanelFrame } from "./PanelFrame.jsx";
+import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
+import { resolvePanelDefinition } from "./registry.jsx";
+import { getPanelControls } from "./panelControlInstances.js";
+import { resolvePanelAxes } from "./axisViewports.js";
+import { shouldMountSplitBody } from "./panelVisibility.js";
 
-export function usePanelFit(activeModuleId, panelControls) {
+function usePanelFit(activeModuleId, panelControls) {
   // A zero-width flex item measures the space left for the plot after the axis row,
   // panel padding and gap. Its size is independent of the plot, so hiding labels
   // cannot start a resize loop. CSS tracks font/profile changes even with no header.
@@ -27,7 +33,56 @@ export function usePanelFit(activeModuleId, panelControls) {
   return { axesCollapsed, axisProbe, needsAxisRow, polar };
 }
 
-export function PanelBody({ fit, activeModuleId, panelInstanceData, ActiveComponent }) {
+// A viewer omits the editor entirely. Local enlargement keeps its own panel
+// visible and only suspends siblings that can rebuild from shared data.
+export function usePanelView(state, panelId, hiddenBy = null, editor = null) {
+  const definition = resolvePanelDefinition(state, panelId);
+  const moduleId = definition?.id;
+  const panelControls = useMemo(
+    () => (panelId ? getPanelControls(state, panelId) : null),
+    [panelId, state]
+  );
+  const axisViewports = useMemo(() => resolvePanelAxes(state, panelId), [panelId, state]);
+  const fit = usePanelFit(moduleId, panelControls);
+  const { axesCollapsed } = fit;
+  const instance = useMemo(
+    () => ({
+      ...editor,
+      readOnly: !editor,
+      panelId,
+      panelControls,
+      axisViewports,
+      axesCollapsed,
+      panelVisible: !hiddenBy,
+      panelInFullscreen: !!hiddenBy && hiddenBy === panelId,
+    }),
+    [editor, panelId, panelControls, axisViewports, axesCollapsed, hiddenBy]
+  );
+  const ActiveComponent = shouldMountSplitBody(moduleId, hiddenBy) ? definition?.Component : null;
+  return { moduleId, fit, instance, ActiveComponent };
+}
+
+export function PanelView({ view, header, ...frameProps }) {
+  const { moduleId, fit, instance, ActiveComponent } = view;
+  return (
+    <PanelHistoryScope
+      moduleId={moduleId}
+      axisViewportData={instance}
+      controls={instance.panelControls}
+    >
+      <PanelFrame header={header} data-ui-panel={instance.panelId} {...frameProps}>
+        <PanelBody
+          fit={fit}
+          activeModuleId={moduleId}
+          panelInstanceData={instance}
+          ActiveComponent={ActiveComponent}
+        />
+      </PanelFrame>
+    </PanelHistoryScope>
+  );
+}
+
+function PanelBody({ fit, activeModuleId, panelInstanceData, ActiveComponent }) {
   const { axisProbe, needsAxisRow, polar } = fit;
   return (
     <div data-leaf-body data-ui-part="body" className="flex min-h-0 flex-1 overflow-hidden">

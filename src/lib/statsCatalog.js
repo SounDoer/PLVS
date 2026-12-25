@@ -1,5 +1,14 @@
 import { fmtMetric, isMetricDisplayable } from "../math/formatMath.js";
 
+// Only these two metrics can tint the traces in a Loudness chart.
+export function loudnessTraceRules(profile) {
+  const rules = profile?.rules ?? [];
+  return {
+    momentaryRules: rules.filter((rule) => rule.metricId === "momentary"),
+    shortTermRules: rules.filter((rule) => rule.metricId === "shortTerm"),
+  };
+}
+
 const CORRELATION_SIGNAL_FLOOR_DB = -90;
 
 export const STATS_META = {

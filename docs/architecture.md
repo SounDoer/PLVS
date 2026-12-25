@@ -262,18 +262,26 @@ accepts resolved input and optional operations. The read-only path can instead a
 and history, while a follower can supply the host's instrument state separately. Attaching a
 new reader cannot reconstruct an older Hold from the current frame alone.
 
-`DisplayWorkspace` uses the same recursive `SplitView`, panel body, axis lookup, Profile
-document and nine renderers as Desktop. Desktop split and fullscreen views and Web
-Display share `PanelFrame` and `PanelHeader`. The frame controls header placement
+`WorkspaceSurface` applies the same Live Snapshot palette on Desktop and Web.
+`WorkspaceLayout` owns the split root, empty state and Escape handling.
+Desktop splits, desktop fullscreen and `DisplayWorkspace` share `usePanelView`
+and `PanelView` for panel controls, axes, fit, visibility, history scope,
+`PanelFrame` and the nine renderers. The frame controls header placement
 and visibility. The header renders the same tabs and accepts actions from its owner.
 Only Desktop imports the editing controls, registers Agent Control targets and
 supplies drag and close handlers. Web keeps the Workspace presentation when the
 host enters Dock and can reveal a hidden header without resizing the plot.
 Both entry points initialize keyboard navigation without sharing a settings store.
 
-Only Desktop supplies the draggable divider and editable leaf. `displayLayout`
-converts pins to proportions in host pixels and keeps all
-shared tabs. Selection and enlargement belong to each viewer. They leave analysis demand,
+Only Desktop supplies the draggable divider and editable leaf. The CSS layout
+and the pixel solver share split sizing rules. `displayLayout` converts pins to
+proportions using the last measured normal workspace. Dock and File history
+notices replace that surface, so the host suspends measurement and observes
+the replacement on return. Without a measurement the viewer uses stored split
+proportions. A Dock strip cannot supply the dimensions of the full workspace.
+File history notices share the desktop message and omit the restore action.
+
+The projection keeps all shared tabs. Selection and enlargement belong to each viewer. They leave analysis demand,
 Preset comparison and the Workbench cursor alone. The display data objects contain local
 functions and history indexes. They are not a network payload or an access control boundary.
 
@@ -282,7 +290,9 @@ same prepared desktop view, so they reuse its reader, instrument trackers and Sn
 without registering new analysis demand. The browser never boots the desktop app or a
 persistence backend. The host projects open tabs and resolved presentation inputs in
 `webDisplay/projectView.js`. Each time axis grants its visible range, including inactive
-tabs. Disjoint ranges do not grant intervening rows. Each Spectrogram channel marker
+tabs. The projection and the panels share the Loudness left boundary, Spectrogram
+paint window, Snapshot options and peak release calculation. Viewers rebase the
+host clock locally. Disjoint ranges do not grant intervening rows. Each Spectrogram channel marker
 carries its measurement time so gaps remain visible even without a Loudness track
 to supply row timestamps. With History Length Off, only
 the unrecorded Live buffer supplies chart pages. Check the scalar source identity

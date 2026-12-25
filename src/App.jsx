@@ -126,8 +126,8 @@ export default function App() {
 }
 
 // Frame updates reach panel subscribers while React can reuse the shell element.
-function RuntimePanelDataProvider({ panelPresentation, children }) {
-  const data = usePanelRuntimeData(panelPresentation);
+function RuntimePanelDataProvider({ panelPresentation, fileHistoryStatus, children }) {
+  const data = usePanelRuntimeData(panelPresentation, fileHistoryStatus);
   return <PanelDataProviders {...data}>{children}</PanelDataProviders>;
 }
 
@@ -545,6 +545,18 @@ function AppContent() {
       }
     : null;
 
+  const fileHistoryRestore =
+    sourceMode === "file" && activeFileSession?.historyReleased
+      ? {
+          pending: activeFileId === (meterRuntime.preparingFileId ?? analyzingFileId),
+          disabled:
+            meterRuntime.fileTaskBusy ||
+            fileQueue.active ||
+            fileImport.importBusy ||
+            Boolean(fileImport.selection),
+          onRestore: () => meterRuntime.restoreFileHistory(activeFileId),
+        }
+      : null;
   const updateSetupPending =
     isTauri() &&
     (!updateControls.initialized ||
@@ -573,7 +585,12 @@ function AppContent() {
         loudnessProfile={loudnessProfile}
         presets={presets}
       />
-      <RuntimePanelDataProvider panelPresentation={panelPresentation}>
+      <RuntimePanelDataProvider
+        panelPresentation={panelPresentation}
+        fileHistoryStatus={
+          fileHistoryRestore ? (fileHistoryRestore.pending ? "preparing" : "released") : null
+        }
+      >
         <AppShell
           historyState={{ sourceMode, selectedOffset }}
           docked={docked}
@@ -586,19 +603,7 @@ function AppContent() {
           shellHandlers={shellHandlers}
           headerProps={headerProps}
           showFileAnalysisResult={showFileAnalysisResult}
-          fileHistoryRestore={
-            sourceMode === "file" && activeFileSession?.historyReleased
-              ? {
-                  pending: activeFileId === (meterRuntime.preparingFileId ?? analyzingFileId),
-                  disabled:
-                    meterRuntime.fileTaskBusy ||
-                    fileQueue.active ||
-                    fileImport.importBusy ||
-                    Boolean(fileImport.selection),
-                  onRestore: () => meterRuntime.restoreFileHistory(activeFileId),
-                }
-              : null
-          }
+          fileHistoryRestore={fileHistoryRestore}
           fileSummaryProps={fileSummaryProps}
           footer={footer}
           recordingState={visualRecordingState}

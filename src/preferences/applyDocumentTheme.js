@@ -60,8 +60,12 @@ export function applyThemeToDocument(themeId, customThemes = {}) {
 }
 
 // Both entry points supply resolved preferences. Only Desktop reads them from storage.
-export function initializePanelDocument(themeId, interfaceSize, customThemes = {}) {
+export function applyPanelAppearance(themeId, interfaceSize, customThemes = {}) {
   applyLayoutToDocument(resolveInterfacePreferences(UI_PREFERENCES, interfaceSize));
   applyThemeToDocument(themeId, customThemes);
+}
+
+export function initializePanelDocument(themeId, interfaceSize, customThemes = {}) {
+  applyPanelAppearance(themeId, interfaceSize, customThemes);
   return installKeyboardNavigationTracking();
 }
