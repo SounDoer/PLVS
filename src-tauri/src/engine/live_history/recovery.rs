@@ -80,19 +80,18 @@ pub(super) fn page(
   // separately and continue from the last returned sequence.
   let count = (8 * 1024 * 1024 / width.max(1)).clamp(1, 256);
   let (start, end) = interval.unwrap_or((0, u64::MAX));
-  let (mut rows, more) = cut
+  let (rows, more) = cut
     .timeline
-    .page(
+    .bounded_page(
       &cut.file,
       cut.timeline.visible_start().max(start),
       end,
       after,
+      before - 1,
+      count,
     )
     .map_err(|e| e.to_string())?;
-  let available = rows.partition_point(|(seq, _)| *seq < before);
-  let limited = available > count || (more && available == rows.len());
-  rows.truncate(available.min(count));
-  let through = if limited {
+  let through = if more {
     rows.last().ok_or("empty history continuation")?.0
   } else {
     cut.timeline.processed_sequence.min(before - 1)

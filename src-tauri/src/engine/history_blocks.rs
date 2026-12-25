@@ -7,7 +7,7 @@ use super::history_writes::write_spectrum as write_at;
 use crate::ipc::types::SpectrumVisualEntry;
 #[cfg(test)]
 use serde_json::{json, Value};
-use std::{collections::VecDeque, fs::File, io, sync::Arc};
+use std::{borrow::Cow, collections::VecDeque, fs::File, io, sync::Arc};
 
 // Short diagnostic window to force rollover during desktop validation.
 #[cfg(test)]
@@ -247,27 +247,56 @@ impl Series {
   }
 
   pub(super) fn columns(&self, reader: &File, stamps: &[u64]) -> io::Result<Vec<Option<Vec<i16>>>> {
-    let mut cached = Vec::new();
-    let mut first = 0;
-    let mut result = Vec::with_capacity(stamps.len());
-    for stamp in stamps {
+    // Stamps arrive in order. Read each touched block once, skipping
+    // unused rows by their encoded lengths instead of unpacking every bin.
+    let mut result: Vec<Option<Vec<i16>>> = Vec::with_capacity(stamps.len());
+    let mut data = Cow::Borrowed([].as_slice());
+    let mut block = None;
+    let mut next = 0;
+    let mut offset = 0;
+    for (i, stamp) in stamps.iter().enumerate() {
+      if i > 0 && *stamp == stamps[i - 1] {
+        result.push(result[i - 1].clone());
+        continue;
+      }
       let index = self.times.partition_point(|time| time < stamp);
       if self.times.get(index) != Some(stamp) {
         result.push(None);
         continue;
       }
       let pos = index + self.skip;
-      if pos < first || pos >= first + cached.len() {
-        first = pos / BLOCK_ROWS * BLOCK_ROWS;
-        cached = self.physical_rows(
-          reader,
-          first,
-          (first + BLOCK_ROWS).min(self.times.len() + self.skip),
-        )?;
+      let wanted = pos / BLOCK_ROWS;
+      if block != Some(wanted) || pos < next {
+        data = self.block_bytes(reader, wanted)?;
+        block = Some(wanted);
+        next = wanted * BLOCK_ROWS;
+        offset = 0;
       }
-      result.push(Some(cached[pos - first][..self.grid.len()].to_vec()));
+      let mut bytes = &data[offset..];
+      while next < pos {
+        super::history_spectrum::take(&mut bytes, self.grid.len(), false)?;
+        next += 1;
+      }
+      let mut row = super::history_spectrum::take(&mut bytes, self.grid.len(), true)?
+        .ok_or(io::ErrorKind::InvalidData)?;
+      row.truncate(self.grid.len());
+      result.push(Some(row));
+      next += 1;
+      offset = data.len() - bytes.len();
     }
     Ok(result)
+  }
+
+  fn block_bytes(&self, reader: &File, block: usize) -> io::Result<Cow<'_, [u8]>> {
+    let lease = self
+      .sealed
+      .get(block)
+      .map(|s| &s.lease)
+      .or(self.parked.as_ref());
+    match lease {
+      Some(lease) => Ok(Cow::Owned(read_at(reader, lease)?)),
+      None => Ok(Cow::Borrowed(&self.tail)),
+    }
   }
 
   // The reader holds immutable leases for sealed blocks. Copy only the partial tail
@@ -288,16 +317,8 @@ impl Series {
     let mut rows = Vec::with_capacity(limit - cursor);
     while cursor < limit {
       let block = cursor / BLOCK_ROWS;
-      let owned;
-      let mut bytes = if let Some(sealed) = self.sealed.get(block) {
-        owned = read_at(reader, &sealed.lease)?;
-        owned.as_slice()
-      } else if let Some(lease) = self.parked.as_ref() {
-        owned = read_at(reader, lease)?;
-        owned.as_slice()
-      } else {
-        self.tail.as_slice()
-      };
+      let data = self.block_bytes(reader, block)?;
+      let mut bytes = data.as_ref();
       let mut position = block * BLOCK_ROWS;
       while position < limit && position < (block + 1) * BLOCK_ROWS {
         if let Some(row) =
@@ -585,6 +606,36 @@ fn sparse_columns_skip_expired_rows_and_do_not_copy_the_secondary_plane() {
       Some(vec![-2200]),
       None,
       Some(vec![-6300])
+    ]
+  );
+}
+
+#[test]
+fn sparse_columns_decode_only_the_requested_rows_even_with_repeated_times() {
+  let mut file = Blocks::new();
+  let mut series = Series::default();
+  let grid = vec![100.; 911];
+  for i in 0..3 {
+    let entry = SpectrumVisualEntry {
+      smooth_db: vec![-10. - i as f32; grid.len()],
+      smooth_db_b: vec![-40.; grid.len()],
+    };
+    series.append(&mut file, i * 40, &grid, &entry).unwrap();
+  }
+  // Damage only the middle payload, leaving the row lengths intact.
+  let mut bytes = series.tail.as_slice();
+  super::history_spectrum::take(&mut bytes, grid.len(), false).unwrap();
+  let second = series.tail.len() - bytes.len();
+  series.tail[second + 4] ^= 1;
+  assert!(series.columns(&file.file, &[40]).is_err());
+  assert_eq!(
+    series.columns(&file.file, &[0, 20, 20, 80, 80]).unwrap(),
+    [
+      Some(vec![-1000; 911]),
+      None,
+      None,
+      Some(vec![-1200; 911]),
+      Some(vec![-1200; 911])
     ]
   );
 }

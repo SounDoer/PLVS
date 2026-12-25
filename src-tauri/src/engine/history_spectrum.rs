@@ -58,32 +58,33 @@ pub(super) fn encode(samples: &[i16], secondary: bool) -> Vec<u8> {
   row
 }
 
-fn unpack(mut payload: &[u8], count: usize) -> Option<Vec<i16>> {
-  let mut values = Vec::with_capacity(count);
+// Each code spans at most three bytes. Read a word at its known bit
+// position. The verified checksum supplies four bytes of lookahead at
+// the very end, never part of the value or of a valid group length.
+fn unpack(payload: &[u8], count: usize) -> Option<Vec<i16>> {
+  let mut values = vec![0; count];
   let mut previous = 0i16;
-  while values.len() < count {
-    let (&width @ 0..=16, mut rest) = payload.split_first()? else {
+  let mut offset = 0;
+  for group in values.chunks_mut(GROUP) {
+    let width = usize::from(*payload.get(offset)?);
+    if width > 16 {
       return None;
-    };
+    }
+    offset += 1;
+    let end = offset + (width * group.len()).div_ceil(8);
+    let data = payload.get(offset..end + 4)?;
     let mask = (1u32 << width) - 1;
-    let (mut bits, mut available) = (0u32, 0);
-    for _ in 0..GROUP.min(count - values.len()) {
-      while available < width {
-        let (&byte, tail) = rest.split_first()?;
-        rest = tail;
-        bits |= u32::from(byte) << available;
-        available += 8;
-      }
-      let code = (bits & mask) as u16;
+    for (i, value) in group.iter_mut().enumerate() {
+      let bit = i * width;
+      let word = u32::from_le_bytes(*data[bit / 8..].first_chunk()?);
+      let code = ((word >> (bit % 8)) & mask) as u16;
       let delta = (code >> 1) as i16 ^ -((code & 1) as i16);
       previous = previous.wrapping_add(delta);
-      values.push(previous);
-      available -= width;
-      bits >>= width;
+      *value = previous;
     }
-    payload = rest;
+    offset = end;
   }
-  payload.is_empty().then_some(values)
+  (offset + 4 == payload.len()).then_some(values)
 }
 
 // Unrequested rows in a leased block can be skipped without unpacking.
@@ -116,7 +117,7 @@ pub(super) fn take(bytes: &mut &[u8], bands: usize, wanted: bool) -> io::Result<
   if !wanted {
     return Ok(None);
   }
-  Ok(Some(unpack(&row[3..], count).ok_or(invalid)?))
+  Ok(Some(unpack(&rest[2..2 + len + 4], count).ok_or(invalid)?))
 }
 
 #[cfg(test)]
@@ -139,6 +140,27 @@ mod tests {
         assert!(bytes.is_empty());
       }
     }
+  }
+
+  #[test]
+  fn short_last_groups_do_not_consume_checksum_bits() {
+    for width in 0..=16 {
+      for extra in 1..=16 {
+        let mut samples = vec![0i16; 64 + extra];
+        samples[64] = ((1_u32 << width) / 2) as i16;
+        let packed = encode(&samples, false);
+        assert!(packed.len() < samples.len() * 2);
+        assert_eq!(
+          take(&mut packed.as_slice(), samples.len(), true)
+            .unwrap()
+            .unwrap(),
+          samples
+        );
+      }
+    }
+    assert!(unpack(&[17, 0, 0, 0, 0], 1).is_none());
+    assert!(unpack(&[16, 0, 0, 0, 0], 1).is_none());
+    assert!(unpack(&[0, 1, 0, 0, 0, 0], 1).is_none());
   }
 
   #[test]

@@ -563,7 +563,21 @@ impl Timeline {
     end: u64,
     after: u64,
   ) -> io::Result<(PageRows, bool)> {
-    if start > end {
+    self.bounded_page(file, start, end, after, u64::MAX, usize::MAX)
+  }
+
+  // Restore only the requested sequence range. A repair can be a single
+  // missed frame, even when the cut holds many minutes of compressed rows.
+  pub(super) fn bounded_page(
+    &self,
+    file: &File,
+    start: u64,
+    end: u64,
+    after: u64,
+    through: u64,
+    limit: usize,
+  ) -> io::Result<(PageRows, bool)> {
+    if start > end || limit == 0 {
       return Err(io::ErrorKind::InvalidInput.into());
     }
     let start = start.max(self.first);
@@ -583,8 +597,11 @@ impl Timeline {
     {
       let rows = seg.map_or(self.rows.as_slice(), |s| s.rows.as_slice());
       let from = rows.partition_point(|r| r.time < start || r.sequence <= after);
-      let until = rows.partition_point(|r| r.time <= end);
+      let until = rows.partition_point(|r| r.time <= end && r.sequence <= through);
       if from < until {
+        if result.len() == limit {
+          return Ok((result, true));
+        }
         let owned;
         let data = if let Some(s) = seg {
           owned = read_at(file, &s.data)?;
@@ -593,7 +610,8 @@ impl Timeline {
           &self.tail
         };
         let packets = seg.map_or(self.packets.as_slice(), |s| s.packets.as_slice());
-        for i in from..until {
+        let stop = until.min(from.saturating_add(limit - result.len()));
+        for i in from..stop {
           let begin = if i == 0 { 0 } else { rows[i - 1].end };
           // Bound the page by what a reader receives, even for very small disk rows.
           let end = rows[i].end;
@@ -605,6 +623,9 @@ impl Timeline {
           }
           total += bytes.len();
           result.push((rows[i].sequence, bytes));
+        }
+        if stop < until {
+          return Ok((result, true));
         }
       }
       if until < rows.len() {
@@ -834,6 +855,22 @@ mod tests {
     );
     let offset = timeline.packets[2].offset;
     timeline.tail[offset] ^= 1;
+    // A short repair must not expand the damaged next observation.
+    let mut damaged = frozen.clone();
+    damaged.tail[offset] ^= 1;
+    let last_sealed = boundary as u64 - 32 + 1;
+    let (one, more) = damaged
+      .bounded_page(&file.file, 0, u64::MAX, last_sealed - 1, u64::MAX, 1)
+      .unwrap();
+    assert_eq!(one[0].0, last_sealed);
+    assert_eq!(one.len(), 1);
+    assert!(more);
+    assert_eq!(
+      damaged
+        .bounded_page(&file.file, 0, u64::MAX, last_sealed - 1, last_sealed, 256)
+        .unwrap(),
+      (one, false)
+    );
     assert!(timeline
       .page(&file.file, boundary as u64, u64::MAX, 0)
       .is_err());
@@ -875,6 +912,17 @@ mod tests {
     }
     let frozen = live.clone();
     live.expire_before(70);
+    let (part, more) = frozen
+      .bounded_page(&blocks.file, 32, 70, 64, 78, 10)
+      .unwrap();
+    assert!(more);
+    assert_eq!(part.len(), 10);
+    assert_eq!(part.last().unwrap().0, 74);
+    let (next, more) = frozen
+      .bounded_page(&blocks.file, 32, 70, 74, 78, 3)
+      .unwrap();
+    assert!(!more);
+    assert_eq!(next.iter().map(|r| r.0).collect::<Vec<_>>(), [75, 77, 78]);
     let (rows, more) = frozen.page(&blocks.file, 32, 70, 64).unwrap();
     assert!(!more);
     assert_eq!(
