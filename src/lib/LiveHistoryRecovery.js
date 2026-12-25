@@ -21,7 +21,7 @@ export class LiveHistoryRecovery {
       const local = this.localTicks.get(sequence);
       if (local) item.localTick = local;
       this.localTicks.delete(sequence);
-      append(item, this.onAppend != null && sequence > this.attachedThrough);
+      append(item, this.onAppend != null && sequence > this.attachedThrough, sequence);
       if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
       this.onAppend?.(sequence);
     };

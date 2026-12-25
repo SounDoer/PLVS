@@ -3,6 +3,7 @@ import { formatVectorscopePairLabel } from "../math/vectorscopePairMath.js";
 import { LIVE_DISPLAY_ONLY_SEC } from "../math/historyMath.js";
 import { MeterDetails } from "./MeterDetails.js";
 import { LiveHistoryRecovery } from "./LiveHistoryRecovery.js";
+import { RollingSnapshot } from "./rollingSnapshot.js";
 import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
 import { clampCorrelation } from "../math/vectorscopeMath.js";
@@ -182,7 +183,10 @@ export class FrameIntake {
                 return readGap({ ...page, stopped: true });
               });
             },
-            (item, snapshotTail) => this._appendReview(item, snapshotTail),
+            (item, snapshotTail, sequence) => {
+              this._rolling?.observe(item, sequence);
+              this._appendReview(item, snapshotTail);
+            },
             () => {
               if (this._joiningLive && !this._recovery.joining) {
                 this._joiningLive = false;
@@ -197,6 +201,7 @@ export class FrameIntake {
             }
           )
         : null;
+    this._rolling = this._recovery && readMeters && readColumns ? new RollingSnapshot() : null;
     this._archiveVisual = live && !!readColumns;
     this._readMeters = live ? readMeters : null;
     this._readWaveform = live ? readWaveform : null;
@@ -294,6 +299,7 @@ export class FrameIntake {
       return;
     }
     if (histMaxSamples < 0 || visualMaxSamples <= 0) return;
+    if (this._histCapacity !== histMaxSamples) this._rolling?.reset();
     this._recovery?.resize(histMaxSamples, visualMaxSamples);
     // A timed resize must preserve the rolling view during a storage interruption.
     if (this._historyOff) this._displayOnly = null;
@@ -651,24 +657,21 @@ export class FrameIntake {
   }
 
   freezePublication({ stamp, position }, signal, freeze, readPage) {
-    // Only a complete prefix can be proven identical without a native read.
-    // Once retention has advanced, rebuild from the exact pinned boundary.
+    // A rolling publication also needs proof of its retained start.
     const recovery = this._recovery;
-    if (
-      !recovery ||
-      recovery.generation !== stamp.generation ||
-      position.firstSequence !== 1 ||
-      recovery.last > position.sequence ||
-      this._playbackHistory?.length !== recovery.last
-    )
+    if (!recovery || recovery.generation !== stamp.generation || recovery.last > position.sequence)
       return null;
-    if (recovery.last === position.sequence) return freeze();
-    return recovery.atSequence(
-      position.sequence,
-      signal,
-      () => (this._playbackHistory?.length === position.sequence ? freeze() : null),
-      readPage
-    );
+    const publish = () => {
+      if (position.firstSequence === 1)
+        return this._playbackHistory?.length === position.sequence ? freeze() : null;
+      if (this._historyFloor > position.startMs) return null;
+      return this._rolling?.freeze(position, this._playbackHistory, freeze) ?? null;
+    };
+    if (recovery.last === position.sequence) return publish();
+    if (position.firstSequence === 1 && this._playbackHistory?.length !== recovery.last)
+      return null;
+    if (position.firstSequence !== 1 && !this._rolling) return null;
+    return recovery.atSequence(position.sequence, signal, publish, readPage);
   }
 
   // Desktop retains its intake across Stop. Scope active repairs to the
@@ -777,8 +780,12 @@ export class FrameIntake {
       this._playbackHistory.push(
         frame,
         frame.timestampMs + this._visualTimestamp.offsetMs,
-        // The first checkpoint follows startup audio. Expire only after actual eviction.
-        this._loudnessHist.retainedStartSequence > 0 ? this._loudnessHist.timestampAt(0) : -Infinity
+        // A rolling cut can start between two 100 ms loudness ticks.
+        this._rolling
+          ? frame.timestampMs + this._visualTimestamp.offsetMs - histMaxSamples * 100
+          : this._loudnessHist.retainedStartSequence > 0
+            ? this._loudnessHist.timestampAt(0)
+            : -Infinity
       );
     }
     if (visualMaxSamples > 0) {
@@ -846,6 +853,14 @@ export class FrameIntake {
       waveformSubPairs: row.waveformSubPairs,
       timestampMs,
     };
+    if (this._rolling && this._loudnessHist.length === histMaxSamples) {
+      this._rolling.evictScalar(
+        this._loudnessHist,
+        this._corrSnap,
+        this._channelMetadataSnap,
+        this._sparseFrequencyChannelMarkers
+      );
+    }
     this._loudnessDisplayIndex.append(loudnessRow);
     this._waveformHistoryIndex?.append(loudnessRow);
     this._scalarHistory.append({
@@ -894,6 +909,8 @@ export class FrameIntake {
       this._visualStereoMapHistByKey = new Map();
     }
 
+    if (this._rolling && this._visualWaveformHist.length === visualMaxSamples)
+      this._rolling.evictedVisualMs = this._visualWaveformHist.timestampAt(0);
     this._visualWaveformHist.push({
       spatialBands: row.spatialBands,
       waveformMin: row.waveformMin,
@@ -1168,6 +1185,7 @@ export class FrameIntake {
     this._joiningLive = false;
     this._lastSkipped = false;
     this._recovery?.reset();
+    this._rolling?.reset();
     this._playbackHistory = null;
     this._scalarHistory.clear();
     this._loudnessDisplayIndex.clear();

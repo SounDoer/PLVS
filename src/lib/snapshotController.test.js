@@ -142,6 +142,143 @@ it.each(["stalled", "cancelled", "trimmed", "skipped"])(
   }
 );
 
+it.each([0, 1, 2, 3, 4])(
+  "freezes a rolled window between meter ticks at phase %i without replay",
+  async (phase) => {
+    const read = vi.fn(async () => {
+      throw Error("unexpected full read");
+    });
+    const live = new FrameIntake({
+      live: true,
+      readGap: read,
+      readColumns: read,
+      readMeters: read,
+    });
+    const head = 30 + phase;
+    const end = head + 20;
+    const push = (n) => {
+      const timestampMs = n * 20;
+      live.pushFrame(
+        {
+          historyGeneration: 3,
+          historySequence: n,
+          timestampMs,
+          peakDb: [n === head ? -1 : -30],
+          rmsDb: [-50],
+          lufsMomentary: -15,
+          loudnessHistTick:
+            n % 5 === 0
+              ? /** @type {import("../ipc/types.js").MeterHistoryEntry} */ ({
+                  timestampMs,
+                  lufsMomentary: -n,
+                  correlation: 0.5,
+                })
+              : null,
+          visualHistTick:
+            n % 3 === 0
+              ? {
+                  timestampMs,
+                  waveformMin: [],
+                  waveformMax: [],
+                  dominantFrequencyHz: [],
+                  spectralCentroidHz: [],
+                  tonality: [],
+                  correlation: 0,
+                  sideToMidDb: 0,
+                  vectorscopeByKey: {},
+                  spectrumByKey: { key: { bandCentersHz: [100], smoothDb: [-n], smoothDbB: [] } },
+                  stereoMapByKey: { pair: { bandCentersHz: [100], pl: [1], pr: [1], c: [0] } },
+                }
+              : null,
+        },
+        4,
+        48000,
+        false,
+        10
+      );
+    };
+    for (let n = 1; n <= end; n++) {
+      if (n === head) live.setPendingFrequencyMarker({ from: "L", to: "R" });
+      push(n);
+    }
+    const selected = state(2, head * 20);
+    Object.assign(selected.position, {
+      firstSequence: head,
+      sequence: end,
+      startMs: head * 20,
+      endMs: end * 20,
+    });
+    const { source } = await loadSnapshot(
+      live,
+      selected,
+      ["key"],
+      read,
+      new AbortController().signal
+    );
+    expect(read).not.toHaveBeenCalled();
+    for (let n = end + 1; n <= end + 25; n++) push(n);
+    const seqs = Array.from({ length: 21 }, (_, i) => head + i);
+    const times = (view) => Array.from({ length: view.length }, (_, i) => view.timestampAt(i));
+    expect(times(source.playback)).toEqual(seqs.map((n) => n * 20));
+    expect(source.playback.rowAt(0).peakDb).toEqual([-1]);
+    const meters = seqs.filter((n) => n % 5 === 0);
+    expect(times(source.loudness)).toEqual(meters.map((n) => n * 20));
+    expect(source.loudness.rowAt(0).m).toBe(-meters[0]);
+    expect(source.corr.at(0)).toBe(0.5);
+    expect(source.frequencyMarkerIndex.query(0, 0)).toMatchObject([
+      { logicalIndex: 0, marker: { from: "L", to: "R" } },
+    ]);
+    expect(source.audio.timestampAt(0)).toBe(meters[0] * 20);
+    expect(source.audio.rowAt(meters.length - 1).peakDb).toEqual([-30]);
+    for (const view of [
+      source.visualWaveform,
+      source.spectrumByKey.key,
+      source.stereoMapByKey.pair,
+    ])
+      expect(times(view)).toEqual(seqs.filter((n) => n % 3 === 0).map((n) => n * 20));
+  }
+);
+
+it.each(["skipped", "ahead", "clock", "resize", "visual eviction"])(
+  "reads the pinned rows independently when the rolling boundary is uncertain (%s)",
+  async (reason) => {
+    const read = vi.fn(async () => ({
+      through: 4,
+      rows: [{ sequence: 4, frame: { timestampMs: 80, peakDb: [-7] } }],
+    }));
+    const live = new FrameIntake({
+      live: true,
+      readGap: read,
+      readMeters: read,
+      readColumns: read,
+    });
+    for (let n = 1; n <= (reason === "ahead" ? 5 : 4); n++) {
+      if (n === 4 && reason === "resize") live.resizeLiveHistory(2, 3);
+      live.pushFrame(
+        {
+          historyGeneration: 3,
+          historySequence: n,
+          historySkipped: n === 3 && reason === "skipped",
+          timestampMs: n * 20,
+          peakDb: [-n],
+          visualHistTick: /** @type {import("../ipc/types.js").VisualHistEntry} */ ({
+            timestampMs: n * 20 + (n === 3 && reason === "clock" ? 1 : 0),
+          }),
+        },
+        reason === "resize" && n === 4 ? 2 : 1,
+        48000,
+        false,
+        reason === "visual eviction" ? 2 : 3
+      );
+    }
+    const selected = state(2, 80);
+    Object.assign(selected.position, { firstSequence: 2, startMs: 40, endMs: 80 });
+    const result = await loadSnapshot(live, selected, [], read, new AbortController().signal);
+    expect(result.intake.snapshotPlaybackHistory().rowAt(0).peakDb).toEqual([-7]);
+    expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ after: 0, before: 5 }));
+  }
+);
+
 it("rejects a rebuilt Snapshot if the archive skipped its final observation", async () => {
   const read = async () => ({
     through: 4,
