@@ -225,7 +225,10 @@ it.each(["restore", "other control", "outside click", "wheel", "different connec
     fireEvent.click(opener);
     fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
     await screen.findByText(/Offline/);
-    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    const dialog = screen.getByRole("dialog");
+    fireEvent.wheel(dialog, { deltaY: 100 });
+    fireEvent.pointerDown(dialog);
+    fireEvent.keyDown(document.body, { key: "Escape" });
     await screen.findByText("Checking…");
     expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
     const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
@@ -245,28 +248,39 @@ it.each(["restore", "other control", "outside click", "wheel", "different connec
   }
 );
 
-it("restores the disabled opener after another Workbench reports a failed background download", async () => {
-  const request = vi.fn(async () => true);
-  const row = (summary) => (
-    <DisplayFirmwareSettings
-      status={display}
-      summary={{ displayId: display.display.id, connectionId: 71, id: "new", ...summary }}
-      onRequest={request}
-    />
-  );
-  const view = render(row({ downloading: true }));
-  const opener = screen.getByRole("button", { name: "View Update" });
-  opener.focus();
-  fireEvent.click(opener);
-  opener.blur();
-  view.rerender(row({ failed: true }));
-  view.rerender(row({ failed: true, checking: true }));
-  expect(opener.hasAttribute("disabled")).toBe(true);
-  expect(document.activeElement).not.toBe(opener);
-  view.rerender(row({ failed: true, id: "saved" }));
-  expect(document.activeElement).toBe(opener);
-  expect(request).toHaveBeenCalledTimes(1);
-});
+it.each(["none", "pointerdown", "wheel", "keydown", "focus"])(
+  "handles interaction in Settings before the remote firmware dialog closes (%s)",
+  async (input) => {
+    const request = vi.fn(async () => true);
+    const row = (summary) => (
+      <DisplayFirmwareSettings
+        status={display}
+        summary={{ displayId: display.display.id, connectionId: 71, id: "new", ...summary }}
+        onRequest={request}
+      />
+    );
+    const view = render(row({ downloading: true }));
+    const opener = screen.getByRole("button", { name: "View Update" });
+    opener.focus();
+    fireEvent.click(opener);
+    opener.blur();
+    view.rerender(row({ failed: true }));
+    if (input === "pointerdown") fireEvent.pointerDown(document.body);
+    if (input === "wheel") fireEvent.wheel(document.body, { deltaY: 100 });
+    if (input === "keydown") fireEvent.keyDown(document.body, { key: "Tab" });
+    if (input === "focus") {
+      const check = screen.getByRole("button", { name: "Try Again" });
+      check.focus();
+      check.blur();
+    }
+    view.rerender(row({ failed: true, checking: true }));
+    expect(opener.hasAttribute("disabled")).toBe(true);
+    expect(document.activeElement).not.toBe(opener);
+    view.rerender(row({ failed: true, id: "saved" }));
+    expect(document.activeElement === opener).toBe(input === "none");
+    expect(request).toHaveBeenCalledTimes(1);
+  }
+);
 
 it("offers retry or Cancel then Check after a confirmed firmware download fails", async () => {
   vi.mocked(checkDisplayFirmware)

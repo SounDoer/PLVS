@@ -71,6 +71,7 @@ export function UpdateDialog({
     <Dialog open={open}>
       <DialogContent
         size="lg"
+        data-update-dialog=""
         aria-describedby={undefined}
         overlayProps={{ "data-testid": "update-overlay", onClick: handleDismiss }}
         onOpenAutoFocus={() => {

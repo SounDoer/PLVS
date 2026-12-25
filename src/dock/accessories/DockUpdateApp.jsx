@@ -41,7 +41,11 @@ export function DockUpdateApp() {
   if (!payload?.key) return null;
   const send = (type, extra = {}) => void action(type, { key, ...extra });
   return (
-    <div className="max-h-screen overflow-y-auto" data-ui-target="scroll:dock-update">
+    <div
+      className="max-h-screen overflow-y-auto"
+      data-ui-target="scroll:dock-update"
+      data-update-dialog=""
+    >
       <main
         ref={rootRef}
         className="rounded-md border border-border bg-card p-3 text-[length:var(--ui-font-m)] text-foreground"

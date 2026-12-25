@@ -181,48 +181,64 @@ function SettingsDivider() {
 const HARDWARE_DISPLAY_TIP =
   "Choose a USB display under Device. The display follows the Main Workbench by default. Choose another under Workbench.";
 
-// While native code checks a saved package, the original action can be
-// unmounted (manual download) or disabled (background download).
+// Keep the focus request in the originating window. Another Workbench
+// may host the dialog while this Settings window remains interactive.
 function useFirmwareOpener(active) {
   const button = useRef(null);
   const pending = useRef(null);
   const { displayId, connectionId, id, failed, checking } = active ?? {};
+  const cancel = useCallback(() => {
+    pending.current?.events.abort();
+    pending.current = null;
+  }, []);
+  useLayoutEffect(() => cancel, [displayId, connectionId, cancel]);
 
   useLayoutEffect(() => {
     const opener = pending.current;
     if (!opener) return;
-    const cancel = () => {
-      pending.current = null;
-    };
-    if (opener.displayId !== displayId || opener.connectionId !== connectionId) {
-      cancel();
-      return;
-    }
     if (!opener.waiting && id === opener.id && !checking) {
       opener.failed = failed;
       return;
     }
+    // A local lookup unmounts the failed manual offer, but only disables
+    // the background offer. Both need to wait for a usable action.
     if (opener.failed && checking && (!id || (failed && id === opener.id))) {
       opener.waiting = true;
-      const events = ["pointerdown", "focusin", "keydown", "wheel"];
-      for (const name of events) document.addEventListener(name, cancel, true);
-      return () => {
-        for (const name of events) document.removeEventListener(name, cancel, true);
-      };
+      return;
     }
     cancel();
     if (opener.waiting && id && document.activeElement === document.body) {
       button.current?.focus({ preventScroll: true });
     }
-  }, [displayId, connectionId, id, failed, checking]);
+  }, [id, failed, checking, cancel]);
 
-  return {
-    button,
-    remember() {
-      pending.current =
-        document.activeElement === button.current ? { displayId, connectionId, id, failed } : null;
-    },
-  };
+  function remember() {
+    cancel();
+    if (document.activeElement !== button.current) return;
+    const events = new AbortController();
+    pending.current = { id, failed, events };
+    const onInput = (event) => {
+      // Desktop and firmware offers can take turns in the same open dialog.
+      if (event.target.closest?.("[data-update-dialog]")) return;
+      // Disabling Install can leave Escape targeted at the document body
+      // while this window still owns the modal.
+      if (
+        event.type === "keydown" &&
+        event.target === document.body &&
+        document.querySelector("[data-update-dialog]")
+      )
+        return;
+      cancel();
+    };
+    for (const name of ["pointerdown", "focusin", "keydown", "wheel"]) {
+      document.addEventListener(name, onInput, { capture: true, signal: events.signal });
+    }
+    return () => {
+      if (pending.current?.events === events) cancel();
+    };
+  }
+
+  return { button, remember };
 }
 
 export function DisplayFirmwareSettings({ status, summary = null, onRequest = null }) {
@@ -235,6 +251,7 @@ export function DisplayFirmwareSettings({ status, summary = null, onRequest = nu
   const opener = useFirmwareOpener(active);
   const [failure, setFailure] = useState(null);
   const request = async (action) => {
+    const cancelReturn = action === "details" ? opener.remember() : null;
     setFailure(null);
     try {
       const accepted = await onRequest({
@@ -245,6 +262,7 @@ export function DisplayFirmwareSettings({ status, summary = null, onRequest = nu
       });
       if (accepted === false) throw new Error("The display connection changed. Try again.");
     } catch (error) {
+      cancelReturn?.();
       setFailure({ connectionId, message: failureDetail(error) });
     }
   };
@@ -275,10 +293,7 @@ export function DisplayFirmwareSettings({ status, summary = null, onRequest = nu
           className="px-1"
           disabled={!onRequest || active.busy || active.checking}
           ref={opener.button}
-          onClick={() => {
-            opener.remember();
-            void request("details");
-          }}
+          onClick={() => request("details")}
         >
           View Update
         </Button>
