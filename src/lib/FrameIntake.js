@@ -967,7 +967,7 @@ export class FrameIntake {
       for (const key in spectrumByKey) {
         const entry = spectrumByKey[key];
         const bands = getBandsFromCenters(entry.bandCentersHz ?? []);
-        if (bands.length === 0 || !entry.smoothDb?.length) continue;
+        if (!bands.length || (!entry.packedCentiDb && !entry.smoothDb?.length)) continue;
         const capacity = visualMaxSamples;
         let slab = this._visualSpectrumHistByKey.get(key);
         if (!slab || slab.capacity !== capacity || !slab.matchesBands(bands)) {
@@ -980,6 +980,7 @@ export class FrameIntake {
         }
         slab.push({
           bands,
+          packedCentiDb: entry.packedCentiDb,
           dbList: entry.smoothDb,
           dbListB: entry.smoothDbB,
           timestampMs,

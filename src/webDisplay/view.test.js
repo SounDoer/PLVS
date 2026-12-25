@@ -4,6 +4,7 @@ import { createElement } from "react";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
 import { createPeakEnvelope } from "../lib/levelMeterPeak.js";
+import { SpectrumHistorySlab } from "../lib/SpectrumHistorySlab.js";
 import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
 import { historyStartSequence } from "../lib/historyRow.js";
 import { BUILTIN_THEMES_V2 } from "../theme/builtinThemesV2.js";
@@ -758,4 +759,26 @@ it("sends frequency axes once per viewer and replaces them even if only the axis
   } finally {
     publisher.close();
   }
+});
+
+it("sends the same spectral history bytes for packed and expanded rows, including missing B bins", () => {
+  const f = fixture(["spectrogram"], 4);
+  const bands = Array.from({ length: 64 }, (_, i) => ({ fCenter: i + 20 }));
+  const slab = new SpectrumHistorySlab(8, bands);
+  for (let i = 0; i < 4; i++) {
+    const dbList = Float32Array.from(bands, (_, k) => (k === 0 ? -Infinity : -(k + i) / 4));
+    const dbListB =
+      i === 0 ? null : Float32Array.from(bands, (_, k) => (i === 2 && k === 5 ? NaN : -k / 8));
+    slab.push({ bands, dbList, dbListB, timestampMs: 100 * i });
+  }
+  f.data.historyData.getSpectrogramSnapsForKey = () => slab;
+  const track = projectView(f.setup, f.data).history.tracks.find((t) => t.kind === "spectrum");
+  for (let i = 0; i < 4; i++) {
+    const { timestampMs, dbList, dbListB } = slab.rowAt(i);
+    expect(encodePacket(track.read(i))).toBe(encodePacket({ timestampMs, dbList, dbListB }));
+  }
+  const view = createViewReceiver()(publish(f).wire);
+  const received = view.historyData.getSpectrogramSnapsForKey(f.setup.panels[0].key);
+  expect(received.rowAt(0).dbList[0]).toBe(-Infinity);
+  expect(received.rowAt(2).dbListB[5]).toBeNaN();
 });

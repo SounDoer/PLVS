@@ -307,6 +307,10 @@ from changing values. Each viewer gets them on join and whenever their wire valu
 change. An empty maxima section clears previously available readings. Short channel
 vectors can use Float64 to preserve JSON number precision. A spectrum vector can use
 centi-dB codes only when every value round-trips to the same Float32 as before.
+Spectrum gap repair copies the validated packed rows into reader-owned chunks
+without expanding them to floats. Web can serialize those rows directly. A missing
+secondary bin is NaN, so its curve keeps the Float32 fallback. The same code
+on the primary curve represents silence.
 
 `webDisplay/publisher.js` coalesces pending React publications and sends current readings
 alongside bounded history pages. It encodes all viewer groups before awaiting the first

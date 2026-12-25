@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { decodeHistoryRows } from "./commands.js";
 import { decodeFrameWire } from "./frameWire.js";
-import { decodeCentiDb, validStereoMapHistoryRow } from "../lib/packedHistoryCodecs.js";
+import { validStereoMapHistoryRow } from "../lib/packedHistoryCodecs.js";
 
 export async function readHistoryGap(request) {
   return decodeHistoryGap(decodeFrameWire(await invoke("live_history_gap", request)), request);
@@ -39,8 +39,8 @@ export function decodeHistoryGap(page, { generation, after, before }) {
       throw new Error("Invalid recovered Spectrum row");
     tick.spectrumByKey[key] = {
       bandCentersHz: grid,
-      smoothDb: Float32Array.from(values.subarray(0, grid.length), decodeCentiDb),
-      smoothDbB: Float32Array.from(values.subarray(grid.length), decodeCentiDb),
+      // Keep both planes together until the intake copies them into its own chunk.
+      packedCentiDb: values,
     };
   }
   return { through, rows };

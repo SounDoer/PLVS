@@ -8,7 +8,7 @@ import {
 } from "../math/historyMath.js";
 import { inWindowRange, spectrogramWindows } from "../math/spectrogramTimeline.js";
 import { resolveAxisViewport } from "../workspace/axisViewports.js";
-import { fields } from "./wire.js";
+import { fields, spectrumHistoryRow } from "./wire.js";
 
 // Closed intervals of lifetime row numbers. A rolling history retains the
 // identity of the overlap even when its logical index zero changes.
@@ -121,7 +121,7 @@ export function visibleHistory(state, history, panels) {
         first: origin + startIdx,
         last: origin + endIdx,
         bands: slab.bands ?? rowAt(slab, startIdx)?.bands,
-        read: (seq) => fields(rowAt(slab, seq - origin), "timestampMs dbList dbListB"),
+        read: (seq) => spectrumHistoryRow(rowAt(slab, seq - origin)),
       });
     } else if (blocks?.length) {
       const { startMs, endMs } = waveformTime;

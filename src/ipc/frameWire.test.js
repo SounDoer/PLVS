@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { decodeHistoryGap } from "./historyGap.js";
+import { FrameIntake } from "../lib/FrameIntake.js";
 import { decodeFrameWire, FRAME_WIRE_VERSION } from "./frameWire.js";
 
 /**
@@ -227,4 +229,57 @@ describe("the Rust encoder's golden message", () => {
     expect(result.peakDb).toBeInstanceOf(Int16Array);
     expect(Array.from(result.peakDb)).toEqual([-1, 2]);
   });
+});
+
+it("retains both recovered curves and their maxima across a frozen cut and later Live frames", () => {
+  const values = Int16Array.of(-1234, -32768, -125, -200, -32768, -375);
+  const page = {
+    generation: 7,
+    through: 1,
+    bandCentersHz: [50, 100, 200],
+    frames: [
+      {
+        sequence: 1,
+        bytes: new Uint8Array(
+          encode(
+            {
+              wireVersion: FRAME_WIRE_VERSION,
+              timestampMs: 40,
+              visualHistTick: { timestampMs: 40 },
+            },
+            []
+          )
+        ),
+      },
+    ],
+    spectra: [{ sequence: 1, key: "fft", values }],
+  };
+  const request = { generation: 7, after: 0, before: 2 };
+  const intake = new FrameIntake({ live: true });
+  const tick = decodeHistoryGap(page, request).rows[0].frame.visualHistTick;
+  intake.pushVisualHistRow(tick, 20, 48000, 2, true);
+  const slab = intake.getVisualSpectrumHistByKey("fft");
+  const frozen = slab.freeze();
+  values.fill(0);
+  intake.pushVisualHistRow(
+    {
+      timestampMs: 80,
+      spectrumByKey: {
+        fft: {
+          bandCentersHz: page.bandCentersHz,
+          smoothDb: [-8, -4, -9],
+        },
+      },
+    },
+    20,
+    48000,
+    2
+  );
+  expect([...frozen.rowAt(0).dbList]).toEqual([Math.fround(-12.34), -Infinity, -1.25]);
+  expect([...frozen.rowAt(0).dbListB]).toEqual([-2, NaN, -3.75]);
+  expect(slab.rowAt(1).dbListB).toHaveLength(0);
+  expect([...slab.maxHoldAt(1).dbList]).toEqual([-8, -4, -1.25]);
+  expect([...slab.maxHoldAt(1).dbListB]).toEqual([-2, NaN, -3.75]);
+  page.spectra[0].values = values.subarray(0, 4);
+  expect(() => decodeHistoryGap(page, request)).toThrow("Invalid recovered Spectrum row");
 });

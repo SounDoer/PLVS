@@ -1,4 +1,4 @@
-import { decodeCentiDb, encodeCentiDb } from "../lib/packedHistoryCodecs.js";
+import { CENTI_DB_NO_VALUE, decodeCentiDb, encodeCentiDb } from "../lib/packedHistoryCodecs.js";
 
 function base64(array) {
   const bytes = new Uint8Array(array.buffer, array.byteOffset, array.byteLength);
@@ -30,6 +30,23 @@ const spectrumRows = new Set([
   "primary",
   "secondary",
 ]);
+
+// The slab already owns centi-dB rows. Borrow them only for this synchronous
+// serialization. A missing secondary bin means NaN, not the primary silence
+// sentinel. Preserve its original Float32 encoding and the short-row format.
+export function spectrumHistoryRow(row) {
+  if (!row) return undefined;
+  const a = row.packedDbList;
+  const b = row.packedDbListB;
+  return {
+    timestampMs: row.timestampMs,
+    dbList: a instanceof Int16Array && a.length >= 32 ? { $cdb: base64(a) } : row.dbList,
+    dbListB:
+      b instanceof Int16Array && b.length >= 32 && !b.includes(CENTI_DB_NO_VALUE)
+        ? { $cdb: base64(b) }
+        : row.dbListB,
+  };
+}
 
 // Archived spectrum rows often already use centi-dB. Never round a Live
 // curve to fit. A single different Float32 (including NaN or -0) opts out.

@@ -28,17 +28,7 @@ function sameBands(a, b) {
  * @param {number} offset
  * @param {number} bandCount
  */
-function copyPrimaryRow(target, offset, bandCount, values) {
-  for (let i = 0; i < bandCount; i += 1) {
-    target[offset + i] = encodeCentiDb(values?.[i]);
-  }
-}
-
-/**
- * @param {number} offset
- * @param {number} bandCount
- */
-function copySecondaryRow(target, offset, bandCount, values) {
+function copyRow(target, offset, bandCount, values) {
   for (let i = 0; i < bandCount; i += 1) {
     target[offset + i] = encodeCentiDb(values?.[i]);
   }
@@ -389,8 +379,16 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
     return sameBands(this._bands, bands ?? []);
   }
 
-  /** @param {{ bands: any, dbList: any, dbListB?: any, timestampMs: number }} row */
-  push({ bands, dbList, dbListB, timestampMs }) {
+  /** @param {{ bands: any, dbList?: any, dbListB?: any, packedCentiDb?: Int16Array, timestampMs: number }} row */
+  push({ bands, dbList, dbListB, packedCentiDb, timestampMs }) {
+    const width = this._bandCount;
+    if (
+      packedCentiDb != null &&
+      (!(packedCentiDb instanceof Int16Array) ||
+        (packedCentiDb.length !== width && packedCentiDb.length !== 2 * width))
+    ) {
+      throw new RangeError("Invalid packed spectrum width");
+    }
     if (!this.matchesBands(bands)) {
       throw new RangeError("SpectrumHistorySlab cannot store rows with a different band grid");
     }
@@ -407,16 +405,18 @@ export class SpectrumHistorySlab extends ChunkedHistorySlab {
             : Infinity;
         chunk.maxInternalTimestampDeltaMs = Math.max(chunk.maxInternalTimestampDeltaMs, deltaMs);
       }
-      copyPrimaryRow(chunk.dbA, offset, this._bandCount, dbList);
+      if (packedCentiDb) chunk.dbA.set(packedCentiDb.subarray(0, width), offset);
+      else copyRow(chunk.dbA, offset, width, dbList);
       mergePackedRow(chunk.maxA, chunk.dbA, offset);
 
-      if (dbListB?.length) {
+      if (packedCentiDb ? packedCentiDb.length > width : dbListB?.length) {
         if (!chunk.dbB) {
           chunk.dbB = new Int16Array(chunk.rowCapacity * this._bandCount);
           chunk.maxB = new Int16Array(this._bandCount).fill(CENTI_DB_NO_VALUE);
           chunk.hasB = new Uint8Array(chunk.rowCapacity);
         }
-        copySecondaryRow(chunk.dbB, offset, this._bandCount, dbListB);
+        if (packedCentiDb) chunk.dbB.set(packedCentiDb.subarray(width), offset);
+        else copyRow(chunk.dbB, offset, width, dbListB);
         mergePackedRow(chunk.maxB, chunk.dbB, offset);
         chunk.hasB[row] = 1;
         this._hasSecondary = true;
