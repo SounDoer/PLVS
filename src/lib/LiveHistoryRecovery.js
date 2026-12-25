@@ -22,8 +22,18 @@ export class LiveHistoryRecovery {
       const local = this.localTicks.get(sequence);
       if (local) item.localTick = local;
       this.localTicks.delete(sequence);
+      const snapshotTail = this.onAppend != null && sequence > this.attachedThrough;
+      if (snapshotTail && item.frame.loudnessHistTick && this.snapshotTick) {
+        // A later Live tick may already have claimed the selection's marker.
+        // Transfer only that exact change if repair supplies the earlier tick.
+        if (item.recovered && !local) {
+          item.localTick = this.snapshotTick;
+          if (this.snapshotTick.queued) this.snapshotTick.queued.marker = null;
+        }
+        this.snapshotTick = null;
+      }
       if (item.frame.historyProjected) this.lastProjected = sequence;
-      append(item, this.onAppend != null && sequence > this.attachedThrough, sequence);
+      append(item, snapshotTail, sequence);
       if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
       this.onAppend?.(sequence);
     };
@@ -51,7 +61,7 @@ export class LiveHistoryRecovery {
 
   // The Snapshot reply can overtake the same observation on the Live channel.
   // Freeze inside append, even in the middle of a batch of repaired rows.
-  atSequence(target, signal, freeze, readPage) {
+  atSequence(target, signal, freeze, readPage, snapshotTick) {
     this.onAppend?.(null);
     if (signal.aborted) return Promise.resolve(null);
     return new Promise((resolve, reject) => {
@@ -65,6 +75,7 @@ export class LiveHistoryRecovery {
         clearTimeout(timer);
         signal.removeEventListener("abort", cancel);
         this.onAppend = null;
+        this.snapshotTick = null;
         if (error) return reject(error);
         try {
           resolve(sequence === target ? freeze() : null);
@@ -74,6 +85,7 @@ export class LiveHistoryRecovery {
       };
       signal.addEventListener("abort", cancel, { once: true });
       this.onAppend = finish;
+      this.snapshotTick = snapshotTick;
     });
   }
 
@@ -238,7 +250,9 @@ export class LiveHistoryRecovery {
       histMaxSamples > 0 &&
       !this.localTicks.has(sequence)
     ) {
-      this.localTicks.set(sequence, { metadata, marker: this.takeMarker?.() ?? null });
+      const tick = { metadata, marker: this.takeMarker?.() ?? null };
+      if (tick.marker && tick.marker === this.snapshotTick?.marker) this.snapshotTick.queued = tick;
+      this.localTicks.set(sequence, tick);
       while (this.localTicks.size > histMaxSamples)
         this.localTicks.delete(this.localTicks.keys().next().value);
     }

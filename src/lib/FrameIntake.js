@@ -572,6 +572,13 @@ export class FrameIntake {
       !recovered && metadata
         ? metadata
         : (localTick?.metadata ?? this._recordedLabels(frame, snapshotTail));
+    // The pending frequency selection predates the repair. Resolve the
+    // vectorscope pair independently from the recovered frame.
+    if (localTick?.frequencyLabel != null)
+      this._currentChannelMetadata = {
+        ...this._currentChannelMetadata,
+        frequencyLabel: localTick.frequencyLabel,
+      };
     // A pinned post-attachment tail can win the race with Live delivery.
     // Its first meter tick owns the pending change just like the Live tick.
     const scopedMarker = localTick || (recovered && !snapshotTail);
@@ -593,7 +600,7 @@ export class FrameIntake {
       this._visualTimestamp.offsetMs = oldVisual;
       this._histTimestamp.offsetMs = oldMeter;
       this._currentChannelMetadata = prior;
-      if (scopedMarker) this._pendingFrequencyMarker = marker;
+      if (scopedMarker && marker !== localTick?.marker) this._pendingFrequencyMarker = marker;
     }
   }
 
@@ -700,7 +707,11 @@ export class FrameIntake {
     if (position.firstSequence === 1 && this._playbackHistory?.length !== recovery.last)
       return null;
     if (position.firstSequence !== 1 && !this._rolling) return null;
-    return recovery.atSequence(position.sequence, signal, publish, readPage);
+    const marker = this._pendingFrequencyMarker;
+    const tick = marker
+      ? { marker, frequencyLabel: this._currentChannelMetadata.frequencyLabel }
+      : null;
+    return recovery.atSequence(position.sequence, signal, publish, readPage, tick);
   }
 
   // Desktop retains its intake across Stop. Scope active repairs to the

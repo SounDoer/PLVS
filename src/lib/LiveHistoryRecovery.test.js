@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 import { FrameIntake } from "./FrameIntake.js";
 import { loadSnapshot } from "./restoreSnapshot.js";
 
-function fixture() {
+function fixture(snapshotPairLabel = null) {
   let resolve, reject;
   const promise = new Promise((done, fail) => {
     resolve = done;
@@ -10,7 +10,7 @@ function fixture() {
   });
   const gate = { promise, resolve, reject };
   const readGap = vi.fn((_request) => gate.promise);
-  const intake = new FrameIntake({ live: true, readGap });
+  const intake = new FrameIntake({ live: true, readGap, snapshotPairLabel });
   const push = (historySequence, historyGeneration = 7, historySkipped = false) => {
     const timestampMs = historySequence * 40;
     intake.pushFrame(
@@ -278,6 +278,66 @@ it.each(["delivery", "cancel", "reset", "stop"])(
     } finally {
       vi.useRealTimers();
     }
+  }
+);
+
+it.each(["ordered", "gap", "cancel", "overlap", "later"])(
+  "keeps a pending channel change on the first Snapshot meter row during %s delivery",
+  async (mode) => {
+    const { intake, push, gate, readGap } = fixture(() => "R/L");
+    intake.setCurrentChannelMetadata({ frequencyLabel: "L/R" });
+    push(1);
+    intake.setCurrentChannelMetadata({ frequencyLabel: "C" });
+    intake.setPendingFrequencyMarker({ from: "L/R", to: "C" });
+    const abort = new AbortController();
+    const selection = {
+      stamp: { generation: 7, revision: 1 },
+      position: { token: 9, firstSequence: 1, sequence: 2, startMs: 1040, endMs: 1080 },
+    };
+    const loading = loadSnapshot(intake, selection, [], readGap, abort.signal);
+    const change = () => {
+      intake.setCurrentChannelMetadata({ frequencyLabel: "Ls" });
+      intake.setPendingFrequencyMarker({ from: "C", to: "Ls" });
+    };
+    if (mode === "ordered") push(2);
+    if (mode === "later") change();
+    push(3);
+    if (mode === "cancel") abort.abort();
+    if (mode !== "later") change();
+    push(4);
+    const through = mode === "overlap" ? 18 : 2;
+    const page = {
+      through,
+      rows: Array.from({ length: through - 1 }, (_, i) => {
+        const sequence = i + 2;
+        const timestampMs = 1000 + sequence * 40;
+        return {
+          sequence,
+          frame: { timestampMs, peakDb: [-32], loudnessHistTick: { timestampMs } },
+        };
+      }),
+    };
+    if (mode === "overlap") {
+      readGap.mockResolvedValueOnce(page);
+      intake.joinHistory(7, through, 48000, 600, 1500, { replacing: true });
+      for (let i = 5; i <= through; i++) push(i);
+    }
+    gate.resolve(page);
+    const view = await loading;
+    await vi.waitFor(() => expect(intake.getLoudnessHistory().length).toBe(Math.max(through, 4)));
+    const markers = (index) =>
+      index.query(0, through + 2).map(({ logicalIndex, marker }) => [logicalIndex, marker.to]);
+    if (mode === "cancel") expect(view).toBeNull();
+    else {
+      expect(markers(view.source.frequencyMarkerIndex)).toEqual([[1, "C"]]);
+      expect(view.source.channelMetadata.rowAt(1).frequencyLabel).toBe("C");
+      if (mode !== "ordered")
+        expect(view.source.channelMetadata.rowAt(1).vectorscopePairLabel).toBe("R/L");
+    }
+    expect(markers(intake.getSparseFrequencyChannelMarkers())).toEqual([
+      [mode === "cancel" ? 2 : 1, "C"],
+      [mode === "later" ? 2 : 3, "Ls"],
+    ]);
   }
 );
 
