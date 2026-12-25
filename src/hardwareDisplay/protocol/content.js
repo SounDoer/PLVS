@@ -629,11 +629,16 @@ export function buildDeviceMeasure({
   };
 }
 
+// Six regular or ten irregular USB chunks. Bound the synchronous read and
+// serialization before IPC, even when the device needs hours of history.
+const HISTORY_BATCH_ROWS = 4800;
+
 /**
  * Allow only one outstanding batch per generation. A rejected prefix must be
  * rebuilt before any suffix can reach the display. A reconnect gets a new cursor.
+ * @param {(generation: number, history: object) => boolean} [isCurrent]
  */
-export function createHistoryDelivery() {
+export function createHistoryDelivery(isCurrent = () => true) {
   let cursor = { generation: 0, next: 0, busy: false, pending: null };
   return {
     async send(generation, history, enqueue) {
@@ -646,19 +651,23 @@ export function createHistoryDelivery() {
       current.busy = true;
       try {
         while (cursor === current && current.pending) {
+          if (!isCurrent(generation, current.pending)) break;
           const batch = buildDeviceHistory({
             generation,
             history: current.pending,
             fromSequence: current.next,
           });
-          current.pending = null;
           if (!batch) break;
+          // Each native enqueue yields to the host. A new request can replace
+          // the remaining source while we wait, including on entry to Snapshot.
+          if (!batch.more) current.pending = null;
           await enqueue(batch.message);
           current.next = batch.nextSequence;
         }
       } catch {
         // Retry from the last acknowledgement on the next frame or heartbeat.
       } finally {
+        current.pending = null;
         current.busy = false;
       }
     },
@@ -666,19 +675,20 @@ export function createHistoryDelivery() {
 }
 
 /**
- * Loudness history rows not yet sent, as one `history` message, or null when there are none.
+ * One bounded batch of unsent loudness history, or null when there is none.
  * Rows are numbered by the history's lifetime sequence (`retainedStartSequence`), which keeps
  * counting as rows expire. Timestamps position the samples independently of ring storage.
  * @param {{ generation: number, history: { length: number, retainedStartSequence?: number,
  *   timestampAt?: (index: number) => number, valueAt: (index: number, key: string) => number } | null, fromSequence: number }} input
- * @returns {{ message: object, nextSequence: number } | null}
+ * @returns {{ message: object, nextSequence: number, more: boolean } | null}
  */
 export function buildDeviceHistory({ generation, history, fromSequence }) {
   if (!history || !(history.length > 0)) return null;
   const first = history.retainedStartSequence ?? 0;
-  const end = first + history.length;
+  const retainedEnd = first + history.length;
   const start = Math.max(fromSequence, first);
-  if (start >= end) return null;
+  if (start >= retainedEnd) return null;
+  const end = Math.min(retainedEnd, start + HISTORY_BATCH_ROWS);
   const momentary = [];
   const shortTerm = [];
   const times = [];
@@ -698,6 +708,7 @@ export function buildDeviceHistory({ generation, history, fromSequence }) {
       ...(times.length === momentary.length ? { times } : {}),
     },
     nextSequence: end,
+    more: end < retainedEnd,
   };
 }
 

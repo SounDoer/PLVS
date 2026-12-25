@@ -952,6 +952,12 @@ Send an explicit frame or a new row epoch even with no payload rows. Both native
 must retire the old epoch before it can overwrite the replacement. Stopping with valid
 measurements keeps the final observation.
 
+On USB reconnect, the host prepares at most 4,800 loudness rows per native
+enqueue (six regular or ten irregular USB chunks). Each accepted batch advances
+the lifetime sequence cursor. Recheck the connection, generation and selected
+history before reading the next batch. This bounds work on the desktop thread
+while preserving ordered retry and allowing a frozen view to replace Live.
+
 The Stats scroll viewport and the Vectorscope correlation rail use CSS layout and
 size containment. Their parents already allocate the available space, so changing
 digits or moving the marker need not trigger layout across neighboring panels.

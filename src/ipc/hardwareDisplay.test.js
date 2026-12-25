@@ -244,15 +244,84 @@ it("retains the connection identity through IPC and retries a failed history pre
   ]);
 });
 
+function retainedRows(length, first = 0) {
+  return {
+    length,
+    retainedStartSequence: first,
+    timestampAt: (i) => (first + i + 1) * 100,
+    valueAt: (i, key) => (key === "m" ? first + i : -21),
+  };
+}
+
+it("resumes a long reconnect at the last accepted row across rollover and retry", async () => {
+  const history = retainedRows(144000);
+  const delivery = createHistoryDelivery();
+  const accepted = [];
+  let rejected;
+  await delivery.send(1, history, async (message) => {
+    if (accepted.length) {
+      rejected = message.start;
+      throw Error("busy");
+    }
+    accepted.push(message);
+  });
+  expect(rejected).toBe(accepted[0].momentary.length);
+  const rolled = retainedRows(history.length, 7);
+  await delivery.send(1, rolled, async (message) => accepted.push(message));
+  let next = 0;
+  for (const message of accepted) {
+    const size = message.momentary.length;
+    expect(size).toBeLessThanOrEqual(4800);
+    expect(message.start).toBe(next);
+    expect(message.momentary[0]).toBe(next);
+    next += size;
+    expect(message.times.at(-1)).toBe(next * 100);
+    expect(message.momentary.at(-1)).toBe(next - 1);
+  }
+  expect(next).toBe(144007);
+});
+
+it("stops reading the old screen's history when the connection closes during backfill", async () => {
+  let active = true;
+  const delivery = createHistoryDelivery(() => active);
+  const history = retainedRows(12000);
+  const sent = [];
+  await delivery.send(1, history, async (message) => {
+    sent.push(message);
+    active = false;
+  });
+  expect(sent).toHaveLength(1);
+  expect(sent[0].times.length).toBeLessThan(history.length);
+});
+
+it("continues a stalled backfill from the latest frozen view without leaking a newer Live tail", async () => {
+  const live = retainedRows(12000);
+  const frozen = retainedRows(6000);
+  const delivery = createHistoryDelivery();
+  const rows = [];
+  const send = async (message) => {
+    rows.push(...message.momentary);
+    if (message.start === 0) await delivery.send(1, frozen, send);
+  };
+  await delivery.send(1, live, send);
+  expect(rows.length).toBe(frozen.length);
+  expect(rows.at(-1)).toBe(5999);
+  await delivery.send(1, live, send);
+  expect(rows.length).toBe(live.length);
+  expect(rows.at(-1)).toBe(11999);
+});
+
 it("isolates an unacknowledged history generation from its replacement", async () => {
   const delivery = createHistoryDelivery();
   const history = { length: 2, valueAt: (i) => i };
+  const oldMessages = [];
   let release;
   const old = delivery.send(
     1,
-    history,
-    () =>
+    retainedRows(12000),
+    (message) =>
       new Promise((resolve) => {
+        oldMessages.push(message);
         release = resolve;
       })
   );
@@ -260,6 +329,8 @@ it("isolates an unacknowledged history generation from its replacement", async (
   await delivery.send(2, history, sent);
   release();
   await old;
+  expect(oldMessages).toHaveLength(1);
+  expect(oldMessages[0].times.length).toBeLessThan(12000);
   history.length++;
   await delivery.send(2, history, sent);
   expect(sent.mock.calls.map(([m]) => [m.generation, m.start])).toEqual([

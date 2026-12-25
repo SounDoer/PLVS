@@ -1030,7 +1030,13 @@ export function HardwareDisplayBridge({ presets = undefined } = {}) {
         };
         // The new reader and sender both start with fresh delivery cursors.
         rowRecoveryRef.current = createRowConfigRecovery();
-        historySentRef.current = createHistoryDelivery();
+        historySentRef.current = createHistoryDelivery(
+          (generation, history) =>
+            live() &&
+            senderRef.current === sender &&
+            latest.current.generation === generation &&
+            latest.current.histSourceList === history
+        );
         spectrogramStreamsRef.current = createSpectrogramStreams();
         waveformStreamsRef.current = createWaveformStreams();
         restartStereoMapDelivery(stereoMapHoldsRef.current);
