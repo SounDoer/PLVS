@@ -123,6 +123,8 @@ struct WireFrame<'a> {
   #[serde(skip_serializing_if = "Option::is_none")]
   history_skipped: Option<bool>,
   #[serde(skip_serializing_if = "Option::is_none")]
+  history_projected: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
   history_floor_ms: Option<u64>,
   band_grid_id: u64,
   #[serde(skip_serializing_if = "<[f64]>::is_empty")]
@@ -216,7 +218,7 @@ fn wire_visual_entry<'a>(
 /// Encodes one frame. Fails only if the envelope itself cannot be serialized, which would mean a
 /// non-finite value reached a field `serde_json` refuses -- not something a caller can recover from.
 pub fn encode_audio_frame(frame: &AudioFramePayload) -> Result<Vec<u8>, serde_json::Error> {
-  encode_live_frame(frame, None, None, frame.seq, false, None)
+  encode_live_frame(frame, None, None, frame.seq, false, None, false)
 }
 
 pub(crate) fn encode_live_frame(
@@ -226,6 +228,7 @@ pub(crate) fn encode_live_frame(
   seq: u64,
   eager_ack: bool,
   reader_version: Option<u64>,
+  projected: bool,
 ) -> Result<Vec<u8>, serde_json::Error> {
   let mut wire = FrameWire::new();
 
@@ -299,6 +302,7 @@ pub(crate) fn encode_live_frame(
     timestamp_ms: frame.timestamp_ms,
     history_offset_ms: history.map(|h| h.offset),
     history_skipped: history.filter(|h| h.skipped).map(|_| true),
+    history_projected: projected.then_some(true),
     history_floor_ms: history.map(|h| h.floor).filter(|&t| t > 0),
     band_grid_id: frame.band_grid_id,
     band_grid_centers_hz: &frame.band_grid_centers_hz,

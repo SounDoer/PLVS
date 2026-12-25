@@ -92,6 +92,14 @@ try {
   // Drive the production desktop intake, including the native repair wire.
   const gap = read("gap");
   const rejected = read("rejected");
+  assert.equal(gap.historyProjected, false);
+  // The unrequested Spectrum key still exists in the archive at sequence 104.
+  const filtered = decodeHistoryGap(rejected, {
+    generation: early.generation,
+    after: 102,
+    before: 105,
+  });
+  assert.equal(filtered.rows.find((row) => row.sequence === 104).frame.historyProjected, true);
   assert.throws(() =>
     decodeHistoryGap(gap, { generation: early.generation + 1, after: 64, before: 81 })
   );

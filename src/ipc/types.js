@@ -75,6 +75,7 @@
  * @property {string} loudnessLayout
  * @property {boolean} loudnessLayoutKnown
  * @property {boolean} [historySkipped] Live delivery continues across unavailable archive rows.
+ * @property {boolean} [historyProjected] Reader demand may have omitted archived visual rows.
  * @property {number} [historyFloorMs] Earliest surviving measurement after a storage eviction.
  * @property {{ streamId: number | null, measurementId: number, resetVersion: number, afterMessages: number, requestId: number, droppedChunks: number, possibleInterruptions?: number }} [liveBoundary]
  * @property {number} [readerVersion] Accepted configuration for this delivery.

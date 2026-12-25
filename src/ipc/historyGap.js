@@ -19,6 +19,7 @@ export function decodeHistoryGap(page, { generation, after, before }) {
   for (const { sequence, frame } of rows) {
     const tick = frame.visualHistTick;
     if (!tick) continue;
+    if (page.historyProjected) frame.historyProjected = true;
     for (const row of Object.values(tick.stereoMapByKey ?? {})) {
       if (row.packedV1 !== undefined && !validStereoMapHistoryRow(row, grid?.length))
         throw new Error("Invalid recovered Stereo Map row");

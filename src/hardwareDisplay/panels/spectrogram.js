@@ -272,6 +272,7 @@ export function buildDeviceSpectrogramRows({
   const rebased =
     stream.sentUntil >= 0 &&
     (end <= stream.sentUntil ||
+      (stream.sentUntil < first && stream.sentTime !== undefined) ||
       (stream.sentUntil >= first &&
         history.timestampAt(stream.sentUntil - first) !== stream.sentTime));
   const changedGrid =

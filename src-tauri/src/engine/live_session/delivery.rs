@@ -170,6 +170,7 @@ impl Message {
         bytes,
         _queued,
       } => {
+        let projected = projection.is_some() && frame.visual_hist_tick.is_some();
         if let Some(r) = projection {
           demand::project(Arc::make_mut(&mut frame), &r);
         }
@@ -180,6 +181,7 @@ impl Message {
           seq,
           eager_ack,
           version,
+          projected,
         )
         .map_err(|e| e.to_string())?;
         if body.len() > bytes {
@@ -844,12 +846,19 @@ mod tests {
     let next = registry.lock().unwrap().plan.clone();
     assert!(!next.union.spatial_frequency);
     assert!(send(&mut reader, &next));
+    let first = incoming.try_recv().unwrap();
     assert!(matches!(
-      incoming.try_recv(),
-      Ok(Message::Frame {
-        seq: 1, projection: Some(first), ..
-      }) if first.spatial_frequency && !first.spectral_waveform
+      &first,
+      Message::Frame {
+        seq: 1, projection: Some(r), ..
+      } if r.spatial_frequency && !r.spectral_waveform
     ));
+    let InvokeResponseBody::Raw(bytes) = first.encode().unwrap().body else {
+      panic!()
+    };
+    let size = u32::from_le_bytes(bytes[..4].try_into().unwrap()) as usize;
+    let meta: serde_json::Value = serde_json::from_slice(&bytes[4..4 + size]).unwrap();
+    assert_eq!(meta["historyProjected"], true);
     assert!(matches!(
       incoming.try_recv(),
       Ok(Message::Frame {

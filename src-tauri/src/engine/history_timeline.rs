@@ -330,6 +330,7 @@ pub(super) struct Timeline {
   #[cfg(all(windows, feature = "dev-identity"))]
   layouts: Vec<Layout>,
   pub processed_sequence: u64,
+  pub contiguous_from: u64,
   latest: u64,
   visible_first: u64,
   packets: Vec<Packet>,
@@ -384,6 +385,12 @@ impl Timeline {
     lease: Option<Arc<Lease>>,
     packets: &[Packet],
   ) {
+    // Processed progress also advances over losses. Only committed rows can
+    // establish whether a reader may reuse its local Snapshot index.
+    let previous = self.rows.last().or_else(|| self.sealed.back()?.rows.last());
+    if previous.is_none_or(|row| row.sequence + 1 != sequence) {
+      self.contiguous_from = sequence;
+    }
     self.latest = time;
     self.processed_sequence = sequence;
     let base = self.tail.len();

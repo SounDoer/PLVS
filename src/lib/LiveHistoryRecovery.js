@@ -14,6 +14,7 @@ export class LiveHistoryRecovery {
     this.joining = false;
     this.read = read;
     this.lastMeterSequence = 0;
+    this.lastProjected = 0;
     this.attachedThrough = 0;
     this.append = (item, sequence = item.frame.historySequence) => {
       // Rows already stored at attachment predate this display's selection,
@@ -21,6 +22,7 @@ export class LiveHistoryRecovery {
       const local = this.localTicks.get(sequence);
       if (local) item.localTick = local;
       this.localTicks.delete(sequence);
+      if (item.frame.historyProjected) this.lastProjected = sequence;
       append(item, this.onAppend != null && sequence > this.attachedThrough, sequence);
       if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
       this.onAppend?.(sequence);
@@ -36,6 +38,7 @@ export class LiveHistoryRecovery {
     this.localTicks.clear();
     this.onAppend?.(null);
     this.lastMeterSequence = 0;
+    this.lastProjected = 0;
     this.attachedThrough = 0;
     this.joining = false;
     this.pending = null;

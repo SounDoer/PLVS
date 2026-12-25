@@ -662,6 +662,7 @@ export class FrameIntake {
     if (!recovery || recovery.generation !== stamp.generation || recovery.last > position.sequence)
       return null;
     const publish = () => {
+      if (position.hasGaps || recovery.lastProjected >= position.firstSequence) return null;
       if (position.firstSequence === 1)
         return this._playbackHistory?.length === position.sequence ? freeze() : null;
       if (this._historyFloor > position.startMs) return null;

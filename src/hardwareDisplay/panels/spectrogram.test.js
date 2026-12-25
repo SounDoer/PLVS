@@ -220,6 +220,17 @@ describe("buildDeviceSpectrogramRows", () => {
       { epoch: before.epoch, seqs: [100, 101, 102], backfill: false },
     ]);
   });
+
+  it("replaces a short rebuilt Snapshot when the Live cursor has already expired", () => {
+    const streams = createSpectrogramStreams();
+    const pinned = backfillOf(
+      build({ ...history(8), timestampAt: history(8, 40).timestampAt }, streams)
+    );
+    const resumed = backfillOf(build(history(6, 44), streams));
+    expect(resumed.epoch).toBeGreaterThan(pinned.epoch);
+    expect(resumed.seqs).toEqual([49, 48, 47, 46, 45, 44]);
+    expect(resumed.times.at(-1)).toBe(0);
+  });
 });
 
 describe("buildDeviceSpectrogramRows scrolled back", () => {

@@ -239,7 +239,15 @@ it.each([0, 1, 2, 3, 4])(
   }
 );
 
-it.each(["skipped", "ahead", "clock", "resize", "visual eviction"])(
+it.each([
+  "skipped",
+  "ahead",
+  "clock",
+  "resize",
+  "visual eviction",
+  "archive gap",
+  "filtered reader",
+])(
   "reads the pinned rows independently when the rolling boundary is uncertain (%s)",
   async (reason) => {
     const read = vi.fn(async () => ({
@@ -259,6 +267,7 @@ it.each(["skipped", "ahead", "clock", "resize", "visual eviction"])(
           historyGeneration: 3,
           historySequence: n,
           historySkipped: n === 3 && reason === "skipped",
+          historyProjected: n === 3 && reason === "filtered reader",
           timestampMs: n * 20,
           peakDb: [-n],
           visualHistTick: /** @type {import("../ipc/types.js").VisualHistEntry} */ ({
@@ -272,7 +281,12 @@ it.each(["skipped", "ahead", "clock", "resize", "visual eviction"])(
       );
     }
     const selected = state(2, 80);
-    Object.assign(selected.position, { firstSequence: 2, startMs: 40, endMs: 80 });
+    Object.assign(selected.position, {
+      firstSequence: 2,
+      startMs: 40,
+      endMs: 80,
+      hasGaps: reason === "archive gap",
+    });
     const result = await loadSnapshot(live, selected, [], read, new AbortController().signal);
     expect(result.intake.snapshotPlaybackHistory().rowAt(0).peakDb).toEqual([-7]);
     expect(read).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ after: 0, before: 5 }));

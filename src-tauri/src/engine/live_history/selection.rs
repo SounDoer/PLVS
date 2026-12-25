@@ -20,6 +20,7 @@ pub(crate) struct Position {
   start_ms: f64,
   end_ms: f64,
   first_sequence: u64,
+  has_gaps: bool,
   sequence: u64,
   sample_rate: u32,
 }
@@ -81,13 +82,15 @@ impl Views {
       } else {
         let cut = self.live.as_ref().ok_or("no history")?;
         let (start_ms, end_ms) = cut.timeline.selection_bounds().ok_or("no history")?;
+        let first_sequence = cut.timeline.visible_bounds().ok_or("no history")?.0;
         self.selection = Some(Selection {
           position: Position {
             token: NEXT_SESSION.fetch_add(1, Ordering::Relaxed),
             history_window_sec: window_ms as f64 / 1000.,
             start_ms,
             end_ms,
-            first_sequence: cut.timeline.visible_bounds().ok_or("no history")?.0,
+            first_sequence,
+            has_gaps: first_sequence < cut.timeline.contiguous_from,
             sequence: cut.sequence,
             sample_rate: cut.sample_rate,
             target_ms: target.clamp(start_ms, end_ms),
@@ -273,6 +276,25 @@ mod tests {
     assert_eq!(delayed.sequence, 5);
     drop(delayed);
     assert!(released.upgrade().is_none());
+  }
+
+  #[test]
+  fn only_gaps_inside_the_selected_interval_prevent_local_reuse() {
+    let mut views = super::super::new_views();
+    let mut cut = publication();
+    let live = Arc::make_mut(&mut cut);
+    live.timeline.processed_sequence = 6;
+    live.timeline.commit(280, 7, &[1], None, &[]);
+    live.sequence = 7;
+    views.live = Some(cut);
+    let enter = views
+      .select(views.snapshot().stamp, Some(280.), 600_000)
+      .unwrap();
+    assert!(enter.position.unwrap().has_gaps);
+    let exit = views.select(enter.stamp, None, 600_000).unwrap();
+    views.shorten(40);
+    let next = views.select(exit.stamp, Some(280.), 40).unwrap();
+    assert!(!next.position.unwrap().has_gaps);
   }
 
   #[test]

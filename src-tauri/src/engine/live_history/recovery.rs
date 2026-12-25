@@ -130,8 +130,18 @@ pub(super) fn page(
       }));
     }
   }
+  // Gap repairs request only the reader's current Spectrum keys. A later
+  // Snapshot may request a different set within the same retained interval.
+  let projected = cut.keys.iter().any(|(key, series)| {
+    if keys.contains(key) {
+      return false;
+    }
+    let i = series.sequences.partition_point(|&seq| seq < first);
+    series.sequences.get(i).is_some_and(|&seq| seq <= last)
+  });
   let header = json!({
     "wireVersion": FRAME_WIRE_VERSION, "generation":generation,
+    "historyProjected": projected,
     "through":through, "frames":frames, "spectra":spectra, "bandCentersHz":cut.grid
   });
   Ok(wire.encode(&header.to_string()))
