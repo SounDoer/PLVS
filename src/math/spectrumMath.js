@@ -1,3 +1,4 @@
+import { matchesGrid, saveGrid } from "../lib/displayRows.js";
 import { SPEC_VIEW_H as H, SPECTRUM_SETTINGS, normalizeSpectrumRange } from "../config/scales.js";
 
 // The calibrated PSD bank saturates at this value. A saturated sample
@@ -11,10 +12,10 @@ function spectrumGrid(
 ) {
   const key = `${centers.length}:${minHz}:${maxHz}`;
   const cached = grids.get(key);
-  if (cached?.centers.every((hz, i) => hz === centers[i])) return cached;
+  if (matchesGrid(cached, centers)) return cached;
   const x = Array.from(centers, (hz) => (W * Math.log(hz / minHz)) / Math.log(maxHz / minHz));
   // Keep the unrounded grid for clipping. Only the final SVG spelling is reusable.
-  const grid = { centers: Array.from(centers), x, labels: x.map((v) => v.toFixed(2)) };
+  const grid = { ...saveGrid(centers), x, labels: x.map((v) => v.toFixed(2)) };
   if (grids.size >= 8) grids.clear();
   grids.set(key, grid);
   return grid;
@@ -335,7 +336,7 @@ export const SPECTRUM_TILT_PIVOT_HZ = 1000;
 
 const LOG2_TILT_PIVOT = Math.log2(SPECTRUM_TILT_PIVOT_HZ);
 /**
- * @type {{ tilt: number; centers: number[]; offsets: Float64Array<ArrayBuffer>; }}
+ * @type {{ tilt: number; centers: number[]; revision: number | undefined; offsets: Float64Array<ArrayBuffer>; }}
  */
 let tiltOffsetsCache = null;
 
@@ -348,8 +349,7 @@ let tiltOffsetsCache = null;
  * of the analysis request key, a tilt change no longer rebuilds the engine's consumer or mints a
  * fresh history slab, and it reshapes stored history along with the live curve.
  *
- * The grid is fixed for a given sample rate, but arrives as a fresh array each frame, so the
- * cache compares every frequency. Two rates can share the same length and endpoints.
+ * A new grid revision needs a full comparison. Two rates can share the same length and endpoints.
  *
  * @param {number[]|Float32Array} centers band center frequencies in Hz
  * @param {number} tiltDbPerOctave
@@ -359,12 +359,7 @@ export function spectrumTiltOffsets(centers, tiltDbPerOctave) {
   const count = centers?.length ?? 0;
   if (!count || !Number.isFinite(tiltDbPerOctave) || tiltDbPerOctave === 0) return null;
   const cached = tiltOffsetsCache;
-  if (
-    cached &&
-    cached.tilt === tiltDbPerOctave &&
-    cached.centers.length === count &&
-    cached.centers.every((hz, i) => hz === centers[i])
-  ) {
+  if (cached && cached.tilt === tiltDbPerOctave && matchesGrid(cached, centers)) {
     return cached.offsets;
   }
   const offsets = new Float64Array(count);
@@ -373,7 +368,7 @@ export function spectrumTiltOffsets(centers, tiltDbPerOctave) {
   }
   tiltOffsetsCache = {
     tilt: tiltDbPerOctave,
-    centers: Array.from(centers),
+    ...saveGrid(centers),
     offsets,
   };
   return offsets;

@@ -1,3 +1,7 @@
+import { createSectionEncoder } from "./sectionEncoding.js";
+import { createSpectrumHold } from "../lib/liveSpectrumHolds.js";
+import { displayRowRevision } from "../lib/displayRows.js";
+import { applyBandGrid } from "../lib/tauriFrameApply.js";
 import { expect, it, vi } from "vitest";
 import { createPublisher } from "./publisher.js";
 import { createViewReceiver } from "./receiveView.js";
@@ -202,4 +206,49 @@ it("bounds retries when all viewers are blocked and cancels them when sharing en
     f.close();
     vi.useRealTimers();
   }
+});
+
+it("publishes in-place Hold changes and grid replacements without losing tab identity", () => {
+  const encode = createSectionEncoder();
+  const hold = createSpectrumHold();
+  const centers = Array.from({ length: 64 }, (_, i) => i + 20);
+  const grid = { id: 0, centers: null };
+  const input = {
+    bandGridId: 1,
+    bandGridCentersHz: centers,
+    spectrumResultsByKey: {
+      a: { smoothDb: new Float32Array(64).fill(-10), peakDb: [], smoothDbB: [], peakDbB: [] },
+    },
+  };
+  const send = () => {
+    const current = applyBandGrid(input, grid).spectrumResultsByKey.a;
+    hold.ingest(current);
+    return decodePacket(encode("spectrumResultsByKey", { a: { smoothDb: current.smoothDb } }));
+  };
+  expect(send().a.smoothDb[0]).toBe(-10);
+  const curves = (id = "a") =>
+    decodePacket(encode("holds", { [id]: { primary: hold.primary, secondary: hold.secondary } }));
+  const held = hold.primary;
+  const rev = displayRowRevision(held);
+  expect(rev).toBeDefined();
+  expect(curves().a.primary[0]).toBe(-10);
+  input.spectrumResultsByKey.a.smoothDb[0] = -15;
+  expect(send().a.smoothDb[0]).toBe(-15);
+  expect(displayRowRevision(held)).toBe(rev);
+  expect(curves().a.primary[0]).toBe(-10);
+  expect(curves("b").b.primary[0]).toBe(-10);
+  expect(curves().a.primary[0]).toBe(-10);
+  const axis = () => decodePacket(encode("bandCentersByKey", { a: centers })).a;
+  expect(axis()[5]).toBe(25);
+  centers[5] = 25.5;
+  input.spectrumResultsByKey.a.smoothDb[0] = -4;
+  send();
+  expect(axis()[5]).toBe(25.5);
+  expect(hold.primary).toBe(held);
+  expect(displayRowRevision(held)).not.toBe(rev);
+  expect(curves().a.primary[0]).toBe(-4);
+  hold.clear();
+  expect(curves().a.primary).toBeNull();
+  send();
+  expect(curves().a.primary[0]).toBe(-4);
 });

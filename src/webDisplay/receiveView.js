@@ -1,3 +1,4 @@
+import { markDisplayRow } from "../lib/displayRows.js";
 import {
   decodePacket,
   spectrumSnapshotKey,
@@ -190,7 +191,14 @@ export function createViewReceiver() {
       tracks = new Map();
     }
     if (sections) {
-      for (const [key, value] of Object.entries(sections)) retained[key] = decodePacket(value);
+      for (const [key, value] of Object.entries(sections)) {
+        retained[key] = decodePacket(value);
+        if (key === "bandCentersByKey") {
+          for (const grid of Object.values(retained[key])) {
+            if (Array.isArray(grid)) markDisplayRow(grid);
+          }
+        }
+      }
       for (const [key, value] of Object.entries(retained)) {
         if (key === "channelMaxima") Object.assign(frame.audio, value);
         else if (key.endsWith("ResultsByKey")) frame.audio[key] = value;

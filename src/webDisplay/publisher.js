@@ -1,3 +1,4 @@
+import { createSectionEncoder } from "./sectionEncoding.js";
 import { historyPage } from "./visibleHistory.js";
 import { projectView } from "./projectView.js";
 import { encodePacket } from "./wire.js";
@@ -68,8 +69,10 @@ export function createPublisher(send, prepare, onError = console.error) {
         h.fileDisplayIntake,
       ];
       let order = eligible;
+      let encodeSection = prepared?.encodeSection;
       if (!prepared || identity.some((x, i) => x !== prepared.identity[i])) {
         generation++;
+        encodeSection = createSectionEncoder();
         // A waiting viewer also needs a fresh baseline, but must keep its
         // independent retry deadline while other viewers change sources.
         order = [{ ids: eligible.flatMap((group) => group.ids) }];
@@ -80,10 +83,9 @@ export function createPublisher(send, prepare, onError = console.error) {
             .map(({ ids, retryAt, delay }) => ({ ids, retryAt, delay })),
         ];
       }
-      prepared = { ...next, identity };
+      prepared = { ...next, identity, encodeSection };
       const view = projectView(next, input.data);
-      // Equal sections need no retransmission on ordered sockets. Compare
-      // their wire values, since live trackers mutate arrays in place.
+      // Compare against each viewer's accepted sections, even on a cache hit.
       const frame = { ...view.frame, audio: { ...view.frame.audio } };
       const channelMaxima = {};
       for (const name of ["truePeakMaxByChannel", "samplePeakMaxByChannel"]) {
@@ -103,7 +105,7 @@ export function createPublisher(send, prepare, onError = console.error) {
         "stereoMapResultsByKey",
       ]) {
         const owner = name in frame ? frame : frame.audio;
-        sections[name] = encodePacket(owner[name]);
+        sections[name] = encodeSection(name, owner[name]);
         delete owner[name];
       }
       // History lookups use indices relative to this publication's retained

@@ -1,5 +1,9 @@
+import { markDisplayRow } from "./displayRows.js";
 import { SPECTRUM_SETTINGS } from "../config/scales.js";
 import { dialogueDetectionErrorMessage } from "./dialogueDetectionError.js";
+
+const SPECTRUM_ROWS = ["smoothDb", "smoothDbB"];
+const MAP_ROWS = ["pl", "pr", "c"];
 
 export const CLEARED_AUDIO_STATE = {
   peakDb: [],
@@ -134,20 +138,27 @@ export function applyBandGrid(frame, cache) {
   if (Array.isArray(sent) && sent.length > 0) {
     cache.id = id;
     cache.centers = sent;
+    markDisplayRow(sent);
   }
   const centers = cache.centers && cache.id === id ? cache.centers : null;
 
-  const stamp = (byKey) => {
+  const stamp = (byKey, liveRows = null) => {
     if (!byKey || typeof byKey !== "object") return byKey;
     if (!centers) return {};
     for (const entry of Object.values(byKey)) {
-      if (entry && typeof entry === "object") entry.bandCentersHz = centers;
+      if (!entry || typeof entry !== "object") continue;
+      entry.bandCentersHz = centers;
+      if (liveRows) {
+        for (const key of liveRows) {
+          if (entry[key] instanceof Float32Array) markDisplayRow(entry[key]);
+        }
+      }
     }
     return byKey;
   };
 
-  frame.spectrumResultsByKey = stamp(frame.spectrumResultsByKey);
-  frame.stereoMapResultsByKey = stamp(frame.stereoMapResultsByKey);
+  frame.spectrumResultsByKey = stamp(frame.spectrumResultsByKey, SPECTRUM_ROWS);
+  frame.stereoMapResultsByKey = stamp(frame.stereoMapResultsByKey, MAP_ROWS);
   if (frame.visualHistTick) {
     stamp(frame.visualHistTick.spectrumByKey);
     stamp(frame.visualHistTick.stereoMapByKey);

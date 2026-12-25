@@ -312,6 +312,14 @@ without expanding them to floats. Web can serialize those rows directly. A missi
 secondary bin is NaN, so its curve keeps the Float32 fallback. The same code
 on the primary curve represents silence.
 
+Display row revisions in `lib/displayRows.js` are local to a JS runtime.
+The FrameWire consumer marks delivered grids and read-only Live analysis rows.
+Cumulative Spectrum Hold advances its revision on in-place changes. Desktop
+and USB reuse matching grid calculations. Web caches one encoding per eligible
+section in the current baseline and still compares against each viewer's
+accepted state. Unmarked rows, including mutable Decay, always take the full
+encoding path. Revisions never replace measurement IDs or delivery sequences.
+
 `webDisplay/publisher.js` coalesces pending React publications and sends current readings
 alongside bounded history pages. It encodes all viewer groups before awaiting the first
 IPC call because Live history can roll over and shift row indices during that wait.

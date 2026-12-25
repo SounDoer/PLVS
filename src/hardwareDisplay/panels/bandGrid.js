@@ -1,3 +1,5 @@
+import { matchesGrid, saveGrid } from "../../lib/displayRows.js";
+
 // Four byte planes plus metadata and peak labels fit one 4096-byte PanelData frame.
 // Only the wire grid is uniform. Keep measurements and Hold on their native FFT grid.
 const MAX_POINTS = 958;
@@ -18,7 +20,12 @@ export function deviceBandGrid(centers, { min, max }) {
   if (centers.length < 2) return { x: [0, 1], project: (values) => values };
   const key = [min, max, centers.length].join("|");
   const previous = plans.get(key);
-  if (previous && previous.centers.every((hz, i) => hz === centers[i])) return previous.grid;
+  if (matchesGrid(previous, centers)) return previous.grid;
+  function remember(grid) {
+    if (plans.size >= 16) plans.delete(plans.keys().next().value);
+    plans.set(key, { ...saveGrid(centers), grid });
+    return grid;
+  }
 
   const lo = Math.log10(min);
   const span = Math.log10(max) - lo;
@@ -32,7 +39,7 @@ export function deviceBandGrid(centers, { min, max }) {
       (x, i) => Math.abs(x - first - ((last - first) * i) / (positions.length - 1)) < 1e-8
     )
   ) {
-    return { x: [first, last], project: (values) => values };
+    return remember({ x: [first, last], project: (values) => values });
   }
   const start = Math.max(0, first),
     end = Math.min(1, last);
@@ -73,8 +80,5 @@ export function deviceBandGrid(centers, { min, max }) {
       return value;
     });
   }
-  const grid = { x: [start, end], project };
-  if (plans.size >= 16) plans.delete(plans.keys().next().value);
-  plans.set(key, { centers: Array.from(centers), grid });
-  return grid;
+  return remember({ x: [start, end], project });
 }

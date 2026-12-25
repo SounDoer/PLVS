@@ -1,3 +1,4 @@
+import { applyBandGrid } from "../../lib/tauriFrameApply.js";
 import { describe, expect, it } from "vitest";
 import { deviceBandGrid } from "./bandGrid.js";
 
@@ -49,4 +50,21 @@ describe("deviceBandGrid", () => {
 
     expect(project(values, (a, b) => a + b)[bin]).toBeNaN();
   });
+});
+
+it("reuses a delivered uniform grid until an interior frequency changes", () => {
+  const cache = { id: 0, centers: null };
+  const centers = denseCenters(96);
+  const range = { min: 20, max: 20000 };
+  const deliver = () => applyBandGrid({ bandGridId: 1, bandGridCentersHz: centers }, cache);
+  deliver();
+  const first = deviceBandGrid(centers, range);
+  const values = centers.map((_, i) => i);
+  expect(first.project(values)).toBe(values);
+  expect(deviceBandGrid(centers, range)).toBe(first);
+  centers[40] = (centers[39] + centers[41]) / 2;
+  deliver();
+  const second = deviceBandGrid(centers, range);
+  expect(second.project(values)).toHaveLength(958);
+  expect(second).not.toBe(first);
 });

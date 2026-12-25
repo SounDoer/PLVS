@@ -1,3 +1,5 @@
+import { markDisplayRow } from "../lib/displayRows.js";
+
 /**
  * Cumulative Max Hold for the Spectrum: the per-band maximum of the smoothed curve since the hold
  * was switched on or last cleared. Decay uses the same source in spectrumDecay.js.
@@ -25,10 +27,16 @@ export function accumulateSpectrumMaxHold(previous, dbList) {
     previous && previous.length === bandCount
       ? previous
       : new Float32Array(bandCount).fill(-Infinity);
+  let changed = held !== previous;
   for (let band = 0; band < bandCount; band += 1) {
     const value = dbList[band];
-    if (Number.isFinite(value) && value > held[band]) held[band] = value;
+    if (Number.isFinite(value) && value > held[band]) {
+      const before = held[band];
+      held[band] = value;
+      if (!Object.is(before, held[band])) changed = true;
+    }
   }
+  if (changed) markDisplayRow(held);
   return held;
 }
 
