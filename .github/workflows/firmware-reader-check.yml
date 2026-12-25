@@ -1,0 +1,78 @@
+name: Check PLVS Firmware Reader
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: plvs-firmware-publication
+  cancel-in-progress: false
+
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Require the owner and verify isolation outside the environment
+        if: >-
+          github.repository != 'SounDoer/PLVS' || github.ref != 'refs/heads/main' ||
+          !github.ref_protected || github.run_attempt != 1 ||
+          github.actor != github.repository_owner || github.triggering_actor != github.actor
+        run: exit 1
+      - name: Check that the unprotected job has no environment secrets
+        env:
+          EXPOSED: ${{ secrets.PLVS_FIRMWARE_READER_KEY != '' || secrets.PLVS_FIRMWARE_READER_CHECK != '' }}
+        run: test "$EXPOSED" = false
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Validate the dispatch, environment and current CI
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/firmware-release.mjs inspect-reader
+
+  check:
+    needs: inspect
+    environment: firmware-publication
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Recheck the request and the temporary archive selection
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLVS_FIRMWARE_READER_CHECK: ${{ secrets.PLVS_FIRMWARE_READER_CHECK }}
+        run: node scripts/firmware-release.mjs check-reader
+      - id: reader
+        name: Obtain read-only access to Hardware artifacts
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.PLVS_FIRMWARE_READER_ID }}
+          private-key: ${{ secrets.PLVS_FIRMWARE_READER_KEY }}
+          owner: SounDoer
+          repositories: PLVS-Hardware
+          permission-actions: read
+      - name: Verify the pinned private archive without extracting or uploading files
+        env:
+          GH_TOKEN: ${{ steps.reader.outputs.token }}
+          PLVS_FIRMWARE_READER_CHECK: ${{ secrets.PLVS_FIRMWARE_READER_CHECK }}
+        run: python3 -B scripts/firmware-download.py --check-reader

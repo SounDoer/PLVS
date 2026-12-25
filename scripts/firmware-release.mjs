@@ -18,6 +18,7 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import {
   authorize,
+  authorizeReaderCheck,
   catalogPath,
   check,
   checkActor,
@@ -244,6 +245,12 @@ async function approvedReceipt(repo, id) {
 async function main([operation, id, ...extra], env) {
   check(!extra.length, "Unexpected command arguments.");
   const head = git("rev-parse", "HEAD");
+  if (["inspect-reader", "check-reader"].includes(operation)) {
+    check(id === undefined, "Reader checks accept no arguments.");
+    authorizeReaderCheck(env, readJSON(env.GITHUB_EVENT_PATH), head, operation);
+    await validateEnvironment(github(env.GH_TOKEN), head);
+    return { readerCheck: operation };
+  }
   const key = readFileSync("firmware/firmware.pub");
   const executable = resolve(
     "src-tauri",

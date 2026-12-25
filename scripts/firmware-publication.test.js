@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import {
   authorize,
+  authorizeReaderCheck,
   publisher,
   github,
   handoff,
@@ -43,6 +44,69 @@ const event = {
 };
 
 describe("public firmware handoff", () => {
+  it("limits the reader check to a separate read-only workflow without release inputs", () => {
+    const workflow = parse(readFileSync(".github/workflows/firmware-reader-check.yml", "utf8"));
+    const release = parse(readFileSync(".github/workflows/firmware-release.yml", "utf8"));
+    expect(workflow.on).toEqual({ workflow_dispatch: null });
+    expect(workflow.permissions).toEqual({});
+    expect(workflow.concurrency).toEqual(release.concurrency);
+    expect(Object.keys(workflow.jobs)).toEqual(["inspect", "check"]);
+    const { inspect, check } = workflow.jobs;
+    expect(inspect.environment).toBeUndefined();
+    expect(inspect.steps[1].env.EXPOSED).toContain("secrets.PLVS_FIRMWARE_READER_KEY");
+    expect(check.needs).toBe("inspect");
+    expect(check.environment).toBe("firmware-publication");
+    for (const job of [inspect, check]) {
+      expect(job.permissions).toEqual({ contents: "read", actions: "read" });
+      expect(job.steps.find((s) => s.uses?.startsWith("actions/checkout@")).with).toEqual({
+        ref: "${{ github.sha }}",
+        "persist-credentials": false,
+      });
+    }
+    expect(inspect.steps.at(-1).run).toBe("node scripts/firmware-release.mjs inspect-reader");
+    expect(check.steps.at(-3).run).toBe("node scripts/firmware-release.mjs check-reader");
+    expect(check.steps.at(-2)).toEqual(release.jobs.publish.steps.find((s) => s.id === "reader"));
+    expect(check.steps.at(-1)).toMatchObject({
+      run: "python3 -B scripts/firmware-download.py --check-reader",
+      env: {
+        GH_TOKEN: "${{ steps.reader.outputs.token }}",
+        PLVS_FIRMWARE_READER_CHECK: "${{ secrets.PLVS_FIRMWARE_READER_CHECK }}",
+      },
+    });
+    expect(JSON.stringify(workflow)).not.toMatch(
+      /upload-artifact|git push|:write|\.mjs publish|stage-catalog|SIGNING_PRIVATE|PLVS_FIRMWARE_SCOPE/
+    );
+  });
+
+  it("rejects cross-use, stale checks and mismatched revisions before requesting a token", () => {
+    const run = {
+      ...env,
+      GITHUB_WORKFLOW_REF:
+        repository + "/.github/workflows/firmware-reader-check.yml@refs/heads/main",
+    };
+    const check = { ...event, inputs: {} };
+    const pin = (rev, offset) =>
+      [rev, 123, sha("fixture"), Math.floor(Date.now() / 1000) + offset].join(":");
+    const selected = { ...run, PLVS_FIRMWARE_READER_CHECK: pin(head, 1800) };
+    authorizeReaderCheck(run, check, head, "inspect-reader");
+    authorizeReaderCheck(selected, check, head, "check-reader");
+    expect(() => authorize(selected, event, head)).toThrow();
+    expect(() => authorizeReaderCheck(selected, event, head, "check-reader")).toThrow();
+    for (const change of [
+      env,
+      { GITHUB_RUN_ATTEMPT: "2" },
+      { GITHUB_TRIGGERING_ACTOR: "other" },
+      { GITHUB_REF_PROTECTED: "false" },
+      { PLVS_FIRMWARE_READER_CHECK: undefined },
+      { PLVS_FIRMWARE_READER_CHECK: pin(head, -1) },
+      { PLVS_FIRMWARE_READER_CHECK: pin(head, 7200) },
+      { PLVS_FIRMWARE_READER_CHECK: pin("b".repeat(40), 600) },
+    ])
+      expect(() =>
+        authorizeReaderCheck({ ...selected, ...change }, check, head, "check-reader")
+      ).toThrow();
+  });
+
   it("allows only fresh owner dispatch on protected main with separate read and publication tokens", () => {
     const workflow = parse(readFileSync(".github/workflows/firmware-release.yml", "utf8"));
     expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);

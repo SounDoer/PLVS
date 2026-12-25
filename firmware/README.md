@@ -76,6 +76,24 @@ The environment needs no second reviewer prompt.
   Hardware revision contains the approved release record. Pin this value
   independently before building. Never derive it from an incoming artifact.
 
+### Read-only access check
+
+Use `firmware-reader-check.yml` after setup or credential rotation. Choose an
+independently verified private rehearsal bundle and a current PLVS main commit
+with passing push CI. In the publication environment, temporarily set the
+secret `PLVS_FIRMWARE_READER_CHECK` to
+`<PLVS_SHA>:<RUN_ID>:<ARCHIVE_SHA256>:<EXPIRES>`. Use the private build run
+ID and the ZIP digest, lowercase full hashes and Unix expiry seconds up to
+one hour ahead. Keep the selection out of public inputs, commits and logs.
+
+Dispatch once as the owner on protected main with no inputs. Inspect the
+result, then remove the temporary secret even on failure. The first job
+checks that it has no reader secrets. The environment job checks the
+selection before requesting the same read-only installation token used for
+delivery. The check fetches the selected bundle into memory and verifies
+its digest. It cannot write a release or supply acceptance evidence.
+Keep the production scope variable separate and unchanged.
+
 ### Automatic publication after acceptance
 
 Hardware produces a private Actions artifact after checking the approved

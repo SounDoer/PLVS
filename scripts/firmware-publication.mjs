@@ -41,16 +41,15 @@ export function checkActor(actor, owner) {
   );
 }
 
-export function authorize(env, event, head) {
+function ownerDispatch(env, event, head, workflow) {
   checkActor(event.sender, event.repository?.owner);
-  const pin = event.inputs?.approval_sha256;
   check(
     env.GITHUB_REPOSITORY === repository &&
       event.repository?.full_name === repository &&
       event.repository.private === false &&
       env.GITHUB_EVENT_NAME === "workflow_dispatch" &&
       env.GITHUB_WORKFLOW_REF ===
-        repository + "/.github/workflows/firmware-release.yml@refs/heads/main" &&
+        repository + "/.github/workflows/" + workflow + "@refs/heads/main" &&
       env.GITHUB_REF === "refs/heads/main" &&
       env.GITHUB_REF_PROTECTED === "true" &&
       env.GITHUB_RUN_ATTEMPT === "1" &&
@@ -59,8 +58,35 @@ export function authorize(env, event, head) {
       env.GITHUB_REPOSITORY_OWNER_ID === env.GITHUB_ACTOR_ID &&
       env.GITHUB_TRIGGERING_ACTOR === env.GITHUB_ACTOR &&
       env.GITHUB_SHA === head &&
-      commit.test(head) &&
-      exactKeys(event.inputs, ["approval_sha256", "desktop_commit"]) &&
+      commit.test(head),
+    "Expected a fresh owner dispatch on protected main."
+  );
+}
+
+export function authorizeReaderCheck(env, event, head, operation) {
+  ownerDispatch(env, event, head, "firmware-reader-check.yml");
+  check(exactKeys(event.inputs ?? {}, []), "The reader check accepts no dispatch inputs.");
+  if (operation === "inspect-reader") return;
+  const pin = env.PLVS_FIRMWARE_READER_CHECK;
+  const match =
+    typeof pin === "string" &&
+    /^([a-f0-9]{40}):[1-9][0-9]{0,18}:[a-f0-9]{64}:([0-9]{10})$/.exec(pin);
+  const now = Math.floor(Date.now() / 1000);
+  check(
+    operation === "check-reader" &&
+      match &&
+      match[1] === head &&
+      Number(match[2]) > now &&
+      Number(match[2]) <= now + 3600,
+    "Missing, expired or mismatched reader check."
+  );
+}
+
+export function authorize(env, event, head) {
+  ownerDispatch(env, event, head, "firmware-release.yml");
+  const pin = event.inputs?.approval_sha256;
+  check(
+    exactKeys(event.inputs, ["approval_sha256", "desktop_commit"]) &&
       typeof event.inputs.desktop_commit === "string" &&
       commit.test(event.inputs.desktop_commit) &&
       typeof pin === "string" &&

@@ -131,6 +131,39 @@ class Retrieval(unittest.TestCase):
 
         return Connection()
 
+    def test_read_only_check_verifies_the_pinned_archive_in_memory(self):
+        self.name = self.artifact["name"] = "firmware-bundle-17"
+        env = {"GITHUB_SHA": DESKTOP, "GH_TOKEN": "fake-private-token"}
+        pin = f"{DESKTOP}:17:{sha(self.data)}:1900000600"
+
+        def check(selection, args=None):
+            self.calls.clear()
+            env["PLVS_FIRMWARE_READER_CHECK"] = selection
+            with patch.dict(os.environ, env, clear=True), patch.object(download.time, "time", return_value=1900000000), \
+                    patch.object(download, "HTTPSConnection", self.request):
+                download.main(["--check-reader"] if args is None else args)
+
+        check(pin)
+        self.assertEqual([row[0] for row in self.calls], ["GET", "GET", "GET"])
+        self.assertNotIn("Authorization", self.calls[-1][3])
+        self.assertFalse(self.destination.exists())
+        for bad in ("", pin.replace(DESKTOP, HEAD), pin[:-10] + "1899999999", pin[:-10] + "1900003601"):
+            with self.assertRaises(SystemExit):
+                check(bad)
+            self.assertEqual(self.calls, [])
+        with self.assertRaises(SystemExit):
+            check(pin, ["--other"])
+        self.assertEqual(self.calls, [])
+        for key, bad in (("workflow_run", {"id": 19}), ("digest", "sha256:" + "c" * 64)):
+            with patch.dict(self.artifact, {key: bad}), self.assertRaises(SystemExit):
+                check(pin)
+            self.assertEqual(len(self.calls), 1)
+        self.data = b"private modified bytes"
+        with self.assertRaisesRegex(SystemExit, "^Firmware retrieval failed. Check the approved private artifact.$"):
+            check(pin)
+        self.assertEqual(len(self.calls), 3)
+        self.assertFalse(self.destination.exists())
+
     def retrieve(self):
         with patch.dict(os.environ, self.env, clear=True), patch.object(download, "HTTPSConnection", self.request):
             download.main()

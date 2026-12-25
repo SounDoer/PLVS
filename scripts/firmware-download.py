@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import re
 import stat
+import sys
+import time
 from urllib.parse import urlsplit
 import zipfile
 
@@ -191,9 +193,24 @@ def checked_files(data, head, approval, scope, desktop):
         return files
 
 
-def main():
+def check_reader(token):
+    """Read a short-lived, independently pinned test archive into memory only."""
+    head, run_id, expected, expires = os.environ["PLVS_FIRMWARE_READER_CHECK"].split(":")
+    now = int(time.time())
+    require(token and re.fullmatch(r"[0-9a-f]{40}", head) and head == os.environ["GITHUB_SHA"]
+            and re.fullmatch(r"[1-9][0-9]{0,18}", run_id) and re.fullmatch(HEX, expected)
+            and re.fullmatch(r"[0-9]{10}", expires) and now < int(expires) <= now + 3600)
+    artifact = newest_artifact(token, "firmware-bundle-" + run_id)
+    require(str(artifact["workflow_run"]["id"]) == run_id and artifact["digest"] == "sha256:" + expected)
+    download(token, artifact)
+
+
+def main(args=()):
     try:
         token = os.environ["GH_TOKEN"]
+        if args == ["--check-reader"]:
+            return check_reader(token)
+        require(not args)
         scope = os.environ["PLVS_FIRMWARE_SCOPE_SHA256"]
         desktop = os.environ["PLVS_FIRMWARE_DESKTOP_COMMIT"]
         approval = os.environ["PLVS_FIRMWARE_APPROVAL_SHA256"]
@@ -212,4 +229,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    main(sys.argv[1:])
