@@ -93,6 +93,7 @@ export async function openLiveReader({
   let scheduled = false;
   let connection;
   let intake;
+  let releaseStereoRows;
   let measurementTimeMs = null;
   let snapshot;
   let cursor;
@@ -420,6 +421,7 @@ export async function openLiveReader({
       failed(error);
     }
     snapshot?.release();
+    releaseStereoRows?.();
     intake?.reset();
     return connection?.detach();
   }
@@ -441,6 +443,7 @@ export async function openLiveReader({
       readColumns: connection.readColumns,
       readWaveform: connection.readWaveform,
     });
+    releaseStereoRows = desktopInstruments?.shareLiveStereoRows?.(intake);
     snapshot = createSnapshotReader(intake, connection, changed, failed);
     await delivery.start(connection);
     signal?.throwIfAborted();

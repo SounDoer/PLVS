@@ -140,6 +140,29 @@ function packStereoRow(chunk, row, bandCentersHz, modes, scratch, entry) {
   }
 }
 
+function samePlane(a, b) {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+// Copy codes into this reader's own chunk. Even the two halves of a byte
+// can belong to different rows when the grid has an odd number of bands.
+function copyStereoRow(source, from, chunk, to) {
+  for (const mode of ARCHIVE_MODES) {
+    const input = source.modePlanes[mode];
+    const output = chunk.modePlanes[mode];
+    for (let i = 0; i < chunk.bandCount; i++)
+      writeStereoMapValueCode(output, to + i, readStereoMapValueCode(input, from + i));
+  }
+  for (let i = 0; i < chunk.bandCount; i++)
+    writeStereoMapOpacityCode(
+      chunk.opacity,
+      to + i,
+      readStereoMapOpacityCode(source.opacity, from + i)
+    );
+}
+
 function summarizeRow(chunk, row, modes, summaries) {
   const first = row * chunk.bandCount;
   for (const mode of modes) {
@@ -478,7 +501,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     this._chunks[this._chunks.length - 1] = cloneChunk(last);
   }
 
-  append(entry) {
+  append(entry, sharedRows = null, key = undefined) {
     const { timestampMs, sampleRateHz, bandCentersHz } = entry;
     if (!Number.isFinite(timestampMs) || !Number.isFinite(sampleRateHz) || sampleRateHz <= 0)
       return;
@@ -526,7 +549,34 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     }
     const row = chunk.rowCount;
     chunk.timestamps[row] = timestampMs;
-    packStereoRow(chunk, row, this._bandCentersHz, this._modes, this._scratch, entry);
+    const share = sharedRows && !entry.packedV1 && this._modes.size === MODES.size;
+    const previous = share && sharedRows.get(key);
+    const source = previous && previous.chunk.deref();
+    if (
+      source &&
+      previous.timestampMs === timestampMs &&
+      previous.sampleRateHz === sampleRateHz &&
+      samePlane(previous.grid, this._bandCentersHz) &&
+      samePlane(previous.pl, entry.pl) &&
+      samePlane(previous.pr, entry.pr) &&
+      samePlane(previous.c, entry.c)
+    ) {
+      copyStereoRow(source, previous.first, chunk, row * bandCount);
+    } else {
+      packStereoRow(chunk, row, this._bandCentersHz, this._modes, this._scratch, entry);
+      // Never pin an IPC buffer or keep a retired reader's chunk alive.
+      if (share)
+        sharedRows.set(key, {
+          timestampMs,
+          sampleRateHz,
+          grid: this._bandCentersHz,
+          pl: entry.pl.slice(),
+          pr: entry.pr.slice(),
+          c: entry.c.slice(),
+          chunk: new WeakRef(chunk),
+          first: row * bandCount,
+        });
+    }
     summarizeRow(chunk, row, this._modes, chunk.holdSummaries);
     chunk.rowCount += 1;
     chunk.sealed = chunk.rowCount === VISUAL_HISTORY_CHUNK_ROWS;

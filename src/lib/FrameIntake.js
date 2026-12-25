@@ -165,6 +165,7 @@ export class FrameIntake {
     snapshotPairLabel = null,
   } = {}) {
     this._live = live;
+    this._stereoGroup = null;
     this._snapshotPairLabel = snapshotPairLabel;
     this._activeGap = null;
     this._recovery =
@@ -723,6 +724,47 @@ export class FrameIntake {
     };
   }
 
+  // The desktop and its attached readers share only the latest Live observation.
+  // A standalone intake pays no cost for saving derived rows.
+  shareLiveStereoRows(reader) {
+    const group = (this._stereoGroup ??= { readers: 0, latest: null });
+    group.readers++;
+    reader._stereoGroup = group;
+    return () => {
+      if (reader._stereoGroup !== group) return;
+      reader._stereoGroup = null;
+      if (--group.readers === 0) this._stereoGroup = null;
+    };
+  }
+
+  _sharedStereoRows(frame) {
+    const group = this._stereoGroup;
+    const { streamId, measurementId } = frame.liveBoundary ?? {};
+    if (!group || !Number.isSafeInteger(streamId) || !Number.isSafeInteger(measurementId))
+      return null;
+    const { historyGeneration, historySequence, timestampMs } = frame;
+    const prior = group.latest;
+    if (
+      prior &&
+      prior.streamId === streamId &&
+      prior.measurementId === measurementId &&
+      prior.historyGeneration === historyGeneration &&
+      prior.historySequence === historySequence &&
+      prior.timestampMs === timestampMs
+    )
+      return prior.rows;
+    const rows = new Map();
+    group.latest = {
+      streamId,
+      measurementId,
+      historyGeneration,
+      historySequence,
+      timestampMs,
+      rows,
+    };
+    return rows;
+  }
+
   _ensureDisplayOnly() {
     if (!this._displayOnly) {
       this._displayOnly = new FrameIntake({ live: true });
@@ -838,7 +880,10 @@ export class FrameIntake {
           visualMaxSamples,
           defaultSampleRate,
           frame.peakDb?.length,
-          recovered
+          recovered,
+          !recovered && tick.stereoMapByKey && this._stereoGroup
+            ? this._sharedStereoRows(frame)
+            : null
         );
       }
       for (const batch of frame.waveformBlocks ?? []) {
@@ -922,7 +967,8 @@ export class FrameIntake {
     visualMaxSamples,
     defaultSampleRate,
     frameChannelCount = 0,
-    recovered = false
+    recovered = false,
+    sharedStereoRows = null
   ) {
     const timestampMs = this._normalizeTimestampMs(row.timestampMs, this._visualTimestamp);
     if (this._live && timestampMs < this._visualTimestamp.lastMs) return;
@@ -1027,7 +1073,7 @@ export class FrameIntake {
           slab = new StereoMapModeHistorySlab(visualMaxSamples, undefined, this._archiveVisual);
           this._visualStereoMapHistByKey.set(key, slab);
         }
-        slab.append({ ...entry, timestampMs, sampleRateHz });
+        slab.append({ ...entry, timestampMs, sampleRateHz }, sharedStereoRows, key);
       }
     }
     this._sweepVisualHistories(timestampMs);
@@ -1208,6 +1254,7 @@ export class FrameIntake {
   }
 
   reset() {
+    if (this._stereoGroup) this._stereoGroup.latest = null;
     this._displayOnly = null;
     this._historyFloor = 0;
     this._lastMeterMs = NaN;

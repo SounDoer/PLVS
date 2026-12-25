@@ -1,3 +1,4 @@
+import * as stereoMath from "../math/stereoMapMath.js";
 import { createDisplayHoldMemory } from "./displayHoldMemory.js";
 import { expect, it, vi } from "vitest";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
@@ -105,6 +106,58 @@ it("paces identical panel IDs independently, sharing keys and measuring once per
   b.channel.send(3, 3, { readerVersion: 1, integrated: 0 });
   expect(b.read().displayAudio.integrated).toBe(-16);
   expect(b.read().version).toBe(2);
+});
+
+it("derives matching Live Stereo Map rows once while each reader keeps its own Hold and history", async () => {
+  const s = session();
+  const desktop = await s.open();
+  const host = desktop.read().intake;
+  const follower = await s.open({ ...settings(), followDesktop: true }, undefined, host);
+  const local = follower.read().intake;
+  const derive = vi.spyOn(stereoMath, "visitSelectedStereoMapDerivedPoints");
+  const send = (reader, i, last = 0.5) =>
+    reader.channel.send(i, i, {
+      bandGridId: 3,
+      bandGridCentersHz: [100, 200, 400],
+      visualHistTick: {
+        timestampMs: i * 100,
+        stereoMapByKey: {
+          map: {
+            pl: Float32Array.of(1, 0, 1),
+            pr: Float32Array.of(0.25, 0, 1),
+            c: Float32Array.of(0.25, 0, last),
+          },
+        },
+      },
+    });
+  try {
+    send(desktop, 1);
+    send(follower, 1);
+    send(follower, 2);
+    send(desktop, 2);
+    const a = host.getVisualStereoMapHistByKey("map");
+    const b = local.getVisualStereoMapHistByKey("map");
+    expect(a).not.toBe(b);
+    expect(a.length).toBe(2);
+    expect(b.holdAt(1)).toEqual(a.holdAt(1));
+    expect(derive).toHaveBeenCalledTimes(2);
+    const correlation = (slab, i) =>
+      slab.rowAt(i).derivedForMode("correlation", { lowerBound: -1, upperBound: 1 }).values[2];
+    send(desktop, 3);
+    send(follower, 3, -0.5);
+    expect(derive).toHaveBeenCalledTimes(4);
+    expect(correlation(a, 2)).toBeCloseTo(0.5, 3);
+    expect(correlation(b, 2)).toBeCloseTo(-0.5, 3);
+    const frozen = b.freeze();
+    await follower.detach();
+    expect(a.length).toBe(3);
+    expect(correlation(frozen, 1)).toBeCloseTo(0.5, 3);
+    frozen.release();
+  } finally {
+    derive.mockRestore();
+    await follower.detach();
+    await desktop.detach();
+  }
 });
 
 it("shares only the host instruments while following, even for identical panel IDs and keys", async () => {
