@@ -129,6 +129,10 @@ export function createSpectrogramStreams() {
         identity,
         epoch: nextPanelRowEpoch(),
         sentUntil: -1,
+        /** @type {number | undefined} Detect a rebuilt Snapshot with local sequence numbers. */
+        sentTime: undefined,
+        /** @type {number[]} Newest first, still waiting for archived columns. */
+        pendingPast: [],
         palette: null,
         lookup: null,
         /** @type {number | undefined} The epoch's oldest backfill row timestamp: times count from it. */
@@ -263,9 +267,16 @@ export function buildDeviceSpectrogramRows({
   // A newest-first backfill can only extend the receiver's left edge. Reusing
   // the old epoch after a long Snapshot would strand a gap between the two ends.
   const missedWindow = stream.sentUntil >= 0 && end - stream.sentUntil > windowRows;
+  // After retention rolls over, Snapshot may rebuild a zero-based history.
+  // Only reuse the receiver's cursor if that sequence still names the same row.
+  const rebased =
+    stream.sentUntil >= 0 &&
+    (end <= stream.sentUntil ||
+      (stream.sentUntil >= first &&
+        history.timestampAt(stream.sentUntil - first) !== stream.sentTime));
   const changedGrid =
     stream.lookup && !bands.every((band, i) => band.fCenter === stream.lookup.bands[i]?.fCenter);
-  if (missedWindow || changedGrid) {
+  if (missedWindow || rebased || changedGrid) {
     streams.restart(panel);
     stream = streams.get(panel, identity);
   }
@@ -280,29 +291,40 @@ export function buildDeviceSpectrogramRows({
     );
   }
 
-  const encode = (seqs) => {
+  const encode = (requested) => {
+    const seqs = [];
+    const pending = [];
     const rows = [];
     // Each row's time: the desktop places columns by timestamp, and the engine emits these rows
     // about every 48 ms rather than exactly every 40 ms, so counting rows drifts out of step.
     const times = [];
-    for (const seq of seqs) {
-      rows.push(...encodeRow(history.rowAt(seq - first), stream.lookup, floor));
+    for (const seq of requested) {
+      if (seq < first || seq >= end) continue;
       const timestampMs = history.timestampAt(seq - first);
+      // rowAt queues disk reads. Request the whole batch, but stop delivery at
+      // the first pending row so the receiver can still extend that edge.
+      const row = history.rowAt(seq - first);
+      if (!row && !history.columns?.pending?.has(timestampMs)) continue;
+      if (!row || pending.length) {
+        pending.push(seq);
+        continue;
+      }
+      seqs.push(seq);
+      rows.push(...encodeRow(row, stream.lookup, floor));
       if (stream.base === undefined && Number.isFinite(timestampMs))
         stream.base = mediaStartMs ?? timestampMs;
       times.push(
         Number.isFinite(timestampMs) ? Math.max(0, Math.round(timestampMs - stream.base)) : 0
       );
     }
-    return { rows, times };
+    return { data: { seqs, rows, times }, pending };
   };
-  const message = (seqs, extra) => ({
+  const message = (data, extra) => ({
     type: "panelRows",
     generation,
     panel,
     epoch: stream.epoch,
-    seqs,
-    ...encode(seqs),
+    ...data,
     rowBytes: SPECTROGRAM_BINS,
     palette: null,
     backfill: false,
@@ -310,7 +332,7 @@ export function buildDeviceSpectrogramRows({
   });
 
   /** @type {number[]} */
-  const past = [];
+  const past = stream.pendingPast;
   if (stream.sentUntil < 0) {
     // Backfill: about one row per column, the newest of each run, anchored to sequence numbers.
     // Runs round up, so a backfill sends no more rows than the plot has columns. Rows up to two
@@ -341,21 +363,27 @@ export function buildDeviceSpectrogramRows({
   }
   const live = [];
   for (let seq = Math.max(first, stream.sentUntil + 1); seq < end; seq += 1) live.push(seq);
-  stream.sentUntil = end - 1;
+  const newest = encode(live);
+  stream.sentUntil = (newest.pending[0] ?? end) - 1;
+  stream.sentTime =
+    stream.sentUntil >= first ? history.timestampAt(stream.sentUntil - first) : undefined;
+  const older = encode(past);
+  stream.pendingPast = older.pending;
 
   // Even an empty window must announce its epoch to clear the previous image.
   const lut = buildSpectrogramLut(paletteStops);
   const paletteKey = Array.from(lut).join(",");
   const due =
-    live.length > 0 && nowMs - (stream.paletteAt ?? -Infinity) >= SPECTROGRAM_PALETTE_REPEAT_MS;
+    newest.data.seqs.length > 0 &&
+    nowMs - (stream.paletteAt ?? -Infinity) >= SPECTROGRAM_PALETTE_REPEAT_MS;
   const sendPalette = stream.palette !== paletteKey || due;
   stream.palette = paletteKey;
   if (sendPalette) stream.paletteAt = nowMs;
   const messages = [];
   // The palette rides with the new rows, ahead of the backfill, so the epoch starts coloured.
-  if (live.length > 0 || sendPalette) {
-    messages.push(message(live, { palette: sendPalette ? Array.from(lut) : null }));
+  if (newest.data.seqs.length > 0 || sendPalette) {
+    messages.push(message(newest.data, { palette: sendPalette ? Array.from(lut) : null }));
   }
-  if (past.length > 0) messages.push(message(past, { backfill: true }));
+  if (older.data.seqs.length > 0) messages.push(message(older.data, { backfill: true }));
   return messages;
 }

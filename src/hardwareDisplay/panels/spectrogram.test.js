@@ -157,6 +157,62 @@ describe("buildDeviceSpectrogramRows", () => {
     ]);
   });
 
+  it("returns from Snapshot across archived rows and delivers the missing history in order", async () => {
+    const streams = createSpectrogramStreams();
+    const wide = controls({ historyWindowSec: 120 });
+    const values = (i) => -60 + (i % 40);
+    const append = (slab, i) =>
+      slab.push({ bands, dbList: bands.map(() => values(i)), timestampMs: 5000 + i * 48 });
+    const live = new SpectrumHistorySlab(3000, bands, async (_, times) =>
+      times.map((time) => new Int16Array(bands.length).fill(100 * values((time - 5000) / 48)))
+    );
+    const reference = new SpectrumHistorySlab(3000, bands);
+    for (let i = 0; i < 2050; i++) {
+      append(live, i);
+      append(reference, i);
+    }
+    const loaded = new Promise((resolve) => live.columns.subscribe(resolve));
+    build(history(100), streams, wide);
+    const expected = liveOf(build(reference, streams, wide));
+    const returning = createSpectrogramStreams();
+    build(history(100), returning, wide);
+    const initial = build(live, returning, wide);
+    const backfill = createSpectrogramStreams();
+    const first = backfillOf(build(live, backfill, wide));
+    expect(first.seqs[0]).toBe(2049);
+    expect(first.seqs.at(-1)).toBeGreaterThanOrEqual(1024);
+    await loaded;
+    const resumed = build(live, returning, wide);
+    const delivered = [...initial, ...resumed];
+    for (const key of ["seqs", "times", "rows"]) {
+      expect(delivered.flatMap((m) => m[key])).toEqual(expected[key]);
+    }
+    expect(build(live, returning, wide)).toEqual([]);
+    const complete = backfillOf(build(reference, createSpectrogramStreams(), wide));
+    append(live, 2050);
+    const next = build(live, backfill, wide);
+    expect(liveOf(next).seqs).toEqual([2050]);
+    const older = backfillOf(next);
+    expect(older.epoch).toBe(first.epoch);
+    for (const key of ["seqs", "times", "rows"]) {
+      expect([...first[key], ...older[key]]).toEqual(complete[key]);
+    }
+    expect(build(live, backfill, wide)).toEqual([]);
+  });
+
+  it("rebases the hardware image when a rebuilt Snapshot numbers retained rows from zero", () => {
+    const streams = createSpectrogramStreams();
+    const live = backfillOf(build(history(100, 20), streams));
+    const frozen = { ...history(100), timestampAt: history(100, 20).timestampAt };
+    const pinned = backfillOf(build(frozen, streams));
+    expect(pinned.epoch).toBeGreaterThan(live.epoch);
+    expect(pinned.times).toEqual(live.times);
+    const resumed = backfillOf(build(history(100, 22), streams));
+    expect(resumed.epoch).toBeGreaterThan(pinned.epoch);
+    expect(resumed.seqs[0]).toBe(121);
+    expect(resumed.times.at(-1)).toBe(0);
+  });
+
   it("continues a short Snapshot in order without clearing the retained image", () => {
     const streams = createSpectrogramStreams();
     const before = backfillOf(build(history(100), streams));
