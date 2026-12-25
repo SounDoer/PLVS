@@ -15,7 +15,7 @@ describe("custom panel iconography", () => {
 
   it("renders every panel icon on Lucide's 24x24 round stroke-2 single-tone contract", () => {
     for (const [id, Icon] of Object.entries(PANEL_ICONS)) {
-      const { container } = render(<Icon className="size-[1em]" />);
+      const { container } = render(<Icon data-caller-prop="panel-header" />);
       const svg = container.querySelector("svg");
 
       expect(svg, `${id} should render an <svg>`).not.toBeNull();
@@ -27,7 +27,7 @@ describe("custom panel iconography", () => {
       expect(svg?.getAttribute("stroke-linejoin")).toBe("round");
       expect(svg?.getAttribute("aria-hidden")).toBe("true");
       expect(svg?.getAttribute("data-panel-icon")).toBe(id);
-      expect(svg?.getAttribute("class")).toContain("size-[1em]");
+      expect(svg?.getAttribute("data-caller-prop")).toBe("panel-header");
       expect(svg?.getAttribute("width")).toBeNull();
       expect(svg?.getAttribute("height")).toBeNull();
 
