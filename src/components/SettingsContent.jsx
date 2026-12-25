@@ -181,6 +181,53 @@ function SettingsDivider() {
 const HARDWARE_DISPLAY_TIP =
   "Choose a USB display under Device. The display follows the Main Workbench by default. Choose another under Workbench.";
 
+// After a failed replacement the old action unmounts while native code
+// checks the saved package. The dialog can only refocus a connected opener.
+function useFirmwareOpener(active) {
+  const button = useRef(null);
+  const pending = useRef(null);
+  const { displayId, connectionId, id, failed, checking } = active ?? {};
+
+  useLayoutEffect(() => {
+    const opener = pending.current;
+    if (!opener) return;
+    const cancel = () => {
+      pending.current = null;
+    };
+    if (opener.displayId !== displayId || opener.connectionId !== connectionId) {
+      cancel();
+      return;
+    }
+    if (!opener.waiting && id === opener.id && !checking) {
+      opener.failed = failed;
+      return;
+    }
+    if (opener.failed && checking && !id) {
+      opener.waiting = true;
+      document.addEventListener("pointerdown", cancel, true);
+      document.addEventListener("focusin", cancel, true);
+      document.addEventListener("keydown", cancel, true);
+      return () => {
+        document.removeEventListener("pointerdown", cancel, true);
+        document.removeEventListener("focusin", cancel, true);
+        document.removeEventListener("keydown", cancel, true);
+      };
+    }
+    cancel();
+    if (opener.waiting && id && document.activeElement === document.body) {
+      button.current?.focus({ preventScroll: true });
+    }
+  }, [displayId, connectionId, id, failed, checking]);
+
+  return {
+    button,
+    remember() {
+      pending.current =
+        document.activeElement === button.current ? { displayId, connectionId, id, failed } : null;
+    },
+  };
+}
+
 export function DisplayFirmwareSettings({ status, summary = null, onRequest = null }) {
   const { display } = status;
   const connectionId = status.firmwareUpdate?.connectionId;
@@ -188,6 +235,7 @@ export function DisplayFirmwareSettings({ status, summary = null, onRequest = nu
     connectionId && summary?.connectionId === connectionId && summary.displayId === display?.id
       ? summary
       : null;
+  const opener = useFirmwareOpener(active);
   const [failure, setFailure] = useState(null);
   const request = async (action) => {
     setFailure(null);
@@ -229,7 +277,11 @@ export function DisplayFirmwareSettings({ status, summary = null, onRequest = nu
           variant="ghost"
           className="px-1"
           disabled={!onRequest || active.busy || active.checking}
-          onClick={() => request("details")}
+          ref={opener.button}
+          onClick={() => {
+            opener.remember();
+            void request("details");
+          }}
         >
           View Update
         </Button>

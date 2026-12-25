@@ -26,8 +26,8 @@ const display = {
   display: { id: "screen-id", model: "guition-jc1060p470c-i-w-y-lcd2", firmware: "0.6.0" },
 };
 
-function Harness({ target = display, preferences = null, showSettings = true }) {
-  const controls = useFirmwareUpdates(target, preferences, true, true);
+function Harness({ target = display, preferences = null, showSettings = true, eligible = true }) {
+  const controls = useFirmwareUpdates(target, preferences, true, eligible);
   const details = controls.state.details ? firmwareDetails(controls.state) : null;
   return (
     <>
@@ -178,6 +178,71 @@ it("reports an unpublished update in the firmware version row", async () => {
   expect(screen.queryByRole("button", { name: "Install from File…" })).toBeNull();
   expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
 });
+
+it.each(["restore", "other control", "outside click", "different connection"])(
+  "handles keyboard focus after a failed replacement while the saved offer is checked (%s)",
+  async (scenario) => {
+    const saved = {
+      status: "available",
+      id: "saved",
+      model: display.display.model,
+      version: "0.7.0",
+      notes: "",
+      ready: true,
+    };
+    let restore;
+    vi.mocked(cachedDisplayFirmware)
+      .mockResolvedValueOnce(saved)
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            restore = resolve;
+          })
+      )
+      .mockResolvedValue(saved);
+    vi.mocked(checkDisplayFirmware).mockResolvedValueOnce({
+      ...saved,
+      id: "replacement",
+      ready: false,
+      version: "0.8.0",
+    });
+    vi.mocked(installDisplayFirmware).mockRejectedValueOnce({
+      stage: "download",
+      message: "Offline",
+    });
+    const controls = (target) => (
+      <>
+        <button type="button">Elsewhere</button>
+        <Harness target={target} eligible={false} />
+      </>
+    );
+    const view = render(controls(display));
+    await screen.findByText("v0.7.0 Ready");
+    fireEvent.click(screen.getByRole("button", { name: "Check" }));
+    await screen.findByText("v0.8.0 Available");
+    const opener = screen.getByRole("button", { name: "View Update" });
+    opener.focus();
+    fireEvent.click(opener);
+    fireEvent.click(screen.getByRole("button", { name: "Install Firmware" }));
+    await screen.findByText(/Offline/);
+    fireEvent.keyDown(screen.getByRole("dialog"), { key: "Escape" });
+    await screen.findByText("Checking…");
+    expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
+    const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
+    if (scenario === "other control") elsewhere.focus();
+    if (scenario === "outside click") fireEvent.pointerDown(document.body);
+    if (scenario === "different connection") {
+      view.rerender(controls({ ...display, firmwareUpdate: { connectionId: 72 } }));
+    }
+    await act(async () => restore(saved));
+    await screen.findByText("v0.7.0 Ready");
+    const restored = screen.getByRole("button", { name: "View Update" });
+    if (scenario === "restore") expect(document.activeElement).toBe(restored);
+    else if (scenario === "other control") expect(document.activeElement).toBe(elsewhere);
+    else expect(document.activeElement).not.toBe(restored);
+    expect(installDisplayFirmware).toHaveBeenCalledTimes(1);
+  }
+);
 
 it("offers retry or Cancel then Check after a confirmed firmware download fails", async () => {
   vi.mocked(checkDisplayFirmware)

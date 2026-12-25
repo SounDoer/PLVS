@@ -252,7 +252,10 @@ attempting another write.
 - **Check or download failed in Settings.** Choose **Try Again** to repeat
   the check after a manual or background failure. If you see
   **Saved Update Ready**, choose **View Update** to
-  review the saved version before deciding whether to install it.
+  review the saved version before deciding whether to install it. If you
+  opened the dialog with the keyboard and the new download failed, focus
+  returns to **View Update** when the saved update is ready again, unless
+  you have moved on to another control or clicked elsewhere.
 - **Firmware Cache Error.** PLVS could not open or manage its saved files.
   Check available disk space and access to the PLVS data folder.
 - **Install fails or the display doesn’t return.** Keep power connected
