@@ -33,6 +33,19 @@ const NORMALIZED_STEPS = 4094;
 const NORMALIZED_STEREO_MAP_MODES = new Set(["position", "correlation"]);
 const DB_STEREO_MAP_MODES = new Set(["monoLossDb", "msRatioDb"]);
 
+// Live archive rows use 52 bits per band, padded to a four-byte boundary
+// for the next wire section. Raw Live and File ticks still use three planes.
+export function validStereoMapHistoryRow(entry, count) {
+  if (!entry || !count) return false;
+  if (entry.packedV1 !== undefined) {
+    return (
+      entry.packedV1 instanceof Uint8Array &&
+      entry.packedV1.length === Math.ceil((52 * count) / 32) * 4
+    );
+  }
+  return entry.pl?.length === count && entry.pr?.length === count && entry.c?.length === count;
+}
+
 export function encodeCentiDb(value) {
   if (!Number.isFinite(value)) return CENTI_DB_NO_VALUE;
   return Math.max(CENTI_DB_MIN, Math.min(CENTI_DB_MAX, Math.round(value * 100)));

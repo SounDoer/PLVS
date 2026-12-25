@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { decodeHistoryRows } from "./commands.js";
 import { decodeFrameWire } from "./frameWire.js";
-import { decodeCentiDb } from "../lib/packedHistoryCodecs.js";
+import { decodeCentiDb, validStereoMapHistoryRow } from "../lib/packedHistoryCodecs.js";
 
 export async function readHistoryGap(request) {
   return decodeHistoryGap(decodeFrameWire(await invoke("live_history_gap", request)), request);
@@ -19,7 +19,11 @@ export function decodeHistoryGap(page, { generation, after, before }) {
   for (const { sequence, frame } of rows) {
     const tick = frame.visualHistTick;
     if (!tick) continue;
-    for (const row of Object.values(tick.stereoMapByKey ?? {})) row.bandCentersHz = grid;
+    for (const row of Object.values(tick.stereoMapByKey ?? {})) {
+      if (row.packedV1 !== undefined && !validStereoMapHistoryRow(row, grid?.length))
+        throw new Error("Invalid recovered Stereo Map row");
+      row.bandCentersHz = grid;
+    }
     tick.spectrumByKey = Object.create(null);
     ticks.set(sequence, tick);
   }

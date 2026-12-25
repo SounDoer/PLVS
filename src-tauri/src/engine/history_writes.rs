@@ -52,7 +52,7 @@ fn counted_write(
   })
 }
 
-// Observation::encode appends consecutive F32 sections for Stereo Map and
+// Observation::encode appends aligned raw or packed Stereo Map rows and
 // Vectorscope, then spatial U8 data aligned to F32, then waveform pairs.
 // Keep only the lengths for the current unsealed segment.
 #[derive(Clone, Default, Debug, PartialEq)]
@@ -65,12 +65,12 @@ pub(super) struct Layout {
 }
 
 impl Layout {
-  pub(super) fn new(row: &Observation, bytes: usize) -> Self {
-    let mut sizes = Self::default();
+  pub(super) fn new(row: &Observation, bytes: usize, stereo: usize) -> Self {
+    let mut sizes = Self {
+      stereo,
+      ..Self::default()
+    };
     if let Some(v) = &row.visual {
-      for map in v.stereo_map_by_key.values() {
-        sizes.stereo += 4 * (map.pl.len() + map.pr.len() + map.c.len());
-      }
       for scope in v.vectorscope_by_key.values() {
         sizes.vectors += 4 * scope.pairs.len();
       }
@@ -167,7 +167,7 @@ mod tests {
       StereoMapVisualEntry {
         pl: vec![1.],
         pr: vec![2.],
-        c: vec![3.],
+        c: vec![f32::INFINITY],
       },
     );
     tick.vectorscope_by_key.insert(
@@ -185,10 +185,10 @@ mod tests {
       pairs: vec![9., 10.],
     }];
     let row = Observation::capture(&frame, 0);
-    let data = row.encode();
-    let layout = Layout::new(&row, data.len());
+    let (data, stereo) = row.encode();
+    let layout = Layout::new(&row, data.len(), stereo);
     let header = layout.other_header;
-    let mut tail = [1_f32, 2., 3., 4., 5.]
+    let mut tail = [1_f32, 2., f32::INFINITY, 4., 5.]
       .into_iter()
       .flat_map(f32::to_le_bytes)
       .collect::<Vec<_>>();

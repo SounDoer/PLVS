@@ -3,6 +3,7 @@ import { DecayFollowers } from "../math/peakDecay.js";
 import { VISUAL_HISTORY_CHUNK_ROWS } from "./historyChunkConfig.js";
 import {
   STEREO_MAP_VALUE_INVALID,
+  validStereoMapHistoryRow,
   createStereoMapValuePlane,
   decodeStereoMapValue,
   encodeStereoMapValue,
@@ -88,9 +89,38 @@ function createChunk(sequenceStart, bandCount, modes) {
   };
 }
 
-function packStereoRow(chunk, row, bandCentersHz, modes, scratch, { pl, pr, c }) {
+// Native history_stereo.rs writes two 12-bit pairs per band and a separate
+// opacity nibble. The destination can start halfway through a byte on odd grids.
+const ARCHIVE_MODES = [
+  STEREO_MAP_MODES.POSITION,
+  STEREO_MAP_MODES.CORRELATION,
+  STEREO_MAP_MODES.MONO_LOSS_DB,
+  STEREO_MAP_MODES.MS_RATIO_DB,
+];
+
+function restorePackedRow(chunk, first, bytes) {
+  const count = chunk.bandCount;
+  for (let m = 0; m < ARCHIVE_MODES.length; m++) {
+    const plane = chunk.modePlanes[ARCHIVE_MODES[m]];
+    if (!plane) continue;
+    const shift = (m & 1) * 4;
+    let offset = (m * 3) >> 1;
+    for (let i = 0; i < count; i++, offset += 6) {
+      const code = ((bytes[offset] | (bytes[offset + 1] << 8)) >> shift) & 0xfff;
+      writeStereoMapValueCode(plane, first + i, code);
+    }
+  }
+  for (let i = 0; i < count; i++) {
+    const code = (bytes[6 * count + (i >> 1)] >> ((i & 1) * 4)) & 15;
+    writeStereoMapOpacityCode(chunk.opacity, first + i, code);
+  }
+}
+
+function packStereoRow(chunk, row, bandCentersHz, modes, scratch, entry) {
   const bandCount = bandCentersHz.length;
   const first = row * bandCount;
+  if (entry.packedV1) return restorePackedRow(chunk, first, entry.packedV1);
+  const { pl, pr, c } = entry;
   visitSelectedStereoMapDerivedPoints(
     { bandCentersHz: bandCentersHz, pl, pr, c },
     modes,
@@ -398,8 +428,7 @@ class FrozenStereoMapModeHistory extends StereoMapModeHistoryView {
     return {
       chunk,
       write(row, entry) {
-        if (!entry || [entry.pl, entry.pr, entry.c].some((list) => list?.length !== grid.length))
-          return false;
+        if (!validStereoMapHistoryRow(entry, grid.length)) return false;
         packStereoRow(chunk, row, grid, modes, scratch, entry);
         return true;
       },
@@ -449,17 +478,12 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     this._chunks[this._chunks.length - 1] = cloneChunk(last);
   }
 
-  append({ timestampMs, sampleRateHz, bandCentersHz, pl, pr, c }) {
+  append(entry) {
+    const { timestampMs, sampleRateHz, bandCentersHz } = entry;
     if (!Number.isFinite(timestampMs) || !Number.isFinite(sampleRateHz) || sampleRateHz <= 0)
       return;
     const bandCount = bandCentersHz?.length ?? 0;
-    if (
-      !bandCount ||
-      pl?.length !== bandCount ||
-      pr?.length !== bandCount ||
-      c?.length !== bandCount
-    )
-      return;
+    if (!validStereoMapHistoryRow(entry, bandCount)) return;
     const incompatible =
       this.length > 0 &&
       (!Object.is(this._sampleRateHz, sampleRateHz) ||
@@ -502,7 +526,7 @@ export class StereoMapModeHistorySlab extends StereoMapModeHistoryView {
     }
     const row = chunk.rowCount;
     chunk.timestamps[row] = timestampMs;
-    packStereoRow(chunk, row, this._bandCentersHz, this._modes, this._scratch, { pl, pr, c });
+    packStereoRow(chunk, row, this._bandCentersHz, this._modes, this._scratch, entry);
     summarizeRow(chunk, row, this._modes, chunk.holdSummaries);
     chunk.rowCount += 1;
     chunk.sealed = chunk.rowCount === VISUAL_HISTORY_CHUNK_ROWS;

@@ -817,9 +817,9 @@ impl Sink<Observation> for Writer {
       self.file.set_growth_limit(allowance);
       self.next_space_check = now + std::time::Duration::from_secs(1);
     }
-    let encoded = observation.encode();
+    let (encoded, _stereo_bytes) = observation.encode();
     #[cfg(all(windows, feature = "dev-identity"))]
-    let layout = super::history_writes::Layout::new(observation, encoded.len());
+    let layout = super::history_writes::Layout::new(observation, encoded.len(), _stereo_bytes);
     let empty = Rows::new();
     let time = observation
       .visual

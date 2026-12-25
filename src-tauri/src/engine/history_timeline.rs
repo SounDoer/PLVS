@@ -135,19 +135,35 @@ impl Observation {
 
   // Spectrum has its own packed track in the same file. A second copy here
   // would also force each time-series request to read every frequency bin.
-  pub fn encode(&self) -> Vec<u8> {
+  pub fn encode(&self) -> (Vec<u8>, usize) {
     use serde_json::json;
+    let mut stereo_bytes = 0;
+    let mut packed = Vec::new();
     let mut wire = FrameWire::new();
     let visual = self.visual.as_ref().map(|v| {
       let mut stereo = serde_json::Map::new();
       let mut vectors = serde_json::Map::new();
       for (key, s) in &v.stereo_map_by_key {
+        if let Some(bytes) = super::history_stereo::pack(s) {
+          stereo_bytes += bytes.len();
+          packed.push((key, bytes));
+          continue;
+        }
+        stereo_bytes += 4 * (s.pl.len() + s.pr.len() + s.c.len());
         stereo.insert(
           key.clone(),
           json!({
             "pl": wire.push(WireSection::F32(&s.pl)),
             "pr": wire.push(WireSection::F32(&s.pr)),
             "c": wire.push(WireSection::F32(&s.c)),
+          }),
+        );
+      }
+      for (key, bytes) in &packed {
+        stereo.insert(
+          (*key).clone(),
+          json!({
+            "packedV1": wire.push(WireSection::U8(bytes)),
           }),
         );
       }
@@ -205,7 +221,7 @@ impl Observation {
       "visualHistTick": visual,
       "waveformBlocks": waveform,
     });
-    wire.encode(&meta.to_string())
+    (wire.encode(&meta.to_string()), stereo_bytes)
   }
 }
 
@@ -557,7 +573,7 @@ mod tests {
           pairs: vec![-0.25, 0.25, -0.75, 0.5],
         }],
       };
-      let data = row.encode();
+      let (data, _) = row.encode();
       let lease = live.prepare(&mut file, &data).unwrap();
       live.commit(time, time + 1, &data, lease, &row.waveform);
     }

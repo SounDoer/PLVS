@@ -141,7 +141,7 @@
  * @property {number} sideToMidDb
  * @property {Record<string, SpectrumVisualEntry<BandRow>>} spectrumByKey
  * @property {Record<string, VectorscopeVisualEntry>} vectorscopeByKey
- * @property {Record<string, StereoMapVisualEntry<BandRow>>} stereoMapByKey
+ * @property {Record<string, StereoMapVisualEntry<BandRow> | { packedV1: Uint8Array, bandCentersHz?: number[] }>} stereoMapByKey
  */
 
 /**

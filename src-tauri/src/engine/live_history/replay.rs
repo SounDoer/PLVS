@@ -87,7 +87,9 @@ fn dev_history_breakdown_tracks_the_real_writer() {
   let mut timeline = 0;
   for sequence in 1..=64 {
     let row = Observation::capture(&frame, sequence * 40);
-    timeline += row.encode().len() as u64;
+    let (encoded, stereo) = row.encode();
+    assert_eq!(stereo, 16);
+    timeline += encoded.len() as u64;
     assert!(writer.append(
       Cursor {
         generation: 0,
@@ -101,9 +103,9 @@ fn dev_history_breakdown_tracks_the_real_writer() {
   // Concurrent tests can only increase the process-wide counters.
   for (key, expected) in [
     ("waveformBytes", 64 * 16),
-    ("stereoMapBytes", 64 * 24),
+    ("stereoMapBytes", 64 * 16),
     ("vectorscopeBytes", 64 * 8),
-    ("otherBytes", timeline - 64 * 48),
+    ("otherBytes", timeline - 64 * 40),
     ("spectrumBytes", 64 * 5),
     ("timelineBytes", timeline),
   ] {
@@ -578,6 +580,15 @@ fn production_reader_replay() {
         smooth_db_b: vec![-60., -64.],
       },
     )]);
+    // Recovery must match the frontend's original Float32 history path.
+    tick.stereo_map_by_key.insert(
+      "pair".into(),
+      crate::ipc::types::StereoMapVisualEntry {
+        pl: vec![1., 1e-5],
+        pr: vec![1., 0.],
+        c: vec![((seq % 9) as f32 - 4.) / 4., 0.],
+      },
+    );
     let pair = if seq <= 80 { "0:1" } else { "1:0" };
     tick.vectorscope_by_key = HashMap::from([(
       pair.into(),

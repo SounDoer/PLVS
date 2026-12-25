@@ -1,5 +1,6 @@
 import { liveStereoPeaks } from "../math/maxHold.js";
 import { describe, expect, it } from "vitest";
+import { loadVisualChunks, visualDemand, visualViews } from "./archivedVisuals.js";
 import { StereoMapModeHistorySlab } from "./StereoMapModeHistorySlab.js";
 
 const centers = new Float32Array([100, 1000]);
@@ -30,6 +31,71 @@ describe("StereoMapModeHistorySlab", () => {
       retainedModes: ["position"],
       arrayTypes: { values: "Uint8Array (12-bit)", opacity: "Uint8Array (4-bit)" },
     });
+  });
+
+  it("restores mixed packed and original rows on an odd grid without moving Hold or filling a gap", async () => {
+    const slab = new StereoMapModeHistorySlab(2050, undefined, true);
+    const bandCentersHz = [100, 200, 300];
+    // Same-phase, opposite-phase and silent bands from the native codec test.
+    const packedV1 = Uint8Array.of(
+      0,
+      0xf8,
+      0xff,
+      0xaa,
+      0x1a,
+      0,
+      0,
+      0x18,
+      0,
+      1,
+      0xf0,
+      0xff,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0xee,
+      0
+    );
+    const raw = { pl: [1, 1, 0], pr: [1, 1, 0], c: [1, -1, 0] };
+    const original = { ...raw, c: [-1, 1, 0] };
+    const entry = (i) => (i % 3 === 0 ? original : { packedV1 });
+    for (let i = 0; i < 2049; i++) {
+      slab.append({ ...entry(i), timestampMs: i * 40, sampleRateHz: 48000, bandCentersHz });
+    }
+    const view = slab.freeze();
+    const wanted = visualDemand({ stereoMapByKey: { pair: view } }, 40, 40);
+    const load = (truncated) =>
+      loadVisualChunks(1, wanted, new Map(), new AbortController().signal, async function* () {
+        yield {
+          rows: Array.from({ length: 1024 }, (_, i) => ({
+            frame: {
+              visualHistTick: {
+                timestampMs: i * 40,
+                stereoMapByKey: {
+                  pair: truncated && i === 1 ? { packedV1: packedV1.slice(0, -1) } : entry(i),
+                },
+              },
+            },
+          })),
+        };
+      });
+    expect((await load(true)).size).toBe(0);
+    const chunks = await load(false);
+    const restored = visualViews(wanted, true, { chunks }).get(view);
+    const reference = new StereoMapModeHistorySlab(3);
+    for (const [i, row] of [original, raw, raw].entries()) {
+      reference.append({ ...row, timestampMs: i * 40, sampleRateHz: 48000, bandCentersHz });
+      for (const mode of ["position", "correlation", "monoLossDb", "msRatioDb"]) {
+        const range = { lowerBound: -24, upperBound: 12 };
+        expect(restored.rowAt(i).derivedForMode(mode, range)).toEqual(
+          reference.rowAt(i).derivedForMode(mode, range)
+        );
+      }
+      expect(restored.holdAt(i).values).toEqual(reference.holdAt(i).values);
+    }
   });
 
   it("resolves a scrubbed row's visibility from the stored plane", () => {

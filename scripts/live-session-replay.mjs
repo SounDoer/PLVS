@@ -7,6 +7,7 @@ import { join } from "node:path";
 import process from "node:process";
 import { setImmediate } from "node:timers/promises";
 import { openLiveReader } from "../src/runtime/liveReader.js";
+import { StereoMapModeHistorySlab } from "../src/lib/StereoMapModeHistorySlab.js";
 import { FrameIntake } from "../src/lib/FrameIntake.js";
 import { loadSnapshot } from "../src/lib/restoreSnapshot.js";
 import { frozenPlaybackMax } from "../src/lib/levelMeterPlaybackMax.js";
@@ -120,6 +121,36 @@ try {
   assert.deepEqual(frozenPlaybackMax(source.playback, source.playback)("peak", 79), [-1, -48]);
   assert.equal(source.spectrumByKey.lr.rowAt(10).dbList[0], -1);
   assert.equal(stalled.livePeakFrames.length, 64);
+
+  // The first range was decoded without a grid. The recovered 16 rows
+  // carry the native packed payload and must rebuild all historical modes.
+  const recovered = source.stereoMapByKey.pair;
+  const reference = new StereoMapModeHistorySlab(16);
+  assert.equal(recovered.length, 16);
+  for (let i = 0; i < 16; i++) {
+    const sequence = 65 + i;
+    assert.equal(
+      resumed[sequence - 1].frame.visualHistTick.stereoMapByKey.pair.packedV1.length,
+      16
+    );
+    reference.append({
+      timestampMs: resumed[sequence - 1].frame.visualHistTick.timestampMs,
+      sampleRateHz: 48000,
+      bandCentersHz: [100, 200],
+      pl: Float32Array.of(1, 1e-5),
+      pr: Float32Array.of(1, 0),
+      c: Float32Array.of(((sequence % 9) - 4) / 4, 0),
+    });
+    assert.equal(recovered.timestampAt(i), reference.timestampAt(i));
+    for (const mode of ["position", "correlation", "monoLossDb", "msRatioDb"]) {
+      const range = { lowerBound: -48, upperBound: 24 };
+      assert.deepEqual(
+        recovered.rowAt(i).derivedForMode(mode, range),
+        reference.rowAt(i).derivedForMode(mode, range)
+      );
+    }
+    assert.deepEqual(recovered.holdAt(i).values, reference.holdAt(i).values);
+  }
 
   // Feed the real observer envelope and its writer pages through the
   // transport-neutral reader, with the first 64 records already published.

@@ -961,7 +961,7 @@ export class FrameIntake {
       const sampleRateHz = Number.isFinite(defaultSampleRate) ? defaultSampleRate : 48000;
       for (const key in stereoMapByKey) {
         const entry = stereoMapByKey[key];
-        if (!entry.bandCentersHz?.length || !entry.pl?.length) continue;
+        if (!entry.bandCentersHz?.length || !(entry.pl?.length || entry.packedV1?.length)) continue;
         let slab = this._visualStereoMapHistByKey.get(key);
         if (!slab || slab.capacity !== visualMaxSamples) {
           // All modes share the same measurement. Older Live chunks keep only
@@ -969,14 +969,7 @@ export class FrameIntake {
           slab = new StereoMapModeHistorySlab(visualMaxSamples, undefined, this._archiveVisual);
           this._visualStereoMapHistByKey.set(key, slab);
         }
-        slab.append({
-          timestampMs,
-          sampleRateHz,
-          bandCentersHz: entry.bandCentersHz,
-          pl: entry.pl,
-          pr: entry.pr,
-          c: entry.c,
-        });
+        slab.append({ ...entry, timestampMs, sampleRateHz });
       }
     }
     this._sweepVisualHistories(timestampMs);
