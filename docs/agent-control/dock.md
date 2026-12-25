@@ -157,6 +157,9 @@ the same public names, strict validation, dynamic channel choices, dormant-contr
 analysis-request semantics as the corresponding Workspace panel, but only the subset rendered by
 Dock is accepted. `dock.describe` and `dock panel describe` are authoritative for that subset.
 
+Waveform accepts `amplitudeRangeDbfs` independently of the Workspace range. A Dock layout
+can restore the value returned by inspection without changing the measurement.
+
 Spatial Scope exposes `view`, `threeD`, `frequencyBands`, and `energyCenters`. A configured
 Spatial Scope collects frequency bands while Dock is active, including with the overlay off.
 

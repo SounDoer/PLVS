@@ -419,11 +419,14 @@ describe("Dock Control", () => {
         {
           key: "wave",
           moduleId: "waveform",
-          controls: { frequencyBandsHz: { lowMid: 300, midHigh: 3000 } },
+          controls: { amplitudeRangeDbfs: -6, frequencyBandsHz: { lowMid: 300, midHigh: 3000 } },
         },
       ],
     });
     expect(compiled.issues).toEqual([]);
+    expect(
+      compiled.dock.controlsByPanelId[compiled.createdPanels.wave].waveformAmplitudeRangeDbfs
+    ).toBe(-6);
     expect(compiled.warnings).toEqual([
       expect.objectContaining({
         code: "currentlyInactive",

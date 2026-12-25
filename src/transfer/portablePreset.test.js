@@ -89,6 +89,29 @@ describe("Portable Preset", () => {
     ]);
   });
 
+  it("round-trips independent Workspace and Dock Waveform ranges", () => {
+    const source = storedPreset({
+      panelControlsById: { waveform: { waveformAmplitudeRangeDbfs: -12 } },
+      dock: {
+        enabled: true,
+        edge: "bottom",
+        height: 90,
+        reserveSpace: false,
+        panelsById: { wave: { id: "wave", moduleId: "waveform" } },
+        panelOrder: ["wave"],
+        panelSizesById: {},
+        controlsByPanelId: { wave: { waveformAmplitudeRangeDbfs: -6 } },
+      },
+    });
+    const portable = presetToPortable(source);
+    const restored = portableToStoredPreset(portable, "imported");
+    const snapshot = buildPublicPresetSnapshot(restored);
+    expect(
+      snapshot.workspace.panels.find((panel) => panel.moduleId === "waveform").controls
+    ).toMatchObject({ amplitudeRangeDbfs: -12 });
+    expect(snapshot.dock.panels[0].controls).toMatchObject({ amplitudeRangeDbfs: -6 });
+  });
+
   it("imports a default-omitting export exactly like a fully written one", () => {
     const source = storedPreset({
       dock: {

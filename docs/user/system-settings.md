@@ -596,7 +596,9 @@ keeps the reference attached when both are imported. Import adds the content to 
 does not apply it. When you later apply the Preset, PLVS adapts optional Dock, reserved-space,
 Glass, display-size, and channel choices to the current machine without rewriting the saved Library
 item. Older Preset packs remain importable. PLVS converts their Max Hold choices on import.
-New exports use Preset format 2 (PLVS 0.29.0 or later), even when you re-export an unchanged Preset. Keep the original
+New exports use Preset format 2 (PLVS 0.29.0 or later), even when you re-export an unchanged Preset.
+A Preset with a custom Waveform **Amplitude Range** in Workspace or Dock requires PLVS 0.30.0
+or later. Reset both ranges to 0 dBFS before exporting for PLVS 0.29.0. Keep the original
 file for recipients using older versions of PLVS. An older app may report invalid content when it
 receives format 2. Update the receiving app before trying again. If this version encounters a newer
 format, it asks you to update and leaves the Library unchanged.

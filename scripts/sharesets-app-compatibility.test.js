@@ -17,6 +17,12 @@ const features = (minimumAppVersion) => ({
 });
 
 describe("Sharesets app requirements", () => {
+  it.each(["workspace", "dock"])("requires 0.30.0 for a saved %s Waveform range", (surface) => {
+    const panel = { moduleId: "waveform", controls: { amplitudeRangeDbfs: -6 } };
+    const item = { kind: "plvs-preset", formatVersion: 2, [surface]: { panels: [panel] } };
+    expect(sharesetsAppRequirement({ items: [item] })).toBe("Requires PLVS 0.30.0+");
+  });
+
   it("requires format 2 support even with no explicit peak settings", () => {
     const item = { kind: "plvs-preset", formatVersion: 2 };
     expect(sharesetsAppRequirement({ items: [item] })).toBe("Requires PLVS 0.29.0+");
