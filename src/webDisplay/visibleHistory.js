@@ -90,7 +90,12 @@ export function visibleHistory(state, history, panels) {
           source: rows,
           first: base + first,
           last: base + last,
-          read: (n) => fields(markers.query(n - base, n - base)[0]?.marker, "from to"),
+          read: (n) => {
+            const index = n - base;
+            const marker = markers.query(index, index)[0]?.marker;
+            if (!marker) return;
+            return { ...fields(marker, "from to"), timestampMs: historyTimestampAt(rows, index) };
+          },
         });
       }
       const slab =

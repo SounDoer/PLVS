@@ -274,7 +274,9 @@ same prepared desktop view, so they reuse its reader, instrument trackers and Sn
 without registering new analysis demand. The browser never boots the desktop app or a
 persistence backend. The host projects open tabs and resolved presentation inputs in
 `webDisplay/projectView.js`. Each time axis grants its visible range, including inactive
-tabs. Disjoint ranges do not grant intervening rows. With History Length Off, only
+tabs. Disjoint ranges do not grant intervening rows. Each Spectrogram channel marker
+carries its measurement time so gaps remain visible even without a Loudness track
+to supply row timestamps. With History Length Off, only
 the unrecorded Live buffer supplies chart pages. Check the scalar source identity
 and bind the spectrum lookup to the same buffer so a setting change cannot expose
 the outgoing archive through the Off view. The host sends the Live scroll

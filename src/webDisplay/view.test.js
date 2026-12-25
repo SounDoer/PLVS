@@ -4,12 +4,13 @@ import { createElement } from "react";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
 import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
+import { historyStartSequence } from "../lib/historyRow.js";
 import { BUILTIN_THEMES_V2 } from "../theme/builtinThemesV2.js";
 import { compileTheme } from "../theme/compileTheme.js";
 import { expect, it, vi, afterEach } from "vitest";
 import { displayLayout } from "../workspace/displayLayout.js";
 import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
-import { panelHistoryWindow } from "../math/historyMath.js";
+import { historyRowFraction, panelHistoryWindow } from "../math/historyMath.js";
 import { projectConfig, projectView } from "./projectView.js";
 import { historyPage } from "./visibleHistory.js";
 import { createViewReceiver } from "./receiveView.js";
@@ -371,13 +372,18 @@ it("keeps per-panel waveform resolution and transmits only visible overlay metri
     tonality: [0.9],
   });
 });
-it("keeps visible Spectrogram channel markers at their original indices on rollover", () => {
+it("keeps Spectrogram markers at measurement time across a gap and rollover", () => {
   const f = fixture(["spectrogram"]);
+  for (const row of f.rows.slice(950)) row.timestampMs += 300;
+  const position = (rows, index) => historyRowFraction(rows, index, 999, 100, 100);
   f.data.historyData.frequencyMarkerIndex = {
     query: (from, to) =>
       [899, 905]
-        .filter((i) => i >= from && i <= to)
-        .map((i) => ({ logicalIndex: i, marker: { from: i === 899 ? "private" : "L", to: "C" } })),
+        .map((i) => ({
+          logicalIndex: i - historyStartSequence(f.rows),
+          marker: { from: i === 899 ? "private" : "L", to: "C" },
+        }))
+        .filter(({ logicalIndex }) => logicalIndex >= from && logicalIndex <= to),
   };
   const receive = createViewReceiver();
   const first = publish(f);
@@ -385,9 +391,14 @@ it("keeps visible Spectrogram channel markers at their original indices on rollo
   expect(view.historyData.frequencyMarkerIndex.query(0, 999)).toEqual([
     { logicalIndex: 905, marker: { from: "L", to: "C" } },
   ]);
+  expect(position(view.historyData.histSourceList, 905)).toBeCloseTo(position(f.rows, 905), 9);
+  expect(view.historyData.histSourceList.timestampAt(906)).toBeUndefined();
+  f.rows.shift();
+  f.rows.push({ ...f.rows.at(-1), timestampMs: 100300 });
   Object.assign(f.rows, { retainedStartSequence: 1 });
   const next = receive(publish(f, first.next).wire);
   expect(next.historyData.frequencyMarkerIndex.query(0, 999)[0].logicalIndex).toBe(904);
+  expect(position(next.historyData.histSourceList, 904)).toBeCloseTo(position(f.rows, 904), 9);
 });
 
 it("fits a Web Display's Loudness grid to its own labels after receiving the Profile", () => {

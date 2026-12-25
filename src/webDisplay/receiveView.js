@@ -45,7 +45,10 @@ function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, vers
   for (const track of tracks.values()) {
     const { kind, key, rows, start, last, bands } = track;
     if (kind === "markers") {
-      for (const [seq, marker] of rows) markers.set(seq, marker);
+      for (const [seq, marker] of rows) {
+        if (Number.isFinite(marker.timestampMs)) clocks.set(seq - base, marker.timestampMs);
+        markers.set(seq, { from: marker.from, to: marker.to });
+      }
     } else if (kind === "overlay") {
       const history = slab(last - start + 1, (i) => rows.get(start + i), version);
       overlays.set(track.id, history);
