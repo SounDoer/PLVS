@@ -7,7 +7,7 @@ import { firstRunDockState } from "../../src/dock/firstRunDock.js";
 export const SCENES = new Set(["workspace-shell", "workspace", "dock"]);
 export const CROPS = new Set(["viewport", "rows", "panel", "rect"]);
 export const OVERLAYS = new Set(["loudness-profile-editor"]);
-export const INTERFACE_SIZES = new Set(["default", "large"]);
+export const INTERFACE_SIZES = new Set(["small", "default", "large"]);
 
 // Panels whose readings exist only for a fixture's final frame. A Snapshot anywhere else would
 // show them with values from another moment, so such scenes must stay at offset 0.

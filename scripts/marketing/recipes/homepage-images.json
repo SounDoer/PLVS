@@ -289,14 +289,14 @@
       "scene": "workspace",
       "shell": true,
       "fixture": "7.1.4",
-      "interfaceSize": "default",
+      "interfaceSize": "small",
       "loudnessProfile": "my-delivery",
       "workspace": "multichannel",
       "overlay": {
         "type": "loudness-profile-editor",
         "pos": {
-          "x": 136,
-          "y": 139
+          "x": 152,
+          "y": 138
         }
       },
       "viewport": {
