@@ -392,6 +392,20 @@ describe("publication and recovery", () => {
     expect(s.flags.staged).toBeUndefined();
   });
 
+  it.each([
+    ["unverified minimum", (line) => line.replace(/\d+\.\d+\.\d+/, "0.0.1")],
+    ["extra test result", (line) => line + " Passed |"],
+    ["wrong model", (line) => line.replace(models[0], models[1])],
+    ["missing row", () => ""],
+  ])("rejects a rehashed compatibility table with %s before publication", async (_, change) => {
+    const input = sample();
+    const line = `| \`${models[0]}\` | ${input.boards[models[0]].minimumPlvs} |`;
+    const body = simulation(input).release.body.replace(line, change);
+    const s = simulation({ ...input, dispatch: { body } });
+    await expect(s.run("publish")).rejects.toThrow(/compatibility table/);
+    expect(s.flags.patches).toBe(0);
+  });
+
   it("stops on incompatibility even if the signatures are good", async () => {
     const input = sample();
     input.boards[models[0]].minimumPlvs = "0.30.0";

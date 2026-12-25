@@ -98,7 +98,10 @@ Keep the production scope variable separate and unchanged.
 ### Automatic publication after acceptance
 
 Hardware produces a private Actions artifact after checking the approved
-sources, the verified production package and the required physical evidence.
+sources, both verified production packages and any physical tests selected
+in the original decision. A missing or failed selected test stops publication.
+Keep physical results private. The public compatibility table lists both model
+IDs and their verified minimum PLVS versions.
 The authorized agent starts [the PLVS workflow](../.github/workflows/firmware-release.yml)
 on the approved main revision with the original public `desktop_commit`
 and `approval_sha256`, the digest of the exact private delivery descriptor. Keep private run

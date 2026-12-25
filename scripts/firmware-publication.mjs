@@ -429,17 +429,22 @@ async function verifyFiles(plan, files, notes, latest, verifier, prior, unchange
     "Firmware verifier rejected the release."
   );
   const entries = boards(plan.catalog);
+  const table = ["| Model | Minimum PLVS |", "| --- | --- |"];
   for (const model of models) {
     const minimum = report.boards[model].minimumPlvs;
     check(
       report.boards[model].imageSha256 === plan.images[model] &&
-        compareVersions(latest.tag.slice(1), minimum) >= 0 &&
-        notes
-          .split("\n")
-          .some((line) => line.includes(model) && line.includes(`| ${minimum} | Passed |`)),
-      "Desktop compatibility or acceptance evidence mismatch."
+        compareVersions(latest.tag.slice(1), minimum) >= 0,
+      "Desktop compatibility or firmware image mismatch."
     );
+    table.push(`| \`${model}\` | ${minimum} |`);
   }
+  // Match the complete generated footer, even when the changelog also mentions a model.
+  table.push("", `Firmware source revision \`${plan.hardwareCommit}\`.`);
+  check(
+    notes.trimEnd().endsWith("\n" + table.join("\n")),
+    "Desktop compatibility table does not match the verified packages."
+  );
   if (unchangedCatalog) return report;
   const previous = prior ? boards(prior) : {};
   for (const model of new Set([...Object.keys(previous), ...Object.keys(entries)])) {

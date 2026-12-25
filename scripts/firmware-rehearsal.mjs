@@ -44,8 +44,12 @@ export function simulation(input = sample(), verify) {
     input.dispatch?.body ??
     [
       title,
-      hardwareCommit,
-      ...models.map((m) => `| ${m} | ${boards[m].minimumPlvs} | Passed |`),
+      "",
+      "| Model | Minimum PLVS |",
+      "| --- | --- |",
+      ...models.map((m) => `| \`${m}\` | ${boards[m].minimumPlvs} |`),
+      "",
+      `Firmware source revision \`${hardwareCommit}\`.`,
     ].join("\n");
   const metadata = {
     version,

@@ -80,8 +80,8 @@ USB product name is a convenience when the display is already running.
 | Guition ESP32-P4 10.1" | `JC8012P4A1C_I_W_Y`           | JD9365 and GSL3680 | `guition-jc8012p4a1c-i-w-y-lcd2` |
 
 Both require **LCD V2**, **16 MB flash** and an ESP32-P4 **v3.x**.
-Check the release notes for physical test results for v3.2. Treat other
-v3.x revisions as untested unless the release explicitly lists yours.
+Use the compatibility table in the GitHub release notes to find the minimum
+PLVS version for your exact model. The table does not certify individual chip revisions.
 ESP32-P4 v1.x and LCD V1 are unsupported.
 
 **Confirm the LCD separately.** Look for an explicit LCD V2 designation on
