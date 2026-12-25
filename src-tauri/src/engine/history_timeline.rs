@@ -3,6 +3,7 @@
 #[cfg(not(all(windows, feature = "dev-identity")))]
 use super::history_file::write_at;
 use super::history_file::{read_at, Blocks, Lease};
+use super::history_waveform::Encoding;
 #[cfg(all(windows, feature = "dev-identity"))]
 use super::history_writes::{seal_timeline, Layout};
 use crate::ipc::{
@@ -135,7 +136,7 @@ impl Observation {
 
   // Spectrum has its own packed track in the same file. A second copy here
   // would also force each time-series request to read every frequency bin.
-  pub fn encode(&self) -> (Vec<u8>, usize) {
+  fn encode_frame(&self) -> (Vec<u8>, usize) {
     use serde_json::json;
     let mut stereo_bytes = 0;
     let mut packed = Vec::new();
@@ -225,6 +226,69 @@ impl Observation {
     let header = super::history_header::compact(json.as_bytes());
     (wire.encode_with_header(&header), stereo_bytes)
   }
+
+  // Compact the final F32 sections before acquiring the view lock. Their
+  // wire descriptors still describe the original, fully expanded frame.
+  pub(super) fn encode(&self) -> Encoded {
+    let (mut bytes, _stereo) = self.encode_frame();
+    let start = bytes.len()
+      - self
+        .waveform
+        .iter()
+        .map(|b| b.pairs.len() * 4)
+        .sum::<usize>();
+    let mut offset = start;
+    let mut packets = Vec::with_capacity(self.waveform.len());
+    let mut rewriting = false;
+    for batch in &self.waveform {
+      let channels = usize::from(batch.channels);
+      let pairs = &batch.pairs;
+      let valid = channels > 0 && !pairs.is_empty() && batch.block_ms > 0.;
+      let encoding = if valid {
+        Encoding::plan(pairs, channels)
+      } else {
+        None
+      };
+      if valid {
+        packets.push(Packet {
+          start: batch.start_ms,
+          period: batch.block_ms,
+          channels: batch.channels,
+          count: pairs.len() / (2 * channels),
+          offset,
+          encoding,
+        });
+      }
+      if let Some(format) = encoding {
+        if !rewriting {
+          bytes.truncate(offset);
+          rewriting = true;
+        }
+        format.write(pairs, channels, &mut bytes);
+        offset = bytes.len();
+      } else {
+        if rewriting {
+          for value in pairs {
+            bytes.extend(value.to_le_bytes());
+          }
+        }
+        offset += pairs.len() * 4;
+      }
+    }
+    Encoded {
+      #[cfg(all(windows, feature = "dev-identity"))]
+      layout: Layout::new(self, bytes.len(), _stereo, bytes.len() - start),
+      bytes,
+      packets,
+    }
+  }
+}
+
+pub(super) struct Encoded {
+  pub bytes: Vec<u8>,
+  pub packets: Vec<Packet>,
+  #[cfg(all(windows, feature = "dev-identity"))]
+  pub layout: Layout,
 }
 
 type PageRows = Vec<(u64, Vec<u8>)>;
@@ -242,7 +306,8 @@ struct Row {
 // Packet coordinates refer to the same frozen binary record as the timeline.
 // Archived chart edges can read a few extrema without decoding a full meter frame.
 #[derive(Clone, Copy)]
-struct Packet {
+pub(super) struct Packet {
+  encoding: Option<Encoding>,
   start: f64,
   period: f64,
   channels: u16,
@@ -317,28 +382,15 @@ impl Timeline {
     sequence: u64,
     bytes: &[u8],
     lease: Option<Arc<Lease>>,
-    waveform: &[WaveformBlockBatch],
+    packets: &[Packet],
   ) {
     self.latest = time;
     self.processed_sequence = sequence;
-    // Waveform F32 sections are last, consecutive and aligned. Compute
-    // offsets backwards so the variable metadata length is irrelevant.
-    let mut offset = self.tail.len() + bytes.len();
-    let first = self.packets.len();
-    for batch in waveform.iter().rev() {
-      offset -= 4 * batch.pairs.len();
-      if batch.channels == 0 || batch.pairs.is_empty() || batch.block_ms <= 0. {
-        continue;
-      }
-      self.packets.push(Packet {
-        start: batch.start_ms,
-        period: batch.block_ms,
-        channels: batch.channels,
-        count: batch.pairs.len() / (2 * usize::from(batch.channels)),
-        offset,
-      });
-    }
-    self.packets[first..].reverse();
+    let base = self.tail.len();
+    self.packets.extend(packets.iter().map(|p| Packet {
+      offset: base + p.offset,
+      ..*p
+    }));
     self.rows.push(Row {
       time,
       sequence,
@@ -394,8 +446,13 @@ impl Timeline {
         if count == 0 || count > 64 || result.len() + count * stride > 64 * stride {
           return Ok(None);
         }
-        let offset = p.offset + pos * stride * 4;
-        let len = count * stride * 4;
+        let span = pos..pos + count;
+        let range = match p.encoding {
+          Some(format) => format.range(channels.into(), p.count, span.clone()),
+          None => pos * stride * 4..(pos + count) * stride * 4,
+        };
+        let offset = p.offset + range.start;
+        let len = range.len();
         let owned;
         let bytes = if let Some(s) = seg {
           owned = super::history_file::read_slice(file, &s.data, offset, len)?;
@@ -403,14 +460,20 @@ impl Timeline {
         } else {
           &self.tail[offset..offset + len]
         };
-        result.extend(
-          bytes
-            .as_chunks::<4>()
-            .0
-            .iter()
-            .copied()
-            .map(f32::from_le_bytes),
-        );
+        if let Some(format) = p.encoding {
+          format.decode(channels.into(), p.count, span, bytes, |v| {
+            result.push(f32::from_bits(v))
+          })?;
+        } else {
+          result.extend(
+            bytes
+              .as_chunks::<4>()
+              .0
+              .iter()
+              .copied()
+              .map(f32::from_le_bytes),
+          );
+        }
         cursor = p.start + (pos + count) as f64 * p.period;
         if (cursor - end).abs() <= EPS {
           return Ok(Some(result));
@@ -529,15 +592,19 @@ impl Timeline {
         } else {
           &self.tail
         };
+        let packets = seg.map_or(self.packets.as_slice(), |s| s.packets.as_slice());
         for i in from..until {
           let begin = if i == 0 { 0 } else { rows[i - 1].end };
           // Bound the page by what a reader receives, even for very small disk rows.
-          let bytes = super::history_header::restore(&data[begin..rows[i].end])?;
+          let end = rows[i].end;
+          let first_packet = packets.partition_point(|p| p.offset < begin);
+          let last_packet = packets.partition_point(|p| p.offset < end);
+          let bytes = restore_frame(data, begin, end, &packets[first_packet..last_packet])?;
           if total + bytes.len() > PAGE_BYTES && !result.is_empty() {
             return Ok((result, true));
           }
           total += bytes.len();
-          result.push((rows[i].sequence, bytes.into_owned()));
+          result.push((rows[i].sequence, bytes));
         }
       }
       if until < rows.len() {
@@ -546,6 +613,36 @@ impl Timeline {
     }
     Ok((result, false))
   }
+}
+
+// Restore only the header and the prefix before the first packed section.
+// The rest can mix verbatim and packed packets across callback gaps.
+fn restore_frame(data: &[u8], begin: usize, end: usize, packets: &[Packet]) -> io::Result<Vec<u8>> {
+  let mut packed = packets
+    .iter()
+    .filter_map(|p| p.encoding.map(|f| (p, f)))
+    .peekable();
+  let mut cursor = packed.peek().map_or(end, |(p, _)| p.offset);
+  let mut frame = super::history_header::restore(&data[begin..cursor])?.into_owned();
+  for (p, format) in packed {
+    let channels = usize::from(p.channels);
+    let next = p.offset + format.stored_len(channels, p.count);
+    if p.offset < cursor || next > end {
+      return Err(io::ErrorKind::InvalidData.into());
+    }
+    frame.extend_from_slice(&data[cursor..p.offset]);
+    frame.reserve(p.count * channels * 8);
+    format.decode(
+      channels,
+      p.count,
+      0..p.count,
+      &data[p.offset..next],
+      |word| frame.extend(word.to_le_bytes()),
+    )?;
+    cursor = next;
+  }
+  frame.extend_from_slice(&data[cursor..end]);
+  Ok(frame)
 }
 
 #[cfg(test)]
@@ -571,34 +668,71 @@ mod tests {
     assert_eq!(last, [(8, wire.encode(&json))]);
   }
 
+  fn waveform_row(time: u64, waveform: Vec<WaveformBlockBatch>) -> Observation {
+    Observation {
+      time,
+      roles: None,
+      layout: String::new(),
+      layout_known: false,
+      grid_id: 0,
+      peaks: vec![],
+      rms: vec![],
+      momentary: 0.,
+      short_term: 0.,
+      meter: None,
+      visual: None,
+      waveform,
+    }
+  }
+
+  #[test]
+  fn silence_cannot_expand_past_the_page_budget_or_skip_the_next_row() {
+    let mut file = Blocks::new();
+    let mut timeline = Timeline::default();
+    let encoded = waveform_row(
+      40,
+      vec![WaveformBlockBatch {
+        start_ms: 0.,
+        block_ms: 1.,
+        channels: 8,
+        pairs: vec![0.; PAGE_BYTES / 8 / 4],
+      }],
+    )
+    .encode();
+    assert!(encoded.bytes.len() < 1024);
+    for sequence in 1..=8 {
+      let lease = timeline.prepare(&mut file, &encoded.bytes).unwrap();
+      timeline.commit(40, sequence, &encoded.bytes, lease, &encoded.packets);
+    }
+    let (page, more) = timeline.page(&file.file, 40, 40, 0).unwrap();
+    assert!(more);
+    assert_eq!(page.len(), 7);
+    let (last, more) = timeline.page(&file.file, 40, 40, 7).unwrap();
+    assert!(!more);
+    assert_eq!(last.len(), 1);
+    assert_eq!(last[0].0, 8);
+    assert_eq!(last[0].1, page[0].1);
+    assert!(last[0].1.len() > PAGE_BYTES / 8);
+  }
+
   #[test]
   fn archived_waveform_reads_preserve_packet_boundaries_and_gaps() {
     let mut file = Blocks::new();
     let mut live = Timeline::default();
     for i in 0..=SEGMENT_ROWS {
       let time = (i * 40) as u64;
-      let row = Observation {
+      let row = waveform_row(
         time,
-        roles: None,
-        layout: String::new(),
-        layout_known: false,
-        grid_id: 0,
-        peaks: vec![],
-        rms: vec![],
-        momentary: 0.,
-        short_term: 0.,
-        meter: None,
-        visual: None,
-        waveform: vec![WaveformBlockBatch {
+        vec![WaveformBlockBatch {
           start_ms: time as f64,
           block_ms: 20.,
           channels: 1,
           pairs: vec![-0.25, 0.25, -0.75, 0.5],
         }],
-      };
-      let (data, _) = row.encode();
-      let lease = live.prepare(&mut file, &data).unwrap();
-      live.commit(time, time + 1, &data, lease, &row.waveform);
+      );
+      let encoded = row.encode();
+      let lease = live.prepare(&mut file, &encoded.bytes).unwrap();
+      live.commit(time, time + 1, &encoded.bytes, lease, &encoded.packets);
     }
     let at = (SEGMENT_ROWS * 40) as f64;
     assert_eq!(
@@ -611,6 +745,103 @@ mod tests {
     );
     assert_eq!(live.waveform(&file.file, 1, at, at + 60.).unwrap(), None);
   }
+  #[test]
+  fn frozen_pages_and_edges_restore_mixed_packets_after_expiry() {
+    let mut file = Blocks::new();
+    let mut timeline = Timeline::default();
+    let mut expected = Vec::new();
+    for i in 0..=SEGMENT_ROWS {
+      let t = (i * 32) as u64;
+      let batch = |delay: u64, pairs| WaveformBlockBatch {
+        start_ms: (t + delay) as f64,
+        block_ms: 1.,
+        channels: 2,
+        pairs,
+      };
+      let row = waveform_row(
+        t,
+        vec![
+          batch(0, vec![0.; 12]),
+          batch(3, vec![-1., f32::from_bits(1), -0., 1.]),
+          batch(4, [-0.25, f32::from_bits(0x3f00_0001), 0., 0.].repeat(7)),
+          batch(31, vec![-0.5, 0.5, 0., 0.]),
+        ],
+      );
+      let raw = row.encode_frame().0;
+      expected.push((
+        t + 1,
+        super::super::history_header::restore(&raw)
+          .unwrap()
+          .into_owned(),
+      ));
+      let data = row.encode();
+      assert!(data.bytes.len() < raw.len());
+      assert!(data.packets[0].encoding.is_some() && data.packets[1].encoding.is_none());
+      let lease = timeline.prepare(&mut file, &data.bytes).unwrap();
+      timeline.commit(t, t + 1, &data.bytes, lease, &data.packets);
+    }
+    let frozen = timeline.clone();
+    let boundary = (SEGMENT_ROWS * 32) as f64;
+    // Expire the sealed segment, retaining the final live row for the
+    // corruption check. The frozen reader must still see both sides.
+    timeline.expire_before(boundary as u64);
+    assert_eq!(
+      timeline.page(&file.file, 0, u64::MAX, 0).unwrap().0,
+      expected[SEGMENT_ROWS..]
+    );
+    assert_eq!(
+      frozen.page(&file.file, 0, u64::MAX, 0).unwrap(),
+      (expected, false)
+    );
+    for start in [0., (SEGMENT_ROWS * 32) as f64] {
+      let values = frozen
+        .waveform(&file.file, 2, start + 2., start + 6.)
+        .unwrap()
+        .unwrap();
+      let expected = [
+        0.,
+        0.,
+        0.,
+        0.,
+        -1.,
+        f32::from_bits(1),
+        -0.,
+        1.,
+        -0.25,
+        f32::from_bits(0x3f00_0001),
+        0.,
+        0.,
+        -0.25,
+        f32::from_bits(0x3f00_0001),
+        0.,
+        0.,
+      ];
+      assert!(values
+        .iter()
+        .map(|v| v.to_bits())
+        .eq(expected.map(f32::to_bits)));
+      assert!(frozen
+        .waveform(&file.file, 2, start + 10., start + 12.)
+        .unwrap()
+        .is_none());
+    }
+    assert_eq!(
+      frozen
+        .waveform(&file.file, 2, boundary - 1., boundary + 1.)
+        .unwrap()
+        .unwrap(),
+      [-0.5, 0.5, 0., 0., 0., 0., 0., 0.]
+    );
+    let offset = timeline.packets[2].offset;
+    timeline.tail[offset] ^= 1;
+    assert!(timeline
+      .page(&file.file, boundary as u64, u64::MAX, 0)
+      .is_err());
+    assert!(timeline
+      .waveform(&file.file, 2, boundary + 4., boundary + 11.)
+      .is_err());
+  }
+
   #[test]
   fn restart_respects_fractional_pcm_end_and_negative_lead_in() {
     let mut clock = SessionClock::default();

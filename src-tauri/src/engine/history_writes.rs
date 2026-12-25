@@ -53,19 +53,19 @@ fn counted_write(
 }
 
 // Observation::encode appends aligned raw or packed Stereo Map rows and
-// Vectorscope, then spatial U8 data aligned to F32, then waveform pairs.
+// Vectorscope, then spatial U8 data aligned to F32, then raw or packed waveform pairs.
 // Keep only the lengths for the current unsealed segment.
 #[derive(Clone, Default, Debug, PartialEq)]
 pub(super) struct Layout {
   other_header: usize,
-  stereo: usize,
+  pub(super) stereo: usize,
   vectors: usize,
   spatial: usize,
   wave: usize,
 }
 
 impl Layout {
-  pub(super) fn new(row: &Observation, bytes: usize, stereo: usize) -> Self {
+  pub(super) fn new(row: &Observation, bytes: usize, stereo: usize, waveform: usize) -> Self {
     let mut sizes = Self {
       stereo,
       ..Self::default()
@@ -77,9 +77,7 @@ impl Layout {
       sizes.spatial = v.spatial_bands.len().next_multiple_of(4);
       sizes.wave = 4 * v.waveform_sub_pairs.len();
     }
-    for batch in &row.waveform {
-      sizes.wave += 4 * batch.pairs.len();
-    }
+    sizes.wave += waveform;
     sizes.other_header = bytes - sizes.stereo - sizes.vectors - sizes.spatial - sizes.wave;
     sizes
   }
@@ -184,16 +182,40 @@ mod tests {
       channels: 1,
       pairs: vec![9., 10.],
     }];
+    // Force a verbatim pair among the packed batches.
+    frame.waveform_blocks.push(WaveformBlockBatch {
+      start_ms: 1.,
+      block_ms: 1.,
+      channels: 1,
+      pairs: vec![f32::from_bits(1), 10.],
+    });
+    // A fully silent batch occupies only its checksum on disk.
+    frame.waveform_blocks.push(WaveformBlockBatch {
+      start_ms: 2.,
+      block_ms: 1.,
+      channels: 1,
+      pairs: vec![0.; 20],
+    });
     let row = Observation::capture(&frame, 0);
-    let (data, stereo) = row.encode();
-    let layout = Layout::new(&row, data.len(), stereo);
+    let encoded = row.encode();
+    let data = encoded.bytes;
+    let layout = encoded.layout;
     let header = layout.other_header;
     let mut tail = [1_f32, 2., f32::INFINITY, 4., 5.]
       .into_iter()
       .flat_map(f32::to_le_bytes)
       .collect::<Vec<_>>();
     tail.extend([6, 7, 8, 0]);
-    tail.extend([9_f32, 10.].into_iter().flat_map(f32::to_le_bytes));
+    // 9 and 10 share the exponent and 20 trailing zeros. Their
+    // remaining nibbles, including a positive sign, are 2 and 4.
+    tail.push(0x42);
+    tail.extend(crc32fast::hash(&[0x42]).to_le_bytes());
+    tail.extend(
+      [f32::from_bits(1), 10.]
+        .into_iter()
+        .flat_map(f32::to_le_bytes),
+    );
+    tail.extend(crc32fast::hash(&[]).to_le_bytes());
     assert_eq!(&data[header..], tail);
     let rows = [layout.clone(), layout];
     assert_eq!(
@@ -219,7 +241,7 @@ mod tests {
         other: 2 * (header as u64 + 4),
         stereo_map: 24,
         vectorscope: 16,
-        waveform: 13
+        waveform: 31
       }
     );
     assert_eq!(prefix(&rows, 0), Totals::default());

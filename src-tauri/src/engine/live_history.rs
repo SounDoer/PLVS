@@ -567,7 +567,7 @@ struct Measurement<'a> {
   sequence: u64,
   clock: u64,
   encoded: &'a [u8],
-  waveform: &'a [crate::ipc::types::WaveformBlockBatch],
+  packets: &'a [super::history_timeline::Packet],
 }
 
 fn append_measurement(
@@ -607,7 +607,7 @@ fn append_measurement(
     measurement.sequence,
     measurement.encoded,
     block,
-    measurement.waveform,
+    measurement.packets,
   );
   for (key, row) in staged {
     index
@@ -817,9 +817,7 @@ impl Sink<Observation> for Writer {
       self.file.set_growth_limit(allowance);
       self.next_space_check = now + std::time::Duration::from_secs(1);
     }
-    let (encoded, _stereo_bytes) = observation.encode();
-    #[cfg(all(windows, feature = "dev-identity"))]
-    let layout = super::history_writes::Layout::new(observation, encoded.len(), _stereo_bytes);
+    let encoded = observation.encode();
     let empty = Rows::new();
     let time = observation
       .visual
@@ -848,7 +846,7 @@ impl Sink<Observation> for Writer {
     // freeze copies the live index. Sealed payloads remain shared.
     let live = Arc::make_mut(published);
     #[cfg(all(windows, feature = "dev-identity"))]
-    live.timeline.stage_layout(layout);
+    live.timeline.stage_layout(encoded.layout);
     let status = record(
       &mut self.file,
       live,
@@ -859,8 +857,8 @@ impl Sink<Observation> for Writer {
       &Measurement {
         sequence: at.sequence,
         clock: observation.time,
-        encoded: &encoded,
-        waveform: &observation.waveform,
+        encoded: &encoded.bytes,
+        packets: &encoded.packets,
       },
     );
     let accepted = matches!(status, Status::Ready | Status::Shortened);
@@ -1371,7 +1369,7 @@ mod tests {
           &Measurement {
             clock: time,
             sequence: time + 1,
-            waveform: &[],
+            packets: &[],
             encoded: &[1]
           }
         ),
@@ -1392,7 +1390,7 @@ mod tests {
         &Measurement {
           clock: 31,
           sequence: 31 + 1,
-          waveform: &[],
+          packets: &[],
           encoded: &[1]
         }
       ),
@@ -1415,7 +1413,7 @@ mod tests {
         &Measurement {
           clock: 32,
           sequence: 32 + 1,
-          waveform: &[],
+          packets: &[],
           encoded: &[1]
         }
       ),
@@ -1438,7 +1436,7 @@ mod tests {
           &Measurement {
             clock: time,
             sequence: time + 1,
-            waveform: &[],
+            packets: &[],
             encoded: &[1]
           }
         ),
@@ -1557,7 +1555,7 @@ mod tests {
           sequence: i,
           clock: time,
           encoded: &[0],
-          waveform: &[],
+          packets: &[],
         },
       );
       assert_eq!(status, Status::Ready);

@@ -87,9 +87,9 @@ fn dev_history_breakdown_tracks_the_real_writer() {
   let mut timeline = 0;
   for sequence in 1..=64 {
     let row = Observation::capture(&frame, sequence * 40);
-    let (encoded, stereo) = row.encode();
-    assert_eq!(stereo, 16);
-    timeline += encoded.len() as u64;
+    let encoded = row.encode();
+    assert_eq!(encoded.layout.stereo, 16);
+    timeline += encoded.bytes.len() as u64;
     assert!(writer.append(
       Cursor {
         generation: 0,
@@ -540,7 +540,6 @@ fn production_reader_replay() {
     )
     .unwrap();
   frame.auto_channel_roles = Some(vec!["L".to_owned(), "R".to_owned()]);
-  frame.waveform_blocks.clear();
   let meter = frame.loudness_hist_tick.take().unwrap();
   let history = Session::new(std::env::temp_dir());
   *history.views.lock().unwrap() = views.clone();
@@ -556,7 +555,20 @@ fn production_reader_replay() {
     } else {
       ((seq - 1) % 80) * 40
     };
-    let offset = clock.advance(frame.timestamp_ms, &[]);
+    // An impulse on the left alone must survive both catch-up and the
+    // repair of a stalled reader, without moving the restarted clock.
+    frame.waveform_blocks.clear();
+    if matches!(seq, 75 | 90) {
+      frame
+        .waveform_blocks
+        .push(crate::ipc::types::WaveformBlockBatch {
+          start_ms: frame.timestamp_ms as f64 - 16.,
+          block_ms: 256000. / 48000.,
+          channels: 2,
+          pairs: vec![0., 0., 0., 0., -0.125, 0.875, 0., 0., -0.25, 0.25, 0., 0.],
+        });
+    }
+    let offset = clock.advance(frame.timestamp_ms, &frame.waveform_blocks);
     let level = if seq == 75 { -1. } else { -32. };
     frame.peak_db = vec![level, -48.];
     // A stalled reader misses the first flag and resumes with a different one.

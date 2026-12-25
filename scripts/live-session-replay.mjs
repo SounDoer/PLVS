@@ -22,6 +22,18 @@ function read(name) {
   return decodeFrameWire(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
 }
 
+function verifyWaveform(frame, time) {
+  assert.equal(frame.waveformBlocks.length, 1);
+  const [batch] = frame.waveformBlocks;
+  assert.equal(batch.startMs, time - 16);
+  assert.equal(batch.blockMs, 256000 / 48000);
+  assert.equal(batch.channels, 2);
+  assert.deepEqual(
+    batch.pairs,
+    Float32Array.of(0, 0, 0, 0, -0.125, 0.875, 0, 0, -0.25, 0.25, 0, 0)
+  );
+}
+
 function verify(rows) {
   const expected = Array.from({ length: 160 }, (_, i) => i + 1).filter((n) => n !== 103);
   assert.deepEqual(
@@ -32,6 +44,7 @@ function verify(rows) {
     const time =
       sequence <= 80 ? (sequence === 65 ? 63 : sequence - 1) * 40 : 3161 + (sequence - 81) * 40;
     assert.equal(frame.timestampMs, time);
+    if (sequence === 75 || sequence === 90) verifyWaveform(frame, time);
     if (sequence === 75) assert.equal(frame.loudnessHistTick.precisionLimited, 1);
     if (sequence === 81) assert.equal(frame.loudnessHistTick.precisionLimited, 2);
     if (sequence === 90) assert.equal(frame.loudnessHistTick.precisionLimited, 0);
@@ -112,7 +125,9 @@ try {
       assert.equal(request.after, 64);
       assert.equal(request.before, 81);
       assert.deepEqual(request.frozen, [7, 0, 3160]);
-      return decodeHistoryGap(gap, request);
+      const repaired = decodeHistoryGap(gap, request);
+      verifyWaveform(repaired.rows.find((row) => row.sequence === 75).frame, 74 * 40);
+      return repaired;
     },
     new AbortController().signal
   );

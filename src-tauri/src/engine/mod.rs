@@ -8,6 +8,7 @@ mod history_header;
 mod history_spectrum;
 mod history_stereo;
 mod history_timeline;
+mod history_waveform;
 #[cfg(all(windows, feature = "dev-identity"))]
 pub(crate) mod history_writes;
 pub(crate) mod live_history;
