@@ -380,3 +380,84 @@ it("updates both read-only meters when a stopped reader publishes a Hold reset",
     await reader.detach();
   }
 });
+
+it("shares only the visible rolling Live rows with History Off, including inactive tabs", () => {
+  const tabs = ["loudness", "waveform", "spectrogram"];
+  const workspace = {
+    tree: { type: "leaf", tabs, activeTab: tabs[0] },
+    panelOrder: tabs,
+    panelsById: Object.fromEntries(tabs.map((id) => [id, { id, moduleId: id }])),
+    panelControlsById: {},
+    axisViewports: { time: { windowSec: 5, offsetSec: 0 } },
+  };
+  const settings = { workspace, historyRetentionSec: 0, running: true };
+  const display = resolveDisplayConfig(settings, { channels: 2 });
+  const key = display.derived.spectrumRequests[0].key;
+  const intake = new FrameIntake({ live: true });
+  intake.resizeLiveHistory(0, 0);
+  const push = (i) => {
+    const { frame } = observation(i);
+    intake.pushFrame(
+      /** @type {import("../ipc/types.js").AudioFramePayload} */ ({
+        ...frame,
+        waveformBlocks: [
+          { startMs: (i - 1) * 100, blockMs: 100, channels: 1, pairs: Float32Array.of(-0.5, 0.5) },
+        ],
+        visualHistTick: {
+          timestampMs: i * 100,
+          spectrumByKey: { [key]: { bandCentersHz: [1000], smoothDb: [-32], smoothDbB: [] } },
+        },
+      }),
+      0,
+      48000,
+      false,
+      0
+    );
+  };
+  for (let i = 1; i <= 601; i++) push(i);
+  const view = {
+    display,
+    intake,
+    boundary: { measurementId: 1 },
+    displayAudio: observation(601).frame,
+  };
+  const { result, rerender, unmount } = renderHook(() =>
+    useDisplayData(displayReaderInputs(view, settings))
+  );
+  const state = displayLayout(workspace, { width: 800, height: 480, dividerPx: 4 });
+  const setup = projectConfig(state, result.current.data, {});
+  const receive = createViewReceiver();
+  let cursor;
+  function publish() {
+    const { frame, history } = projectView(setup, result.current.data);
+    const { next, packet } = historyPage(history, cursor ?? new Map());
+    const config = cursor ? undefined : setup.config;
+    cursor = next;
+    return receive(decodePacket(encodePacket({ generation: 1, config, frame, ...packet })))
+      .historyData;
+  }
+  try {
+    const first = publish();
+    expect(first.historyOff).toBe(true);
+    expect(first.selectSnapshot).toBeUndefined();
+    expect(first.histSourceList.length).toBe(600);
+    expect(first.histSourceList.rowAt(549).m).toBeUndefined();
+    expect(first.histSourceList.rowAt(550)).toMatchObject({ timestampMs: 55200, m: -20 });
+    const blocks = first.getWaveformView("waveform").waveformBlocks;
+    expect(blocks.queryRange(55000, 55100)).toBeNull();
+    expect(blocks.queryRange(55100, 55200)).toEqual({ mins: [-0.5], maxes: [0.5] });
+    expect(first.getSpectrogramSnapsForKey(key).rowAt(0).dbList).toEqual([-32]);
+    push(602);
+    rerender();
+    const next = publish();
+    expect(next.histSourceList.rowAt(549).m).toBeUndefined();
+    expect(next.histSourceList.rowAt(599).timestampMs).toBe(60200);
+    expect(intake.getLoudnessHistory().length).toBe(0);
+    expect(intake.snapshotPlaybackHistory()).toBeNull();
+    intake.reset();
+    rerender();
+    expect(publish().histSourceList.length).toBe(0);
+  } finally {
+    unmount();
+  }
+});

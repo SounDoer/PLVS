@@ -15,7 +15,8 @@ const sampleMs = HIST_SAMPLE_SEC * 1000;
 // Closed intervals of lifetime row numbers. A rolling history retains the
 // identity of the overlap even when its logical index zero changes.
 export function visibleHistory(state, history, panels) {
-  const rows = history.historyOff ? [] : history.histSourceList;
+  const unavailable = history.historyOff && !history.rollingLive;
+  const rows = unavailable ? [] : history.histSourceList;
   const length = rows.length;
   const base = historyStartSequence(rows);
   const file = history.sourceMode === "file";
@@ -27,7 +28,7 @@ export function visibleHistory(state, history, panels) {
   const tracks = [];
   for (const { id, moduleId, key, controls } of panels) {
     if (!["loudness", "waveform", "spectrogram"].includes(moduleId)) continue;
-    if (history.historyOff) break;
+    if (unavailable) break;
     const blocks = moduleId === "waveform" ? history.waveformBlocks : null;
     const time = resolveAxisViewport(state, id, "time");
     if (!time || !("windowSec" in time)) continue;

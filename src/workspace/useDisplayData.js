@@ -176,6 +176,13 @@ export function useDisplayData({
     resolvedThemeId,
     spectrumChannelOptions,
   };
+  const historyOff = sourceMode === "live" && selectedOffset < 0 && historyRetentionSec === 0;
+  // Settings can change before the intake resets. Only the separate rolling
+  // buffer can supply Off charts. Bind its spectrum lookup to the same rows.
+  const owner = snapshot.intake ?? hostInstruments;
+  const rolling = historyOff ? owner?.displayHistory : null;
+  const rollingLive =
+    !!rolling && rolling !== owner && rolling.getLoudnessHistory() === histSourceList;
   const historyData = {
     selectedOffset,
     selectedMediaTimestampMs: targetTimestampMs,
@@ -186,7 +193,8 @@ export function useDisplayData({
     // rather than the stored window, because those are what the axis labels are built from.
     sourceMode,
     fileDisplayIntake: sourceMode === "file" ? fileDisplayIntake : null,
-    historyOff: sourceMode === "live" && selectedOffset < 0 && historyRetentionSec === 0,
+    historyOff,
+    rollingLive,
     historyMaxWindowSec: liveHistoryWindowSec(historyRetentionSec, frozenHistorySec),
     historyWindowSec: sharedTimeViewport.windowSec,
     historyOffsetSec: sharedTimeViewport.offsetSec,
@@ -216,7 +224,9 @@ export function useDisplayData({
     getStereoMapHistoryForKey,
     vectorscopeResetEpoch,
     stereoMapResetEpoch,
-    getSpectrogramSnapsForKey,
+    getSpectrogramSnapsForKey: rollingLive
+      ? (key) => rolling.getSpectrogramSnapsForKey(key)
+      : getSpectrogramSnapsForKey,
   };
   // frameData/historyData change at frame/history-sample rate by nature, so memoizing
   // them buys nothing; the low-frequency layers are metricsData (below), panelChromeData

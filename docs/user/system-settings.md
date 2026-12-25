@@ -80,7 +80,9 @@ If a panel says **Panel Too Small**, use its enlarge button to give it the full 
 window. Use the same button to restore the shared layout.
 
 When a viewer joins or reconnects, the newest readings appear first. Older points in the
-visible charts fill in while Live updates continue for everyone.
+visible charts fill in while Live updates continue for everyone. With **History Length**
+set to **Off**, viewers can still see the rolling Live charts, including up to one minute
+of visible data from before they joined. PLVS does not record this interval for Snapshot.
 
 Turn off **Web Display** to disconnect everyone and retire the link. Sharing continues when you
 hide the window. It ends when the Workbench exits. Start again for a fresh link if the old one

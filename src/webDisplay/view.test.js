@@ -255,7 +255,7 @@ it("initializes late arrivals separately, publishes silent Hold clears, stops wo
   expect(vi.getTimerCount()).toBe(0);
 });
 
-it("revisits cold spectrum columns without freezing readings or leaking History Off rows", () => {
+it("revisits cold spectrum columns and excludes the previous archive when switching to Off", () => {
   const f = fixture(["spectrogram"]);
   const h = f.data.historyData;
   const columns = { pending: new Map([[99800, 99800]]) };

@@ -50,6 +50,7 @@ import { createContext, use, useContext, useState, useSyncExternalStore } from "
  *   panelNotice?: string,
  *   readOnly?: boolean,
  *   historyOff?: boolean,
+ *   rollingLive?: boolean,
  *   historyMaxWindowSec: any,
  *   historyWindowSec: number,
  *   historyOffsetSec: number,
