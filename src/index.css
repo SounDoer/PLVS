@@ -572,6 +572,16 @@ html[data-surface="dock-authoring"] .floating-editor {
   display: none;
 }
 
+/* Hidden viewer headers occupy no chart space. Tab can still reveal their controls. */
+[data-panel-header-overlay][data-revealed="false"] {
+  opacity: 0;
+  pointer-events: none;
+}
+html[data-keyboard-nav="true"] [data-panel-header-overlay]:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 /* Narrow panels exhaust the title first, then reduce horizontal target padding. */
 [data-tab-pill]:not(:has(button)) {
   overflow: hidden;
@@ -595,6 +605,13 @@ html[data-surface="dock-authoring"] .floating-editor {
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* Reserve one readable tab before compressing the row of actions. */
+@container (width >= 80px) {
+  [data-leaf-tabs] [role="tablist"] + .panel-actions {
+    max-width: max(var(--compact-action-size), calc(100% - 6em));
+  }
+}
+[data-leaf-tabs] [role="tablist"] button:focus-visible,
 .panel-actions button:focus-visible {
   outline-offset: -2px;
 }

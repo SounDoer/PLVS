@@ -1,16 +1,12 @@
 import { assertTauriBuildEnvironment } from "../ipc/env.js";
 import { listCustomThemes } from "../theme/customThemesRepo.js";
 import {
-  UI_PREFERENCES,
-  applyLayoutToDocument,
-  applyThemeToDocument,
   readPersistedInterfaceSize,
   readPersistedShellThemeFields,
   readSystemPrefersDark,
-  resolveInterfacePreferences,
   resolveThemeId,
 } from "../uiPreferences.js";
-import { installKeyboardNavigationTracking } from "./keyboardNavigation.js";
+import { initializePanelDocument } from "../preferences/applyDocumentTheme.js";
 
 export function getFrontendRoot() {
   const root = document.getElementById("root");
@@ -30,7 +26,5 @@ export function initializeDocumentPresentation() {
   const interfaceSize = readPersistedInterfaceSize();
   const customThemes = listCustomThemes();
   const themeId = resolveThemeId(shell, readSystemPrefersDark(), customThemes);
-  applyLayoutToDocument(resolveInterfacePreferences(UI_PREFERENCES, interfaceSize));
-  applyThemeToDocument(themeId, customThemes);
-  installKeyboardNavigationTracking();
+  initializePanelDocument(themeId, interfaceSize, customThemes);
 }

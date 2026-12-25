@@ -49,7 +49,12 @@ export function projectConfig(state, data, appearance) {
       panelChromeData: {
         ...fields(
           panelChromeData,
-          "hidePanelHeaders hideAxesAndLabels channelCount vectorscopePairOptions stereoMapPairOptions stereoMapPairDisplayLabel spectrumChannelOptions spectrumViewLegend"
+          "channelCount vectorscopePairOptions stereoMapPairOptions stereoMapPairDisplayLabel spectrumChannelOptions spectrumViewLegend"
+        ),
+        // Dock can be visible on the host while the browser still shows the workspace.
+        ...fields(
+          data.workspacePresentation ?? panelChromeData,
+          "hidePanelHeaders hideAxesAndLabels"
         ),
         docked: false,
       },

@@ -7,6 +7,7 @@ import {
   FOOTER_VALUE,
   PANEL_HEADER_BAR,
   PANEL_HEADER_PIN_ICON,
+  PANEL_HEADER_TAB_LIST,
   PANEL_HEADER_TITLE_GROUP,
   SHELL_HEADER_ACTIONS,
   SHELL_FOOTER,
@@ -94,6 +95,8 @@ describe("shellLayout token names", () => {
     expect(PANEL_HEADER_TITLE_GROUP).toContain("overflow-hidden");
     expect(PANEL_HEADER_TITLE_GROUP).toContain("@max-[80px]:hidden");
     expect(PANEL_HEADER_TITLE_GROUP).toContain("--ui-font-m");
+    expect(PANEL_HEADER_TAB_LIST).toContain("@max-[80px]:hidden");
+    expect(PANEL_HEADER_TAB_LIST).toContain("overflow-x-auto");
   });
 
   it("optically scales pin icons against the shared panel action size", () => {

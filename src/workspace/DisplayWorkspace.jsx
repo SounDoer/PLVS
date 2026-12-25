@@ -1,24 +1,13 @@
-import { TabButton } from "@/components/ui/tab-button.jsx";
-import { IconAction } from "@/components/ui/icon-action.jsx";
-import { createContext, memo, useContext, useState, useMemo } from "react";
-import { Maximize2, Minimize2 } from "lucide-react";
-import { PANEL_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
-import {
-  PANEL_HEADER_ACTION_BUTTON,
-  PANEL_HEADER_ACTIONS,
-  PANEL_HEADER_BAR,
-  SHOW_PANEL_TITLE_ICON,
-} from "@/lib/shellLayout";
-import { cn } from "@/lib/utils";
+import { createContext, memo, useContext, useEffect, useState, useMemo } from "react";
+import { PanelFrame, EmptyWorkspace } from "./PanelFrame.jsx";
+import { PanelHeader, PanelExpandAction } from "./PanelHeader.jsx";
 import { PanelProfile } from "../hooks/PanelProfile.jsx";
 import { SpectrumStateProvider } from "../components/panels/SpectrumState.jsx";
 import { PanelDataProviders } from "./PanelDataProviders.jsx";
 import { SplitView } from "./SplitView.jsx";
-import { PanelTitleGroup } from "./PanelTitleGroup.jsx";
 import { PanelBody, usePanelFit } from "./PanelBody.jsx";
 import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
 import { resolvePanelDefinition } from "./registry.jsx";
-import { resolvePanelDisplayName } from "./panelInstances.js";
 import { resolvePanelAxes } from "./axisViewports.js";
 import { getPanelControls } from "./panelControlInstances.js";
 
@@ -61,53 +50,34 @@ function DisplayLeaf({ node, state, style }) {
     node.crossRatio == null
       ? style
       : { ...style, alignSelf: "flex-start", [node.cross]: String(node.crossRatio * 100) + "%" };
-  const Icon = expanded ? Minimize2 : Maximize2;
   return (
-    <div
+    <PanelFrame
+      revealOnDemand
       data-leaf
       data-ui-panel={panelId}
       style={expanded ? { position: "absolute", inset: 0, zIndex: 1 } : slot}
       inert={Boolean(enlarged && !expanded)}
-      className={cn(
-        "relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md",
-        PANEL_SURFACE_CLASS,
-        enlarged && !expanded && "invisible"
-      )}
-    >
-      <div data-leaf-tabs className={PANEL_HEADER_BAR}>
-        <div className="flex min-w-0" role="tablist">
-          {tabs.map((id) => (
-            <TabButton
-              key={id}
-              selected={id === panelId}
-              className={cn(
-                "flex min-w-0 items-center",
-                !SHOW_PANEL_TITLE_ICON && "first:pl-0",
-                id !== panelId && "text-muted-foreground hover:text-foreground"
-              )}
-              onClick={() => {
-                const next = { id, moduleId: state.panelsById[id].moduleId };
-                select(next);
-                if (expanded) setEnlarged(next);
-              }}
-            >
-              <PanelTitleGroup
-                title={resolvePanelDisplayName(state, id)}
-                icon={resolvePanelDefinition(state, id)?.Icon}
-              />
-            </TabButton>
-          ))}
-        </div>
-        <div className={PANEL_HEADER_ACTIONS}>
-          <IconAction
-            aria-label={expanded ? "restore layout" : "enlarge panel"}
-            className={PANEL_HEADER_ACTION_BUTTON}
+      className={enlarged && !expanded ? "invisible" : ""}
+      header={
+        <PanelHeader
+          state={state}
+          tabs={tabs}
+          activeId={panelId}
+          onSelect={(id) => {
+            const next = { id, moduleId: state.panelsById[id].moduleId };
+            select(next);
+            if (expanded) setEnlarged(next);
+          }}
+        >
+          <PanelExpandAction
+            expanded={expanded}
+            label={expanded ? "restore layout" : "enlarge panel"}
+            tip={expanded ? "Restore Layout" : "Enlarge Panel"}
             onClick={() => setEnlarged(expanded ? null : { id: panelId, moduleId })}
-          >
-            <Icon className="size-[1em]" />
-          </IconAction>
-        </div>
-      </div>
+          />
+        </PanelHeader>
+      }
+    >
       <PanelHistoryScope moduleId={moduleId} axisViewportData={instance} controls={controls}>
         <PanelBody
           fit={fit}
@@ -116,7 +86,7 @@ function DisplayLeaf({ node, state, style }) {
           ActiveComponent={definition?.Component}
         />
       </PanelHistoryScope>
-    </div>
+    </PanelFrame>
   );
 }
 const Layout = memo(
@@ -125,15 +95,20 @@ const Layout = memo(
     const enlarged =
       choice && state.panelsById[choice.id]?.moduleId === choice.moduleId ? choice.id : null;
     if (choice && !enlarged) setEnlarged(null);
+    useEffect(() => {
+      if (!enlarged) return;
+      function restore(event) {
+        if (event.key !== "Escape" || event.defaultPrevented || event.repeat) return;
+        event.preventDefault();
+        setEnlarged(null);
+      }
+      document.addEventListener("keydown", restore);
+      return () => document.removeEventListener("keydown", restore);
+    }, [enlarged]);
     return (
-      <main
-        className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden"
-        onKeyDown={(e) => {
-          if (e.key === "Escape") setEnlarged(null);
-        }}
-      >
+      <main className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         <ViewingContext value={{ enlarged, setEnlarged }}>
-          {state.tree && (
+          {state.tree ? (
             <SplitView
               state={state}
               node={state.tree}
@@ -142,6 +117,8 @@ const Layout = memo(
               Leaf={DisplayLeaf}
               Divider={Gap}
             />
+          ) : (
+            <EmptyWorkspace />
           )}
         </ViewingContext>
       </main>

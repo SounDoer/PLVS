@@ -4,7 +4,11 @@ import { isWebDisplay } from "../ipc/env.js";
 import { openWebDisplayConnection, webDisplaySocketUrl } from "../ipc/webDisplayConnection.js";
 import { startWebDisplayStats } from "../ipc/webDisplayStats.js";
 import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
-import { applyLayoutToDocument, applyThemeToDocument } from "../preferences/applyDocumentTheme.js";
+import {
+  applyLayoutToDocument,
+  applyThemeToDocument,
+  initializePanelDocument,
+} from "../preferences/applyDocumentTheme.js";
 import { resolveInterfacePreferences, UI_PREFERENCES } from "../preferences/data.js";
 import { SHELL_PAGE, SHELL_INNER } from "../lib/shellLayout.js";
 import "../index.css";
@@ -35,8 +39,7 @@ function show(view, message) {
     </div>
   );
 }
-applyLayoutToDocument();
-applyThemeToDocument("plvs-dark");
+initializePanelDocument("plvs-dark", "default");
 show(null, "Connecting to PLVS…");
 const invitation = window.location.hash.slice(1);
 const local = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";

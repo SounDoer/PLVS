@@ -76,8 +76,16 @@ custom theme name stays on the computer. Switching tabs, inspecting a reading or
 enlarging a panel stays local to that browser. If you enter Snapshot, move through history,
 change the layout or switch to File, viewers follow. They cannot control the Workbench.
 
-If a panel says **Panel Too Small**, use its enlarge button to give it the full browser
-window. Use the same button to restore the shared layout.
+Web Display follows the Workspace settings for **Hide Panel Headers** and
+**Hide Axes & Labels**, even while the host uses the Dock. To reveal a hidden
+header, move the pointer to the top edge of the panel, tap that edge, or press Tab
+to focus a header control. The header floats over the chart. It hides again
+when the pointer leaves, after three seconds on touch, or when keyboard focus moves on.
+
+If a panel says **Panel Too Small** or its tabs do not fit, use **Enlarge Panel**
+to give it the full browser window. Use **Restore Layout** or press Esc to return.
+When a tab has focus, Left and Right switch tabs. Home and End select the first
+and last tabs.
 
 When a viewer joins or reconnects, the newest readings appear first. Older points in the
 visible charts fill in while Live updates continue for everyone. With **History Length**

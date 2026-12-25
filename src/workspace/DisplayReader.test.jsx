@@ -461,3 +461,39 @@ it("shares only the visible rolling Live rows with History Off, including inacti
     unmount();
   }
 });
+
+it.each([true, false])("keeps workspace axes on Web when Dock hides labels=%s", (hideDockAxes) => {
+  const workspace = {
+    tree: { type: "leaf", tabs: ["stats"], activeTab: "stats" },
+    panelOrder: ["stats"],
+    panelsById: { stats: { id: "stats", moduleId: "stats" } },
+    panelControlsById: {},
+  };
+  const settings = { workspace, historyRetentionSec: 60 };
+  const display = resolveDisplayConfig(settings, { channels: 2 });
+  const view = {
+    display,
+    intake: new FrameIntake({ live: true }),
+    boundary: { measurementId: 1 },
+    displayAudio: observation(1).frame,
+  };
+  const { result } = renderHook(() =>
+    useDisplayData({
+      ...displayReaderInputs(view, settings),
+      docked: true,
+      panelPresentation: {
+        workspace: { hidePanelHeaders: true, hideAxesAndLabels: !hideDockAxes },
+        dock: { hideAxesAndLabels: hideDockAxes },
+      },
+    })
+  );
+  const { data } = result.current;
+  expect(data.panelChromeData.hideAxesAndLabels).toBe(hideDockAxes);
+  const state = displayLayout(workspace, { width: 800, height: 480, dividerPx: 4 });
+  const { config } = projectConfig(state, data, {});
+  expect(config.panelChromeData).toMatchObject({
+    docked: false,
+    hidePanelHeaders: true,
+    hideAxesAndLabels: !hideDockAxes,
+  });
+});

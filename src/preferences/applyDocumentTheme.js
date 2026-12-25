@@ -1,6 +1,7 @@
 import { SHORT_MS } from "../lib/motion.js";
 import { themeRuntime } from "../theme/themeRuntime.js";
-import { UI_PREFERENCES } from "./data.js";
+import { installKeyboardNavigationTracking } from "../lib/keyboardNavigation.js";
+import { UI_PREFERENCES, resolveInterfacePreferences } from "./data.js";
 
 /**
  * @param {string} name
@@ -56,4 +57,11 @@ export function applyLayoutToDocument(prefs = UI_PREFERENCES) {
 export function applyThemeToDocument(themeId, customThemes = {}) {
   if (typeof document === "undefined") return null;
   return themeRuntime.publishSelection(themeId, customThemes);
+}
+
+// Both entry points supply resolved preferences. Only Desktop reads them from storage.
+export function initializePanelDocument(themeId, interfaceSize, customThemes = {}) {
+  applyLayoutToDocument(resolveInterfacePreferences(UI_PREFERENCES, interfaceSize));
+  applyThemeToDocument(themeId, customThemes);
+  return installKeyboardNavigationTracking();
 }

@@ -10,7 +10,7 @@ export function PanelTitleGroup({
   ...props
 }) {
   return (
-    <div data-panel-title-group className={cn(PANEL_HEADER_TITLE_GROUP, className)} {...props}>
+    <span data-panel-title-group className={cn(PANEL_HEADER_TITLE_GROUP, className)} {...props}>
       {showIcon && Icon ? (
         <span
           data-panel-title-icon
@@ -20,6 +20,6 @@ export function PanelTitleGroup({
         </span>
       ) : null}
       <span className="truncate max-w-[8rem]">{title}</span>
-    </div>
+    </span>
   );
 }

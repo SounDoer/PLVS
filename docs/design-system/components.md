@@ -42,7 +42,7 @@ Size their rows independently.
 | `LinkButton` | [ui/link-button.jsx](../../src/components/ui/link-button.jsx) | Text that reads as a link with no box and Tertiary text that turns Primary on hover                    |
 | `MenuRow`    | [ui/row.jsx](../../src/components/ui/row.jsx)                 | A full-width row that is itself the click target for menu items, picker options, disclosure headers    |
 | `RowAction`  | [ui/row.jsx](../../src/components/ui/row.jsx)                 | The main click target of a row whose container paints the hover and holds a handle or trailing actions |
-| `TabButton`  | [ui/tab-button.jsx](../../src/components/ui/tab-button.jsx)   | One tab in an underlined tab strip                                                                     |
+| `TabButton`  | [ui/tab-button.jsx](../../src/components/ui/tab-button.jsx)   | One tab in an underlined strip or a borderless panel header                                            |
 | `DragHandle` | [ui/drag-handle.jsx](../../src/components/ui/drag-handle.jsx) | The grip that starts a reorder or placement drag                                                       |
 | `AddButton`  | [AddButton.jsx](../../src/components/AddButton.jsx)           | The dashed "add a new item" slot                                                                       |
 

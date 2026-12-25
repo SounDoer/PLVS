@@ -307,6 +307,44 @@ describe("panel placement preview", () => {
     return { ...view, leaf, body, tabs, onDrop };
   }
 
+  it("switches editable tabs with the keyboard and closes one without dragging the other", () => {
+    const state = {
+      ...DEFAULT_WORKSPACE_STATE,
+      panelsById: {
+        a: { id: "a", moduleId: "stats", customTitle: "Main" },
+        b: { id: "b", moduleId: "stats", customTitle: "Alternate" },
+      },
+      panelOrder: ["a", "b"],
+      tree: { type: "leaf", tabs: ["a", "b"], activeTab: "a" },
+    };
+    const drop = vi.fn();
+    render(
+      <WorkspacePreviewProvider state={state}>
+        <DragProvider onDrop={drop}>
+          <MetricsDataProvider value={{ statsMetrics: [] }}>
+            <LoudnessProfileProvider>
+              <SplitLayout />
+            </LoudnessProfileProvider>
+          </MetricsDataProvider>
+        </DragProvider>
+      </WorkspacePreviewProvider>
+    );
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Main" }), { key: "End" });
+    expect(document.activeElement).toBe(
+      screen.getByRole("tab", { name: "Alternate", selected: true })
+    );
+    const close = screen.getByLabelText("Close Alternate");
+    fireEvent.mouseDown(close);
+    fireEvent.mouseMove(window, { clientX: 30, clientY: 30 });
+    expect(document.querySelector("[data-drag-ghost]")).toBeNull();
+    fireEvent.mouseUp(window);
+    fireEvent.click(close);
+    expect(screen.getByText("Main")).toBeTruthy();
+    expect(screen.queryByRole("tablist")).toBeNull();
+    expect(screen.queryByText("Alternate")).toBeNull();
+    expect(drop).not.toHaveBeenCalled();
+  });
+
   it("shows a translucent directional footprint on the first active drag movement", () => {
     const view = renderStatsLeaf();
     Object.defineProperty(document, "elementsFromPoint", {

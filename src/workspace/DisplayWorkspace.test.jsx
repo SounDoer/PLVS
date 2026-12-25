@@ -1,11 +1,13 @@
 /** @vitest-environment jsdom */
-import { fireEvent, render, within } from "@testing-library/react";
+import { act, fireEvent, render, within } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
 import { DisplayWorkspace } from "./DisplayWorkspace.jsx";
 import { displayLayout } from "./displayLayout.js";
 import { resolveInterfacePreferences, UI_PREFERENCES } from "../preferences/data.js";
 import { applyLayoutToDocument, applyThemeToDocument } from "../preferences/applyDocumentTheme.js";
 import { buildStatsMetrics } from "../lib/statsCatalog.js";
+import { hoverForTip } from "../testing/dwell.js";
+import { DELAY_MS } from "../lib/motion.js";
 import { SHOW_PANEL_TITLE_ICON } from "../lib/shellLayout.js";
 
 // Fail even on transitive imports. No desktop provider or boot globals are installed.
@@ -56,6 +58,13 @@ it("isolates viewer choices, keeps pin proportions and drops removed tabs", () =
   expect(Boolean(tab(a, "a").querySelector('[data-panel-icon="stats"]'))).toBe(
     SHOW_PANEL_TITLE_ICON
   );
+  expect(within(a.container).queryByRole("tab", { name: "c" })).toBeNull();
+  expect(within(a.container).getByText("c")).toBeTruthy();
+  expect(
+    within(a.container)
+      .getAllByRole("button")
+      .map((button) => button.getAttribute("aria-label"))
+  ).toEqual(["enlarge panel", "enlarge panel"]);
   fireEvent.click(tab(a, "b"));
   expect(tab(a, "b").getAttribute("aria-selected")).toBe("true");
   expect(tab(b, "a").getAttribute("aria-selected")).toBe("true");
@@ -137,7 +146,79 @@ it("keeps drawing a Spectrum panel while it is enlarged", () => {
   const { container } = render(<DisplayWorkspace {...data} state={state} />);
   const before = container.querySelectorAll("svg").length;
   expect(before).toBeGreaterThan(1);
-  fireEvent.click(within(container).getByLabelText("enlarge panel"));
+  const enlarge = within(container).getByLabelText("enlarge panel");
+  hoverForTip(enlarge);
+  expect(within(document.body).getByRole("tooltip").textContent).toBe("Enlarge Panel");
+  fireEvent.mouseLeave(enlarge);
+  fireEvent.click(enlarge);
   expect(within(container).getByLabelText("restore layout")).toBeTruthy();
   expect(container.querySelectorAll("svg")).toHaveLength(before);
+});
+
+it("switches tabs by keyboard locally and restores even after the plot loses focus", () => {
+  const state = displayLayout(host, measure);
+  const { container } = render(<DisplayWorkspace {...data} state={state} />);
+  const view = within(container);
+  const first = view.getByRole("tab", { name: "a" });
+  const second = view.getByRole("tab", { name: "b" });
+  expect(second.tabIndex).toBe(-1);
+  fireEvent.keyDown(first, { key: "ArrowLeft" });
+  expect(document.activeElement).toBe(second);
+  expect(second.tabIndex).toBe(0);
+  expect(second.getAttribute("aria-selected")).toBe("true");
+  fireEvent.click(view.getAllByLabelText("enlarge panel")[0]);
+  fireEvent.keyDown(second, { key: "ArrowRight" });
+  expect(document.activeElement).toBe(first);
+  expect(first.getAttribute("aria-selected")).toBe("true");
+  first.blur();
+  fireEvent.keyDown(document.body, { key: "Escape", repeat: true });
+  expect(view.getByLabelText("restore layout")).toBeTruthy();
+  fireEvent.keyDown(document.body, { key: "Escape" });
+  expect(view.queryByLabelText("restore layout")).toBeNull();
+  expect(view.getAllByLabelText("enlarge panel")).toHaveLength(2);
+});
+
+it("reveals hidden headers locally without replacing the instrument and clears an empty layout", () => {
+  const state = displayLayout(host, measure);
+  const viewer = (hidden, layout = state) => (
+    <DisplayWorkspace {...data} state={layout} panelChromeData={{ hidePanelHeaders: hidden }} />
+  );
+  const { container, rerender } = render(viewer(false));
+  const panel = /** @type {HTMLElement} */ (container.querySelector("[data-leaf]"));
+  const body = panel.querySelector("[data-leaf-body]");
+  rerender(viewer(true));
+  const overlay = panel.querySelector("[data-panel-header-overlay]");
+  const visible = () => overlay.getAttribute("data-revealed");
+  expect(visible()).toBe("false");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const point = (type, y, pointerType) =>
+      fireEvent(
+        body,
+        Object.assign(new MouseEvent(type, { clientY: y, bubbles: true }), { pointerType })
+      );
+    point("pointermove", 22, "mouse");
+    expect(visible()).toBe("false");
+    point("pointermove", 4, "mouse");
+    expect(visible()).toBe("true");
+    point("pointermove", 64, "mouse");
+    act(() => vi.advanceTimersByTime(DELAY_MS));
+    expect(visible()).toBe("false");
+    point("pointerdown", 4, "touch");
+    expect(visible()).toBe("true");
+    fireEvent.click(within(panel).getByRole("tab", { name: "b" }));
+    fireEvent.click(within(panel).getByLabelText("enlarge panel"));
+    expect(within(panel).getByLabelText("restore layout")).toBeTruthy();
+    act(() => vi.advanceTimersByTime(3000));
+    expect(visible()).toBe("false");
+    rerender(viewer(false));
+    expect(panel.querySelector("[data-panel-header-overlay]")).toBeNull();
+    expect(panel.querySelector("[data-leaf-body]")).toBe(body);
+    expect(within(panel).getByRole("tab", { name: "b", selected: true })).toBeTruthy();
+    rerender(viewer(false, displayLayout({ ...host, tree: null }, measure)));
+    expect(within(container).getByText("No panels")).toBeTruthy();
+    expect(within(container).queryByLabelText("restore layout")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

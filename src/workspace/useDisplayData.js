@@ -248,6 +248,7 @@ export function useDisplayData({
       historyData,
       metricsData,
       panelChromeData,
+      workspacePresentation: panelPresentation.workspace,
       profile: loudnessProfile.document ?? null,
     },
     spectrumLiveLabel,

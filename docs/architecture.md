@@ -263,8 +263,16 @@ and history, while a follower can supply the host's instrument state separately.
 new reader cannot reconstruct an older Hold from the current frame alone.
 
 `DisplayWorkspace` uses the same recursive `SplitView`, panel body, axis lookup, Profile
-document and nine renderers as Desktop. Only Desktop supplies the draggable divider and
-editable leaf. `displayLayout` converts pins to proportions in host pixels and keeps all
+document and nine renderers as Desktop. Desktop split and fullscreen views and Web
+Display share `PanelFrame` and `PanelHeader`. The frame controls header placement
+and visibility. The header renders the same tabs and accepts actions from its owner.
+Only Desktop imports the editing controls, registers Agent Control targets and
+supplies drag and close handlers. Web keeps the Workspace presentation when the
+host enters Dock and can reveal a hidden header without resizing the plot.
+Both entry points initialize keyboard navigation without sharing a settings store.
+
+Only Desktop supplies the draggable divider and editable leaf. `displayLayout`
+converts pins to proportions in host pixels and keeps all
 shared tabs. Selection and enlargement belong to each viewer. They leave analysis demand,
 Preset comparison and the Workbench cursor alone. The display data objects contain local
 functions and history indexes. They are not a network payload or an access control boundary.

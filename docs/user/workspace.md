@@ -260,6 +260,10 @@ switches default to Off in Workspace. Dock has no Panel Headers and offers only 
 defaulting to Off. Each surface remembers its annotation choice; switching surfaces does not copy
 or reset it. Hidden labels give their space back to the plot.
 
+When tabs do not fit, scroll horizontally over the titles to reach the other tabs.
+Press Tab to focus the selected tab. Use Left and
+Right to switch tabs, or Home and End to select the first and last tabs.
+
 Panel titles start at the left content edge. Panel icons remain in the Panels and Add Panel menus.
 With labels visible, Waveform, Spectrogram, Spectrum and Stereo Map share a fixed label column
 width, so stacked plots stay aligned as you zoom. Waveform and Level Meter labels on the left

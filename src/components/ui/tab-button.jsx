@@ -2,10 +2,10 @@ import * as React from "react";
 
 import { cn } from "@/lib/utils";
 
-/** One tab in an underlined tab strip. The strip itself carries `role="tablist"`. */
-/** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<"button"> & { selected?: boolean } & React.RefAttributes<HTMLButtonElement>>} */
+/** Panel tabs inherit their selection color from the header. Other strips use an underline. The strip itself carries `role="tablist"`. */
+/** @type {React.ForwardRefExoticComponent<React.ComponentPropsWithoutRef<"button"> & { selected?: boolean, variant?: "panel" | "underline" } & React.RefAttributes<HTMLButtonElement>>} */
 const TabButton = React.forwardRef(function TabButton(
-  { selected = false, className, ...props },
+  { selected = false, variant = "underline", className, ...props },
   ref
 ) {
   return (
@@ -14,13 +14,17 @@ const TabButton = React.forwardRef(function TabButton(
       type="button"
       role="tab"
       aria-selected={selected}
-      className={cn(
-        "border-b-2 px-3 py-1 text-[length:var(--ui-font-m)]",
-        selected
-          ? "border-primary text-foreground"
-          : "border-transparent text-muted-foreground hover:text-foreground",
-        className
-      )}
+      className={
+        variant === "panel"
+          ? cn("flex min-w-0 items-center cursor-pointer", className)
+          : cn(
+              "border-b-2 px-3 py-1 text-[length:var(--ui-font-m)]",
+              selected
+                ? "border-primary text-foreground"
+                : "border-transparent text-muted-foreground hover:text-foreground",
+              className
+            )
+      }
       {...props}
     />
   );

@@ -53,8 +53,9 @@ export const PANEL_HEADER_PIN_ICON = "size-[calc(var(--ui-icon)*0.9)]";
 // Restore the original title icon and its axis-width slot across desktop and Web Display.
 export const SHOW_PANEL_TITLE_ICON = false;
 
-export const PANEL_HEADER_TITLE_GROUP =
-  "@max-[80px]:hidden flex min-w-0 items-center gap-1 overflow-hidden px-1 py-0 text-[length:var(--ui-font-m)] font-normal";
+const PANEL_TITLE_VISIBILITY = "@max-[80px]:hidden";
+export const PANEL_HEADER_TITLE_GROUP = `${PANEL_TITLE_VISIBILITY} flex min-w-0 items-center gap-1 overflow-hidden px-1 py-0 text-[length:var(--ui-font-m)] font-normal`;
+export const PANEL_HEADER_TAB_LIST = `${PANEL_TITLE_VISIBILITY} flex min-w-0 overflow-x-auto [scrollbar-width:none]`;
 
 export const FOOTER_LABEL =
   "text-[length:var(--ui-font-s)] tracking-[0.06em] text-muted-foreground";

@@ -3,103 +3,23 @@ import { PanelBody, usePanelFit } from "./PanelBody.jsx";
 import { shouldMountSplitBody } from "./panelVisibility.js";
 import { measurePinSplits } from "./panelPlacementGeometry.js";
 import { useCallback, useMemo, useRef } from "react";
-import {
-  ArrowDown,
-  ArrowLeft,
-  ArrowRight,
-  ArrowUp,
-  Maximize2,
-  Pin,
-  PinOff,
-  Plus,
-  X,
-} from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Pin, PinOff, Plus, X } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PANEL_SURFACE_CLASS, POPOVER_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
-import {
-  PANEL_HEADER_ACTION_BUTTON,
-  PANEL_HEADER_ACTIONS,
-  PANEL_HEADER_BAR,
-  PANEL_HEADER_PIN_ICON,
-} from "@/lib/shellLayout";
+import { POPOVER_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
+import { PANEL_HEADER_ACTION_BUTTON, PANEL_HEADER_PIN_ICON } from "@/lib/shellLayout";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
 import { useDrag } from "./DragContext.jsx";
-import {
-  PanelInstanceProvider,
-  usePanelChromeData,
-  useFileMode,
-  useSnapshotMode,
-} from "./AudioDataContext.jsx";
 import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
 import { usePanelAxisViewports } from "./usePanelAxisViewports.js";
-import { HelpPopover } from "../components/HelpPopover.jsx";
 import { HoverTip } from "@/components/HoverTip";
-import { PanelSettingsMenu } from "../components/PanelSettingsMenu.jsx";
-import { resolvePanelHelpItems } from "../components/panels/chartHelp.js";
-import { PanelTitleGroup } from "./PanelTitleGroup.jsx";
+import { DesktopPanelActions } from "./DesktopPanelActions.jsx";
+import { PanelHeader } from "./PanelHeader.jsx";
+import { PanelFrame } from "./PanelFrame.jsx";
 import { resolvePanelDisplayName, resolvePanelModuleId } from "./panelInstances.js";
 import { resolvePanelDefinition } from "./registry.jsx";
 import { getPanelControls } from "./panelControlInstances.js";
 import { IconAction } from "@/components/ui/icon-action";
 import { useUiNavigationTarget } from "../uiNavigation/UiNavigationContext.jsx";
-
-// ---------------------------------------------------------------------------
-// TabPill
-// ---------------------------------------------------------------------------
-
-function TabPill({ tabId, isActive, path, slotTabIndex, showClose }) {
-  const { state, setActiveTab, removePanel } = useWorkspaceStore();
-  const { dragState, onTabMouseDown } = useDrag();
-  const def = resolvePanelDefinition(state, tabId);
-  if (!def) return null;
-  const title = resolvePanelDisplayName(state, tabId);
-
-  const isSourceTab = dragState?.payload?.kind === "move" && dragState.payload.id === tabId;
-
-  return (
-    <div
-      data-tab-pill
-      data-tab-pill-index={slotTabIndex}
-      data-ui-target={`panel:${tabId}:tab`}
-      className={cn(
-        // `min-w-0` lets the title truncate before the header actions are pushed out of a narrow
-        // panel, where they would be clipped and unreachable.
-        "group flex min-w-0 items-center rounded-t-xs",
-        isActive
-          ? "text-foreground"
-          : "text-muted-foreground hover:text-foreground hover:bg-ui-hover",
-        isSourceTab && "opacity-35"
-      )}
-    >
-      <PanelTitleGroup
-        icon={def.Icon}
-        title={title}
-        className="select-none cursor-pointer"
-        onMouseDown={(e) => onTabMouseDown(e, tabId)}
-        onClick={() => !dragState && setActiveTab(path, tabId)}
-      />
-      {/* Close Panel already covers single-tab slots. */}
-      {showClose ? (
-        <IconAction
-          aria-label={`Close ${title}`}
-          tip="Close Tab"
-          onMouseDown={(e) => e.stopPropagation()}
-          onClick={(e) => {
-            e.stopPropagation();
-            removePanel(tabId);
-          }}
-          className={cn(
-            PANEL_HEADER_ACTION_BUTTON,
-            "mr-1 shrink-0 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100",
-            isActive && "opacity-100"
-          )}
-        >
-          <X className="size-[length:var(--ui-icon)]" />
-        </IconAction>
-      ) : null}
-    </div>
-  );
-}
 
 // ---------------------------------------------------------------------------
 // Zone hint helpers
@@ -184,6 +104,7 @@ export function LeafView({ node, path, style }) {
   const {
     state,
     removePanel,
+    setActiveTab,
     setFullscreen,
     setPanelControlsForPanel,
     resetPanelControlsForPanel,
@@ -191,9 +112,7 @@ export function LeafView({ node, path, style }) {
     hoveredPanelId,
   } = useWorkspaceStore();
   const leafRef = useRef(null);
-  const { dragState, dragLabel, hoverDrop } = useDrag();
-  const chromeData = usePanelChromeData();
-  const hidePanelHeaders = (chromeData?.hidePanelHeaders ?? chromeData?.compactPanels) === true;
+  const { dragState, dragLabel, hoverDrop, onTabMouseDown } = useDrag();
 
   const visibleTabs = node.tabs.filter((id) => state.panelsById[id]);
   const activeTab = visibleTabs.includes(node.activeTab) ? node.activeTab : visibleTabs[0];
@@ -222,17 +141,8 @@ export function LeafView({ node, path, style }) {
   const slotPinnedTitle = slotPinnedId ? resolvePanelDisplayName(state, slotPinnedId) : "";
   const pathAttr = JSON.stringify(path);
   const axisViewportData = usePanelAxisViewports(activeTab);
-  const isSnapshot = useSnapshotMode();
-  const isFile = useFileMode();
   const fit = usePanelFit(activeModuleId, panelControls);
   const { axesCollapsed } = fit;
-  const helpItems = activeModuleId
-    ? resolvePanelHelpItems(activeModuleId, panelControls, {
-        isSnapshot,
-        isFile,
-        hideAxesAndLabels: chromeData?.hideAxesAndLabels || axesCollapsed,
-      })
-    : null;
   const panelInstanceData = useMemo(
     () => ({
       panelControls,
@@ -294,7 +204,7 @@ export function LeafView({ node, path, style }) {
   );
 
   const content = (
-    <div
+    <PanelFrame
       ref={leafRef}
       data-leaf
       data-leaf-path={pathAttr}
@@ -302,8 +212,6 @@ export function LeafView({ node, path, style }) {
       data-ui-panel={activeTab}
       data-visual-capture-ready={activeTab ? "true" : undefined}
       className={cn(
-        "relative flex min-h-0 flex-col overflow-hidden rounded-md",
-        PANEL_SURFACE_CLASS,
         isPanelHoverHighlighted && "ring-2 ring-primary ring-offset-0",
         isDragging && zoneHint && "ring-1 ring-primary ring-offset-0"
       )}
@@ -317,95 +225,71 @@ export function LeafView({ node, path, style }) {
             }
           : null),
       }}
-    >
-      {isDragging && DROP_ZONE_PRESENTATION[zoneHint] ? (
-        <DropPlacementPreview
-          zone={zoneHint}
-          panelTitle={dragLabel}
-          pinned={Boolean(slotPinnedSize)}
-        />
-      ) : null}
-
-      {/* Panel Header: tabs and actions */}
-      {!hidePanelHeaders && (
-        <div data-leaf-tabs className={PANEL_HEADER_BAR} onPointerDown={dismissOnHeaderPress}>
-          {/* Tab placement hint */}
-          {isDragging && zoneHint === "tabs" && (
-            <DropHint
-              Icon={Plus}
-              label="Add as Tab"
-              panelTitle={dragLabel}
-              className="absolute left-1/2 top-full z-20 mt-1 -translate-x-1/2"
-            />
-          )}
-
-          {visibleTabs.map((tabId, i) => (
-            <TabPill
-              key={tabId}
-              tabId={tabId}
-              isActive={tabId === activeTab}
-              path={path}
-              slotTabIndex={i}
-              showClose={visibleTabs.length > 1}
-            />
-          ))}
-
-          <div className={PANEL_HEADER_ACTIONS}>
-            <PanelInstanceProvider value={panelInstanceData}>
-              <PanelSettingsMenu
-                panelId={activeTab}
-                presentation="normal"
-                activeTab={activeModuleId}
-                panelTitle={activeTab ? resolvePanelDisplayName(state, activeTab) : undefined}
-                channelCount={chromeData?.channelCount ?? 0}
-                vectorscopeOptions={chromeData?.vectorscopePairOptions ?? []}
-                stereoMapPairOptions={chromeData?.stereoMapPairOptions ?? []}
-                stereoMapPairDisplayLabel={chromeData?.stereoMapPairDisplayLabel ?? ""}
-                spectrumOptions={chromeData?.spectrumChannelOptions ?? []}
-                spectrumViewLegend={chromeData?.spectrumViewLegend ?? null}
-                panelControls={panelControls}
-                onPanelControlsChange={onPanelControlsChange}
-                onPanelControlsReset={onPanelControlsReset}
+      decoration={
+        isDragging && DROP_ZONE_PRESENTATION[zoneHint] ? (
+          <DropPlacementPreview
+            zone={zoneHint}
+            panelTitle={dragLabel}
+            pinned={Boolean(slotPinnedSize)}
+          />
+        ) : null
+      }
+      header={
+        <PanelHeader
+          state={state}
+          tabs={visibleTabs}
+          activeId={activeTab}
+          onSelect={(id) => !dragState && setActiveTab(path, id)}
+          onDragStart={onTabMouseDown}
+          draggingId={dragState?.payload?.kind === "move" ? dragState.payload.id : undefined}
+          onCloseTab={removePanel}
+          onPointerDown={dismissOnHeaderPress}
+          hint={
+            isDragging &&
+            zoneHint === "tabs" && (
+              <DropHint
+                Icon={Plus}
+                label="Add as Tab"
+                panelTitle={dragLabel}
+                className="absolute left-1/2 top-full z-20 mt-1 -translate-x-1/2"
               />
-            </PanelInstanceProvider>
-            <HoverTip
-              tip={
-                slotPinnedByOther
-                  ? `Slot size locked by ${slotPinnedTitle}`
-                  : isActivePinned
-                    ? "Unpin Panel Size"
-                    : "Pin Panel Size"
-              }
-            >
-              <IconAction
-                aria-label={isActivePinned ? "Unpin panel size" : "Pin panel size"}
-                data-ui-part="pin"
-                aria-pressed={isActivePinned}
-                className={cn(
-                  PANEL_HEADER_ACTION_BUTTON,
-                  (isActivePinned || slotPinnedByOther) && "text-foreground"
-                )}
-                onClick={handlePinClick}
+            )
+          }
+        >
+          <DesktopPanelActions
+            state={state}
+            instance={panelInstanceData}
+            onReset={onPanelControlsReset}
+            onFullscreen={() => activeTab && setFullscreen(activeTab)}
+            pin={
+              <HoverTip
+                tip={
+                  slotPinnedByOther
+                    ? `Slot size locked by ${slotPinnedTitle}`
+                    : isActivePinned
+                      ? "Unpin Panel Size"
+                      : "Pin Panel Size"
+                }
               >
-                {isActivePinned ? (
-                  <PinOff className={PANEL_HEADER_PIN_ICON} />
-                ) : (
-                  <Pin className={PANEL_HEADER_PIN_ICON} />
-                )}
-              </IconAction>
-            </HoverTip>
-            <IconAction
-              aria-label="Fullscreen"
-              tip="Enter Fullscreen"
-              data-ui-part="fullscreen"
-              className={PANEL_HEADER_ACTION_BUTTON}
-              onClick={() => activeTab && setFullscreen(activeTab)}
-            >
-              <Maximize2 className="size-[length:var(--ui-icon)]" />
-            </IconAction>
-            {helpItems ? (
-              <HelpPopover key={activeTab} items={helpItems} panelId={activeTab} />
-            ) : null}
+                <IconAction
+                  aria-label={isActivePinned ? "Unpin panel size" : "Pin panel size"}
+                  data-ui-part="pin"
+                  aria-pressed={isActivePinned}
+                  className={cn(
+                    PANEL_HEADER_ACTION_BUTTON,
+                    (isActivePinned || slotPinnedByOther) && "text-foreground"
+                  )}
+                  onClick={handlePinClick}
+                >
+                  {isActivePinned ? (
+                    <PinOff className={PANEL_HEADER_PIN_ICON} />
+                  ) : (
+                    <Pin className={PANEL_HEADER_PIN_ICON} />
+                  )}
+                </IconAction>
+              </HoverTip>
+            }
+          >
             <IconAction
               aria-label="close panel"
               tip="Close Panel"
@@ -415,10 +299,10 @@ export function LeafView({ node, path, style }) {
             >
               <X className="size-[length:var(--ui-icon)]" />
             </IconAction>
-          </div>
-        </div>
-      )}
-
+          </DesktopPanelActions>
+        </PanelHeader>
+      }
+    >
       <PanelBody
         fit={fit}
         activeModuleId={activeModuleId}
@@ -427,7 +311,7 @@ export function LeafView({ node, path, style }) {
           shouldMountSplitBody(activeModuleId, state.fullscreenId) ? ActiveComponent : null
         }
       />
-    </div>
+    </PanelFrame>
   );
   return (
     <PanelHistoryScope

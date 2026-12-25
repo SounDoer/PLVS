@@ -1,34 +1,20 @@
 import { memo, useCallback, useEffect, useMemo, useRef } from "react";
 import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
-import { Minimize2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { PANEL_SURFACE_CLASS } from "@/components/ui/surfaceStyles.js";
-import {
-  PANEL_HEADER_ACTION_BUTTON,
-  PANEL_HEADER_ACTIONS,
-  PANEL_HEADER_BAR,
-  RESIZE_HANDLE_LINE_CLASS,
-} from "@/lib/shellLayout";
+import { RESIZE_HANDLE_LINE_CLASS } from "@/lib/shellLayout";
 import { useWorkspaceStore } from "./WorkspaceContext.jsx";
 import { SpectrumStateProvider } from "../components/panels/SpectrumState.jsx";
 import { LeafView } from "./LeafView.jsx";
-import {
-  PanelInstanceProvider,
-  usePanelChromeData,
-  useFileMode,
-  useSnapshotMode,
-} from "./AudioDataContext.jsx";
+import { PanelInstanceProvider } from "./AudioDataContext.jsx";
 import { PanelHistoryScope } from "./PanelHistoryScope.jsx";
 import { usePanelAxisViewports } from "./usePanelAxisViewports.js";
-import { HelpPopover } from "../components/HelpPopover.jsx";
-import { PanelSettingsMenu } from "../components/PanelSettingsMenu.jsx";
-import { resolvePanelHelpItems } from "../components/panels/chartHelp.js";
-import { PanelTitleGroup } from "./PanelTitleGroup.jsx";
-import { resolvePanelDisplayName, resolvePanelModuleId } from "./panelInstances.js";
+import { DesktopPanelActions } from "./DesktopPanelActions.jsx";
+import { PanelHeader } from "./PanelHeader.jsx";
+import { PanelFrame, EmptyWorkspace } from "./PanelFrame.jsx";
+import { resolvePanelModuleId } from "./panelInstances.js";
 import { resolvePanelDefinition } from "./registry.jsx";
 import { getPanelControls } from "./panelControlInstances.js";
 import { LAYER_FLOATING } from "../components/ui/layers.js";
-import { IconAction } from "@/components/ui/icon-action";
 import { SplitView, isNodeEmpty } from "./SplitView.jsx";
 export { getSplitSizingContext, getSplitChildStyle, getPinnedSizeForNode } from "./SplitView.jsx";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
@@ -212,7 +198,6 @@ function FullscreenOverlay() {
   const { state, setFullscreen, setPanelControlsForPanel, resetPanelControlsForPanel } =
     useWorkspaceStore();
   const { fullscreenId } = state;
-  const chromeData = usePanelChromeData();
   const def = fullscreenId ? resolvePanelDefinition(state, fullscreenId) : null;
   const Component = def?.Component ?? null;
   const fullscreenModuleId = fullscreenId ? resolvePanelModuleId(state, fullscreenId) : null;
@@ -230,15 +215,6 @@ function FullscreenOverlay() {
     resetPanelControlsForPanel(fullscreenId);
   }, [fullscreenId, resetPanelControlsForPanel]);
   const axisViewportData = usePanelAxisViewports(fullscreenId);
-  const isSnapshot = useSnapshotMode();
-  const isFile = useFileMode();
-  const helpItems = fullscreenModuleId
-    ? resolvePanelHelpItems(fullscreenModuleId, panelControls, {
-        isSnapshot,
-        isFile,
-        hideAxesAndLabels: chromeData?.hideAxesAndLabels,
-      })
-    : null;
   const panelInstanceData = useMemo(
     () => ({
       panelControls,
@@ -272,59 +248,36 @@ function FullscreenOverlay() {
   if (!showing) return null;
 
   const content = (
-    <div
+    <PanelFrame
+      fullscreen
       data-visual-panel-id={fullscreenId}
       data-ui-panel={fullscreenId}
       data-visual-capture-ready="true"
-      className={cn(
-        "absolute inset-0 flex flex-col outline-none",
-        LAYER_FLOATING,
-        PANEL_SURFACE_CLASS
-      )}
+      className={LAYER_FLOATING}
       tabIndex={-1}
+      header={
+        <PanelHeader
+          state={state}
+          tabs={[fullscreenId]}
+          activeId={fullscreenId}
+          onPointerDown={dismissOnHeaderPress}
+        >
+          <DesktopPanelActions
+            fullscreen
+            state={state}
+            instance={panelInstanceData}
+            onReset={onPanelControlsReset}
+            onFullscreen={() => setFullscreen(null)}
+          />
+        </PanelHeader>
+      }
     >
-      {!(chromeData?.hidePanelHeaders ?? chromeData?.compactPanels) && (
-        <div className={PANEL_HEADER_BAR} onPointerDown={dismissOnHeaderPress}>
-          <PanelTitleGroup icon={def.Icon} title={resolvePanelDisplayName(state, fullscreenId)} />
-          <div className={PANEL_HEADER_ACTIONS}>
-            <PanelInstanceProvider value={panelInstanceData}>
-              <PanelSettingsMenu
-                panelId={fullscreenId}
-                presentation="fullscreen"
-                activeTab={fullscreenModuleId}
-                panelTitle={resolvePanelDisplayName(state, fullscreenId)}
-                channelCount={chromeData?.channelCount ?? 0}
-                vectorscopeOptions={chromeData?.vectorscopePairOptions ?? []}
-                stereoMapPairOptions={chromeData?.stereoMapPairOptions ?? []}
-                stereoMapPairDisplayLabel={chromeData?.stereoMapPairDisplayLabel ?? ""}
-                spectrumOptions={chromeData?.spectrumChannelOptions ?? []}
-                spectrumViewLegend={chromeData?.spectrumViewLegend ?? null}
-                panelControls={panelControls}
-                onPanelControlsChange={onPanelControlsChange}
-                onPanelControlsReset={onPanelControlsReset}
-              />
-            </PanelInstanceProvider>
-            <IconAction
-              className={PANEL_HEADER_ACTION_BUTTON}
-              onClick={() => setFullscreen(null)}
-              aria-label="Exit fullscreen"
-              tip="Exit Fullscreen"
-              data-ui-part="fullscreen"
-            >
-              <Minimize2 className="size-[length:var(--ui-icon)]" />
-            </IconAction>
-            {helpItems ? (
-              <HelpPopover key={fullscreenId} items={helpItems} panelId={fullscreenId} />
-            ) : null}
-          </div>
-        </div>
-      )}
       <div data-ui-part="body" className="flex min-h-0 flex-1 overflow-hidden">
         <PanelInstanceProvider value={panelInstanceData}>
           <Component />
         </PanelInstanceProvider>
       </div>
-    </div>
+    </PanelFrame>
   );
   return (
     <PanelHistoryScope
@@ -391,9 +344,7 @@ function SplitContent() {
           }}
         />
       ) : (
-        <div className="flex flex-1 items-center justify-center text-[length:var(--ui-font-m)] text-muted-foreground">
-          No panels
-        </div>
+        <EmptyWorkspace />
       )}
       <FullscreenOverlay />
     </main>

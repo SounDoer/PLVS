@@ -13,6 +13,12 @@ in Spatial Scope. Keep workspace panels and shell bars unframed.
 
 Start the first panel title at the 8px content inset, aligned with the metric names in Stats.
 Apply the same inset in fullscreen and Web Display. Keep plot geometry independent of the title.
+Use the shared [panel header](../../src/workspace/PanelHeader.jsx) in all three views.
+A single title has no tab stop. Multiple titles use foreground contrast for selection
+and the neutral hover fill on inactive tabs. Allow horizontal scrolling when
+tabs would shrink to just their close controls. In Web Display, a hidden header can
+float over the chart on keyboard focus or on entry or tap within the top 12px.
+Use Delay on pointer exit and a three-second preview on touch.
 
 With left labels visible, Waveform, Spectrogram, Spectrum and Stereo Map share a plot start
 at 28, 32, 36 or 40px from the panel edge across the four profiles. This includes the 8px
