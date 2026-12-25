@@ -55,8 +55,11 @@ describe("normal-mode iconography contract", () => {
 
   it("keeps module identity separate from its presentation size", () => {
     const registry = readFileSync(join(srcDir, "workspace", "registry.jsx"), "utf8");
+    const panelIcons = readFileSync(join(srcDir, "components", "icons", "panelIcons.jsx"), "utf8");
 
     expect(registry).not.toMatch(/Icon:\s*\(\)\s*=>/);
     expect(registry).not.toMatch(/size=\{\d+\}/);
+    expect(panelIcons).not.toMatch(/<svg\b[^>]*\b(?:width|height)=/);
+    expect(panelIcons).not.toMatch(/strokeOpacity|stroke-opacity/);
   });
 });

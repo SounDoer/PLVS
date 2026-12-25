@@ -1,14 +1,14 @@
 import {
-  Activity,
-  AudioLines,
-  AudioWaveform,
-  BarChart2,
-  Crosshair,
-  Layers,
-  List,
-  Radar,
-  Orbit,
-} from "lucide-react";
+  LevelMeterIcon,
+  LoudnessIcon,
+  SpatialScopeIcon,
+  SpectrogramIcon,
+  SpectrumIcon,
+  StatsIcon,
+  StereoMapIcon,
+  VectorscopeIcon,
+  WaveformIcon,
+} from "../components/icons/panelIcons.jsx";
 import { LevelMeterPanel } from "../components/panels/LevelMeterPanel";
 import { LoudnessPanel } from "../components/panels/LoudnessPanel";
 import { StatsPanel } from "../components/panels/StatsPanel";
@@ -23,18 +23,26 @@ import { resolvePanelModuleId } from "./panelInstances.js";
 
 /** @type {Record<import('./types.js').ModuleId, { id: string, title: string, minWidth: number, minHeight: number, Component: React.FC<{compact?: boolean}>, Icon: React.FC }>} */
 export const MODULE_REGISTRY = {
-  levelMeter: { ...MODULE_CATALOG.levelMeter, Component: LevelMeterPanel, Icon: BarChart2 },
-  loudness: { ...MODULE_CATALOG.loudness, Component: LoudnessPanel, Icon: Activity },
-  stats: { ...MODULE_CATALOG.stats, Component: StatsPanel, Icon: List },
-  vectorscope: { ...MODULE_CATALOG.vectorscope, Component: VectorscopePanel, Icon: Crosshair },
-  spectrum: { ...MODULE_CATALOG.spectrum, Component: SpectrumPanel, Icon: AudioLines },
-  spectrogram: { ...MODULE_CATALOG.spectrogram, Component: SpectrogramPanel, Icon: Layers },
-  waveform: { ...MODULE_CATALOG.waveform, Component: WaveformPanel, Icon: AudioWaveform },
-  "stereo-map": { ...MODULE_CATALOG["stereo-map"], Component: StereoMapPanel, Icon: Radar },
+  levelMeter: { ...MODULE_CATALOG.levelMeter, Component: LevelMeterPanel, Icon: LevelMeterIcon },
+  loudness: { ...MODULE_CATALOG.loudness, Component: LoudnessPanel, Icon: LoudnessIcon },
+  stats: { ...MODULE_CATALOG.stats, Component: StatsPanel, Icon: StatsIcon },
+  vectorscope: {
+    ...MODULE_CATALOG.vectorscope,
+    Component: VectorscopePanel,
+    Icon: VectorscopeIcon,
+  },
+  spectrum: { ...MODULE_CATALOG.spectrum, Component: SpectrumPanel, Icon: SpectrumIcon },
+  spectrogram: {
+    ...MODULE_CATALOG.spectrogram,
+    Component: SpectrogramPanel,
+    Icon: SpectrogramIcon,
+  },
+  waveform: { ...MODULE_CATALOG.waveform, Component: WaveformPanel, Icon: WaveformIcon },
+  "stereo-map": { ...MODULE_CATALOG["stereo-map"], Component: StereoMapPanel, Icon: StereoMapIcon },
   "spatial-scope": {
     ...MODULE_CATALOG["spatial-scope"],
     Component: SpatialScopePanel,
-    Icon: Orbit,
+    Icon: SpatialScopeIcon,
   },
 };
 

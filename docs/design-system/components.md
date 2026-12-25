@@ -71,7 +71,10 @@ control of the same kind is the signal to add a primitive.
 - Leave zero gap between adjoining header or management icons and 8px between text actions.
 - Use 1em for an icon paired with text, including a module icon beside its
   panel title. Leave 4px between them. Use Lucide's stroke of 2 on a 24-unit
-  canvas for ordinary glyphs. Preserve specialized marks such as checkmarks.
+  canvas with round caps and joins and single-tone `currentColor` (no mixed
+  stroke opacities) for both ordinary UI controls and the nine custom metering
+  panel icons in [panelIcons.jsx](../../src/components/icons/panelIcons.jsx).
+  Preserve specialized marks such as checkmarks.
 
 ## Source transport
 
