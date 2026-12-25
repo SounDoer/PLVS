@@ -22,7 +22,7 @@ export async function loadSnapshot(live, state, keys, read, signal, audio = {}) 
   );
   if (signal.aborted || (generation != null && live.historyGeneration !== generation)) return null;
   if (source) return { token: state.position.token, source, intake: null };
-  return restoreSnapshot(state, keys, read, signal, live.createReviewIndex());
+  return restoreSnapshot(state, keys, read, signal, live.createReviewIndex(state.stamp.generation));
 }
 
 // Build the whole retained index in bounded pages. A short window around
@@ -47,8 +47,8 @@ export async function restoreSnapshot(
     if (page.through <= after) throw new Error("Missing Snapshot continuation");
     if (page.through === sequence && page.rows.at(-1)?.sequence !== sequence)
       throw new Error("Missing final Snapshot observation");
-    for (const { frame } of page.rows) {
-      intake.appendFrozenRow(frame, scalarCapacity, visualCapacity, sampleRate);
+    for (const row of page.rows) {
+      intake.appendFrozenRow(row.frame, scalarCapacity, visualCapacity, sampleRate, row.sequence);
     }
     after = page.through;
   }

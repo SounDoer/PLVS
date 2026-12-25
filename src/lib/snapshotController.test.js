@@ -376,6 +376,42 @@ it("carries an early peak through compacted pages when a reader joins near the e
   expect(source.snapshotPlaybackHistory()).toBeNull();
 });
 
+it("keeps a local channel change on its exact tick when a filtered reader rebuilds Snapshot", async () => {
+  const frame = (timestampMs) => ({
+    timestampMs,
+    peakDb: [-10],
+    loudnessHistTick: { timestampMs, lufsMomentary: -20 },
+  });
+  const rows = [2, 3, 4].map((sequence) => ({
+    sequence,
+    frame: frame(sequence === 4 ? 300 : 200),
+  }));
+  const read = vi.fn(async () => ({ through: 4, rows }));
+  const live = new FrameIntake({ live: true, readGap: read, readMeters: read, readColumns: read });
+  for (const row of [{ sequence: 1, frame: frame(100) }, ...rows]) {
+    if (row.sequence === 3) {
+      live.setPendingFrequencyMarker({ from: "L", to: "R" });
+      live.setCurrentChannelMetadata({ frequencyLabel: "R" });
+    }
+    live.pushFrame(
+      /** @type {any} */ ({
+        ...row.frame,
+        historyGeneration: 3,
+        historySequence: row.sequence,
+        historyProjected: row.sequence === 2,
+      }),
+      4
+    );
+  }
+  const selected = state(2, 200);
+  Object.assign(selected.position, { firstSequence: 2, startMs: 200, endMs: 300 });
+  const { intake } = await loadSnapshot(live, selected, [], read, new AbortController().signal);
+  expect(intake.getSparseFrequencyChannelMarkers().query(0, 2)).toMatchObject([
+    { logicalIndex: 1, marker: { from: "L", to: "R" } },
+  ]);
+  expect(intake.getChannelMetadataSnap().rowAt(1).frequencyLabel).toBe("R");
+});
+
 it("rebuilds archived channel labels and preserves exact matching local labels", async () => {
   const { FrameIntake } = await import("./FrameIntake.js");
   const live = new FrameIntake({ live: true });

@@ -185,7 +185,7 @@ export class FrameIntake {
             },
             (item, snapshotTail, sequence) => {
               this._rolling?.observe(item, sequence);
-              this._appendReview(item, snapshotTail);
+              this._appendReview(item, snapshotTail, sequence);
             },
             () => {
               if (this._joiningLive && !this._recovery.joining) {
@@ -234,6 +234,8 @@ export class FrameIntake {
     this._sparseFrequencyChannelMarkers = new SparseHistoryMarkers(1);
     this._channelMetadataSnap = new ChannelMetadataHistory(1);
     this._pendingFrequencyMarker = null;
+    this._markerSequences = new WeakMap();
+    this._localMarkers = null;
     this._visualWaveformHist = new WaveformVisualHistorySlab(1, 0);
     // Analysis demand controls computation. Measurement time controls expiry.
     this._visualSpectrumHistByKey = new Map();
@@ -557,7 +559,8 @@ export class FrameIntake {
       recovered,
       localTick = undefined,
     },
-    snapshotTail = false
+    snapshotTail = false,
+    sequence = undefined
   ) {
     const offset = recovered ? 0 : (frame.historyOffsetMs ?? 0);
     if (frame.timestampMs + offset < this._historyFloor) return;
@@ -573,6 +576,8 @@ export class FrameIntake {
     // Its first meter tick owns the pending change just like the Live tick.
     const scopedMarker = localTick || (recovered && !snapshotTail);
     if (scopedMarker) this._pendingFrequencyMarker = localTick?.marker ?? null;
+    if (sequence != null && frame.loudnessHistTick && this._pendingFrequencyMarker)
+      this._markerSequences.set(this._pendingFrequencyMarker, sequence);
     this._visualTimestamp.offsetMs = this._histTimestamp.offsetMs = offset;
     try {
       this._appendDisplayRows(
@@ -594,17 +599,33 @@ export class FrameIntake {
 
   // A late join needs the same prefix summaries and lazy detail readers as
   // Desktop. Rebuild indexes independently, without replaying Live followers.
-  createReviewIndex() {
+  createReviewIndex(generation = this.historyGeneration) {
     const review = new FrameIntake({
       live: true,
       readMeters: this._readMeters,
       readColumns: this._readColumns,
       readWaveform: this._readWaveform,
     });
+    // Keep sparse changes across asynchronous page reads, even if Live rolls
+    // forward. Equal timestamps can refer to distinct observations.
+    if (generation === this.historyGeneration) {
+      const markers = new Map();
+      const remember = (marker, metadata) => {
+        const sequence = this._markerSequences.get(marker);
+        if (sequence != null) markers.set(sequence, { marker, metadata });
+      };
+      const extra = this._rolling?.extra;
+      if (extra?.marker) remember(extra.marker, extra.labels);
+      for (const { marker, logicalIndex } of this._sparseFrequencyChannelMarkers.query(
+        0,
+        this._loudnessHist.length - 1
+      ))
+        remember(marker, this._channelMetadataSnap.rowAt(logicalIndex));
+      review._localMarkers = markers;
+    }
     // A local label belongs to its display, never to another display's layout.
     // Keep a lookup only during reconstruction. A reloaded reader can still
     // reconstruct the recorded primary pair from the archived meter tick.
-    const generation = this.historyGeneration;
     review._localLabels = (time) => {
       if (generation !== this.historyGeneration) return null;
       const list = this._loudnessHist;
@@ -645,13 +666,20 @@ export class FrameIntake {
     return { vectorscopePairLabel: formatVectorscopePairLabel({ x, y, channelLabels }) };
   }
 
-  appendFrozenRow(frame, histMaxSamples, visualMaxSamples, defaultSampleRate) {
+  appendFrozenRow(
+    frame,
+    histMaxSamples,
+    visualMaxSamples,
+    defaultSampleRate,
+    sequence = undefined
+  ) {
     this._appendReview({
       frame,
       histMaxSamples,
       visualMaxSamples,
       defaultSampleRate,
       recovered: true,
+      localTick: this._localMarkers?.get(sequence),
       metadata: undefined,
     });
   }
