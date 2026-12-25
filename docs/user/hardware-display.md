@@ -93,6 +93,10 @@ the LCD revision. If you can’t verify the combination, stop before writing.
 
 ## First installation
 
+PLVS Firmware ships separately from the desktop app. If there is no published
+`firmware-v` release for your board yet, wait for the first compatible release.
+The desktop download does not include an initial image.
+
 This procedure replaces the factory bootloader, partition layout and
 application. Use it only on your own supported development board. Normal
 [firmware updates](#update-plvs-firmware) use the desktop app. If you use

@@ -1,38 +1,53 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-12-24",
-  "effectiveDate": "2026-12-24",
+  "reviewedOn": "2026-12-25",
+  "effectiveDate": "2026-12-25",
   "previousEffectiveDate": "2026-12-10",
   "dateDecision": "updated",
   "previousPolicy": {
     "commit": "2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8",
     "contentSha256": "bf32e8206064d86daf08567f998ef0b221923ec3a3b9bed9c19a3d53c71fbca9"
   },
-  "contentSha256": "6b9d48c2fdc3e3c818c448236a494054bd1db736ffdcf69a4bb7a927fdcabc25",
-  "changeSummary": "Extend shared update preferences to connected Hardware Displays. Explain model-specific package requests, signed offline storage, local check suppression and optional diagnostics. Clarify which upgrades receive legacy defaults and distinguish local firmware check times from desktop update checks.",
-  "dateRationale": "The new implementation first allows automatic firmware requests and persistent offline staging in the December 24 development candidate. These are material changes to request triggers and retention. Reconcile the public activation date before rollout.",
-  "scope": "Hardware Display candidate relative to live policy 2d651ac1. The website renderer and analytics are unchanged in this task. Includes preference migration and firmware check records in the same unpublished candidate.",
+  "contentSha256": "7db4873d2f628c57079c9b061f5c4f2f36ab4842df50752d501dddee77936154",
+  "changeSummary": "Describe local Live history, USB display selection and readings, firmware requests, offline packages and optional diagnostics. Explain cleanup of historical logs, retired workspace journals and inactive desktop update packages.",
+  "dateRationale": "The first stable Hardware Display release extends existing update choices to firmware and changes local retention. December 25 is the proposed activation date for these changes. The December 24 development policy did not go live.",
+  "scope": "PLVS 0.30.0 candidate against the live December 10 policy at 2d651ac1. Includes local storage, USB, GitHub, feedback, crash reports and the dev-only Web Display boundary.",
   "evidence": [
     {
       "source": "src/hardwareDisplay/firmware/controller.js and src/components/UpdatePreferencesControls.jsx",
-      "revision": "Hardware Display implementation on e17a0497, 2026-12-24",
+      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
       "notes": "Shared explicit preferences govern automatic work on an eligible connection. A manual check and separate installation confirmation remain available."
     },
     {
       "source": "src-tauri/src/hardware_display/firmware.rs, firmware_cache.rs and firmware_catalog.rs",
-      "revision": "Hardware Display implementation on e17a0497, 2026-12-24",
+      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
       "notes": "The fixed GitHub catalog and per-model package URLs contain no serial. Signed bytes are checked again offline. The private ledger caps hashed check keys at 16. Automatic cleanup preserves explicitly requested downloads."
     },
     {
       "source": "src-tauri/src/hardware_display/diagnostics.rs, src-tauri/src/feedback_diagnostics.rs and src/components/FeedbackDialog.jsx",
-      "revision": "Hardware Display implementation on e17a0497, 2026-12-24",
+      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
       "notes": "An opt-in Feedback attachment includes bounded hardware fields and a preview. Hardware identifiers and raw USB data are excluded. Hardware tracing stays separate."
     },
     {
       "source": "src-tauri/src/persistence/bootstrap.rs, src-tauri/src/hardware_display/firmware.rs and firmware_cache.rs",
-      "revision": "96ff8835cbb3eb3d9a143edf4a62c59a76cb8819",
+      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
       "notes": "New stores defer automatic requests until a choice is made. Existing choices persist. Legacy stores missing the key enable only checks. Firmware stores up to 16 local timestamps keyed by a hash of the model, USB serial and version."
+    },
+    {
+      "source": "src-tauri/src/engine/history_file.rs, src/hardwareDisplay/hardwareDisplay.js and src-tauri/src/web_display/mod.rs",
+      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
+      "notes": "Live history uses a temporary file. PLVS remembers USB display identifiers locally and sends a selected view over USB. Only the dev identity can start Web Display."
+    },
+    {
+      "source": "src-tauri/src/lib.rs, log_retention.rs, feedback_diagnostics/retention.rs and update_cache/retention.rs",
+      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
+      "notes": "Log rotation is per run. Startup trims inactive historical runs to 14 days, 50 runs and 50 MB with active and crash protections. It removes retired journals and can remove packages in other inactive locations after 90 days."
+    },
+    {
+      "source": "https://plvs.soundoer.com/publication.json and PLVS-Website",
+      "revision": "5051902378e5f41ffb8248ea471fd03fb924dd3b",
+      "notes": "The public marker points to policy 2d651ac1. The desktop release adds no service backend or analytics change."
     }
   ],
-  "limitations": "No changes to live providers, website configuration or retention were made. Review the effective date and deploy the reviewed policy before enabling public distribution. Offline clients cannot learn of withdrawal until a successful refresh."
+  "limitations": "Offline clients cannot learn of withdrawal until refresh. This review covers changed client requests and local retention. It does not independently audit unchanged provider or mailbox settings. Confirm the activation date if distribution moves."
 }

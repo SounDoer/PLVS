@@ -1,8 +1,7 @@
 import { validatePortableTheme } from "./portableTheme.js";
 
 /**
- * One centrally owned app-release mapping per portable semantic contract. Semantics 6 has not
- * shipped yet, so its minimum version deliberately remains unresolved until release preparation.
+ * Record the first stable release able to read each portable Theme contract.
  */
 export const SHARESETS_THEME_COMPATIBILITY = Object.freeze({
   "1:3": Object.freeze({
@@ -13,11 +12,11 @@ export const SHARESETS_THEME_COMPATIBILITY = Object.freeze({
     minimumAppVersion: "0.19.0",
     maximumAppVersion: null,
   }),
-  "1:6": Object.freeze({ minimumAppVersion: null, maximumAppVersion: null }),
   "1:5": Object.freeze({
     minimumAppVersion: "0.19.2",
     maximumAppVersion: null,
   }),
+  "1:6": Object.freeze({ minimumAppVersion: "0.30.0", maximumAppVersion: null }),
 });
 
 function compatibilityKey(document) {

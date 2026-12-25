@@ -60,6 +60,7 @@ when adjustment finishes.
 
 ## Web Display
 
+Web Display is available only in the dev app. Stable and Preview builds cannot share a browser link.
 In the dev app, open **Settings** in the Workbench you want to show and turn on **Web Display**.
 Select the QR icon to scan the code or use the copy icon to share the browser link. Press Esc
 or click outside the code to hide it while sharing continues. Up to four browsers
@@ -634,7 +635,9 @@ deciding whether to delete it again.
 A `.plvstheme` file carries portable Theme authoring choices rather than device-local state. It
 keeps the Theme's name, Dark/Light scheme, Core and Palette colors, and Advanced customizations;
 local IDs and the palette preset originally used to choose those colors are not part of the shared
-Theme. PLVS still imports older Theme pack files. If any Theme entry is damaged or incompatible,
+Theme. New Theme exports require PLVS 0.30.0 or later, even when you re-export an older Theme.
+Keep the original file for people using earlier versions. PLVS still imports older Theme pack files.
+If any Theme entry is damaged or incompatible,
 the import reports the problem and adds nothing instead of silently skipping that entry.
 
 A Theme, Preset, or Loudness Profile copied as text can be pasted straight into PLVS: press

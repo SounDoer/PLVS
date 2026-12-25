@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "productName": "PLVS",
   "identifier": "com.soundoer.plvs",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "cli": {
     "relativePath": {
       "windows": "plvs-cli.exe",

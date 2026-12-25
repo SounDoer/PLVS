@@ -27,6 +27,8 @@ audio**.
 - **Multichannel** from mono through 9.1.6
 - **Session history and snapshots**, plus **File Mode** for analysing local audio files
 - **Dock mode**, compact views, and custom themes
+- **[Hardware Display](docs/user/hardware-display.md)** for supported Guition USB screens
+  running separately distributed PLVS Firmware
 - **Multiple workbenches** for metering several Sources side by side, sharing one Library
 - **[Sharesets Catalogue](https://plvs.soundoer.com/sharesets/)** with curated Themes, Presets, and Loudness Profiles
 - **Agent Control** through `plvs-cli` or a desktop chat app that supports local MCP servers

@@ -1,6 +1,6 @@
 <main>
   <p class="eyebrow">
-    Effective <time data-policy-effective-date datetime="2026-12-24">December 24, 2026</time>
+    Effective <time data-policy-effective-date datetime="2026-12-25">December 25, 2026</time>
   </p>
   <h1>Privacy Policy</h1>
   <p class="lede">
@@ -10,8 +10,23 @@
   </p>
   <p class="promise">
     <strong>PLVS never uploads audio samples, audio files, or measurement data.</strong> Live
-    capture and file analysis stay on your device.
+    capture and file analysis run on your computer.
   </p>
+
+  <section>
+    <h2>Live History and Hardware Display</h2>
+    <p>
+      With Live history enabled, PLVS stores measurements and waveform summaries in a temporary
+      local file. It contains no audio recording. Stop keeps the history available. Clear releases
+      the old file when any current reads finish. Quitting PLVS also releases it.
+    </p>
+    <p>
+      Hardware Display starts off. When enabled, PLVS scans for compatible USB displays. PLVS saves
+      the USB serial number locally to remember each display and its settings. It sends
+      the selected view, labels and meter readings to the connected display over USB. The display
+      can send touch controls back to PLVS.
+    </p>
+  </section>
 
   <section>
     <h2>Agent Control and Chat Apps</h2>
@@ -58,7 +73,8 @@
       verified package replaces the previous package. Disabling automatic downloading cancels
       background work and removes the staged package; it cannot recall a request already sent.
       Installation still requires your confirmation. Manually requested updates remain available
-      independently of automatic preferences.
+      independently of automatic preferences. On startup, PLVS can remove desktop update packages
+      from other installation locations after 90 days of inactivity.
     </p>
     <p>
       Hardware Display is off by default. When you connect a supported display with Hardware Display
@@ -121,7 +137,7 @@
       replace old ones; ongoing drags are summarized rather than recorded per mouse movement.
       Display geometry is checked periodically and only changes are retained. Attachments have a
       size limit and identify missing sections or omitted records. These records are not sent
-      automatically.
+      automatically. PLVS cleans up local diagnostic journals for retired workspaces at startup.
     </p>
     <p>
       The receiving service adds the request origin and user-agent header to the email for
@@ -148,8 +164,10 @@
       local pending report is deleted.
       <strong>Later</strong>
       keeps it on the device. PLVS keeps at most the newest five local crash reports across the
-      prompted and suppressed queues. Its local application log rotates at 2 MB and keeps up to
-      three log files.
+      prompted and suppressed queues. The local application log rotates at 2 MB within each run.
+      At startup each app identity keeps up to 14 days, 50 runs or 50 MB of historical logs,
+      whichever limit is reached first. Active runs and logs needed to complete pending crash
+      reports are protected and may exceed these limits.
     </p>
   </section>
 

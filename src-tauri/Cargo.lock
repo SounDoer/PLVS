@@ -3658,7 +3658,7 @@ dependencies = [
 
 [[package]]
 name = "plvs"
-version = "0.29.0"
+version = "0.30.0"
 dependencies = [
  "atomic-write-file",
  "base64 0.22.1",
@@ -3732,14 +3732,14 @@ dependencies = [
 
 [[package]]
 name = "plvs-cli"
-version = "0.29.0"
+version = "0.30.0"
 dependencies = [
  "serde_json",
 ]
 
 [[package]]
 name = "plvs-firmware-verifier"
-version = "0.29.0"
+version = "0.30.0"
 dependencies = [
  "base64 0.22.1",
  "minisign-verify",
@@ -3752,7 +3752,7 @@ dependencies = [
 
 [[package]]
 name = "plvs-update-installer"
-version = "0.29.0"
+version = "0.30.0"
 dependencies = [
  "base64 0.23.1",
  "minisign-verify",

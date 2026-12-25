@@ -17,23 +17,20 @@ describe("sharesets Theme page presentation", () => {
   it.each([
     ["plvs-dark", "dark", "Dark Theme"],
     ["plvs-light", "light", "Light Theme"],
-  ])(
-    "reserves the current semantics for release preparation for %s",
-    (themeId, colorScheme, label) => {
-      expect(buildSharesetsThemePresentation(portable(themeId))).toMatchObject({
-        appearance: { colorScheme, label },
-        compatibility: {
-          status: "pending-release",
-          minimumAppVersion: null,
-          maximumAppVersion: null,
-          label: null,
-          formatVersion: 1,
-          semanticsVersion: 6,
-          technicalLabel: "Theme Format 1 · Semantics 6",
-        },
-      });
-    }
-  );
+  ])("requires PLVS 0.30.0 for a new export of %s", (themeId, colorScheme, label) => {
+    expect(buildSharesetsThemePresentation(portable(themeId))).toMatchObject({
+      appearance: { colorScheme, label },
+      compatibility: {
+        status: "resolved",
+        minimumAppVersion: "0.30.0",
+        maximumAppVersion: null,
+        label: "Requires PLVS 0.30.0 or later",
+        formatVersion: 1,
+        semanticsVersion: 6,
+        technicalLabel: "Theme Format 1 · Semantics 6",
+      },
+    });
+  });
 
   it("renders the user-facing minimum from the central release mapping", () => {
     const presentation = requireResolvedSharesetsThemePresentation(portable("plvs-dark"), {

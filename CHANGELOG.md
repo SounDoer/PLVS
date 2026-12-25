@@ -7,6 +7,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.0] - 2026-12-25
+
+### Added
+
+- **Hardware Display** connects a supported Guition ESP32-P4 7″ or 10.1″ LCD V2 screen over USB.
+  Follow a Workbench or give the screen its own Preset. Both share the measurement, touch Transport
+  controls and Snapshot position. Hardware Display starts off. PLVS Firmware ships separately.
+  See the [board and installation guide](https://github.com/SounDoer/PLVS/blob/v0.30.0/docs/user/hardware-display.md)
+  before choosing a board.
+- Check for signed firmware updates in Settings and install a verified download offline.
+  Desktop and firmware updates share automatic check and download preferences. Each installation
+  requires confirmation.
+- Zoom Waveform amplitude by dragging the channel labels or using Ctrl + Wheel. Hover to read
+  peaks beyond the visible range. Reveal Frequency Color and Centroid across recorded history.
+- Turn Live Dialogue Detection on or off independently of File Mode. Changing it resets Live.
+- Agent Control can scroll to and reveal controls, and capture a connected Hardware Display.
+
+### Changed
+
+- New Workspaces keep 10 minutes of Live history. Existing Workspaces keep their settings.
+  Changing the time limit preserves the measurement and Snapshot. Switching history off or back
+  on resets Live. History uses a temporary local file containing measurements and waveform
+  summaries. It contains no audio recording.
+- Displays following a Workbench share its Snapshot cursor. Saved Preset changes follow across
+  Workbenches while preserving local edits.
+- Interface Size scales controls, menus and dialogs. The app and panels have new icons.
+  Compare Theme drafts in the editor and let new Themes choose Light or Dark from their colors.
+- Live marks uncertain readings with ≈. Loudness Profile alerts and File reports compare values
+  at the precision shown in Stats. Windows can warn about possible capture interruptions.
+
+### Fixed
+
+- **Mono loudness** now counts a single channel once in Live and File Mode. A file can read
+  about 3.01 LU lower than an older report. Reanalyze it before comparing results or checking
+  a Loudness Profile. Sample Peak and True Peak are unchanged.
+- Correlation in Stats and Vectorscope uses a consistent 300 ms window. Spectrum peak readings
+  and hover values track the displayed curve more closely across sample rates.
+- Snapshot restores channel choices, readings and peaks more reliably after seeking, reconnecting
+  a display or returning from File Mode. Short files retain their final Waveform peaks.
+
+### Compatibility
+
+- Newly exported Themes and Presets with a custom Waveform Amplitude Range require PLVS 0.30.0
+  or later. Older files still import. Keep the originals when sharing with earlier versions.
+- Decay works only in Live for Spectrum, Stereo Map and Polar Level. Use Hold to inspect peaks
+  up to the selected time in Snapshot and File Mode.
+
 ## [0.29.0] - 2026-12-16
 
 ### Added
