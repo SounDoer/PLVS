@@ -7,6 +7,7 @@ import {
   PANEL_HEADER_ACTION_BUTTON,
   PANEL_HEADER_ACTIONS,
   PANEL_HEADER_BAR,
+  SHOW_PANEL_TITLE_ICON,
 } from "@/lib/shellLayout";
 import { cn } from "@/lib/utils";
 import { PanelProfile } from "../hooks/PanelProfile.jsx";
@@ -81,6 +82,7 @@ function DisplayLeaf({ node, state, style }) {
               selected={id === panelId}
               className={cn(
                 "flex min-w-0 items-center",
+                !SHOW_PANEL_TITLE_ICON && "first:pl-0",
                 id !== panelId && "text-muted-foreground hover:text-foreground"
               )}
               onClick={() => {

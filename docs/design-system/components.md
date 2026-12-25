@@ -69,8 +69,10 @@ control of the same kind is the signal to add a primitive.
   standalone icon (22px total at Default). Keep row and header heights unchanged.
   See [compact actions](../../src/index.css) and [panel headers](../../src/lib/shellLayout.js).
 - Leave zero gap between adjoining header or management icons and 8px between text actions.
-- Use 1em for an icon paired with text, including a module icon beside its
-  panel title. Leave 4px between them. Use Lucide's stroke of 2 on a 24-unit
+- Panel titles use text alone by default. Keep module icons in Panels, Add Panel and the
+  Dock module editor. The internal `SHOW_PANEL_TITLE_ICON` switch restores the icon in the
+  width of the chart label column plus a 4px gap.
+- Use 1em for an icon paired with text. Leave 4px between them. Use Lucide's stroke of 2 on a 24-unit
   canvas with round caps and joins and single-tone `currentColor` (no mixed
   stroke opacities) for both ordinary UI controls and the nine custom metering
   panel icons in [panelIcons.jsx](../../src/components/icons/panelIcons.jsx).

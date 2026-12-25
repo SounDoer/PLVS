@@ -4,8 +4,10 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { fireEvent, render as renderInDom, screen } from "@testing-library/react";
 
 import { PanelSettingsContent } from "./PanelSettingsContent.jsx";
+import { StatsIcon } from "./icons/panelIcons.jsx";
 import { LoudnessProfileProvider } from "@/hooks/LoudnessProfileContext.jsx";
 import { DEFAULT_PANEL_CONTROLS } from "@/lib/panelControls.js";
+import { SHOW_PANEL_TITLE_ICON } from "@/lib/shellLayout.js";
 import { settingsStore } from "@/persistence/index.js";
 import { profileSelectionId } from "@/lib/loudnessProfileCatalog.js";
 import { STATS_CANONICAL_ORDER } from "@/lib/statsCatalog.js";
@@ -13,6 +15,7 @@ import { PanelChromeProvider, PanelInstanceProvider } from "@/workspace/AudioDat
 import { PanelDataProviders } from "@/workspace/PanelDataProviders.jsx";
 import { DragProvider } from "@/workspace/DragContext.jsx";
 import { LeafView } from "@/workspace/LeafView.jsx";
+import { PanelTitleGroup } from "@/workspace/PanelTitleGroup.jsx";
 import { SplitLayout } from "@/workspace/SplitLayout.jsx";
 import { WorkspaceProvider, useWorkspaceStore } from "@/workspace/WorkspaceContext.jsx";
 
@@ -2732,7 +2735,7 @@ describe("PanelSettingsContent", () => {
     expect(screen.getByRole("combobox", { name: "stereo map channel" })).toBeTruthy();
   });
 
-  it("uses a compact title bar for normal workspace panels", () => {
+  it("applies the title icon switch to the Stats workspace tab", () => {
     const { container } = render(
       <WorkspaceProvider>
         <DragProvider onDrop={vi.fn()}>
@@ -2750,8 +2753,21 @@ describe("PanelSettingsContent", () => {
 
     const tabPill = container.querySelector("[data-tab-pill]");
 
-    expect(tabPill?.querySelector("[data-panel-title-icon]")).toBeTruthy();
+    expect(tabPill?.querySelector("[data-panel-title-group]")?.textContent).toBe("Stats");
+    expect(Boolean(tabPill.querySelector('[data-panel-icon="stats"]'))).toBe(SHOW_PANEL_TITLE_ICON);
   });
+
+  it.each([false, true])(
+    "keeps the title and reserves an icon slot only when enabled (showIcon=%s)",
+    (showIcon) => {
+      const { container } = render(
+        <PanelTitleGroup title="Stats" icon={StatsIcon} showIcon={showIcon} />
+      );
+      expect(Boolean(container.querySelector("[data-panel-title-icon]"))).toBe(showIcon);
+      expect(Boolean(container.querySelector('[data-panel-icon="stats"]'))).toBe(showIcon);
+      expect(screen.getByText("Stats")).toBeTruthy();
+    }
+  );
 
   it("hides the per-tab close control when a slot has only one tab", () => {
     render(
@@ -2803,7 +2819,7 @@ describe("PanelSettingsContent", () => {
     expect(screen.queryByRole("button", { name: "Close Spectrum" })).toBeNull();
   });
 
-  it("uses the same compact title bar density in fullscreen", () => {
+  it("applies the title icon switch in fullscreen", () => {
     localStorage.setItem(
       "plvs:workspace",
       JSON.stringify({
@@ -2833,7 +2849,10 @@ describe("PanelSettingsContent", () => {
 
     const exitButton = screen.getByRole("button", { name: "Exit fullscreen" });
     const titleBar = exitButton.parentElement?.parentElement;
-    expect(titleBar?.querySelector("[data-panel-title-icon]")).toBeTruthy();
+    expect(titleBar?.querySelector("[data-panel-title-group]")?.textContent).toBe("Stats");
+    expect(Boolean(titleBar.querySelector('[data-panel-icon="stats"]'))).toBe(
+      SHOW_PANEL_TITLE_ICON
+    );
   });
 
   it("hides LeafView panel controls in compact panel mode", () => {

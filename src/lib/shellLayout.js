@@ -50,6 +50,9 @@ export const RESIZE_HANDLE_LINE_CLASS =
 /** Optical compensation for Lucide Pin / PinOff, whose drawing fills more of the viewBox. */
 export const PANEL_HEADER_PIN_ICON = "size-[calc(var(--ui-icon)*0.9)]";
 
+// Restore the original title icon and its axis-width slot across desktop and Web Display.
+export const SHOW_PANEL_TITLE_ICON = false;
+
 export const PANEL_HEADER_TITLE_GROUP =
   "@max-[80px]:hidden flex min-w-0 items-center gap-1 overflow-hidden px-1 py-0 text-[length:var(--ui-font-m)] font-normal";
 

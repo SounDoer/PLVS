@@ -260,8 +260,9 @@ switches default to Off in Workspace. Dock has no Panel Headers and offers only 
 defaulting to Off. Each surface remembers its annotation choice; switching surfaces does not copy
 or reset it. Hidden labels give their space back to the plot.
 
-The label column on the left of the charts has one fixed width, so every plot starts under its
-panel title and nothing moves while you zoom an axis. Waveform and Level Meter labels on the left
+Panel titles start at the left content edge. Panel icons remain in the Panels and Add Panel menus.
+With labels visible, Waveform, Spectrogram, Spectrum and Stereo Map share a fixed label column
+width, so stacked plots stay aligned as you zoom. Waveform and Level Meter labels on the left
 can use the panel padding and half the gap beside the plot. Numbered channels show only their
 number (12 for Ch 12). In Level Meter and Waveform, hover over a label to
 see the full name. When the Spectrogram's frequency axis is

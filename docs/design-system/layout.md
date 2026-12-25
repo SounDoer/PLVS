@@ -11,7 +11,15 @@ Use a 4px gap between measurement panels and 4px vertical and 8px horizontal
 panel insets. Preserve internal chart geometry, including the centered square
 in Spatial Scope. Keep workspace panels and shell bars unframed.
 
-For left-axis plots, align the title text and plot start at 28, 32, 36 or 40px from the panel edge across the four profiles. This includes the 8px inset and 4px gap. Level Meter may widen the rail for a dynamic marker, reserving five Mono M characters plus 4px on each side (44, 50, 53 or 62px in total). Keep the common start when disabled.
+Start the first panel title at the 8px content inset, aligned with the metric names in Stats.
+Apply the same inset in fullscreen and Web Display. Keep plot geometry independent of the title.
+
+With left labels visible, Waveform, Spectrogram, Spectrum and Stereo Map share a plot start
+at 28, 32, 36 or 40px from the panel edge across the four profiles. This includes the 8px
+inset and 4px gap. Keep the start fixed when zooming so stacked plots stay aligned.
+Loudness can reserve more space for a fractional reference. Level Meter may widen the rail
+for a dynamic marker, reserving five Mono M characters plus 4px on each side (44, 50, 53 or
+62px in total). Keep the common start when disabled.
 
 The app header uses Height L, including 4px above and below Height S controls.
 The footer uses Height L as its minimum. Both use 8px horizontal padding.

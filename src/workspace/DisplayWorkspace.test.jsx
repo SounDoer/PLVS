@@ -6,6 +6,7 @@ import { displayLayout } from "./displayLayout.js";
 import { resolveInterfacePreferences, UI_PREFERENCES } from "../preferences/data.js";
 import { applyLayoutToDocument, applyThemeToDocument } from "../preferences/applyDocumentTheme.js";
 import { buildStatsMetrics } from "../lib/statsCatalog.js";
+import { SHOW_PANEL_TITLE_ICON } from "../lib/shellLayout.js";
 
 // Fail even on transitive imports. No desktop provider or boot globals are installed.
 vi.mock("../persistence/index.js", () => {
@@ -52,6 +53,9 @@ it("isolates viewer choices, keeps pin proportions and drops removed tabs", () =
   const a = viewer(),
     b = viewer();
   const tab = (view, name) => within(view.container).getByRole("tab", { name });
+  expect(Boolean(tab(a, "a").querySelector('[data-panel-icon="stats"]'))).toBe(
+    SHOW_PANEL_TITLE_ICON
+  );
   fireEvent.click(tab(a, "b"));
   expect(tab(a, "b").getAttribute("aria-selected")).toBe("true");
   expect(tab(b, "a").getAttribute("aria-selected")).toBe("true");
