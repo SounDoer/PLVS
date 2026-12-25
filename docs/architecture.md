@@ -279,7 +279,9 @@ bound by window width so the browser need not search timestamps outside those ra
 remain authoritative even when their contributing readings precede those ranges.
 
 `webDisplay/publisher.js` coalesces pending React publications and sends current readings
-alongside bounded history pages. A new measurement, source, frozen view or configuration
+alongside bounded history pages. It encodes all viewer groups before awaiting the first
+IPC call because Live history can roll over and shift row indices during that wait.
+A new measurement, source, frozen view or configuration
 replaces the baseline. The server addresses bounded socket queues separately. On overflow
 only that socket must rejoin with a fresh baseline. Reconnect checks the listener session
 to avoid following another Workbench on the same port. This identifier is for continuity

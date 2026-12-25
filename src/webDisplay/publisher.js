@@ -76,8 +76,10 @@ export function createPublisher(send, prepare, onError = console.error) {
         sections[name] = encodePacket(owner[name]);
         delete owner[name];
       }
-      let ids;
-      for (const group of groups) {
+      // History lookups use indices relative to this publication's retained
+      // start. Encode every group before yielding to IPC so a Live rollover
+      // cannot shift a late viewer's rows under the same timeline.
+      const deliveries = groups.map((group) => {
         const page = historyPage(view.history, group.cursor ?? new Map());
         const packet = encodePacket({
           generation,
@@ -88,15 +90,19 @@ export function createPublisher(send, prepare, onError = console.error) {
           ),
           ...page.packet,
         });
+        return { group, packet, cursor: page.next, more: page.more };
+      });
+      let ids;
+      for (const { group, packet, cursor, more } of deliveries) {
         ids = await send(group.ids, packet);
         if (stopped || ids == null) {
           stopped = true;
           return;
         }
         group.sections = sections;
-        group.cursor = page.next;
-        group.more = page.more;
-        if (page.more) wait = 24;
+        group.cursor = cursor;
+        group.more = more;
+        if (more) wait = 24;
       }
       reconcile(ids);
       if (groups.some((g) => !g.cursor)) wait = 0;

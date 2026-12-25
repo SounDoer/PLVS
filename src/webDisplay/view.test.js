@@ -3,6 +3,7 @@ import { render, renderHook, cleanup } from "@testing-library/react";
 import { createElement } from "react";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
+import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
 import { expect, it, vi, afterEach } from "vitest";
 import { displayLayout } from "../workspace/displayLayout.js";
 import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
@@ -461,4 +462,52 @@ it("continues each viewer's own recovery until both have caught up", async () =>
     expect(row(id, 400)).toBeUndefined();
   }
   publisher.close();
+});
+
+it("keeps a late viewer's history aligned when Live rolls over during delivery", async () => {
+  vi.useFakeTimers();
+  const f = fixture();
+  const live = new LoudnessHistorySlab(f.rows.length);
+  for (const row of f.rows) live.push(row);
+  const data = { ...f.data, historyData: { ...f.data.historyData, histSourceList: live } };
+  const guests = new Map([[1, createViewReceiver()]]);
+  const views = new Map();
+  let lateViewerAnnounced = false;
+  const publisher = createPublisher(
+    async (ids, text) => {
+      for (const id of ids) {
+        views.set(id, guests.get(id)(decodePacket(text)).historyData.histSourceList);
+      }
+      if (lateViewerAnnounced && live.retainedStartSequence === 0) {
+        // A new tick expires row zero while the first IPC call is in flight.
+        await Promise.resolve();
+        live.push({ timestampMs: 100000, m: 1000 });
+      }
+      lateViewerAnnounced = guests.has(2);
+      return [...guests.keys()];
+    },
+    () => f.setup
+  );
+  try {
+    publisher.update({ data });
+    await vi.advanceTimersByTimeAsync(5);
+    guests.set(2, createViewReceiver());
+    publisher.update();
+    await vi.advanceTimersByTimeAsync(5);
+    expect(live.retainedStartSequence).toBe(1);
+    for (const id of guests.keys()) {
+      expect(views.get(id).rowAt(999)).toMatchObject({ timestampMs: 99900, m: 999 });
+    }
+    publisher.update({ data });
+    await vi.advanceTimersByTimeAsync(5);
+    for (const id of guests.keys()) {
+      const history = views.get(id);
+      expect(history.rowAt(899).m).toBeUndefined();
+      expect(history.rowAt(900)).toMatchObject({ timestampMs: 90100, m: 901 });
+      expect(history.rowAt(998)).toMatchObject({ timestampMs: 99900, m: 999 });
+      expect(history.rowAt(999)).toMatchObject({ timestampMs: 100000, m: 1000 });
+    }
+  } finally {
+    publisher.close();
+  }
 });

@@ -731,24 +731,41 @@ mod tests {
   }
 
   #[test]
-  fn drops_frames_for_a_page_that_falls_behind() {
-    let server = start(4);
-    let (_socket, _) = open_socket(&server, "http://{host}");
-    wait_for(|| server.client_count() == 1);
-    // Large frames fill the socket buffers, then the queue, while the page reads nothing.
-    let ids = server.publish(&[], None);
+  fn isolates_a_stalled_page_and_requires_a_fresh_audience_on_rejoin() {
+    let server = start(2);
+    let (mut stalled, _) = open_socket(&server, "http://{host}");
+    let hello = read_json(&mut stalled);
+    let stalled_ids = server.publish(&[], None);
+    assert_eq!(stalled_ids.len(), 1);
     let (mut healthy, _) = open_socket(&server, "http://{host}");
-    read_json(&mut healthy);
-    for _ in 0..400 {
-      if server.publish(&ids, Some("x".repeat(256 * 1024))).len() == 1 {
+    assert_eq!(read_json(&mut healthy), hello);
+    let both = server.publish(&[], None);
+    assert_eq!(both.len(), 2);
+    // Both get the same frames. Drain only the healthy socket until the other queue fills.
+    let padding = "x".repeat(256 * 1024);
+    for sequence in 0..400 {
+      let packet = format!("{sequence}:{padding}");
+      let remaining = server.publish(&both, Some(packet.clone()));
+      let (opcode, bytes) = read_frame(&mut healthy);
+      assert_eq!(opcode, 2);
+      assert!(bytes == packet.as_bytes(), "expected frame {sequence}");
+      if remaining.len() == 1 {
         break;
       }
     }
     assert_eq!(server.dropped_frames(), 1);
-    let ids = server.publish(&[], None);
-    assert_eq!(ids.len(), 1);
-    server.publish(&ids, Some("new".into()));
-    assert_eq!(read_frame(&mut healthy), (2, b"new".to_vec()));
+    let survivor = server.publish(&[], None);
+    assert_eq!(survivor.len(), 1);
+    assert_ne!(survivor, stalled_ids);
+    let (mut returning, _) = open_socket(&server, "http://{host}");
+    assert_eq!(read_json(&mut returning), hello);
+    let current = server.publish(&both, Some("delta".into()));
+    assert_eq!(current.len(), 2);
+    assert!(!current.contains(&stalled_ids[0]));
+    server.publish(&current, Some("baseline".into()));
+    assert_eq!(read_frame(&mut healthy), (2, b"delta".to_vec()));
+    assert_eq!(read_frame(&mut healthy), (2, b"baseline".to_vec()));
+    assert_eq!(read_frame(&mut returning), (2, b"baseline".to_vec()));
     server.stop();
   }
 }
