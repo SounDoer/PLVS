@@ -277,6 +277,10 @@ persistence backend. The host projects open tabs and resolved presentation input
 tabs. Disjoint ranges do not grant intervening rows. The host sends the Live scroll
 bound by window width so the browser need not search timestamps outside those ranges. Workbench totals and panel Hold
 remain authoritative even when their contributing readings precede those ranges.
+Custom colors use a viewer-local theme name and ID. Palette library IDs stay on Desktop.
+The Live feed includes a Vectorscope path only when an open Lissajous tab uses that pair.
+Spectrum and Stereo Map frequency grids travel separately from changing values. Each
+viewer gets the current grids on join and whenever their wire values change.
 
 `webDisplay/publisher.js` coalesces pending React publications and sends current readings
 alongside bounded history pages. It encodes all viewer groups before awaiting the first

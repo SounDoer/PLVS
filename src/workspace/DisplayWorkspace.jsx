@@ -69,7 +69,7 @@ function DisplayLeaf({ node, state, style }) {
       style={expanded ? { position: "absolute", inset: 0, zIndex: 1 } : slot}
       inert={Boolean(enlarged && !expanded)}
       className={cn(
-        "flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md",
+        "relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-md",
         PANEL_SURFACE_CLASS,
         enlarged && !expanded && "invisible"
       )}

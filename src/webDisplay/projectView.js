@@ -19,8 +19,20 @@ const keyFor = {
   "stereo-map": stereoMapRequestKeyFromControls,
 };
 
+// The browser compiles the same colors. It needs a valid local theme name
+// and ID, but no identifiers from the host's theme or palette library.
+function viewerAppearance({ id, interfaceSize, custom }) {
+  if (!custom) return { id, interfaceSize };
+  const palettes = Object.fromEntries(
+    Object.entries(custom.palettes).map(([key, value]) => [key, { ...value, presetId: null }])
+  );
+  const shared = { ...custom, id: "custom-shared", name: "Web Display", palettes };
+  return { id: shared.id, interfaceSize, custom: shared };
+}
+
 export function projectConfig(state, data, appearance) {
   const { panelChromeData, profile, frameData } = data;
+  const theme = viewerAppearance(appearance);
   const panels = Object.values(state.panelsById).map(({ id, moduleId }) => {
     const controls = state.panelControlsById[id];
     const key = keyFor[moduleId]?.(
@@ -32,7 +44,7 @@ export function projectConfig(state, data, appearance) {
     panels,
     config: {
       state,
-      appearance,
+      appearance: theme,
       profile: fields(profile, "referenceLufs rules"),
       panelChromeData: {
         ...fields(
@@ -44,8 +56,9 @@ export function projectConfig(state, data, appearance) {
       topology: {
         ...fields(
           frameData,
-          "vectorscopePairX vectorscopePairY channelCount resolvedThemeId spectrumChannelOptions"
+          "vectorscopePairX vectorscopePairY channelCount spectrumChannelOptions"
         ),
+        resolvedThemeId: theme.id,
         peakLabelContext: fields(
           frameData.peakLabelContext,
           "channelLayout resolvedLayout formatId overrideLabels spatialDirectionLabels"
@@ -79,7 +92,8 @@ export function projectView({ config, panels }, data) {
     peaks = {},
     correlations = {},
     vectors = {};
-  const spectra = {},
+  const bandCentersByKey = {},
+    spectra = {},
     scopes = {},
     maps = {},
     selected = {};
@@ -126,16 +140,18 @@ export function projectView({ config, panels }, data) {
         prepared: true,
       };
     if (moduleId === "spectrum") {
-      spectra[key] = fields(audio.spectrumResultsByKey?.[key], "bandCentersHz smoothDb smoothDbB");
+      const result = audio.spectrumResultsByKey?.[key];
+      spectra[key] = fields(result, "smoothDb smoothDbB");
+      bandCentersByKey[key] = result?.bandCentersHz;
       holds[id] = fields(
         f.liveSpectrumHolds?.read(id, key, c.spectrumMaxHold),
         "primary secondary"
       );
     } else if (moduleId === "vectorscope") {
-      scopes[key] = fields(
-        audio.vectorscopeResultsByKey?.[key],
-        "path correlation pairX pairY initialMaxHold"
-      );
+      const result = audio.vectorscopeResultsByKey?.[key];
+      // Tabs sharing a pair can use different plots. Only Lissajous draws the SVG path.
+      scopes[key] ??= fields(result, "correlation pairX pairY initialMaxHold");
+      if (result && c.vectorscopeMode === "lissajous") scopes[key].path = result.path;
       correlations[key] =
         h.fileDisplayIntake?.fileCorrelations?.get(key) ?? f.livePanelPeaks?.correlation?.(key);
       if (c.vectorscopeMode === "polarSample") {
@@ -146,7 +162,9 @@ export function projectView({ config, panels }, data) {
         if (rows.length > (vectors[key]?.length ?? 0)) vectors[key] = rows;
       }
     } else {
-      maps[key] = fields(audio.stereoMapResultsByKey?.[key], "bandCentersHz pl pr c");
+      const result = audio.stereoMapResultsByKey?.[key];
+      maps[key] = fields(result, "pl pr c");
+      bandCentersByKey[key] = result?.bandCentersHz;
     }
   }
   return {
@@ -174,6 +192,7 @@ export function projectView({ config, panels }, data) {
       playback,
       holds,
       peaks,
+      bandCentersByKey,
       correlations,
       vectors,
       selected,

@@ -4,6 +4,8 @@ import { createElement } from "react";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
 import { LoudnessHistorySlab } from "../lib/LoudnessHistorySlab.js";
+import { BUILTIN_THEMES_V2 } from "../theme/builtinThemesV2.js";
+import { compileTheme } from "../theme/compileTheme.js";
 import { expect, it, vi, afterEach } from "vitest";
 import { displayLayout } from "../workspace/displayLayout.js";
 import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
@@ -73,6 +75,25 @@ function publish({ data, setup }, cursor, generation = 1) {
   expect(text).not.toContain("private");
   return { ...page, wire: decodePacket(text) };
 }
+it("shares custom colors without sending the library name or identifiers", () => {
+  const f = fixture();
+  const custom = {
+    ...structuredClone(BUILTIN_THEMES_V2["plvs-dark"]),
+    id: "custom-private",
+    name: "private project",
+  };
+  custom.core.primaryData = "#1188cc";
+  custom.palettes.intensity.presetId = "private-palette";
+  Object.assign(f.data.frameData, { resolvedThemeId: custom.id });
+  f.setup = projectConfig(f.state, f.data, { id: custom.id, custom, interfaceSize: "default" });
+  const { appearance, frameData } = createViewReceiver()(publish(f).wire);
+  expect(appearance.id).toBe(appearance.custom.id);
+  expect(frameData.resolvedThemeId).toBe(appearance.id);
+  expect(compileTheme(appearance.custom).roles).toEqual(compileTheme(custom).roles);
+  expect(custom.name).toBe("private project");
+  expect(custom.palettes.intensity.presetId).toBe("private-palette");
+});
+
 it("preserves the earliest Live viewport across a gap without sending hidden rows", () => {
   const f = fixture();
   f.state.panelControlsById.tab0.historyOffsetSec = 99;
@@ -507,6 +528,86 @@ it("keeps a late viewer's history aligned when Live rolls over during delivery",
       expect(history.rowAt(998)).toMatchObject({ timestampMs: 99900, m: 999 });
       expect(history.rowAt(999)).toMatchObject({ timestampMs: 100000, m: 1000 });
     }
+  } finally {
+    publisher.close();
+  }
+});
+
+it.each([["polarLevel"], ["polarSample"]])(
+  "omits an unused Lissajous path for %s but keeps it for a shared tab in either order",
+  (mode) => {
+    const f = fixture(["vectorscope", "vectorscope"]);
+    const [polar, line] = f.setup.panels;
+    polar.controls.vectorscopeMode = mode;
+    line.controls.vectorscopeMode = mode;
+    const result = { path: "M 0 0 L 2 4", pairX: 0, pairY: 1, correlation: 0.25 };
+    Object.assign(f.data.frameData.displayAudio, {
+      vectorscopeResultsByKey: { [polar.key]: result },
+    });
+    const read = () =>
+      createViewReceiver()(publish(f).wire).frameData.displayAudio.vectorscopeResultsByKey[
+        polar.key
+      ];
+    expect(read()).toEqual({ pairX: 0, pairY: 1, correlation: 0.25 });
+    line.controls.vectorscopeMode = "lissajous";
+    expect(read()).toEqual(result);
+    f.setup.panels.reverse();
+    expect(read()).toEqual(result);
+  }
+);
+
+it("sends frequency axes once per viewer and replaces them even if only the axis changes", async () => {
+  vi.useFakeTimers();
+  const f = fixture(["spectrum", "stereo-map"]);
+  const [spectrum, map] = f.setup.panels;
+  const bins = Float32Array.from({ length: 64 }, (_, i) => 100 + i);
+  const level = { bandCentersHz: bins, smoothDb: [-12] };
+  const stereo = { bandCentersHz: [250, 500], pl: [0.25, 0.5] };
+  Object.assign(f.data.frameData.displayAudio, {
+    spectrumResultsByKey: { [spectrum.key]: level },
+    stereoMapResultsByKey: { [map.key]: stereo },
+  });
+  const guests = new Map([[1, createViewReceiver()]]);
+  const latest = new Map();
+  const publisher = createPublisher(
+    async (ids, text) => {
+      for (const id of ids) {
+        const packet = decodePacket(text);
+        const audio = guests.get(id)(packet).frameData.displayAudio;
+        latest.set(id, { audio, sections: packet.sections });
+      }
+      return [...guests.keys()];
+    },
+    () => f.setup
+  );
+  const send = async () => {
+    publisher.update(f);
+    await vi.advanceTimersByTimeAsync(5);
+  };
+  try {
+    await send();
+    const original = latest.get(1).audio;
+    level.smoothDb[0] = -18;
+    stereo.pl[0] = 0.125;
+    await send();
+    const changed = latest.get(1);
+    expect(changed.sections.bandCentersByKey).toBeUndefined();
+    expect(changed.sections.spectrumResultsByKey).not.toContain("bandCentersHz");
+    expect(changed.sections.stereoMapResultsByKey).not.toContain("bandCentersHz");
+    expect(changed.audio.spectrumResultsByKey[spectrum.key].smoothDb).toEqual([-18]);
+    expect(changed.audio.stereoMapResultsByKey[map.key]).toEqual(stereo);
+    guests.set(2, createViewReceiver());
+    await send();
+    expect(latest.get(2).audio).toEqual(latest.get(1).audio);
+    bins[0] = 50;
+    await send();
+    for (const { audio } of latest.values()) {
+      expect(audio.spectrumResultsByKey[spectrum.key].bandCentersHz).toEqual([...bins]);
+      expect(audio.stereoMapResultsByKey[map.key]).toEqual(stereo);
+    }
+    expect(original.spectrumResultsByKey[spectrum.key].bandCentersHz[0]).toBe(100);
+    expect(changed.audio.spectrumResultsByKey[spectrum.key].bandCentersHz[0]).toBe(100);
+    expect(level.bandCentersHz).toBe(bins);
   } finally {
     publisher.close();
   }

@@ -68,6 +68,7 @@ export function createPublisher(send, prepare, onError = console.error) {
         "vectors",
         "holds",
         "peaks",
+        "bandCentersByKey",
         "spectrumResultsByKey",
         "vectorscopeResultsByKey",
         "stereoMapResultsByKey",

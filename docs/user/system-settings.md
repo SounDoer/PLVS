@@ -71,9 +71,13 @@ with the link can view this Workbench and forward the link. A person monitoring 
 also see it. Only share material you have permission to show.
 
 Viewers see all tabs in the shared layout, including custom titles, channel labels, readings,
-Hold values and the history covered by each chart. Switching tabs, inspecting a reading or
+Hold values and the history covered by each chart. Custom colors are shared while your
+custom theme name stays on the computer. Switching tabs, inspecting a reading or
 enlarging a panel stays local to that browser. If you enter Snapshot, move through history,
 change the layout or switch to File, viewers follow. They cannot control the Workbench.
+
+If a panel says **Panel Too Small**, use its enlarge button to give it the full browser
+window. Use the same button to restore the shared layout.
 
 When a viewer joins or reconnects, the newest readings appear first. Older points in the
 visible charts fill in while Live updates continue for everyone.

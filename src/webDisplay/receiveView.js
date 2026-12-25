@@ -191,6 +191,17 @@ export function createViewReceiver() {
     version++;
     const { state, profile, topology, panelChromeData, appearance } = config;
     const { audio, history, selected } = frame;
+    // Axes and values can change independently. Keep retained sections and
+    // previously published views intact when combining the two.
+    if (frame.bandCentersByKey) {
+      for (const name of ["spectrumResultsByKey", "stereoMapResultsByKey"]) {
+        const results = {};
+        for (const [key, values] of Object.entries(audio[name])) {
+          results[key] = { ...values, bandCentersHz: frame.bandCentersByKey[key] };
+        }
+        audio[name] = results;
+      }
+    }
     const playbackMax = (mode) => frame.playback[mode];
     const rules = profile?.rules ?? [];
     return {
