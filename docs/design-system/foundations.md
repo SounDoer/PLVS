@@ -129,3 +129,24 @@ Use [motion.js](../../src/lib/motion.js). Keep cancellation and pinning in the
 and the 1.2-second Workbench Locate cue have feature-specific timers.
 Respect reduced motion. Use a static Locate edge in that mode and keep the smaller
 Dock glow for the animated cue. Preserve the download spinner and indeterminate progress.
+
+## Brand and app icons
+
+[brand-icon-spec.mjs](../../scripts/brand-icon-spec.mjs) is the single source of truth for the
+PLVS brand mark (`V2` open-aperture `P`) and all derived platform icons. Do not hand-edit
+`src-tauri/app-icon.svg`, `src-tauri/tray-icon-*.svg`, or binary files under `src-tauri/icons/`.
+Regenerate all tracked outputs with `npm run icons:generate`, or pass `-- --export` to write
+gitignored 1024px Light/Dark/Tinted source plates and cross-repo bare marks to
+`artifacts/brand-icons/`.
+
+| Surface / Identity                             | Presentation                             | Rule                                                                                                                                                                                              |
+| ---------------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Windows (`.ico`), Tray, Website, Press Kit** | Frameless bare `P`                       | Keep `src-tauri/app-icon.svg` a single solid `fill` path with no `<defs>` gradients so [build-presskit.mjs](../../scripts/marketing/build-presskit.mjs) recolors black and white variants cleanly |
+| **macOS (`.icns`), Linux PNGs**                | Matte flat Apple HIG continuous squircle | Default `.icns` uses Obsidian `#111114`; `--export` pairs it with Warm Porcelain `#f7f4ef`. Omit baked glow, sheen and shadows so macOS Liquid Glass renders without conflict                     |
+| **iOS**                                        | Full-bleed opaque square                 | No transparent corners; OS applies the icon mask                                                                                                                                                  |
+| **`stable` and `preview`**                     | Calibrated Amber (`#e57c0e`)             | Share one production brand identity across desktop packages                                                                                                                                       |
+| **`dev`**                                      | Instrument Cobalt (`#008ad9`)            | Wired via [tauri.dev.conf.json](../../src-tauri/tauri.dev.conf.json) to `src-tauri/icons/dev/` so local dev instances stay distinct from installed builds                                         |
+
+In-app UI iconography uses `lucide-react` for general controls and
+[panelIcons.jsx](../../src/components/icons/panelIcons.jsx) for the nine metering panels; see
+[Icon targets](components.md#icon-targets).
