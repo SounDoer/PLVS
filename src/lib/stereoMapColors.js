@@ -104,78 +104,45 @@ export function withAlpha(rgbCss, alpha) {
   return `rgba(${match[1]}, ${match[2]}, ${match[3]}, ${clamp01(alpha)})`;
 }
 
-// Canvas equivalent of `color-mix(in srgb, colorA pct%, colorB)`: a plain per-channel lerp in
-// sRGB, colorA weighted by pct/100.
-/**
- * @param {number} pctOfA
- */
-function mixColors(pctOfA, colorA, colorB) {
+// Keep the rounded channels as scalars all the way to CSS. A plot can
+// request a live color and two Hold colors at every band.
+function mixColors(pctOfA, colorA, colorB, alpha, opaqueColors) {
   const t = clamp01(pctOfA / 100);
-  return {
-    r: Math.round(colorA.r * t + colorB.r * (1 - t)),
-    g: Math.round(colorA.g * t + colorB.g * (1 - t)),
-    b: Math.round(colorA.b * t + colorB.b * (1 - t)),
-  };
+  const r = Math.round(colorA.r * t + colorB.r * (1 - t));
+  const g = Math.round(colorA.g * t + colorB.g * (1 - t));
+  const b = Math.round(colorA.b * t + colorB.b * (1 - t));
+  return colorCss(r, g, b, alpha, opaqueColors);
 }
 
-/**
- * @param {number} t
- */
-function channelBlendColor(t, primary, secondary) {
-  return mixColors(clamp01(t) * 100, primary, secondary);
-}
-
-// Continuous Bad -> Warn -> Good, derived from the existing signal tokens. t=0 is fully Bad,
-// t=0.5 is fully Warn, t=1 is fully Good.
-/**
- * @param {number} t
- */
-function threeStopSignalColor(t, warn, bad, good) {
-  const clamped = clamp01(t);
-  if (clamped <= 0.5) {
-    return mixColors((clamped / 0.5) * 100, warn, bad);
+function segmentCss(mode, value, range, colors, colorBlendPercent, alpha, opaqueColors) {
+  if (mode === STEREO_MAP_MODES.POSITION) {
+    const t = channelBlendT(value, range, colorBlendPercent);
+    return mixColors(t * 100, colors.primary, colors.secondary, alpha, opaqueColors);
   }
-  return mixColors(((clamped - 0.5) / 0.5) * 100, good, warn);
-}
 
-/**
- * @param {number} value
- */
-function segmentRgb(mode, value, range, colors, colorBlendPercent) {
-  switch (mode) {
-    case STEREO_MAP_MODES.POSITION:
-      return channelBlendColor(
-        channelBlendT(value, range, colorBlendPercent),
-        colors.primary,
-        colors.secondary
-      );
-    case STEREO_MAP_MODES.CORRELATION:
-      return threeStopSignalColor(correlationColorT(value), colors.warn, colors.bad, colors.good);
-    case STEREO_MAP_MODES.MONO_LOSS_DB:
-      return threeStopSignalColor(
-        monoLossColorT(value, range),
-        colors.warn,
-        colors.bad,
-        colors.good
-      );
-    case STEREO_MAP_MODES.MS_RATIO_DB:
-      // Side-dominant (positive) reuses Spectrum's Mid/Side "secondary" token, Mid-dominant
-      // (negative) reuses "primary" — the same pairing Spectrum's M/S view uses. Side is not
-      // tinted as dangerous; it is simply the other side of the same pair of colors as Mid.
-      return value >= 0 ? colors.secondary : colors.primary;
-    default:
-      return colors.primary;
+  if (mode === STEREO_MAP_MODES.CORRELATION || mode === STEREO_MAP_MODES.MONO_LOSS_DB) {
+    // Continuous Bad -> Warn -> Good with Warn at the midpoint.
+    const t =
+      mode === STEREO_MAP_MODES.CORRELATION
+        ? correlationColorT(value)
+        : monoLossColorT(value, range);
+    return t <= 0.5
+      ? mixColors((t / 0.5) * 100, colors.warn, colors.bad, alpha, opaqueColors)
+      : mixColors(((t - 0.5) / 0.5) * 100, colors.good, colors.warn, alpha, opaqueColors);
   }
+
+  const { r, g, b } =
+    mode === STEREO_MAP_MODES.MS_RATIO_DB && value >= 0 ? colors.secondary : colors.primary;
+  return colorCss(r, g, b, alpha, opaqueColors);
 }
 
 export function segmentColor(mode, value, range, colors, colorBlendPercent = 100) {
+  // Side-dominant M/S uses Spectrum's secondary token. Mid uses primary.
   if (mode === STEREO_MAP_MODES.MS_RATIO_DB)
     return value >= 0 ? colors.secondaryCss : colors.primaryCss;
-  return rgbToCss(segmentRgb(mode, value, range, colors, colorBlendPercent));
+  return segmentCss(mode, value, range, colors, colorBlendPercent, undefined, undefined);
 }
 
-// A gradient needs one stop per band. Format RGBA directly so the canvas
-// never has to build and then parse an intermediate RGB string per stop.
 export function gradientStopColor(
   mode,
   value,
@@ -185,7 +152,11 @@ export function gradientStopColor(
   alpha,
   opaqueColors
 ) {
-  const { r, g, b } = segmentRgb(mode, value, range, colors, colorBlendPercent);
+  return segmentCss(mode, value, range, colors, colorBlendPercent, alpha, opaqueColors);
+}
+
+function colorCss(r, g, b, alpha, opaqueColors) {
+  if (alpha === undefined) return `rgb(${r}, ${g}, ${b})`;
   // Gradient blends produce integer RGB. Cache the final color, never a rounded
   // signal or opacity. Fades stay exact and cannot grow the cache.
   if (opaqueColors && alpha === 1 && (r & 255) === r && (g & 255) === g && (b & 255) === b) {

@@ -200,7 +200,8 @@ function drawGradientRun(
             ((previousPosition < 0 && position >= 0) || (previousPosition >= 0 && position < 0));
           // Emit stops in x order without allocating and sorting an array per band.
           const boundaries = hardSplitCrossed ? split : positionSpan > 0 ? rising : falling;
-          for (const boundary of boundaries) {
+          for (let i = 0; i < boundaries.length; i++) {
+            const boundary = boundaries[i];
             if (
               !hardSplitCrossed &&
               (boundary <= Math.min(previousPosition, position) ||
@@ -237,7 +238,10 @@ function drawGradientRun(
     ctx.fillStyle = gradient ?? soleColor(fillOpacity);
     ctx.beginPath();
     ctx.moveTo(x0, baselineY);
-    for (const point of run) ctx.lineTo(point.x * scaleX, point.y * scaleY);
+    for (let i = 0; i < run.length; i++) {
+      const point = run[i];
+      ctx.lineTo(point.x * scaleX, point.y * scaleY);
+    }
     ctx.lineTo(x1, baselineY);
     ctx.closePath();
     ctx.fill();

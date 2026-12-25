@@ -44,6 +44,12 @@ describe("shared Stereo Map curve and readout colors", () => {
     expect(segmentColor(MODE.POSITION, 0, range, live, 50)).toBe("rgb(128, 0, 128)");
     expect(segmentColor(MODE.POSITION, -0.1, range, live, 0)).toBe("rgb(0, 0, 255)");
     expect(segmentColor(MODE.POSITION, 0.1, range, live, 0)).toBe("rgb(255, 0, 0)");
+    // At this half-channel boundary, skipping the percentage conversion rounds red to 119.
+    const position = -3 / 85;
+    expect(segmentColor(MODE.POSITION, position, range, live, 50)).toBe("rgb(118, 0, 137)");
+    expect(gradientStopColor(MODE.POSITION, position, range, live, 50, 0.375, new Map())).toBe(
+      "rgba(118, 0, 137, 0.375)"
+    );
   });
   it("distinguishes Mid and Side in both live and snapshot palettes", () => {
     const range = { lowerBound: -48, upperBound: 24 };
