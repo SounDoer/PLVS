@@ -255,7 +255,7 @@ attempting another write.
   review the saved version before deciding whether to install it. If you
   opened the dialog with the keyboard and the new download failed, focus
   returns to **View Update** when the saved update is ready again, unless
-  you have moved on to another control or clicked elsewhere.
+  you have moved to another control, clicked elsewhere or scrolled away.
 - **Firmware Cache Error.** PLVS could not open or manage its saved files.
   Check available disk space and access to the PLVS data folder.
 - **Install fails or the display doesn’t return.** Keep power connected

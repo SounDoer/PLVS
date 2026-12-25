@@ -181,8 +181,8 @@ function SettingsDivider() {
 const HARDWARE_DISPLAY_TIP =
   "Choose a USB display under Device. The display follows the Main Workbench by default. Choose another under Workbench.";
 
-// After a failed replacement the old action unmounts while native code
-// checks the saved package. The dialog can only refocus a connected opener.
+// While native code checks a saved package, the original action can be
+// unmounted (manual download) or disabled (background download).
 function useFirmwareOpener(active) {
   const button = useRef(null);
   const pending = useRef(null);
@@ -202,15 +202,12 @@ function useFirmwareOpener(active) {
       opener.failed = failed;
       return;
     }
-    if (opener.failed && checking && !id) {
+    if (opener.failed && checking && (!id || (failed && id === opener.id))) {
       opener.waiting = true;
-      document.addEventListener("pointerdown", cancel, true);
-      document.addEventListener("focusin", cancel, true);
-      document.addEventListener("keydown", cancel, true);
+      const events = ["pointerdown", "focusin", "keydown", "wheel"];
+      for (const name of events) document.addEventListener(name, cancel, true);
       return () => {
-        document.removeEventListener("pointerdown", cancel, true);
-        document.removeEventListener("focusin", cancel, true);
-        document.removeEventListener("keydown", cancel, true);
+        for (const name of events) document.removeEventListener(name, cancel, true);
       };
     }
     cancel();

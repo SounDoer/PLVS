@@ -179,7 +179,7 @@ it("reports an unpublished update in the firmware version row", async () => {
   expect(screen.queryByRole("button", { name: "View Update" })).toBeNull();
 });
 
-it.each(["restore", "other control", "outside click", "different connection"])(
+it.each(["restore", "other control", "outside click", "wheel", "different connection"])(
   "handles keyboard focus after a failed replacement while the saved offer is checked (%s)",
   async (scenario) => {
     const saved = {
@@ -231,6 +231,7 @@ it.each(["restore", "other control", "outside click", "different connection"])(
     const elsewhere = screen.getByRole("button", { name: "Elsewhere" });
     if (scenario === "other control") elsewhere.focus();
     if (scenario === "outside click") fireEvent.pointerDown(document.body);
+    if (scenario === "wheel") fireEvent.wheel(document.body, { deltaY: 240 });
     if (scenario === "different connection") {
       view.rerender(controls({ ...display, firmwareUpdate: { connectionId: 72 } }));
     }
@@ -243,6 +244,29 @@ it.each(["restore", "other control", "outside click", "different connection"])(
     expect(installDisplayFirmware).toHaveBeenCalledTimes(1);
   }
 );
+
+it("restores the disabled opener after another Workbench reports a failed background download", async () => {
+  const request = vi.fn(async () => true);
+  const row = (summary) => (
+    <DisplayFirmwareSettings
+      status={display}
+      summary={{ displayId: display.display.id, connectionId: 71, id: "new", ...summary }}
+      onRequest={request}
+    />
+  );
+  const view = render(row({ downloading: true }));
+  const opener = screen.getByRole("button", { name: "View Update" });
+  opener.focus();
+  fireEvent.click(opener);
+  opener.blur();
+  view.rerender(row({ failed: true }));
+  view.rerender(row({ failed: true, checking: true }));
+  expect(opener.hasAttribute("disabled")).toBe(true);
+  expect(document.activeElement).not.toBe(opener);
+  view.rerender(row({ failed: true, id: "saved" }));
+  expect(document.activeElement).toBe(opener);
+  expect(request).toHaveBeenCalledTimes(1);
+});
 
 it("offers retry or Cancel then Check after a confirmed firmware download fails", async () => {
   vi.mocked(checkDisplayFirmware)
