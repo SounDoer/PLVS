@@ -6,7 +6,7 @@ on:
 permissions: {}
 
 concurrency:
-  group: plvs-firmware-publication
+  group: plvs-firmware-reader-check
   cancel-in-progress: false
 
 jobs:

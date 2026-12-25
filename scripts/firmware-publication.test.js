@@ -49,7 +49,8 @@ describe("public firmware handoff", () => {
     const release = parse(readFileSync(".github/workflows/firmware-release.yml", "utf8"));
     expect(workflow.on).toEqual({ workflow_dispatch: null });
     expect(workflow.permissions).toEqual({});
-    expect(workflow.concurrency).toEqual(release.concurrency);
+    expect(workflow.concurrency.group).toBe("plvs-firmware-reader-check");
+    expect(workflow.concurrency.group).not.toBe(release.concurrency.group);
     expect(Object.keys(workflow.jobs)).toEqual(["inspect", "check"]);
     const { inspect, check } = workflow.jobs;
     expect(inspect.environment).toBeUndefined();

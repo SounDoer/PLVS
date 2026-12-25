@@ -90,8 +90,9 @@ Dispatch once as the owner on protected main with no inputs. Inspect the
 result, then remove the temporary secret even on failure. The first job
 checks that it has no reader secrets. The environment job checks the
 selection before requesting the same read-only installation token used for
-delivery. The check fetches the selected bundle into memory and verifies
-its digest. It cannot write a release or supply acceptance evidence.
+delivery. The check verifies the successful first owner build on private
+main before and after reading the selected archive into memory. It verifies
+the digest and rechecks that the artifact is still current. It cannot write a release or supply acceptance evidence.
 Keep the production scope variable separate and unchanged.
 
 ### Automatic publication after acceptance

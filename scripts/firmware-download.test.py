@@ -144,8 +144,8 @@ class Retrieval(unittest.TestCase):
                 download.main(["--check-reader"] if args is None else args)
 
         check(pin)
-        self.assertEqual([row[0] for row in self.calls], ["GET", "GET", "GET"])
-        self.assertNotIn("Authorization", self.calls[-1][3])
+        self.assertEqual([row[0] for row in self.calls], ["GET"] * 6)
+        self.assertNotIn("Authorization", self.calls[3][3])
         self.assertFalse(self.destination.exists())
         for bad in ("", pin.replace(DESKTOP, HEAD), pin[:-10] + "1899999999", pin[:-10] + "1900003601"):
             with self.assertRaises(SystemExit):
@@ -158,10 +158,19 @@ class Retrieval(unittest.TestCase):
             with patch.dict(self.artifact, {key: bad}), self.assertRaises(SystemExit):
                 check(pin)
             self.assertEqual(len(self.calls), 1)
+        for change in ({"run_attempt": 2}, {"path": "unrelated.yml"},
+                       {"actor": {**self.run_info["actor"], "id": 5}}, {"conclusion": "failure"}):
+            with patch.dict(self.run_info, change), self.assertRaises(SystemExit):
+                check(pin)
+            self.assertEqual(len(self.calls), 2)
+            self.assertFalse(any(path.endswith("/zip") for _, _, path, _ in self.calls))
+        with patch.dict(self.run_info, {}), patch.object(self, "rerun", True), self.assertRaises(SystemExit):
+            check(pin)
+        self.assertEqual(len(self.calls), 5)
         self.data = b"private modified bytes"
         with self.assertRaisesRegex(SystemExit, "^Firmware retrieval failed. Check the approved private artifact.$"):
             check(pin)
-        self.assertEqual(len(self.calls), 3)
+        self.assertEqual(len(self.calls), 4)
         self.assertFalse(self.destination.exists())
 
     def retrieve(self):

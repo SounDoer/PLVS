@@ -102,11 +102,7 @@ def scope_digest(hardware, desktop):
     return digest(f"PLVS Firmware v1\n{hardware}\n{desktop}\n".encode("ascii"))
 
 
-def approved_archive(token, approval, scope, desktop):
-    require(token and re.fullmatch(HEX, approval) and re.fullmatch(HEX, scope)
-            and re.fullmatch(r"[0-9a-f]{40}", desktop))
-    name = "firmware-publication-" + approval
-    artifact = newest_artifact(token, name)
+def verified_origin(token, artifact):
     origin = artifact["workflow_run"]
     run_id = origin["id"]
     require(type(run_id) is int and run_id > 0)
@@ -130,13 +126,26 @@ def approved_archive(token, approval, scope, desktop):
     repo_id, head = run_info()
     require(origin["head_branch"] == "main" and origin["head_sha"] == head
             and origin["repository_id"] == repo_id and origin["head_repository_id"] == repo_id)
+    return head
+
+
+def read_verified_archive(token, name, artifact, head):
+    data = download(token, artifact)
+    require(verified_origin(token, artifact) == head)
+    require(newest_artifact(token, name) == artifact)
+    return data
+
+
+def approved_archive(token, approval, scope, desktop):
+    require(token and re.fullmatch(HEX, approval) and re.fullmatch(HEX, scope)
+            and re.fullmatch(r"[0-9a-f]{40}", desktop))
+    name = "firmware-publication-" + approval
+    artifact = newest_artifact(token, name)
+    head = verified_origin(token, artifact)
     # A recovery can run on newer PLVS main. Bind the approved desktop explicitly
     # before requesting even the location of the private archive.
     require(scope_digest(head, desktop) == scope)
-    data = download(token, artifact)
-    require(run_info() == (repo_id, head))
-    require(newest_artifact(token, name) == artifact)
-    return data, head
+    return read_verified_archive(token, name, artifact, head), head
 
 
 def read_member(archive, name, limit):
@@ -200,9 +209,10 @@ def check_reader(token):
     require(token and re.fullmatch(r"[0-9a-f]{40}", head) and head == os.environ["GITHUB_SHA"]
             and re.fullmatch(r"[1-9][0-9]{0,18}", run_id) and re.fullmatch(HEX, expected)
             and re.fullmatch(r"[0-9]{10}", expires) and now < int(expires) <= now + 3600)
-    artifact = newest_artifact(token, "firmware-bundle-" + run_id)
+    name = "firmware-bundle-" + run_id
+    artifact = newest_artifact(token, name)
     require(str(artifact["workflow_run"]["id"]) == run_id and artifact["digest"] == "sha256:" + expected)
-    download(token, artifact)
+    read_verified_archive(token, name, artifact, verified_origin(token, artifact))
 
 
 def main(args=()):
