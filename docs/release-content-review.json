@@ -1,41 +1,42 @@
 {
   "schemaVersion": 1,
-  "version": "0.29.0",
-  "baselineTag": "v0.28.2",
-  "baselineRevision": "ab03e16dd81668a7397e1b579980902ad9a55789",
-  "candidateRevision": "36b5cfdfb6cb04bda5bb84eb917e615c1b956b65",
-  "contentSha256": "107aac972005120f2ae7bd8d322498ade224601127b94045ea58929c2729933c",
-  "websiteSourceSha": "5051902378e5f41ffb8248ea471fd03fb924dd3b",
+  "version": "0.30.0",
+  "baselineTag": "v0.29.0",
+  "baselineRevision": "2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8",
+  "candidateRevision": "19282daacc006e2113ea67aa53732b6bbb315a0d",
+  "contentSha256": "c17e13abe56febf701c51a1e773b019b1862b9441f4a6e0eb54ed5740c95ede9",
+  "websiteSourceSha": "fdb1a6d395bc000468a97a9e43a2eaf4e14c85e8",
   "reviews": {
     "userGuide": {
       "status": "updated",
-      "rationale": "The stable guide covers the new meter settings, history behavior and Preset compatibility. It only offers settings available to stable users.",
+      "rationale": "The guide covers USB Hardware Display in stable, separate firmware availability, dev-only Web Display, measurement changes and sharing limits.",
       "evidence": [
-        "Compared docs/user/panels.md, workspace.md, signal-source.md and file-mode.md with FrameIntake, meter_pipeline, file_timeline, system_power and visible panel scheduling changes since v0.28.2.",
-        "Checked docs/user/cli.md and system-settings.md for Max Hold migration, separate resets and format 2. Verified the native device_link availability flag and Settings and Tray guards. The 39-page build contains no Hardware Display setting or section."
+        "Compared v0.29.0 through 19282daac with docs/user/hardware-display.md, system-settings.md and cli.md. Checked native availability in hardware_display/mod.rs and web_display/mod.rs. The first installation section tells owners to wait if images are unavailable.",
+        "Checked panels.md, workspace.md, signal-source.md, file-mode.md, multichannel.md, dialogue-gated-loudness.md and loudness-profiles.md against the changes to Mono, correlation, Live estimates, temporary history, Snapshot, Presets and Decay.",
+        "Verified Theme contract 1:6 first appears after v0.29.0. Reproduced the old Dock export failure and checked Workspace and Dock exports at 0 and -6 dBFS. Only explicit amplitude ranges raise the format 2 Preset minimum to 0.30.0."
       ]
     },
     "readme": {
-      "status": "unchanged",
-      "rationale": "The nine panels, Live and File sources, Snapshot, Dock, platform packages and local audio processing still match the highlights. The existing image link follows the updated website asset.",
+      "status": "updated",
+      "rationale": "README now links to the Hardware Display guide and identifies the separate firmware requirement. Existing metering, local audio and platform highlights remain accurate.",
       "evidence": [
-        "Compared README.md highlights and download links with CHANGELOG 0.29.0, scripts/release-assets.mjs and the new 7.1.4 landing-hero.webp at 5051902."
+        "Compared README.md with CHANGELOG 0.30.0 and the supported Guition models in firmware/README.md. The existing landing-hero.webp URL follows the updated image in PLVS-Website."
       ]
     },
     "website": {
       "status": "updated",
-      "rationale": "The refreshed images and guide reflect the new charts. The existing homepage copy still describes the shipping features. Preset format 2 listings require 0.29.0.",
+      "rationale": "The existing homepage messaging still applies. The new guide and assets describe this release without offering a firmware image or Web Display in stable.",
       "evidence": [
-        "Built PLVS-Website 5051902 with 36b5cfdf inputs. Both test suites passed (68 tests). Checked the 30 Catalogue entries, package links and responsive layout.",
-        "Privacy review from ab03e16dd81668a7397e1b579980902ad9a55789 to 36b5cfdfb6cb04bda5bb84eb917e615c1b956b65 compared the live f8b8da4e policy and site 27342920 with the candidate. The site diff contains only assets and provenance. Existing release-events.js opt-outs and credential-free requests remain covered by the December 10 revision 2 policy. Local meter history, Preset conversion and device link delivery introduce no new remote collection, consent, recipients, storage, retention or deletion rules. The optional update clarification retains the date and revision. See docs/privacy-review.json."
+        "Exported 30 listings from 19282daac. PLVS-Website fdb1a6d passed 68 tests and built 39 HTML pages. Inspected the four desktop download filenames, Hardware Display chapter, Web Display scope and privacy page.",
+        "Privacy review from 2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8 to 19282daacc006e2113ea67aa53732b6bbb315a0d and website 5051902 to fdb1a6d. Website changes are images and provenance only. Reviewed local Live history, USB display identifiers, GitHub firmware checks and downloads, consent, feedback projections, log and journal cleanup and inactive update storage against docs/privacy-review.json. Material changes warrant the proposed December 25 effective date. Reconcile the date before publication if rollout moves. No new backend or analytics provider."
       ]
     },
     "screenshots": {
       "status": "updated",
-      "rationale": "Changed fills, channel labels, line weights and the Polar Level outline warranted new images.",
+      "rationale": "Chart labels, icons, typography and controls changed. The Small interface setting keeps the complete Profile editor in the existing crop.",
       "evidence": [
-        "Compared the eight 65a94949 recipe renders with published originals including the hero, both Docks, history, frequency pair, multichannel and rules editor. The subsequent product change is limited to policy text and its review.",
-        "Inspected the built homepage at 1440, 820 and 390 px. All images decoded, no viewport overflow occurred and both mobile Dock strips passed the scrolling check. Catalogue previews remain as published."
+        "Compared all eight recipe renders from 796d833ca with 5051902 using comparison.html image pairs. The corrected run at 19282daac changed only rules-editor.png. Inspected the seven rows and the Save and Cancel buttons. The hero and both Dock WebPs passed lossless verification.",
+        "Reviewed workspace-1440.png, workspace-820.png and workspace-390.png from review-dock-pair.mjs. Both strips passed dimensions and the mobile scroll check. The site stores the render commit and fixture hashes under website/assets/raw."
       ]
     }
   }
