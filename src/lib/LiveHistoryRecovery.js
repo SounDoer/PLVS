@@ -22,21 +22,22 @@ export class LiveHistoryRecovery {
       const local = this.localTicks.get(sequence);
       if (local) item.localTick = local;
       this.localTicks.delete(sequence);
-      const snapshotTail = this.onAppend != null && sequence > this.attachedThrough;
-      if (snapshotTail && item.frame.loudnessHistTick && this.snapshotTick) {
-        // A later Live tick may already have claimed the selection's marker.
-        // Transfer only that exact change if repair supplies the earlier tick.
-        if (item.recovered && !local) {
-          item.localTick = this.snapshotTick;
-          if (this.snapshotTick.queued) this.snapshotTick.queued.marker = null;
+      const selection = this.selectionAt(sequence);
+      if (selection && item.frame.loudnessHistTick) {
+        // Ticks queued before selection retain their own labels and markers.
+        // A missing tick can claim only the selected change, even when
+        // ordinary delivery beats the pinned read.
+        if (!local) {
+          item.localTick = { frequencyLabel: selection.frequencyLabel, marker: selection.marker };
+          if (selection.queued) selection.queued.marker = null;
         }
-        // The change belongs to one tick, but the selected channel applies
-        // through the cut, including subsequent pages without local ticks.
-        if (this.snapshotTick.marker)
-          this.snapshotTick = { frequencyLabel: this.snapshotTick.frequencyLabel, marker: null };
+        if (item.localTick.marker === selection.marker) {
+          selection.marker = null;
+          selection.queued = null;
+        }
       }
       if (item.frame.historyProjected) this.lastProjected = sequence;
-      append(item, snapshotTail, sequence);
+      append(item, !!selection, sequence);
       if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
       this.onAppend?.(sequence);
     };
@@ -60,6 +61,12 @@ export class LiveHistoryRecovery {
     this.last = 0;
     this.context = null;
     this.generation = null;
+  }
+
+  selectionAt(sequence) {
+    return sequence > this.attachedThrough && sequence <= this.snapshotTick?.target
+      ? this.snapshotTick
+      : null;
   }
 
   // The Snapshot reply can overtake the same observation on the Live channel.
@@ -88,7 +95,7 @@ export class LiveHistoryRecovery {
       };
       signal.addEventListener("abort", cancel, { once: true });
       this.onAppend = finish;
-      this.snapshotTick = snapshotTick;
+      this.snapshotTick = { ...snapshotTick, target };
     });
   }
 
@@ -253,7 +260,17 @@ export class LiveHistoryRecovery {
       histMaxSamples > 0 &&
       !this.localTicks.has(sequence)
     ) {
-      const tick = { metadata, marker: this.takeMarker?.() ?? null };
+      // Delivery through the cut can arrive after another channel change.
+      // Leave that newer marker pending for the next Live observation.
+      const selection = this.selectionAt(sequence);
+      const marker = this.takeMarker?.(selection?.marker) ?? null;
+      const tick = selection
+        ? {
+            metadata,
+            frequencyLabel: selection.frequencyLabel,
+            marker: selection.queued ? null : selection.marker,
+          }
+        : { metadata, marker };
       if (tick.marker && tick.marker === this.snapshotTick?.marker) this.snapshotTick.queued = tick;
       this.localTicks.set(sequence, tick);
       while (this.localTicks.size > histMaxSamples)

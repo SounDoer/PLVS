@@ -195,8 +195,9 @@ export class FrameIntake {
               }
               onRecovered?.();
             },
-            () => {
+            (expected) => {
               const marker = this._pendingFrequencyMarker;
+              if (expected !== undefined && marker !== expected) return null;
               this._pendingFrequencyMarker = null;
               return marker;
             }

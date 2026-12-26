@@ -281,6 +281,17 @@ it.each(["delivery", "cancel", "reset", "stop"])(
   }
 );
 
+function meterRow(sequence) {
+  const timestampMs = 1000 + sequence * 40;
+  return { sequence, frame: { timestampMs, peakDb: [-32], loudnessHistTick: { timestampMs } } };
+}
+
+function markers(index) {
+  return index
+    .query(0, index.length - 1)
+    .map(({ logicalIndex, marker }) => [logicalIndex, marker.to]);
+}
+
 it.each(["ordered", "gap", "cancel", "overlap", "later"])(
   "keeps a pending channel change on the first Snapshot meter row during %s delivery",
   async (mode) => {
@@ -308,14 +319,7 @@ it.each(["ordered", "gap", "cancel", "overlap", "later"])(
     const through = mode === "overlap" ? 18 : 2;
     const page = {
       through,
-      rows: Array.from({ length: through - 1 }, (_, i) => {
-        const sequence = i + 2;
-        const timestampMs = 1000 + sequence * 40;
-        return {
-          sequence,
-          frame: { timestampMs, peakDb: [-32], loudnessHistTick: { timestampMs } },
-        };
-      }),
+      rows: Array.from({ length: through - 1 }, (_, i) => meterRow(i + 2)),
     };
     if (mode === "overlap") {
       readGap.mockResolvedValueOnce(page);
@@ -325,8 +329,6 @@ it.each(["ordered", "gap", "cancel", "overlap", "later"])(
     gate.resolve(page);
     const view = await loading;
     await vi.waitFor(() => expect(intake.getLoudnessHistory().length).toBe(Math.max(through, 4)));
-    const markers = (index) =>
-      index.query(0, through + 2).map(({ logicalIndex, marker }) => [logicalIndex, marker.to]);
     if (mode === "cancel") expect(view).toBeNull();
     else {
       expect(markers(view.source.frequencyMarkerIndex)).toEqual([[1, "C"]]);
@@ -338,6 +340,52 @@ it.each(["ordered", "gap", "cancel", "overlap", "later"])(
       [mode === "cancel" ? 2 : 1, "C"],
       [mode === "later" ? 2 : 3, "Ls"],
     ]);
+  }
+);
+
+it.each(["archive", "delivery", "queued delivery"])(
+  "preserves a Snapshot change past a queued older channel during %s",
+  async (mode) => {
+    vi.useFakeTimers();
+    try {
+      const { intake, push, gate } = fixture();
+      push(1);
+      intake.setCurrentChannelMetadata({ frequencyLabel: "R" });
+      intake.setPendingFrequencyMarker({ from: "L/R", to: "R" });
+      push(3);
+      intake.setCurrentChannelMetadata({ frequencyLabel: "C" });
+      intake.setPendingFrequencyMarker({ from: "R", to: "C" });
+      const selection = {
+        stamp: { generation: 7, revision: 1 },
+        position: { token: 9, firstSequence: 1, sequence: 4, startMs: 1040, endMs: 1160 },
+      };
+      const read = async () => ({ through: 4, rows: [meterRow(4)] });
+      const loading = loadSnapshot(intake, selection, [], read, new AbortController().signal);
+      if (mode !== "archive") {
+        intake.setCurrentChannelMetadata({ frequencyLabel: "Ls" });
+        intake.setPendingFrequencyMarker({ from: "C", to: "Ls" });
+      }
+      if (mode === "queued delivery") push(4);
+      gate.resolve({
+        through: 2,
+        rows: [{ sequence: 2, frame: { timestampMs: 1080, peakDb: [-32] } }],
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      if (mode === "delivery") push(4);
+      await vi.advanceTimersByTimeAsync(100);
+      const { source } = await loading;
+      push(5);
+      const expected = [
+        [1, "R"],
+        [2, "C"],
+      ];
+      expect(markers(source.frequencyMarkerIndex)).toEqual(expected);
+      expect(source.channelMetadata.rowAt(2).frequencyLabel).toBe("C");
+      if (mode !== "archive") expected.push([3, "Ls"]);
+      expect(markers(intake.getSparseFrequencyChannelMarkers())).toEqual(expected);
+    } finally {
+      vi.useRealTimers();
+    }
   }
 );
 
@@ -353,16 +401,9 @@ it.each([true, false])(
       push(1);
       intake.setCurrentChannelMetadata({ frequencyLabel: "C" });
       if (pending) intake.setPendingFrequencyMarker({ from: "L/R", to: "C" });
-      const row = (sequence) => {
-        const timestampMs = 1000 + sequence * 40;
-        return {
-          sequence,
-          frame: { timestampMs, peakDb: [-32], loudnessHistTick: { timestampMs } },
-        };
-      };
       readGap
         .mockReturnValueOnce(gate.promise)
-        .mockResolvedValueOnce({ through: 4, rows: [row(4)] });
+        .mockResolvedValueOnce({ through: 4, rows: [meterRow(4)] });
       const selection = {
         stamp: { generation: 7, revision: 1 },
         position: { token: 9, firstSequence: 1, sequence: 4, startMs: 1040, endMs: 1160 },
@@ -372,11 +413,9 @@ it.each([true, false])(
       expect(readGap).toHaveBeenCalledOnce();
       intake.setCurrentChannelMetadata({ frequencyLabel: "Ls" });
       intake.setPendingFrequencyMarker({ from: "C", to: "Ls" });
-      gate.resolve({ through: 3, rows: [row(2), row(3)] });
+      gate.resolve({ through: 3, rows: [meterRow(2), meterRow(3)] });
       const { source } = await loading;
       push(5);
-      const markers = (index) =>
-        index.query(0, 4).map(({ logicalIndex, marker }) => [logicalIndex, marker.to]);
       const selected = pending ? [[1, "C"]] : [];
       expect(markers(source.frequencyMarkerIndex)).toEqual(selected);
       expect(source.channelMetadata.toArray().slice(1)).toEqual([
