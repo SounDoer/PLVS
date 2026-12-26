@@ -7,14 +7,14 @@ import { deviceBandGrid } from "./bandGrid.js";
  *
  * The desktop draws the band grid's rows after tilt as one polyline per curve, with a fill under
  * each live curve or, with Decay or Hold, under the peak or held edge (SpectrumPanel).
- * `buildSpectrumContour` decides for each of them alone whether it is drawn, so a Max fill stays
+ * `spectrumContourVisible` decides for each of them alone whether it is drawn, so a Max fill stays
  * while the live curve is below the range.
  */
 import { spectrumRequestKeyFromControls } from "../../analysis/analysisRequests.js";
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
 import {
   applySpectrumTilt,
-  buildSpectrumContour,
+  spectrumContourVisible,
   spectrumTiltOffsets,
 } from "../../math/spectrumMath.js";
 import { SNAPSHOT_NO_DATA_MESSAGE } from "../../lib/panelEmptyMessages.js";
@@ -229,21 +229,14 @@ export function buildDeviceSpectrum({
     range: [min, max],
   };
   const curves = {};
-  const contour = (values) =>
-    values
-      ? buildSpectrumContour(centers, values, {
-          minHz: range.min,
-          maxHz: range.max,
-          yMinDb: min,
-          yMaxDb: max,
-        })
-      : null;
-  const addLine = (name, values) => {
-    if (contour(values)) curves[name] = quantiseLevels(project(values), min, max);
+  const viewport = { minHz: range.min, maxHz: range.max, yMinDb: min, yMaxDb: max };
+  const addCurve = (name, values, areaOnly) => {
+    if (values && spectrumContourVisible(centers, values, viewport, areaOnly)) {
+      curves[name] = quantiseLevels(project(values), min, max);
+    }
   };
-  const addFill = (name, values) => {
-    if (contour(values)?.fillEdge) curves[name] = quantiseLevels(project(values), min, max);
-  };
+  const addLine = (name, values) => addCurve(name, values, false);
+  const addFill = (name, values) => addCurve(name, values, true);
   addLine("line", line);
   addLine("lineB", lineB);
   if (managed && mode !== "off") {

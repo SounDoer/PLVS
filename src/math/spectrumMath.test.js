@@ -3,6 +3,7 @@ import { spectrumDbToYViewBox } from "../config/scales.js";
 import {
   applySpectrumTilt,
   buildSpectrumContour,
+  spectrumContourVisible,
   buildSpectrumSvgFromBandsAndDb,
   spectrumTiltOffsets,
   SPECTRUM_TILT_PIVOT_HZ,
@@ -94,6 +95,42 @@ it("keeps native rounding at half-cent boundaries regardless of cache order", ()
         .map((point) => point.split(" ")[1])
     ).toEqual(row.map((db) => spectrumDbToYViewBox(db, range).toFixed(2)));
   }
+});
+
+describe("spectrumContourVisible", () => {
+  const range = { minHz: 100, maxHz: 10000, yMinDb: -96, yMaxDb: -12 };
+
+  it("keeps the same line and fill decisions as clipped, rounded desktop contours", () => {
+    const levels = [-Infinity, NaN, -100, -96, -95.9999, -52, -12, 6];
+    for (const centers of [
+      [50, 1000, 20000],
+      [100, 100.0001, 200],
+      [100, 1000, 10000],
+    ]) {
+      for (const a of levels) {
+        for (const b of levels) {
+          const db = [a, b, -96];
+          const contour = buildSpectrumContour(centers, db, range);
+          expect(spectrumContourVisible(centers, db, range)).toBe(!!contour);
+          expect(spectrumContourVisible(centers, db, range, true)).toBe(!!contour?.fillEdge);
+        }
+      }
+    }
+  });
+
+  it("stops at the first decisive segment and distinguishes a floor stroke from a fill", () => {
+    const centers = [100, 1000, 10000];
+    const db = [-96, -96, -60];
+    expect(spectrumContourVisible(centers, db, range, true)).toBe(true);
+    Object.defineProperty(db, 2, {
+      get() {
+        throw Error("Read past visible segment");
+      },
+    });
+    expect(spectrumContourVisible(centers, db, range)).toBe(true);
+    db[1] = -30;
+    expect(spectrumContourVisible(centers, db, range, true)).toBe(true);
+  });
 });
 
 it("reuses only baseline coordinates when the signal and display floor change", () => {

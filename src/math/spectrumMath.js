@@ -25,19 +25,32 @@ export function buildSpectrumSvgFromBandsAndDb(centers, db, range = {}) {
   return buildSpectrumContour(centers, db, range, { includeFill: false })?.path ?? "";
 }
 
+export function buildSpectrumContour(centers, db, range = {}, options = {}) {
+  return scanSpectrumContour(centers, db, range, options, false);
+}
+
+// A device line can also supply an implicit fill above the ceiling. An explicit
+// fill needs area, so a stroke exactly on the floor is insufficient.
+export function spectrumContourVisible(centers, db, range, areaOnly = false) {
+  const result = scanSpectrumContour(centers, db, range, { includeStroke: !areaOnly }, true);
+  return areaOnly ? !!result?.hasArea : !!result;
+}
+
 // Split each segment where it crosses the plot. Only the area can follow the
 // upper frame while both endpoints are above it. Never stroke that closure.
-export function buildSpectrumContour(
+function scanSpectrumContour(
   centers,
   db,
-  range = {},
-  { includeHitEdge = false, includeFill = true, includeStroke = true } = {}
+  range,
+  { includeHitEdge = false, includeFill = true, includeStroke = true },
+  visibilityOnly
 ) {
   if (!centers.length || centers.length !== db?.length) return null;
   const { x: xs, labels } = spectrumGrid(centers, range);
   const { yMinDb, yRangeDb } = normalizeSpectrumRange(range);
   const project = (d) => (Number.isFinite(d) ? H - ((d - yMinDb) / yRangeDb) * H : NaN);
   let hasStroke = false;
+  let hasArea = false;
   let path = "",
     fillEdge = "",
     hitEdge = "",
@@ -86,6 +99,12 @@ export function buildSpectrumContour(
     const r = b > H ? cross(H).toFixed(2) : right === x1 ? labels[i] : W.toFixed(2);
     const u = shared ? lastY : Math.min(H, Math.max(0, a)).toFixed(2);
     const v = Math.min(H, Math.max(0, b)).toFixed(2);
+    const area = l !== r && (u !== "260.00" || v !== "260.00");
+    if (includeFill && area) {
+      hasArea = true;
+      if (visibilityOnly) break;
+    }
+    if (visibilityOnly && !includeStroke) continue;
     const p = shared ? last : `${a < 0 && b >= 0 ? cross(0).toFixed(2) : l} ${u}`;
     const crossesTop = b < 0 && a >= 0;
     const q = `${crossesTop ? cross(0).toFixed(2) : r} ${v}`;
@@ -93,10 +112,11 @@ export function buildSpectrumContour(
     const visible = Math.max(a, b) >= 0 && p !== q;
     if (visible) {
       hasStroke = true;
+      if (visibilityOnly) break;
       if (includeStroke) path += (p === last ? "" : `${path ? " " : ""}M ${p}`) + ` L ${q}`;
     }
     last = visible ? q : "";
-    if (l === r || (u === "260.00" && v === "260.00")) {
+    if (!area) {
       close();
       continue;
     }
@@ -117,7 +137,7 @@ export function buildSpectrumContour(
     if (b > H) close();
   }
   close();
-  return hasStroke || fillEdge ? { path, hasArea: !!fillEdge, fillEdge, hitEdge } : null;
+  return hasStroke || hasArea ? { path, hasArea, fillEdge, hitEdge } : null;
 }
 
 /**

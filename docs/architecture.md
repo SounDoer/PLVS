@@ -1056,6 +1056,11 @@ Send an explicit frame or a new row epoch even with no payload rows. Both native
 must retire the old epoch before it can overwrite the replacement. Stopping with valid
 measurements keeps the final observation.
 
+For Spectrum, the USB adapter uses the desktop contour's clipping and
+rounding rules. Stop at the first visible stroke or fill for a line and
+the first nonzero area for an explicit fill. Only the desktop and browser
+need the SVG paths. The device still receives the complete projected curve.
+
 On USB reconnect, the host prepares at most 4,800 loudness rows per native
 enqueue (six regular or ten irregular USB chunks). Each accepted batch advances
 the lifetime sequence cursor. Recheck the connection, generation and selected
