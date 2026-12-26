@@ -30,19 +30,24 @@ function Harness({
   oldestMs = 0,
   newestMs = 40,
   dbFloor = SPECTROGRAM_DB_MIN,
+  tiltDbPerOctave = 0,
+  selectedOffset = -1,
+  painted = null,
 }) {
   const canvasRef = useRef(null);
   const snapRef = useMemo(() => ({ current: snaps }), [snaps]);
 
-  useSpectrogramCanvas({
+  const cache = useSpectrogramCanvas({
+    tiltDbPerOctave,
+    onPaint: () => painted?.(cache.current),
     orientation,
     canvasRef,
     snapRef,
     oldestMs,
     newestMs,
     sampleMs: 40,
-    selectedOffset: -1,
-    frozenSnaps: null,
+    selectedOffset,
+    frozenSnaps: selectedOffset < 0 ? null : snaps,
     colormapLut,
     dbFloor,
     sourceVersion: snaps.version,
@@ -99,6 +104,115 @@ describe("useSpectrogramCanvas", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("reuses only unchanged Live levels while repainting exact column times and repaired colors", () => {
+    const bands = [{ fCenter: 500 }, { fCenter: 1000 }];
+    const lut = new Uint8Array(768).fill(255);
+    const read = vi.fn(() => -35);
+    const primary = [-60, -35];
+    Object.defineProperty(primary, 1, { get: read });
+    const source = {};
+    const painted = vi.fn();
+    let version = 0;
+    const tree = (dbList, options = {}, liveColorSource = source) => {
+      const rows = [dbList, [-40, -24]].map((dbList, i) => ({
+        dbList,
+        bands,
+        timestampMs: 40 * i,
+      }));
+      const snaps = {
+        version: ++version,
+        liveColorSource,
+        length: rows.length,
+        timestampAt: (i) => rows[i]?.timestampMs,
+        rowAt: (i) => rows[i],
+      };
+      return (
+        <Harness snaps={snaps} colormapLut={lut} newestMs={80} painted={painted} {...options} />
+      );
+    };
+    const { rerender } = render(tree(primary));
+    rafCallback();
+    const draw = (...args) => {
+      read.mockClear();
+      rerender(tree(...args));
+      rafCallback();
+      const { imageData, columnTimes } = painted.mock.calls.at(-1)[0];
+      return { pixels: Array.from(imageData.data), times: Array.from(columnTimes) };
+    };
+    const warm = draw(primary);
+    expect(read).toHaveBeenCalled();
+    expect(draw(primary, { oldestMs: 1, newestMs: 81 })).toEqual(warm);
+    expect(read).not.toHaveBeenCalled();
+    expect(draw(primary, { oldestMs: 21, newestMs: 101 }).times).toEqual([40, NaN]);
+    const repaired = draw([-60, -10]);
+    expect(repaired.pixels[3]).toBeGreaterThan(warm.pixels[3]);
+    expect(repaired.times).toEqual([0, 40]);
+    draw(primary);
+    draw(primary, { tiltDbPerOctave: 3 });
+    expect(read).toHaveBeenCalled();
+    draw(primary);
+    draw(primary);
+    expect(draw(primary, { dbFloor: -30 }).pixels[3]).toBe(0);
+    expect(read).toHaveBeenCalled();
+    expect(draw(primary, { selectedOffset: 0 })).toEqual(warm);
+    expect(read).toHaveBeenCalled();
+    draw(primary, {}, {});
+    expect(read).toHaveBeenCalled();
+    // A run of wholly new rows suspends allocation. Check that a stable
+    // row is drawn directly during the pause and reused after it ends.
+    draw(primary);
+    for (let i = 0; i < 4; i++) draw([-60, -40 + i]);
+    for (let i = 0; i < 4; i++) {
+      expect(draw(primary)).toEqual(warm);
+      expect(read).toHaveBeenCalled();
+    }
+    draw(primary);
+    expect(draw(primary)).toEqual(warm);
+    expect(read).not.toHaveBeenCalled();
+    const mutable = [-60, -35];
+    draw(mutable, {}, null);
+    draw(mutable, {}, null);
+    mutable[1] = -10;
+    expect(draw(mutable, {}, null)).toEqual(repaired);
+  });
+
+  it("reads lazy levels and over-budget windows directly even with a Live source", () => {
+    const liveColorSource = {};
+    const lut = new Uint8Array(768).fill(255);
+    let version = 0;
+    const dbList = [-60];
+    const read = vi.fn(() => -60);
+    const tree = (length, dbAt) => {
+      const snaps = {
+        length,
+        liveColorSource,
+        version: ++version,
+        timestampAt: (i) => i * 40,
+        rowAt: (i) => ({ timestampMs: i * 40, bands: BANDS, dbAt, dbList }),
+      };
+      return <Harness snaps={snaps} colormapLut={lut} newestMs={40 * length} />;
+    };
+    const { rerender } = render(tree(2, read));
+    rafCallback();
+    rerender(tree(2, read));
+    rafCallback();
+    read.mockReturnValue(-10);
+    rerender(tree(2, read));
+    rafCallback();
+    const alpha = () => putImageData.mock.calls.at(-1)[0].data[3];
+    const bright = alpha();
+    Object.defineProperty(dbList, 0, { get: read });
+    for (const length of [5, 12]) {
+      for (const level of [-60, -60, -10]) {
+        read.mockReturnValue(level);
+        rerender(tree(length, null));
+        rafCallback();
+        if (level === -10) expect(alpha()).toBe(bright);
+        else expect(alpha()).toBeLessThan(bright);
+      }
+    }
   });
 
   it("keeps a pending Peak draw when a shared Spectrogram draw is cancelled", () => {

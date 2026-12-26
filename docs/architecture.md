@@ -341,6 +341,15 @@ bounds. A repair can change a row without changing the length. Copying touched
 row chunks keeps previously published views intact while React finishes drawing
 them. A new baseline clears all three caches.
 
+Only the running Web Live receiver marks immutable Spectrogram levels for
+reuse. The shared 2D painter caches each array's vertical color steps per
+panel and analysis key across overlapping windows. A new view still maps
+every column by time, including gaps and repaired rows. A projection, palette,
+floor or source change discards the steps. Two weak generations each hold
+at most twice the backing width in rows and 1 MiB of step bytes. Sustained
+misses pause insertion. Large windows, File, Snapshot and desktop history
+use the direct calculation.
+
 Each socket queues at most two messages behind the active write. A publication
 normally returns the connected viewer IDs. If any queue is full, it returns
 `{ clients, deferred }` with the connected IDs and the subset that declined

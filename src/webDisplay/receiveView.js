@@ -121,24 +121,28 @@ function visualHistory(parts, version) {
         end: (prior?.end ?? 0) + part.last - first + 1,
       });
   }
-  return slab(
-    ranges.at(-1)?.end ?? 0,
-    (i) => {
-      if (i < 0) return;
-      let lo = 0,
-        hi = ranges.length;
-      while (lo < hi) {
-        const mid = (lo + hi) >>> 1;
-        if (ranges[mid].end <= i) lo = mid + 1;
-        else hi = mid;
-      }
-      const range = ranges[lo];
-      if (!range) return;
-      const row = rowAt(range.rows, i - range.offset + range.first);
-      return range.bands && row ? { ...row, bands: range.bands } : row;
-    },
-    version
-  );
+  // Time searches need no copy of the row with its band metadata attached.
+  function lookup(i, timeOnly) {
+    if (i < 0) return;
+    let lo = 0,
+      hi = ranges.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (ranges[mid].end <= i) lo = mid + 1;
+      else hi = mid;
+    }
+    const range = ranges[lo];
+    if (!range) return;
+    const row = rowAt(range.rows, i - range.offset + range.first);
+    if (timeOnly) return row?.timestampMs;
+    return range.bands && row ? { ...row, bands: range.bands } : row;
+  }
+  return {
+    length: ranges.at(-1)?.end ?? 0,
+    version,
+    rowAt: (i) => lookup(i, false),
+    timestampAt: (i) => lookup(i, true),
+  };
 }
 
 function samePairs(a = [], b = []) {
@@ -203,7 +207,7 @@ function scalarHistory({ length, base, times, scrollBounds }, parts, cache) {
   return view;
 }
 
-function chartInputs(timeline, tracks, version, cache) {
+function chartInputs(timeline, tracks, version, cache, live) {
   const { blocks } = timeline;
   const scalar = [],
     wave = new Map(),
@@ -225,15 +229,18 @@ function chartInputs(timeline, tracks, version, cache) {
   const nextSpectra = new Map();
   for (const [key, parts] of byKey) {
     const prior = cache.spectra?.get(key);
-    if (sameTracks(parts, prior?.parts)) {
+    if (prior?.live === live && sameTracks(parts, prior?.parts)) {
       spectra[key] = prior.view;
       nextSpectra.set(key, prior);
       continue;
     }
     const view = visualHistory(parts, version);
     view.bands = parts[0]?.bands;
+    // Only the receiver owns immutable decoded levels. Repaired rows get fresh arrays.
+    // Keep the opt-in local to this baseline and analysis key.
+    if (live) view.liveColorSource = prior?.view.liveColorSource ?? {};
     spectra[key] = view;
-    nextSpectra.set(key, { parts, view });
+    nextSpectra.set(key, { parts, view, live });
   }
   cache.spectra = nextSpectra;
   // Block widths can differ between unlinked time axes. Never fold a
@@ -378,7 +385,13 @@ export function createViewReceiver() {
               },
             ]
           : null,
-        ...chartInputs(timeline, tracks, version, cache),
+        ...chartInputs(
+          timeline,
+          tracks,
+          version,
+          cache,
+          history.sourceMode === "live" && history.selectedOffset < 0 && history.running === true
+        ),
         ...traceRules,
         getVectorscopeHistoryForKey(key) {
           const rows = frame.vectors[key];

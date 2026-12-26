@@ -41,6 +41,42 @@ function packedColormap(colormapLut) {
   return packed;
 }
 
+function colorStep(projection, snap, y, dbFloor) {
+  return Math.round(spectrogramColorFrac(heatmapLevel(projection, snap, y), dbFloor) * 255);
+}
+
+// Each generation holds at most one MiB of steps. Weak keys let expired levels go
+// even when a panel is idle. Stop allocating for a while if every row is new.
+function liveColorSteps(limit, projection, height, dbFloor) {
+  let current = new WeakMap();
+  let previous = new WeakMap();
+  let size = 0;
+  let misses = 0;
+  return (snap) => {
+    if (snap.dbAt || !snap.dbList) return null;
+    const levels = snap.dbList;
+    const hit = current.get(levels) ?? previous.get(levels);
+    if (hit) {
+      misses = 0;
+      return hit;
+    }
+    if (++misses > 2 * limit) {
+      if (misses >= 4 * limit) misses = 0;
+      return null;
+    }
+    if (size === limit) {
+      previous = current;
+      current = new WeakMap();
+      size = 0;
+    }
+    const steps = new Uint8Array(height);
+    for (let y = 0; y < height; y++) steps[y] = colorStep(projection, snap, y, dbFloor);
+    current.set(levels, steps);
+    size++;
+    return steps;
+  };
+}
+
 /**
  * @param {number} width
  * @param {number} height
@@ -48,10 +84,20 @@ function packedColormap(colormapLut) {
  * @param {number} xEnd
  * @param {number} dbFloor
  */
-function paintSpan(words, width, height, xStart, xEnd, snap, projection, packed, dbFloor) {
+function paintSpan(
+  words,
+  width,
+  height,
+  xStart,
+  xEnd,
+  snap,
+  projection,
+  packed,
+  dbFloor,
+  steps = null
+) {
   for (let y = 0; y < height; y++) {
-    const db = heatmapLevel(projection, snap, y);
-    const word = packed[Math.round(spectrogramColorFrac(db, dbFloor) * 255)];
+    const word = packed[steps ? steps[y] : colorStep(projection, snap, y, dbFloor)];
     const rowBase = y * width;
     for (let x = xStart; x < xEnd; x++) {
       words[rowBase + x] = word;
@@ -164,6 +210,7 @@ function isDenseWindow(startIdx, endIdx, width) {
  * @param {number} sampleMs
  * @param {number} dbFloor
  * @param {Float64Array|null} [columnTimes] Frame timestamps per column, NaN in gaps.
+ * @param {ReturnType<typeof liveColorSteps>|null} [colors]
  * @param {boolean} [dense] Use the same sampling rule for strips as for the complete window.
  */
 export function paintSpectrogramImageData(
@@ -180,7 +227,8 @@ export function paintSpectrogramImageData(
   xFrom = 0,
   xTo = imageData.width,
   columnTimes = null,
-  dense = isDenseWindow(startIdx, endIdx, imageData.width)
+  dense = isDenseWindow(startIdx, endIdx, imageData.width),
+  colors = null
 ) {
   const { data, width: W, height: H } = imageData;
   const words = new Uint32Array(data.buffer, data.byteOffset, W * H);
@@ -226,7 +274,7 @@ export function paintSpectrogramImageData(
     const snap = snaps.rowAt(i);
     if (!snap || (!snap.dbAt && !snap.dbList)) continue;
     columnTimes?.fill(ts, xStart, xEnd);
-    paintSpan(words, W, H, xStart, xEnd, snap, projection, packed, dbFloor);
+    paintSpan(words, W, H, xStart, xEnd, snap, projection, packed, dbFloor, colors?.(snap));
   }
 }
 
@@ -319,6 +367,7 @@ export function useSpectrogramCanvas({
     if (!enabled) {
       // The other mode can overwrite the shared canvas with identical input data.
       lastPaintRef.current.len = -1;
+      cacheRef.current.colors = null;
       return;
     }
 
@@ -397,6 +446,7 @@ export function useSpectrogramCanvas({
       const bands = firstSnap?.bands;
       if (!bands || bands.length === 0 || len === 0 || span <= 0) {
         // The erased canvas no longer owns a source for incremental painting.
+        cache.colors = null;
         cache.paintedSnaps = null;
         cache.paintedOldestMs = NaN;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -428,6 +478,7 @@ export function useSpectrogramCanvas({
       // Including the row already in progress at the left edge: it owns the leftmost columns.
       const { startIdx, endIdx } = spectrogramStripRange(snaps, oldestMs, newestMs);
       if (endIdx < startIdx) {
+        cache.colors = null;
         cache.paintedSnaps = null;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         cache.paintedOldestMs = NaN;
@@ -496,6 +547,25 @@ export function useSpectrogramCanvas({
       recordPanelCpuEvent("spectrogram2d", xFrom > 0 ? "slidStrip" : "fullRepaint");
 
       const dense = isDenseWindow(startIdx, endIdx, W);
+      // Reuse only the vertical mapping. A new view still resolves every time column,
+      // including gaps and repairs. A rebuilt projection invalidates paintedOldestMs.
+      const limit = Math.min(2 * W, Math.floor(1048576 / H));
+      const reuse =
+        snaps.liveColorSource &&
+        snaps.liveColorSource === cache.paintedSnaps?.liveColorSource &&
+        !frozenSnaps &&
+        selectedOffset < 0 &&
+        last.orientation === orientation &&
+        cache.paintedColormapLut === colormapLut &&
+        cache.paintedDbFloor === dbFloor &&
+        spanDriftPx < 0.5 &&
+        oldestMs >= cache.paintedOldestMs &&
+        oldestMs < cache.paintedOldestMs + cache.paintedSpan &&
+        endIdx - startIdx + 1 <= limit;
+      cache.colors = reuse
+        ? (cache.colors ?? liveColorSteps(limit, cache.projection, H, dbFloor))
+        : null;
+
       function paintRange(from, to) {
         const strip =
           from === 0 && to === W
@@ -520,7 +590,8 @@ export function useSpectrogramCanvas({
           from,
           to,
           cache.columnTimes,
-          dense
+          dense,
+          cache.colors
         );
         return snaps.timestampAt(strip.endIdx);
       }

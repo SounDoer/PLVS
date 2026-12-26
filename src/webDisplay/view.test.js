@@ -442,6 +442,10 @@ it("invalidates a shared Spectrogram on trim, replacement and reset without chan
   const b = page("b", 128, []);
   expect(read(a, b)).toBe(initial);
   const changed = read(a, page("b", 128, [[129, 4]]));
+  expect(initial.liveColorSource).toBeDefined();
+  expect(changed.liveColorSource).toBe(initial.liveColorSource);
+  expect(changed.rowAt(0).dbList).toBe(initial.rowAt(0).dbList);
+  expect(changed.rowAt(2).dbList).not.toBe(initial.rowAt(2).dbList);
   expect(changed.rowAt(2).dbList).toEqual([4]);
   expect(initial.rowAt(2).dbList).toEqual([3]);
   const trimmed = read(page("a", 128, []), b);
@@ -450,6 +454,15 @@ it("invalidates a shared Spectrogram on trim, replacement and reset without chan
   const reset = read(page("a", 128, [[128, 7]], true), b);
   expect(reset.rowAt(0).dbList).toEqual([7]);
   expect(trimmed.rowAt(0).dbList).toEqual([2]);
+
+  function baseline(sourceMode, selectedOffset) {
+    Object.assign(f.data.historyData, { sourceMode, selectedOffset });
+    packet = publish(f).wire;
+    return read(page("a", 128, [[128, 8]], true), b);
+  }
+  expect(baseline("live", -1).liveColorSource).not.toBe(initial.liveColorSource);
+  expect(baseline("live", 0).liveColorSource).toBeUndefined();
+  expect(baseline("file", -1).liveColorSource).toBeUndefined();
 });
 
 it("drops expired Spectrogram gaps and retries cold rows within the remaining page budget", () => {
