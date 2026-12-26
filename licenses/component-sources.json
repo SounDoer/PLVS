@@ -3536,6 +3536,7 @@
     "npm:vite@8.4.3": "MIT",
     "npm:vitest@5.1.2": "MIT",
     "npm:w3c-xmlserializer@6.0.0": "MIT",
+    "npm:wabt@1.0.37": "Apache-2.0",
     "npm:webidl-conversions@8.0.1": "BSD-2-Clause",
     "npm:whatwg-mimetype@5.0.0": "MIT",
     "npm:whatwg-url@17.3.2": "MIT",

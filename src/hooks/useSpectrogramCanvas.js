@@ -1,7 +1,7 @@
 import { panelOrientation } from "../math/panelOrientation.js";
 import { applyCanvasBackingSize } from "./useCanvasBackingStore.js";
 import { usePanelFrames } from "./usePanelFrames.js";
-import { useEffect, useEffectEvent, useRef } from "react";
+import { createContext, useContext, useEffect, useEffectEvent, useRef } from "react";
 import { SPECTROGRAM_DB_MIN } from "../config/scales.js";
 import { heatmapProjection, heatmapLevel } from "../math/heatmapProjection.js";
 import { spectrogramFrameEndMs } from "../math/spectrogramTimeline.js";
@@ -11,6 +11,13 @@ import {
   finishPanelCpuSample,
   recordPanelCpuEvent,
 } from "../dev/panelCpuProfiler.js";
+
+// Only the Web Display entry provides a raster budget and optional pixel kernel.
+export const SpectrogramRasterContext = createContext(
+  /** @type {ReturnType<typeof import("../webDisplay/spectrogramRaster.js").createSpectrogramRaster>|null} */ (
+    null
+  )
+);
 
 /**
  * The colour ramp as whole pixels rather than component bytes, so a painted pixel costs one store
@@ -196,6 +203,23 @@ export function spectrogramStripRange(view, stripOldestMs, newestMs) {
   return { startIdx, endIdx };
 }
 
+// Cheap admission hint only. Actual reuse always requires array identity.
+function overlaps(previous, view, start, end) {
+  if (previous === view) return true;
+  if (previous?.liveColorSource !== view.liveColorSource) return false;
+  const probes = Math.min(12, end - start + 1);
+  let matches = 0;
+  for (let j = 0; j < probes; j++) {
+    const i = start + Math.floor(((j + 0.5) * (end - start + 1)) / probes);
+    const time = view.timestampAt(i);
+    const k = upperBoundTimestamp(previous, time, 0, previous.length - 1) - 1;
+    if (k < 0 || previous.timestampAt(k) !== time) continue;
+    const levels = view.rowAt(i)?.dbList;
+    if (levels && levels === previous.rowAt(k)?.dbList) matches++;
+  }
+  return matches * 3 >= probes;
+}
+
 function isDenseWindow(startIdx, endIdx, width) {
   return endIdx - startIdx + 1 > width * 4;
 }
@@ -226,16 +250,18 @@ export function paintSpectrogramImageData(
   xTo = imageData.width,
   columnTimes = null,
   dense = isDenseWindow(startIdx, endIdx, imageData.width),
-  colors = null
+  colors = null,
+  plan = null
 ) {
   const { data, width: W, height: H } = imageData;
   const words = new Uint32Array(data.buffer, data.byteOffset, W * H);
   // Cleared per column range rather than whole, so an incremental repaint leaves the columns it is
   // not responsible for alone -- and so a real gap in time stays transparent either way.
-  for (let y = 0; y < H; y++) {
-    const rowBase = y * W;
-    words.fill(0, rowBase + xFrom, rowBase + xTo);
-  }
+  if (!plan)
+    for (let y = 0; y < H; y++) {
+      const rowBase = y * W;
+      words.fill(0, rowBase + xFrom, rowBase + xTo);
+    }
   // Keep each column's source timestamp alongside its pixels. A ring index
   // would change as old frames expire, and a later strip may use a different cadence.
   columnTimes?.fill(NaN, xFrom, xTo);
@@ -255,9 +281,10 @@ export function paintSpectrogramImageData(
       const snap = snaps.rowAt(index);
       if (!snap || (!snap.dbAt && !snap.dbList) || !Number.isFinite(snap.timestampMs)) continue;
       if (columnTimes) columnTimes[x] = snap.timestampMs;
-      paintSpan(words, W, H, x, x + 1, snap, projection, packed, dbFloor);
+      if (plan) plan.add(snap, x, x + 1);
+      else paintSpan(words, W, H, x, x + 1, snap, projection, packed, dbFloor);
     }
-    return;
+    return plan?.finish(words, packed, projection, dbFloor, paintSpan);
   }
 
   for (let i = startIdx; i <= endIdx; i++) {
@@ -272,6 +299,10 @@ export function paintSpectrogramImageData(
     const snap = snaps.rowAt(i);
     if (!snap || (!snap.dbAt && !snap.dbList)) continue;
     columnTimes?.fill(ts, xStart, xEnd);
+    if (plan) {
+      plan.add(snap, xStart, xEnd);
+      continue;
+    }
     // Choose once per span. Keep the direct loop inline in paintSpan:
     // a per-pixel step helper slowed even uncached desktop redraws in WebKit.
     const steps = colors?.(snap);
@@ -285,6 +316,7 @@ export function paintSpectrogramImageData(
       for (let x = xStart; x < xEnd; x++) words[rowBase + x] = word;
     }
   }
+  return plan?.finish(words, packed, projection, dbFloor, paintSpan);
 }
 
 export function useSpectrogramCanvas({
@@ -307,6 +339,7 @@ export function useSpectrogramCanvas({
   onPaint = null,
 }) {
   const frames = usePanelFrames();
+  const raster = useContext(SpectrogramRasterContext);
   const notifyPaint = useEffectEvent(() => onPaint?.());
   const paramsRef = useRef(/** @type {Record<string, any>} */ ({}));
   const cacheRef = useRef(
@@ -373,9 +406,15 @@ export function useSpectrogramCanvas({
   ]);
 
   useEffect(() => {
+    const cache = cacheRef.current;
+    return () => raster?.release(cache);
+  }, [raster]);
+
+  useEffect(() => {
     if (!enabled) {
       // The other mode can overwrite the shared canvas with identical input data.
       lastPaintRef.current.len = -1;
+      raster?.release(cacheRef.current);
       cacheRef.current.colors = null;
       return;
     }
@@ -384,13 +423,19 @@ export function useSpectrogramCanvas({
       const canvas = canvasRef.current;
       if (!canvas) return;
       if (canvasSize) {
-        if (!canvasSize.width || !canvasSize.height) return;
+        if (!canvasSize.width || !canvasSize.height) {
+          raster?.release(cacheRef.current);
+          return;
+        }
         applyCanvasBackingSize(canvas, canvasSize);
       }
       const geometry = panelOrientation(orientation);
       const W = geometry.vertical ? canvas.height : canvas.width;
       const H = geometry.vertical ? canvas.width : canvas.height;
-      if (W === 0 || H === 0) return;
+      if (W === 0 || H === 0) {
+        raster?.release(cacheRef.current);
+        return;
+      }
 
       const {
         oldestMs,
@@ -455,6 +500,7 @@ export function useSpectrogramCanvas({
       const bands = firstSnap?.bands;
       if (!bands || bands.length === 0 || len === 0 || span <= 0) {
         // The erased canvas no longer owns a source for incremental painting.
+        raster?.release(cache);
         cache.colors = null;
         cache.paintedSnaps = null;
         cache.paintedOldestMs = NaN;
@@ -471,8 +517,9 @@ export function useSpectrogramCanvas({
         cache.bands !== bands ||
         !cache.projection
       ) {
+        raster?.release(cache);
         cache.projection = heatmapProjection(bands, H, minHz, maxHz, tiltDbPerOctave);
-        cache.imageData = new ImageData(W, H);
+        cache.imageData = null;
         cache.columnTimes = new Float64Array(W);
         cache.W = W;
         cache.H = H;
@@ -487,6 +534,7 @@ export function useSpectrogramCanvas({
       // Including the row already in progress at the left edge: it owns the leftmost columns.
       const { startIdx, endIdx } = spectrogramStripRange(snaps, oldestMs, newestMs);
       if (endIdx < startIdx) {
+        raster?.release(cache);
         cache.colors = null;
         cache.paintedSnaps = null;
         ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -544,6 +592,7 @@ export function useSpectrogramCanvas({
           cache.paintedNewestRowMs
         );
         if (plan.xFrom > 0) {
+          raster?.shift(cache, plan.shiftPx, plan.xFrom);
           scrollSpectrogramImageData(cache.imageData, plan.shiftPx, cache.columnTimes);
           paintedSpan = cache.paintedSpan;
           paintedOldestMs = plan.paintedOldestMs;
@@ -558,8 +607,8 @@ export function useSpectrogramCanvas({
       const dense = isDenseWindow(startIdx, endIdx, W);
       // Reuse only the vertical mapping. A new view still resolves every time column,
       // including gaps and repairs. A rebuilt projection invalidates paintedOldestMs.
-      const limit = Math.min(2 * W, Math.floor(1048576 / H));
-      const reuse =
+      const count = endIdx - startIdx + 1;
+      const compatible =
         snaps.liveColorSource &&
         snaps.liveColorSource === cache.paintedSnaps?.liveColorSource &&
         !frozenSnaps &&
@@ -569,11 +618,31 @@ export function useSpectrogramCanvas({
         cache.paintedDbFloor === dbFloor &&
         spanDriftPx < 0.5 &&
         oldestMs >= cache.paintedOldestMs &&
-        oldestMs < cache.paintedOldestMs + cache.paintedSpan &&
-        endIdx - startIdx + 1 <= limit;
-      cache.colors = reuse
-        ? (cache.colors ?? liveColorSteps(limit, cache.projection, H, dbFloor))
-        : null;
+        oldestMs < cache.paintedOldestMs + cache.paintedSpan;
+      let limit = Math.min(2 * W, Math.floor(1048576 / H));
+      let plan = null;
+      if (raster) {
+        if (!snaps.liveColorSource || frozenSnaps || selectedOffset >= 0) {
+          raster.release(cache);
+        } else if (xFrom === 0) {
+          const large = count > Math.min(4 * W, Math.floor(1048576 / H));
+          const allocation = raster.prepare(
+            cache,
+            count,
+            compatible,
+            !large || overlaps(cache.paintedSnaps, snaps, startIdx, endIdx)
+          );
+          limit = allocation?.rows ?? 0;
+          plan = allocation?.plan;
+        } else limit = 0;
+      }
+      cache.imageData ??= new ImageData(W, H);
+      if (!raster || xFrom === 0) {
+        cache.colors =
+          compatible && count <= limit
+            ? (cache.colors ?? liveColorSteps(limit, cache.projection, H, dbFloor))
+            : null;
+      }
 
       function paintRange(from, to) {
         const strip =
@@ -585,23 +654,40 @@ export function useSpectrogramCanvas({
                 paintedOldestMs + (to / W) * paintedSpan
               );
         if (strip.endIdx < strip.startIdx) return NaN;
-        paintSpectrogramImageData(
-          cache.imageData,
-          snaps,
-          strip.startIdx,
-          strip.endIdx,
-          paintedOldestMs,
-          paintedSpan,
-          sampleMs,
-          cache.projection,
-          colormapLut,
-          dbFloor,
-          from,
-          to,
-          cache.columnTimes,
-          dense,
-          cache.colors
-        );
+        function drawRange(colors, remap) {
+          return paintSpectrogramImageData(
+            cache.imageData,
+            snaps,
+            strip.startIdx,
+            strip.endIdx,
+            paintedOldestMs,
+            paintedSpan,
+            sampleMs,
+            cache.projection,
+            colormapLut,
+            dbFloor,
+            from,
+            to,
+            cache.columnTimes,
+            dense,
+            colors,
+            remap
+          );
+        }
+        // Never submit a partial write. On an untrusted progress marker
+        // recompute the whole range before the existing canvas upload.
+        let retry;
+        try {
+          retry = drawRange(cache.colors, plan) === false;
+        } catch (error) {
+          if (!raster || !(plan || cache.colors) || !(error instanceof RangeError)) throw error;
+          retry = true;
+        }
+        if (retry) {
+          raster.release(cache);
+          cache.imageData ??= new ImageData(W, H);
+          drawRange(null, null);
+        }
         return snaps.timestampAt(strip.endIdx);
       }
 
@@ -666,6 +752,7 @@ export function useSpectrogramCanvas({
     };
   }, [
     orientation,
+    raster,
     frames,
     canvasRef,
     snapRef,

@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import { fileURLToPath, URL } from "node:url";
+import { spectrogramKernel } from "./scripts/spectrogram-kernel.mjs";
 import base from "./vite.config.js";
 
 // The Web Display build: the read-only Workspace as a browser page that PLVS serves to a
@@ -14,7 +15,10 @@ const { test: _test, build: _build, server: _server, envPrefix: _envPrefix, ...s
 export default defineConfig({
   ...shared,
   envPrefix: ["VITE_"],
-  define: { "import.meta.env.VITE_PLVS_WEB_DISPLAY": JSON.stringify("1") },
+  define: {
+    "import.meta.env.VITE_PLVS_WEB_DISPLAY": JSON.stringify("1"),
+    "import.meta.env.PLVS_SPECTROGRAM_KERNEL": JSON.stringify(await spectrogramKernel()),
+  },
   base: "./",
   server: {
     port: Number(process.env.PLVS_WEB_DISPLAY_DEV_PORT ?? 1499),

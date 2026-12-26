@@ -342,17 +342,39 @@ row chunks keeps previously published views intact while React finishes drawing
 them. A new baseline clears all three caches.
 
 Only the running Web Live receiver marks immutable Spectrogram levels for
-reuse. The shared 2D painter caches each array's vertical color steps per
-panel and analysis key across overlapping windows. A new view still maps
-every column by time, including gaps and repaired rows. A projection, palette,
-floor or source change discards the steps. Two weak generations each hold
-at most twice the backing width in rows and 1 MiB of step bytes. Each
-batch covers as many eligible lookups as both generations can hold.
-If fewer than one third reuse an array, pause new step allocation for
-the next batch. Weak markers count returning arrays during the pause.
-Existing hits still draw from their steps. Large windows, File, Snapshot
-and desktop history use the direct loop. Choosing the loop once per span avoids the WebKit
-cost of a helper call for every uncached pixel.
+reuse. The Web Display entry supplies one [raster budget](../src/webDisplay/spectrogramRaster.js)
+per document. Desktop, File, Snapshot and unmarked sources keep the existing
+painter. Each panel owns its pixels. Every new view resolves each span or
+dense sample by the same timestamps as a direct repaint, including gaps,
+repaired rows and the original strip grid. A projection, palette, floor,
+orientation or source change invalidates reuse.
+
+For up to four times the backing width in rows and 1 MiB of steps per
+generation, the renderer retains two weak generations of vertical color
+steps. Pause new allocations for one batch if fewer than one third of the
+previous batch's lookups reused a row. Weak markers allow recovery.
+Larger overlapping windows map immutable arrays to their previous columns
+and retain evicted columns as one-byte color steps. Alpha holds that same
+step. A sample of up to twelve rows can veto reuse. A sample match never
+establishes pixel identity. Repaint missing spans with the direct loop.
+
+The optional typed storage allowance is 4 MiB per page and up to 2 MiB
+per panel, excluding the existing image, canvas and object metadata.
+Reserve small caches first. Divide the remainder among admitted large
+views in descending backing area. A panel without space draws directly.
+Release on unmount, disable, empty input or projection change.
+
+The guest build compiles [integer pixel operations](../scripts/spectrogram-kernel.mjs)
+with the development-only WABT package and embeds the bytes in the guest JS.
+The first eligible large view compiles the module once per page. Each
+admitted panel uses fixed memory shared with its own ImageData. Save
+evicted steps before moving pixels, order moves to preserve donors and
+use a row copy for mixed directions. A fault disables Wasm for the page.
+After saving a row's spills, the kernel marks that row before modifying it.
+On a valid marker the painter regenerates that row from its owners and
+finishes the remaining rows in JS. Without a trusted marker it redraws
+the entire affected range before submission. No new network request,
+CSP permission, history format or host computation is required.
 
 Each socket queues at most two messages behind the active write. A publication
 normally returns the connected viewer IDs. If any queue is full, it returns

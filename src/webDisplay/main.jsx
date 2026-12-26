@@ -8,10 +8,13 @@ import {
   applyPanelAppearance,
   initializePanelDocument,
 } from "../preferences/applyDocumentTheme.js";
+import { SpectrogramRasterContext } from "../hooks/useSpectrogramCanvas.js";
+import { createSpectrogramRaster } from "./spectrogramRaster.js";
 import "../index.css";
 
 if (!isWebDisplay()) throw Error("Expected a Web Display build.");
 const root = createRoot(document.getElementById("root"));
+const raster = createSpectrogramRaster(import.meta.env.PLVS_SPECTROGRAM_KERNEL);
 let appearance;
 function MeasuredWorkspace({ view, onCommit }) {
   useLayoutEffect(onCommit, [view, onCommit]);
@@ -33,11 +36,13 @@ function show(view, message, onCommit) {
     applyPanelAppearance(id, interfaceSize, custom ? { [id]: custom } : {});
   }
   root.render(
-    onCommit ? (
-      <MeasuredWorkspace view={view} onCommit={onCommit} />
-    ) : (
-      <DisplayWorkspace {...view} />
-    )
+    <SpectrogramRasterContext.Provider value={raster}>
+      {onCommit ? (
+        <MeasuredWorkspace view={view} onCommit={onCommit} />
+      ) : (
+        <DisplayWorkspace {...view} />
+      )}
+    </SpectrogramRasterContext.Provider>
   );
 }
 initializePanelDocument("plvs-dark", "default");
