@@ -343,7 +343,7 @@ it.each([8, 11])("keeps accepted Spectrogram columns across repeated %i-column j
     expect(changes.length).toBeLessThanOrEqual(8);
     const history = receive(page.wire).historyData.getSpectrogramSnapsForKey(f.setup.panels[0].key);
     const times = Array.from({ length: history.length }, (_, i) => history.timestampAt(i));
-    return { times, changes, more: page.more };
+    return { history, times, changes, more: page.more };
   }
   for (let i = 0; i < 3; i++) advance(30);
   expect(advance(30).more).toBe(false);
@@ -356,11 +356,72 @@ it.each([8, 11])("keeps accepted Spectrogram columns across repeated %i-column j
     expect(page.times).toEqual(expected);
     expect(page.more).toBe(jump > 8);
   }
-  expect(advance(last, false).changes).toEqual([]);
-  advance(last);
+  const held = advance(last, false);
+  expect(held.changes).toEqual([]);
+  expect(advance(last, false).history).toBe(held.history);
+  const filled = advance(last);
+  if (jump > 8) {
+    expect(filled.history.version).toBeGreaterThan(held.history.version);
+    expect(held.history.length).toBe(expected.length);
+  }
   const caughtUp = advance(last);
   expect(caughtUp.more).toBe(false);
   expect(caughtUp.times).toEqual(Array.from({ length: last + 1 }, (_, i) => i * 40));
+});
+
+it("invalidates a shared Spectrogram on trim, replacement and reset without changing earlier views", () => {
+  const f = fixture(["spectrogram", "spectrogram"], 10);
+  const receive = createViewReceiver();
+  const key = f.setup.panels[0].key;
+  const page = (id, first, changes, reset = false) => ({
+    kind: "spectrum",
+    trackId: id,
+    id,
+    key,
+    first,
+    last: id === "a" ? 128 : 129,
+    reset,
+    bands: reset ? [100] : undefined,
+    changes: changes.map(([i, db]) => [i, { timestampMs: i * 40, dbList: [db] }]),
+  });
+  let packet = publish(f).wire;
+  function read(a, b) {
+    const view = receive({ ...packet, pages: [a, b] });
+    packet = { ...packet, config: undefined };
+    return view.historyData.getSpectrogramSnapsForKey(key);
+  }
+  const initial = read(
+    page(
+      "a",
+      127,
+      [
+        [127, 1],
+        [128, 2],
+      ],
+      true
+    ),
+    page(
+      "b",
+      128,
+      [
+        [128, 2],
+        [129, 3],
+      ],
+      true
+    )
+  );
+  const a = page("a", 127, []);
+  const b = page("b", 128, []);
+  expect(read(a, b)).toBe(initial);
+  const changed = read(a, page("b", 128, [[129, 4]]));
+  expect(changed.rowAt(2).dbList).toEqual([4]);
+  expect(initial.rowAt(2).dbList).toEqual([3]);
+  const trimmed = read(page("a", 128, []), b);
+  expect(trimmed.length).toBe(2);
+  expect(changed.rowAt(0).dbList).toEqual([1]);
+  const reset = read(page("a", 128, [[128, 7]], true), b);
+  expect(reset.rowAt(0).dbList).toEqual([7]);
+  expect(trimmed.rowAt(0).dbList).toEqual([2]);
 });
 
 it("drops expired Spectrogram gaps and retries cold rows within the remaining page budget", () => {

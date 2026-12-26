@@ -30,15 +30,58 @@ function receivedRanges(previous, page) {
   return ranges;
 }
 
+// Published views may still be on screen when the next packet arrives.
+// Copy touched chunks only, even on a long rolling history.
+const CHUNK_SIZE = 128;
+function rowAt(chunks, seq) {
+  return chunks.get(Math.floor(seq / CHUNK_SIZE))?.get(seq);
+}
+
+function updateRows(old, page) {
+  const chunks = new Map(old?.rows);
+  function writable(index) {
+    if (chunks.get(index) === old?.rows.get(index)) {
+      chunks.set(index, new Map(chunks.get(index)));
+    }
+    return chunks.get(index);
+  }
+  if (old && page.first > old.first) {
+    const head = Math.floor(page.first / CHUNK_SIZE);
+    for (const index of chunks.keys()) {
+      if (index < head) chunks.delete(index);
+    }
+    if (chunks.has(head) && page.first % CHUNK_SIZE) {
+      const chunk = writable(head);
+      for (const seq of chunk.keys()) if (seq < page.first) chunk.delete(seq);
+    }
+  }
+  for (const [seq, row] of page.changes) writable(Math.floor(seq / CHUNK_SIZE)).set(seq, row);
+  return chunks;
+}
+
+function sameTracks(a, b) {
+  return a.length === b?.length && a.every((track, i) => track === b[i]);
+}
+
 function applyPages(previous, pages) {
   const tracks = new Map();
   for (const page of pages) {
     const old = page.reset ? null : previous.get(page.trackId);
-    const rows = old?.rows ?? new Map();
-    if (old) {
-      for (let n = old.first; n < page.first; n++) rows.delete(n);
+    if (
+      old &&
+      !page.changes.length &&
+      page.bands == null &&
+      old.first === page.first &&
+      old.last === page.last &&
+      old.key === page.key &&
+      old.kind === page.kind &&
+      old.step === page.step &&
+      old.id === page.id
+    ) {
+      tracks.set(page.trackId, old);
+      continue;
     }
-    for (const [seq, row] of page.changes) rows.set(seq, row);
+    const rows = updateRows(old, page);
     tracks.set(page.trackId, {
       id: page.id,
       first: page.first,
@@ -91,14 +134,14 @@ function visualHistory(parts, version) {
       }
       const range = ranges[lo];
       if (!range) return;
-      const row = range.rows.get(i - range.offset + range.first);
+      const row = rowAt(range.rows, i - range.offset + range.first);
       return range.bands && row ? { ...row, bands: range.bands } : row;
     },
     version
   );
 }
 
-function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, version) {
+function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, version, cache) {
   const clocks = new Map(times);
   const scalar = [],
     wave = new Map(),
@@ -109,10 +152,11 @@ function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, vers
   for (const track of tracks.values()) {
     const { kind, key, rows } = track;
     if (kind === "markers") {
-      for (const [seq, marker] of rows) {
-        if (Number.isFinite(marker.timestampMs)) clocks.set(seq - base, marker.timestampMs);
-        markers.set(seq, { from: marker.from, to: marker.to });
-      }
+      for (const chunk of rows.values())
+        for (const [seq, marker] of chunk) {
+          if (Number.isFinite(marker.timestampMs)) clocks.set(seq - base, marker.timestampMs);
+          markers.set(seq, { from: marker.from, to: marker.to });
+        }
     } else if (kind === "overlay") {
       overlays.set(track.id, visualHistory([track], version));
     } else if (kind === "blocks") wave.set(track.id, track);
@@ -121,11 +165,20 @@ function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, vers
       byKey.get(key).push(track);
     } else scalar.push(rows);
   }
+  const nextSpectra = new Map();
   for (const [key, parts] of byKey) {
+    const prior = cache.spectra?.get(key);
+    if (sameTracks(parts, prior?.parts)) {
+      spectra[key] = prior.view;
+      nextSpectra.set(key, prior);
+      continue;
+    }
     const view = visualHistory(parts, version);
     view.bands = parts[0]?.bands;
     spectra[key] = view;
+    nextSpectra.set(key, { parts, view });
   }
+  cache.spectra = nextSpectra;
   const histSourceList = {
     length,
     retainedStartSequence: base,
@@ -133,7 +186,7 @@ function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, vers
     rowAt(i) {
       if (i < 0 || i >= length) return;
       const row = { timestampMs: clocks.get(i) };
-      for (const rows of scalar) Object.assign(row, rows.get(base + i));
+      for (const rows of scalar) Object.assign(row, rowAt(rows, base + i));
       return row;
     },
     timestampAt(i) {
@@ -151,7 +204,7 @@ function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, vers
         const { step, rows, first, last } = track;
         const to = Math.min(last, Math.ceil(end / step) - 1);
         for (let i = Math.max(first, Math.floor(start / step)); i <= to; i++) {
-          const row = rows.get(i);
+          const row = rowAt(rows, i);
           if (!row) continue;
           if (!extrema)
             extrema = {
@@ -215,6 +268,7 @@ export function createViewReceiver() {
     config,
     traceRules,
     retained = {},
+    cache = {},
     tracks = new Map(),
     version = 0;
   return ({ generation: incoming, config: setup, frame, timeline, pages, sections }) => {
@@ -224,6 +278,7 @@ export function createViewReceiver() {
       traceRules = loudnessTraceRules(setup.profile);
       retained = {};
       generation = incoming;
+      cache = {};
       tracks = new Map();
     }
     if (sections) {
@@ -288,7 +343,7 @@ export function createViewReceiver() {
               },
             ]
           : null,
-        ...chartInputs(timeline, tracks, version),
+        ...chartInputs(timeline, tracks, version, cache),
         ...traceRules,
         getVectorscopeHistoryForKey(key) {
           const rows = frame.vectors[key];
