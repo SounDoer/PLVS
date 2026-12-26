@@ -507,8 +507,8 @@ unaffected.
 After a reader reconnects, interruption and dropped chunk totals include events during the gap.
 Recovered Live readings retain their display channel labels when available. In Snapshot, a frequency
 channel change is marked at the first affected reading, even when a display is catching up.
-A reading queued before a channel switch keeps its original label. If PLVS fills in several missing
-readings, a later Live channel change stays out of that Snapshot.
+If Snapshot rebuilds history from the archive while Live is still catching up, queued readings
+keep their channel labels and change markers. Later Live channel changes stay out of that Snapshot.
 
 A Live window can span gaps between Stop and Start. Scroll back to see the earliest retained reading.
 Web Display follows the same scroll limits as the desktop, including across pauses.

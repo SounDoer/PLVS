@@ -6,6 +6,10 @@ const MAX_PENDING = 12;
 // waits, with a total delay below the Stop tail budget even without new frames.
 const PUBLICATION_DELAYS_MS = [8, 16, 32, 64, 128];
 
+export function snapshotSelectionAt(selection, sequence) {
+  return selection && sequence > selection.after && sequence <= selection.target ? selection : null;
+}
+
 export class LiveHistoryRecovery {
   constructor(read, append, onRecovered = null, takeMarker = null) {
     this.takeMarker = takeMarker;
@@ -22,7 +26,7 @@ export class LiveHistoryRecovery {
       const local = this.localTicks.get(sequence);
       if (local) item.localTick = local;
       this.localTicks.delete(sequence);
-      const selection = this.selectionAt(sequence);
+      const selection = snapshotSelectionAt(this.snapshotTick, sequence);
       if (selection && item.frame.loudnessHistTick) {
         // Ticks queued before selection retain their own labels and markers.
         // A missing tick can claim only the selected change, even when
@@ -63,15 +67,22 @@ export class LiveHistoryRecovery {
     this.generation = null;
   }
 
-  selectionAt(sequence) {
-    return sequence > this.attachedThrough && sequence <= this.snapshotTick?.target
-      ? this.snapshotTick
-      : null;
+  snapshotChannels(target, frequencyLabel, marker) {
+    // A gap before an already queued tick predates the pending change.
+    // Copy only the bindings, never queued audio or the mutable Live cursor.
+    const ticks = new Map();
+    let after = Math.max(this.last, this.attachedThrough);
+    for (const [sequence, tick] of this.localTicks) {
+      after = Math.max(after, sequence);
+      if (sequence <= target) ticks.set(sequence, { ...tick });
+    }
+    return { ticks, after, target, marker, frequencyLabel };
   }
 
   // The Snapshot reply can overtake the same observation on the Live channel.
   // Freeze inside append, even in the middle of a batch of repaired rows.
-  atSequence(target, signal, freeze, readPage, snapshotTick) {
+  atSequence(channels, signal, freeze, readPage) {
+    const { after, target, marker, frequencyLabel } = channels;
     this.onAppend?.(null);
     if (signal.aborted) return Promise.resolve(null);
     return new Promise((resolve, reject) => {
@@ -95,7 +106,7 @@ export class LiveHistoryRecovery {
       };
       signal.addEventListener("abort", cancel, { once: true });
       this.onAppend = finish;
-      this.snapshotTick = { ...snapshotTick, target };
+      this.snapshotTick = { after, target, marker, frequencyLabel };
     });
   }
 
@@ -262,7 +273,7 @@ export class LiveHistoryRecovery {
     ) {
       // Delivery through the cut can arrive after another channel change.
       // Leave that newer marker pending for the next Live observation.
-      const selection = this.selectionAt(sequence);
+      const selection = snapshotSelectionAt(this.snapshotTick, sequence);
       const marker = this.takeMarker?.(selection?.marker) ?? null;
       const tick = selection
         ? {

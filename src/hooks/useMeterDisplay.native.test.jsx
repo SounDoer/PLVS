@@ -20,6 +20,7 @@ it("anchors reverse seeks to the accepted cut and keeps File local", async () =>
   const live = {
     current: {
       historyGeneration: 3,
+      snapshotChannels: () => null,
       freezePublication: (_state, _signal, freeze) => freeze(),
       spectrumKeys: () => [],
       getCorrSnap: () => [],

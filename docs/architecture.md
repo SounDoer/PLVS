@@ -850,6 +850,10 @@ asynchronous history reads hold delivery credit.
   first eligible tick claims the selected marker by identity, whether it arrives
   from Live or the archive. Later changes remain pending for Live. Cancellation
   leaves the queued change with Live.
+  Before waiting, copy the queued channel bindings by observation sequence.
+  Both repair paths apply the selection after the last previously queued meter
+  tick. Independent reconstruction consumes its own copy of the pending marker
+  across archive pages. A measurement reset invalidates outstanding reads.
   A delayed Live tick still updates Polar Level
   with its own samples, excluding future rows already in the index. Both paths
   require the last stored sequence, since writer progress can include losses.

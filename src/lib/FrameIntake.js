@@ -2,7 +2,7 @@ import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { formatVectorscopePairLabel } from "../math/vectorscopePairMath.js";
 import { LIVE_DISPLAY_ONLY_SEC } from "../math/historyMath.js";
 import { MeterDetails } from "./MeterDetails.js";
-import { LiveHistoryRecovery } from "./LiveHistoryRecovery.js";
+import { LiveHistoryRecovery, snapshotSelectionAt } from "./LiveHistoryRecovery.js";
 import { RollingSnapshot } from "./rollingSnapshot.js";
 import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
@@ -605,6 +605,19 @@ export class FrameIntake {
     }
   }
 
+  // Pin only channel bindings, never queued audio frames. Live may finish
+  // its repair or change channels while this reader waits for a frozen cut.
+  snapshotChannels({ stamp, position }) {
+    const recovery = this._recovery;
+    if (!recovery || recovery.generation !== stamp.generation || recovery.last >= position.sequence)
+      return null;
+    return recovery.snapshotChannels(
+      position.sequence,
+      this._currentChannelMetadata.frequencyLabel,
+      this._pendingFrequencyMarker
+    );
+  }
+
   // A late join needs the same prefix summaries and lazy detail readers as
   // Desktop. Rebuild indexes independently, without replaying Live followers.
   createReviewIndex(generation = this.historyGeneration) {
@@ -613,6 +626,7 @@ export class FrameIntake {
       readMeters: this._readMeters,
       readColumns: this._readColumns,
       readWaveform: this._readWaveform,
+      snapshotPairLabel: this._snapshotPairLabel,
     });
     // Keep sparse changes across asynchronous page reads, even if Live rolls
     // forward. Equal timestamps can refer to distinct observations.
@@ -679,20 +693,32 @@ export class FrameIntake {
     histMaxSamples,
     visualMaxSamples,
     defaultSampleRate,
-    sequence = undefined
+    sequence = undefined,
+    channels = null
   ) {
-    this._appendReview({
-      frame,
-      histMaxSamples,
-      visualMaxSamples,
-      defaultSampleRate,
-      recovered: true,
-      localTick: this._localMarkers?.get(sequence),
-      metadata: undefined,
-    });
+    const tail = snapshotSelectionAt(channels, sequence);
+    let localTick = channels?.ticks.get(sequence) ?? this._localMarkers?.get(sequence);
+    if (tail && frame.loudnessHistTick) {
+      // This copy owns only the reconstruction. Live still owns its marker.
+      localTick = { frequencyLabel: channels.frequencyLabel, marker: channels.marker };
+      channels.marker = null;
+    }
+    this._appendReview(
+      {
+        frame,
+        histMaxSamples,
+        visualMaxSamples,
+        defaultSampleRate,
+        recovered: true,
+        localTick,
+        metadata: undefined,
+      },
+      !!tail,
+      sequence
+    );
   }
 
-  freezePublication({ stamp, position }, signal, freeze, readPage) {
+  freezePublication({ stamp, position }, signal, freeze, readPage, channels) {
     // A rolling publication also needs proof of its retained start.
     const recovery = this._recovery;
     if (!recovery || recovery.generation !== stamp.generation || recovery.last > position.sequence)
@@ -708,10 +734,7 @@ export class FrameIntake {
     if (position.firstSequence === 1 && this._playbackHistory?.length !== recovery.last)
       return null;
     if (position.firstSequence !== 1 && !this._rolling) return null;
-    return recovery.atSequence(position.sequence, signal, publish, readPage, {
-      marker: this._pendingFrequencyMarker,
-      frequencyLabel: this._currentChannelMetadata.frequencyLabel,
-    });
+    return recovery.atSequence(channels, signal, publish, readPage);
   }
 
   // Desktop retains its intake across Stop. Scope active repairs to the

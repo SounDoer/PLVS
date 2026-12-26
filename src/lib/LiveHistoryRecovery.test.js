@@ -2,13 +2,17 @@ import { expect, it, vi } from "vitest";
 import { FrameIntake } from "./FrameIntake.js";
 import { loadSnapshot } from "./restoreSnapshot.js";
 
-function fixture(snapshotPairLabel = null) {
+function deferred() {
   let resolve, reject;
   const promise = new Promise((done, fail) => {
     resolve = done;
     reject = fail;
   });
-  const gate = { promise, resolve, reject };
+  return { promise, resolve, reject };
+}
+
+function fixture(snapshotPairLabel = null) {
+  const gate = deferred();
   const readGap = vi.fn((_request) => gate.promise);
   const intake = new FrameIntake({ live: true, readGap, snapshotPairLabel });
   const push = (historySequence, historyGeneration = 7, historySkipped = false) => {
@@ -343,28 +347,39 @@ it.each(["ordered", "gap", "cancel", "overlap", "later"])(
   }
 );
 
+function queuedChannelChange(sequence, pairLabel = null) {
+  const { intake, push, gate } = fixture(pairLabel);
+  const change = (from, to) => {
+    intake.setCurrentChannelMetadata({ frequencyLabel: to });
+    intake.setPendingFrequencyMarker({ from, to });
+  };
+  push(1);
+  change("L/R", "R");
+  push(3);
+  change("R", "C");
+  const selection = {
+    stamp: { generation: 7, revision: 1 },
+    position: {
+      token: 9,
+      firstSequence: 1,
+      sequence,
+      startMs: 1040,
+      endMs: 1000 + sequence * 40,
+      sampleRate: 48000,
+    },
+  };
+  return { intake, push, gate, selection, change };
+}
+
 it.each(["archive", "delivery", "queued delivery"])(
   "preserves a Snapshot change past a queued older channel during %s",
   async (mode) => {
     vi.useFakeTimers();
     try {
-      const { intake, push, gate } = fixture();
-      push(1);
-      intake.setCurrentChannelMetadata({ frequencyLabel: "R" });
-      intake.setPendingFrequencyMarker({ from: "L/R", to: "R" });
-      push(3);
-      intake.setCurrentChannelMetadata({ frequencyLabel: "C" });
-      intake.setPendingFrequencyMarker({ from: "R", to: "C" });
-      const selection = {
-        stamp: { generation: 7, revision: 1 },
-        position: { token: 9, firstSequence: 1, sequence: 4, startMs: 1040, endMs: 1160 },
-      };
+      const { intake, push, gate, selection, change } = queuedChannelChange(4);
       const read = async () => ({ through: 4, rows: [meterRow(4)] });
       const loading = loadSnapshot(intake, selection, [], read, new AbortController().signal);
-      if (mode !== "archive") {
-        intake.setCurrentChannelMetadata({ frequencyLabel: "Ls" });
-        intake.setPendingFrequencyMarker({ from: "C", to: "Ls" });
-      }
+      if (mode !== "archive") change("C", "Ls");
       if (mode === "queued delivery") push(4);
       gate.resolve({
         through: 2,
@@ -383,6 +398,108 @@ it.each(["archive", "delivery", "queued delivery"])(
       expect(source.channelMetadata.rowAt(2).frequencyLabel).toBe("C");
       if (mode !== "archive") expected.push([3, "Ls"]);
       expect(markers(intake.getSparseFrequencyChannelMarkers())).toEqual(expected);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+);
+
+it.each([99, 101])(
+  "keeps an older missing meter tick ahead of both queued changes after %i ms",
+  async (delay) => {
+    vi.useFakeTimers();
+    try {
+      const { intake, push, gate, selection } = queuedChannelChange(4);
+      const read = async ({ after }) => ({
+        through: 4,
+        rows: [1, 2, 3, 4].filter((n) => n > after).map(meterRow),
+      });
+      const loading = loadSnapshot(intake, selection, [], read, new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(delay);
+      gate.resolve({ through: 2, rows: [meterRow(2)] });
+      await vi.advanceTimersByTimeAsync(0);
+      push(4);
+      const { source, intake: review } = await loading;
+      const expected = [
+        [2, "R"],
+        [3, "C"],
+      ];
+      expect(
+        markers(source?.frequencyMarkerIndex ?? review.getSparseFrequencyChannelMarkers())
+      ).toEqual(expected);
+      expect(markers(intake.getSparseFrequencyChannelMarkers())).toEqual(expected);
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+);
+
+it.each(["blocked", "catch-up", "switch", "reset", "cancel"])(
+  "keeps queued channel changes on their own ticks across the 100 ms Snapshot fallback (%s)",
+  async (mode) => {
+    vi.useFakeTimers();
+    try {
+      const { intake, push, gate, selection, change } = queuedChannelChange(5, () => "R/L");
+      const visual = { sequence: 2, frame: { timestampMs: 1080, peakDb: [-32] } };
+      const page = deferred();
+      const read = vi.fn(async ({ after }) =>
+        after === 0 ? { through: 3, rows: [meterRow(1), visual, meterRow(3)] } : page.promise
+      );
+      const abort = new AbortController();
+      const loading = loadSnapshot(intake, selection, [], read, abort.signal);
+      if (mode === "switch") {
+        change("C", "Ls");
+        push(4);
+        push(5);
+      }
+      await vi.advanceTimersByTimeAsync(99);
+      expect(read).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(read).toHaveBeenLastCalledWith(expect.objectContaining({ after: 3 }));
+      const catchUp = async () => {
+        gate.resolve({ through: 2, rows: [visual] });
+        await vi.advanceTimersByTimeAsync(0);
+        if (mode !== "switch") {
+          push(4);
+          push(5);
+          change("C", "Ls");
+        }
+        push(6);
+      };
+      if (mode === "catch-up") await catchUp();
+      if (mode === "reset") {
+        intake.reset();
+        push(1, 8);
+      }
+      if (mode === "cancel") abort.abort();
+      page.resolve({ through: 5, rows: [meterRow(4), meterRow(5)] });
+      const result = await loading;
+      if (mode === "reset" || mode === "cancel") {
+        expect(result).toBeNull();
+      } else {
+        const review = result.intake;
+        expect(markers(review.getSparseFrequencyChannelMarkers())).toEqual([
+          [1, "R"],
+          [2, "C"],
+        ]);
+        expect(
+          review
+            .getChannelMetadataSnap()
+            .toArray()
+            .map((row) => row.frequencyLabel)
+        ).toEqual(["L/R", "R", "C", "C"]);
+        expect(review.getChannelMetadataSnap().rowAt(2).vectorscopePairLabel).toBe("R/L");
+      }
+      if (mode === "reset") {
+        expect(markers(intake.getSparseFrequencyChannelMarkers())).toEqual([]);
+      } else {
+        if (mode !== "catch-up") await catchUp();
+        expect(markers(intake.getSparseFrequencyChannelMarkers())).toEqual([
+          [1, "R"],
+          [2, "C"],
+          [4, "Ls"],
+        ]);
+      }
     } finally {
       vi.useRealTimers();
     }
