@@ -174,6 +174,33 @@ it.each([-1, 0, 1])("matches the left edge of Live Loudness at a %i ms tail shif
   expect(path(received)).toBe(path(f.rows));
 });
 
+it("keeps Loudness paths for fresh readings but invalidates on clock, scroll, row and source changes", () => {
+  const f = fixture();
+  const receive = createViewReceiver();
+  const first = publish(f);
+  const list = receive(first.wire).historyData.histSourceList;
+  f.data.frameData.displayAudio.integrated = -9;
+  const { wire } = publish(f, first.next);
+  const live = receive(wire);
+  expect(live.frameData.displayAudio.integrated).toBe(-9);
+  expect(live.historyData.histSourceList).toBe(list);
+  const timeline = { ...wire.timeline, times: [[0, 51]] };
+  const later = receive({ ...wire, timeline }).historyData.histSourceList;
+  expect(later.timestampAt(0)).toBe(51);
+  expect(list.timestampAt(0)).toBe(0);
+  const moved = { ...timeline, scrollBounds: [[100, 45]] };
+  const shifted = receive({ ...wire, timeline: moved }).historyData.histSourceList;
+  expect(shifted.scrollBounds.get(100)).toBe(45);
+  const replaced = receive({
+    ...wire,
+    timeline: moved,
+    pages: [{ ...wire.pages[0], changes: [[999, { m: 77 }]] }],
+  }).historyData.histSourceList;
+  expect(replaced.rowAt(999).m).toBe(77);
+  expect(shifted.rowAt(999).m).toBe(999);
+  expect(receive(publish(f, null, 2).wire).historyData.histSourceList.rowAt(999).m).toBe(999);
+});
+
 it("sends disjoint visible intervals, no intervening or unrelated data, and only new rows on rollover", () => {
   const f = fixture(["loudness", "loudness"]);
   const receive = createViewReceiver();
@@ -193,6 +220,7 @@ it("sends disjoint visible intervals, no intervening or unrelated data, and only
   const after = receive(next.wire).historyData.histSourceList;
   expect(after.rowAt(899).m).toBeUndefined();
   expect(after.rowAt(999).m).toBe(1000);
+  expect(list.rowAt(900).m).toBe(900);
 });
 it("prioritizes fresh values during recovery and rejects old pages after Clear", () => {
   const f = fixture();
@@ -553,11 +581,23 @@ it("keeps per-panel waveform resolution and transmits only visible overlay metri
       unrelated: "private",
     }),
   };
-  const view = createViewReceiver()(publish(f).wire);
+  const receive = createViewReceiver();
+  const first = publish(f);
+  const view = receive(first.wire);
   const fine = view.historyData.getWaveformView("tab1");
   expect(fine.waveformBlocks.queryRange(99991, 99993).maxes).toEqual([1]);
   expect(fine.waveformBlocks.queryRange(99996, 99998).maxes).toEqual([0]);
   expect(fine.visualWaveformHist.length).toBe(100);
+  const next = publish(f, first.next);
+  const repeated = receive(next.wire).historyData.getWaveformView("tab1");
+  expect(repeated.visualWaveformHist).toBe(fine.visualWaveformHist);
+  const changed = publish(f, next.next);
+  changed.wire.pages.find((p) => p.kind === "overlay" && p.id === "tab1").changes = [
+    [900, { timestampMs: 90000, spectralCentroidHz: [2400] }],
+  ];
+  const overlay = receive(changed.wire).historyData.getWaveformView("tab1").visualWaveformHist;
+  expect(overlay.version).toBeGreaterThan(fine.visualWaveformHist.version);
+  expect(overlay.rowAt(0).spectralCentroidHz).toEqual([2400]);
   expect(fine.visualWaveformHist.rowAt(0)).toEqual({
     timestampMs: 90000,
     dominantFrequencyHz: [1000],
@@ -585,6 +625,16 @@ it("keeps Spectrogram markers at measurement time across a gap and rollover", ()
     { logicalIndex: 905, marker: { from: "L", to: "C" } },
   ]);
   expect(position(view.historyData.histSourceList, 905)).toBeCloseTo(position(f.rows, 905), 9);
+  expect(view.historyData.histSourceList.timestampAt(906)).toBeUndefined();
+  const repair = publish(f, first.next);
+  repair.wire.pages.find((p) => p.kind === "markers").changes = [
+    [906, { from: "C", to: "R", timestampMs: 90600 }],
+  ];
+  const repaired = receive(repair.wire).historyData;
+  expect(repaired.histSourceList.timestampAt(906)).toBe(90600);
+  expect(repaired.frequencyMarkerIndex.query(906, 906)).toEqual([
+    { logicalIndex: 906, marker: { from: "C", to: "R" } },
+  ]);
   expect(view.historyData.histSourceList.timestampAt(906)).toBeUndefined();
   f.rows.shift();
   f.rows.push({ ...f.rows.at(-1), timestampMs: 100300 });

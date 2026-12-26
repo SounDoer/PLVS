@@ -141,29 +141,86 @@ function visualHistory(parts, version) {
   );
 }
 
-function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, version, cache) {
+function samePairs(a = [], b = []) {
+  return (
+    a.length === b.length && a.every(([i, value], n) => i === b[n][0] && Object.is(value, b[n][1]))
+  );
+}
+
+function scalarHistory({ length, base, times, scrollBounds }, parts, cache) {
+  // A clock or scroll boundary may move without a new measurement row.
+  const prior = cache.scalar;
+  if (
+    prior &&
+    length === prior.length &&
+    base === prior.base &&
+    sameTracks(parts, prior.parts) &&
+    samePairs(times, prior.times) &&
+    samePairs(scrollBounds, prior.scrollBounds)
+  )
+    return prior.view;
   const clocks = new Map(times);
+  const scalar = [];
+  const markers = new Map();
+  for (const { kind, rows } of parts) {
+    if (kind !== "markers") {
+      scalar.push(rows);
+      continue;
+    }
+    for (const chunk of rows.values()) {
+      for (const [seq, marker] of chunk) {
+        if (Number.isFinite(marker.timestampMs)) clocks.set(seq - base, marker.timestampMs);
+        markers.set(seq, { from: marker.from, to: marker.to });
+      }
+    }
+  }
+  const histSourceList = {
+    length,
+    retainedStartSequence: base,
+    scrollBounds: new Map(scrollBounds),
+    rowAt(i) {
+      if (i < 0 || i >= length) return;
+      const row = { timestampMs: clocks.get(i) };
+      for (const rows of scalar) Object.assign(row, rowAt(rows, base + i));
+      return row;
+    },
+    timestampAt(i) {
+      return clocks.get(i) ?? this.rowAt(i)?.timestampMs;
+    },
+  };
+  const view = {
+    histSourceList,
+    frequencyMarkerIndex: {
+      query(from, to) {
+        return [...markers]
+          .filter(([seq]) => seq - base >= from && seq - base <= to)
+          .map(([seq, marker]) => ({ logicalIndex: seq - base, marker }))
+          .sort((a, b) => a.logicalIndex - b.logicalIndex);
+      },
+    },
+  };
+  cache.scalar = { length, base, times, scrollBounds, parts, view };
+  return view;
+}
+
+function chartInputs(timeline, tracks, version, cache) {
+  const { blocks } = timeline;
   const scalar = [],
     wave = new Map(),
     overlays = new Map(),
-    markers = new Map(),
     spectra = {},
     byKey = new Map();
+  cache.overlays ??= new WeakMap();
   for (const track of tracks.values()) {
-    const { kind, key, rows } = track;
-    if (kind === "markers") {
-      for (const chunk of rows.values())
-        for (const [seq, marker] of chunk) {
-          if (Number.isFinite(marker.timestampMs)) clocks.set(seq - base, marker.timestampMs);
-          markers.set(seq, { from: marker.from, to: marker.to });
-        }
-    } else if (kind === "overlay") {
-      overlays.set(track.id, visualHistory([track], version));
+    const { kind, key } = track;
+    if (kind === "overlay") {
+      if (!cache.overlays.has(track)) cache.overlays.set(track, visualHistory([track], version));
+      overlays.set(track.id, cache.overlays.get(track));
     } else if (kind === "blocks") wave.set(track.id, track);
     else if (kind === "spectrum") {
       if (!byKey.has(key)) byKey.set(key, []);
       byKey.get(key).push(track);
-    } else scalar.push(rows);
+    } else scalar.push(track);
   }
   const nextSpectra = new Map();
   for (const [key, parts] of byKey) {
@@ -179,20 +236,6 @@ function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, vers
     nextSpectra.set(key, { parts, view });
   }
   cache.spectra = nextSpectra;
-  const histSourceList = {
-    length,
-    retainedStartSequence: base,
-    scrollBounds: new Map(scrollBounds),
-    rowAt(i) {
-      if (i < 0 || i >= length) return;
-      const row = { timestampMs: clocks.get(i) };
-      for (const rows of scalar) Object.assign(row, rowAt(rows, base + i));
-      return row;
-    },
-    timestampAt(i) {
-      return clocks.get(i) ?? this.rowAt(i)?.timestampMs;
-    },
-  };
   // Block widths can differ between unlinked time axes. Never fold a
   // coarse panel's extrema into another panel's fine query.
   function getWaveformView(id) {
@@ -222,16 +265,8 @@ function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, vers
     return { waveformBlocks, visualWaveformHist: overlays.get(id) };
   }
   return {
-    histSourceList,
+    ...scalarHistory(timeline, scalar, cache),
     getWaveformView,
-    frequencyMarkerIndex: {
-      query(from, to) {
-        return [...markers]
-          .filter(([seq]) => seq - base >= from && seq - base <= to)
-          .map(([seq, marker]) => ({ logicalIndex: seq - base, marker }))
-          .sort((a, b) => a.logicalIndex - b.logicalIndex);
-      },
-    },
     snapshotSpectrumByKey: spectra,
     getSpectrogramSnapsForKey: (key) => spectra[key],
   };
