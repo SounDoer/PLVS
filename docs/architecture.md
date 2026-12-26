@@ -841,9 +841,10 @@ asynchronous history reads hold delivery credit.
   During catch-up each reader binds local channel labels and changes to pending meter
   sequences, bounded by scalar retention. Archive replay and queued delivery consume
   the same entry even if another registration overlaps the pending interval.
-  A pending Snapshot remembers the frequency change at selection. If repair
-  supplies the first missing meter tick, it claims that marker from the queued
-  tick by identity. Cancellation leaves the queued change with Live.
+  A pending Snapshot retains the selected frequency label across all repair
+  pages unless a tick has its own local metadata. Only the first missing meter
+  tick can claim the pending marker from a queued tick by identity. Later
+  repairs leave new Live changes pending. Cancellation leaves the queued change with Live.
   A delayed Live tick still updates Polar Level
   with its own samples, excluding future rows already in the index. Both paths
   require the last stored sequence, since writer progress can include losses.

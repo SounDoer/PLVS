@@ -30,7 +30,10 @@ export class LiveHistoryRecovery {
           item.localTick = this.snapshotTick;
           if (this.snapshotTick.queued) this.snapshotTick.queued.marker = null;
         }
-        this.snapshotTick = null;
+        // The change belongs to one tick, but the selected channel applies
+        // through the cut, including subsequent pages without local ticks.
+        if (this.snapshotTick.marker)
+          this.snapshotTick = { frequencyLabel: this.snapshotTick.frequencyLabel, marker: null };
       }
       if (item.frame.historyProjected) this.lastProjected = sequence;
       append(item, snapshotTail, sequence);

@@ -341,6 +341,57 @@ it.each(["ordered", "gap", "cancel", "overlap", "later"])(
   }
 );
 
+it.each([true, false])(
+  "keeps later Live changes out of a multi-page Snapshot tail (initial marker %s)",
+  async (pending) => {
+    vi.useFakeTimers();
+    try {
+      const { intake, push, gate, readGap } = fixture((frame) =>
+        frame.timestampMs === 1080 ? "R/L" : "L/R"
+      );
+      intake.setCurrentChannelMetadata({ frequencyLabel: pending ? "L/R" : "C" });
+      push(1);
+      intake.setCurrentChannelMetadata({ frequencyLabel: "C" });
+      if (pending) intake.setPendingFrequencyMarker({ from: "L/R", to: "C" });
+      const row = (sequence) => {
+        const timestampMs = 1000 + sequence * 40;
+        return {
+          sequence,
+          frame: { timestampMs, peakDb: [-32], loudnessHistTick: { timestampMs } },
+        };
+      };
+      readGap
+        .mockReturnValueOnce(gate.promise)
+        .mockResolvedValueOnce({ through: 4, rows: [row(4)] });
+      const selection = {
+        stamp: { generation: 7, revision: 1 },
+        position: { token: 9, firstSequence: 1, sequence: 4, startMs: 1040, endMs: 1160 },
+      };
+      const loading = loadSnapshot(intake, selection, [], readGap, new AbortController().signal);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(readGap).toHaveBeenCalledOnce();
+      intake.setCurrentChannelMetadata({ frequencyLabel: "Ls" });
+      intake.setPendingFrequencyMarker({ from: "C", to: "Ls" });
+      gate.resolve({ through: 3, rows: [row(2), row(3)] });
+      const { source } = await loading;
+      push(5);
+      const markers = (index) =>
+        index.query(0, 4).map(({ logicalIndex, marker }) => [logicalIndex, marker.to]);
+      const selected = pending ? [[1, "C"]] : [];
+      expect(markers(source.frequencyMarkerIndex)).toEqual(selected);
+      expect(source.channelMetadata.toArray().slice(1)).toEqual([
+        { frequencyLabel: "C", vectorscopePairLabel: "R/L" },
+        { frequencyLabel: "C", vectorscopePairLabel: "L/R" },
+        { frequencyLabel: "C", vectorscopePairLabel: "L/R" },
+      ]);
+      expect(markers(intake.getSparseFrequencyChannelMarkers())).toEqual([...selected, [4, "Ls"]]);
+      expect(intake.getChannelMetadataSnap().rowAt(4).frequencyLabel).toBe("Ls");
+    } finally {
+      vi.useRealTimers();
+    }
+  }
+);
+
 it("recovers the stopped tail without a later Live frame or a Live peak", async () => {
   const { intake, push, complete, readGap } = fixture();
   push(1);

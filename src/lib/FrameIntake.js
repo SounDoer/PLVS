@@ -580,9 +580,8 @@ export class FrameIntake {
         ...this._currentChannelMetadata,
         frequencyLabel: localTick.frequencyLabel,
       };
-    // A pinned post-attachment tail can win the race with Live delivery.
-    // Its first meter tick owns the pending change just like the Live tick.
-    const scopedMarker = localTick || (recovered && !snapshotTail);
+    // Archive reads may only consume a marker explicitly assigned to this row.
+    const scopedMarker = localTick || recovered;
     if (scopedMarker) this._pendingFrequencyMarker = localTick?.marker ?? null;
     if (sequence != null && frame.loudnessHistTick && this._pendingFrequencyMarker)
       this._markerSequences.set(this._pendingFrequencyMarker, sequence);
@@ -708,11 +707,10 @@ export class FrameIntake {
     if (position.firstSequence === 1 && this._playbackHistory?.length !== recovery.last)
       return null;
     if (position.firstSequence !== 1 && !this._rolling) return null;
-    const marker = this._pendingFrequencyMarker;
-    const tick = marker
-      ? { marker, frequencyLabel: this._currentChannelMetadata.frequencyLabel }
-      : null;
-    return recovery.atSequence(position.sequence, signal, publish, readPage, tick);
+    return recovery.atSequence(position.sequence, signal, publish, readPage, {
+      marker: this._pendingFrequencyMarker,
+      frequencyLabel: this._currentChannelMetadata.frequencyLabel,
+    });
   }
 
   // Desktop retains its intake across Stop. Scope active repairs to the
