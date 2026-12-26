@@ -346,9 +346,13 @@ reuse. The shared 2D painter caches each array's vertical color steps per
 panel and analysis key across overlapping windows. A new view still maps
 every column by time, including gaps and repaired rows. A projection, palette,
 floor or source change discards the steps. Two weak generations each hold
-at most twice the backing width in rows and 1 MiB of step bytes. Sustained
-misses pause insertion. Large windows, File, Snapshot and desktop history
-use the direct calculation.
+at most twice the backing width in rows and 1 MiB of step bytes. Each
+batch covers as many eligible lookups as both generations can hold.
+If fewer than one third reuse an array, pause new step allocation for
+the next batch. Weak markers count returning arrays during the pause.
+Existing hits still draw from their steps. Large windows, File, Snapshot
+and desktop history use the direct loop. Choosing the loop once per span avoids the WebKit
+cost of a helper call for every uncached pixel.
 
 Each socket queues at most two messages behind the active write. A publication
 normally returns the connected viewer IDs. If any queue is full, it returns

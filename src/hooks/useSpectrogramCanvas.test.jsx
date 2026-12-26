@@ -178,6 +178,52 @@ describe("useSpectrogramCanvas", () => {
     expect(draw(mutable, {}, null)).toEqual(repaired);
   });
 
+  it("pauses color allocation despite occasional hits and resumes when rows stabilize", () => {
+    const lut = new Uint8Array(768).fill(255);
+    const liveColorSource = {};
+    const stable = [-50];
+    const probe = [-25];
+    const read = vi.fn(() => -25);
+    Object.defineProperty(probe, 0, { get: read });
+    let version = 0;
+    const tree = (levels) => {
+      const snaps = {
+        length: 10,
+        version: ++version,
+        liveColorSource,
+        timestampAt: (i) => i * 40,
+        rowAt: (i) => ({ timestampMs: i * 40, bands: BANDS, dbList: levels[i] }),
+      };
+      return (
+        <Harness
+          snaps={snaps}
+          colormapLut={lut}
+          newestMs={400}
+          canvasSize={{ width: 10, height: 1, dpr: 1 }}
+        />
+      );
+    };
+    // Only one in ten rows carries over. A single hit must not cancel the pause.
+    const churn = () => [stable, ...Array.from({ length: 9 }, () => [-60])];
+    const { rerender } = render(tree(churn()));
+    rafCallback();
+    const draw = (levels) => {
+      read.mockClear();
+      rerender(tree(levels));
+      rafCallback();
+      return Array.from(putImageData.mock.calls.at(-1)[0].data);
+    };
+    for (let i = 0; i < 4; i++) draw(churn());
+    const repeated = churn();
+    repeated[9] = probe;
+    const direct = draw(repeated);
+    expect(read).toHaveBeenCalled();
+    expect(draw(repeated)).toEqual(direct);
+    expect(read).toHaveBeenCalled();
+    for (let i = 0; i < 8; i++) expect(draw(repeated)).toEqual(direct);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("reads lazy levels and over-budget windows directly even with a Live source", () => {
     const liveColorSource = {};
     const lut = new Uint8Array(768).fill(255);

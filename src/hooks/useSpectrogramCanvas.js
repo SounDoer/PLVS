@@ -41,38 +41,46 @@ function packedColormap(colormapLut) {
   return packed;
 }
 
-function colorStep(projection, snap, y, dbFloor) {
-  return Math.round(spectrogramColorFrac(heatmapLevel(projection, snap, y), dbFloor) * 255);
-}
-
-// Each generation holds at most one MiB of steps. Weak keys let expired levels go
-// even when a panel is idle. Stop allocating for a while if every row is new.
+// Two bounded generations. A batch includes the cost of populating a cold
+// window. Occasional hits must not keep an otherwise unprofitable cache active.
 function liveColorSteps(limit, projection, height, dbFloor) {
   let current = new WeakMap();
   let previous = new WeakMap();
   let size = 0;
-  let misses = 0;
+  let reads = 0;
+  let repeats = 0;
+  let paused = false;
   return (snap) => {
     if (snap.dbAt || !snap.dbList) return null;
+    if (reads === 2 * limit) {
+      // In WebKit 10% reuse lost time, while 50% still helped. Leave
+      // headroom for the first pass, when even stable rows are cold.
+      paused = repeats * 3 < reads;
+      reads = repeats = 0;
+    }
     const levels = snap.dbList;
-    const hit = current.get(levels) ?? previous.get(levels);
-    if (hit) {
-      misses = 0;
-      return hit;
-    }
-    if (++misses > 2 * limit) {
-      if (misses >= 4 * limit) misses = 0;
-      return null;
-    }
+    const entry = current.get(levels) ?? previous.get(levels);
+    reads++;
+    if (entry !== undefined) repeats++;
+    if (entry) return entry;
+    // A weak marker lets us detect recovery without allocating a step vector.
+    if (paused && entry === false) return null;
     if (size === limit) {
       previous = current;
       current = new WeakMap();
       size = 0;
     }
-    const steps = new Uint8Array(height);
-    for (let y = 0; y < height; y++) steps[y] = colorStep(projection, snap, y, dbFloor);
-    current.set(levels, steps);
     size++;
+    if (paused) {
+      current.set(levels, false);
+      return null;
+    }
+    const steps = new Uint8Array(height);
+    for (let y = 0; y < height; y++) {
+      const db = heatmapLevel(projection, snap, y);
+      steps[y] = Math.round(spectrogramColorFrac(db, dbFloor) * 255);
+    }
+    current.set(levels, steps);
     return steps;
   };
 }
@@ -84,20 +92,10 @@ function liveColorSteps(limit, projection, height, dbFloor) {
  * @param {number} xEnd
  * @param {number} dbFloor
  */
-function paintSpan(
-  words,
-  width,
-  height,
-  xStart,
-  xEnd,
-  snap,
-  projection,
-  packed,
-  dbFloor,
-  steps = null
-) {
+function paintSpan(words, width, height, xStart, xEnd, snap, projection, packed, dbFloor) {
   for (let y = 0; y < height; y++) {
-    const word = packed[steps ? steps[y] : colorStep(projection, snap, y, dbFloor)];
+    const db = heatmapLevel(projection, snap, y);
+    const word = packed[Math.round(spectrogramColorFrac(db, dbFloor) * 255)];
     const rowBase = y * width;
     for (let x = xStart; x < xEnd; x++) {
       words[rowBase + x] = word;
@@ -274,7 +272,18 @@ export function paintSpectrogramImageData(
     const snap = snaps.rowAt(i);
     if (!snap || (!snap.dbAt && !snap.dbList)) continue;
     columnTimes?.fill(ts, xStart, xEnd);
-    paintSpan(words, W, H, xStart, xEnd, snap, projection, packed, dbFloor, colors?.(snap));
+    // Choose once per span. Keep the direct loop inline in paintSpan:
+    // a per-pixel step helper slowed even uncached desktop redraws in WebKit.
+    const steps = colors?.(snap);
+    if (!steps) {
+      paintSpan(words, W, H, xStart, xEnd, snap, projection, packed, dbFloor);
+      continue;
+    }
+    for (let y = 0; y < H; y++) {
+      const word = packed[steps[y]];
+      const rowBase = y * W;
+      for (let x = xStart; x < xEnd; x++) words[rowBase + x] = word;
+    }
   }
 }
 
