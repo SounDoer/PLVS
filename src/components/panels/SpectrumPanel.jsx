@@ -150,7 +150,13 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   const maxHoldEnabled = snapshotOptions.withMaxHold;
   const spectrumPeakMarkers = normalizedPanelControls.spectrumPeakMarkers;
   // Two overlaid curves name their channel in the hover readout; colour alone is not a label.
-  const effectiveSpectrumChannel = normalizePanelControls(effectivePanelControls).spectrumChannel;
+  const { spectrumKey, effectiveSpectrumChannel } = useMemo(
+    () => ({
+      spectrumKey: spectrumRequestKeyFromControls(effectivePanelControls),
+      effectiveSpectrumChannel: normalizePanelControls(effectivePanelControls).spectrumChannel,
+    }),
+    [effectivePanelControls]
+  );
   const spectrumChannelLabels = getPeakMeterChannelLabels(
     channelCount >= 2 ? channelCount : 2,
     peakLabelContext || {}
@@ -250,7 +256,6 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
   );
   const holdDisplaySpectrumResultRef = useRef(null);
   const [, refresh] = useState(0);
-  const spectrumKey = spectrumRequestKeyFromControls(effectivePanelControls);
   const isSnapshot = selectedOffset >= 0;
   // In snapshot mode each panel reads history for its own request key; in live mode it reads the
   // request-keyed live result.
@@ -362,9 +367,13 @@ function SpectrumView({ showAxes: axesOverride, className, spectrumState }) {
 
   // Live only: in a snapshot the fill is reconstructed from history, so there is nothing here to
   // clear.
-  const { clearMaxHold: clearMaxHoldOnClick, holdSlow: canHoldSlow } = readOnly
-    ? { clearMaxHold: false, holdSlow: false }
-    : spectrumGestureAvailability(normalizedPanelControls, isSnapshot, sourceMode === "file");
+  const { clearMaxHold: clearMaxHoldOnClick, holdSlow: canHoldSlow } = useMemo(
+    () =>
+      readOnly
+        ? { clearMaxHold: false, holdSlow: false }
+        : spectrumGestureAvailability(normalizedPanelControls, isSnapshot, sourceMode === "file"),
+    [readOnly, normalizedPanelControls, isSnapshot, sourceMode]
+  );
   const clearHeld = useCallback(() => {
     if (managed) managed.clear();
     else spectrumState.clear();

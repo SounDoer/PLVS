@@ -61,21 +61,26 @@ export function useVectorscopeDisplay() {
   } = useHistoryData();
   const { panelId, readOnly, panelControls, panelVisible } = usePanelInstanceData();
   const panelActive = panelVisible !== false;
-  const normalizedPanelControls = displayPeakControls(
-    normalizePanelControls(panelControls),
-    sourceMode,
-    selectedOffset >= 0
+  const isSnapshot = selectedOffset >= 0;
+  const normalizedPanelControls = useMemo(
+    () => displayPeakControls(normalizePanelControls(panelControls), sourceMode, isSnapshot),
+    [panelControls, sourceMode, isSnapshot]
   );
   const vectorscopeMode = normalizedPanelControls.vectorscopeMode;
   const isLissajous = vectorscopeMode === "lissajous";
   // What this panel analyses: the requested pair, or the fallback while the source lacks it.
   const effectivePanelControls = useEffectiveChannelControls("vectorscope", panelControls);
-  const vectorscopeKey = vectorscopeRequestKeyFromControls(effectivePanelControls);
-  const isSnapshot = selectedOffset >= 0;
-  const gestureAvailability = vectorscopeGestureAvailability(
-    normalizedPanelControls,
-    isSnapshot,
-    sourceMode === "file"
+  const { vectorscopeKey, pair } = useMemo(
+    () => ({
+      vectorscopeKey: vectorscopeRequestKeyFromControls(effectivePanelControls),
+      pair: normalizePanelControls(effectivePanelControls).vectorscopePair,
+    }),
+    [effectivePanelControls]
+  );
+  const gestureAvailability = useMemo(
+    () =>
+      vectorscopeGestureAvailability(normalizedPanelControls, isSnapshot, sourceMode === "file"),
+    [normalizedPanelControls, isSnapshot, sourceMode]
   );
   const canHoldSlow = !readOnly && gestureAvailability.holdSlow === true;
   const canResetMaxHold = !readOnly && gestureAvailability.resetMaxHold === true;
@@ -168,7 +173,7 @@ export function useVectorscopeDisplay() {
     ? null
     : displayAudio?.vectorscopeResultsByKey?.[vectorscopeKey];
   // The panel's own pair (snapshot/pending fall back to its per-instance controls, not the global).
-  const controlPair = normalizePanelControls(effectivePanelControls).vectorscopePair ?? {
+  const controlPair = pair ?? {
     x: pairX,
     y: pairY,
   };

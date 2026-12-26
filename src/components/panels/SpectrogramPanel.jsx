@@ -281,7 +281,10 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
   // Spectrograms are request-keyed: resolve this panel's key once and read both the live rolling
   // history and the frozen snapshot history for that key only.
   const effectivePanelControls = useEffectiveChannelControls("spectrogram", panelControls);
-  const spectrogramKey = spectrumRequestKeyFromControls(effectivePanelControls);
+  const spectrogramKey = useMemo(
+    () => spectrumRequestKeyFromControls(effectivePanelControls),
+    [effectivePanelControls]
+  );
   const snapRef = useMemo(
     () => ({
       get current() {

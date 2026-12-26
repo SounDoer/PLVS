@@ -152,7 +152,13 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   const holdVisible = snapshotOptions.withHold;
   // What this panel analyses: the requested pair, or the fallback while the source lacks it.
   const effectivePanelControls = useEffectiveChannelControls("stereo-map", panelControls);
-  const stereoMapKey = stereoMapRequestKeyFromControls(effectivePanelControls);
+  const { stereoMapKey, pair } = useMemo(
+    () => ({
+      stereoMapKey: stereoMapRequestKeyFromControls(effectivePanelControls),
+      pair: normalizePanelControls(effectivePanelControls).stereoMapPair,
+    }),
+    [effectivePanelControls]
+  );
   const isSnapshot = selectedOffset >= 0;
   const themeColors = useResolvedTheme(selectStereoMapCanvasColors);
   const hoverColors = useMemo(
@@ -226,7 +232,6 @@ export function StereoMapPanel({ showAxes: axesOverride, className } = {}) {
   });
   const freqTicks = buildAdaptiveFreqTicks(xMinHz, xMaxHz, stereoMapXAxis.axisPx);
 
-  const pair = normalizePanelControls(effectivePanelControls).stereoMapPair;
   const labelChannelCount =
     Number.isFinite(channelCount) && channelCount >= 2 ? Math.floor(Number(channelCount)) : 2;
   const channelLabels = getPeakMeterChannelLabels(labelChannelCount, peakLabelContext || {});

@@ -618,18 +618,27 @@ describe("StereoMapPanel", () => {
     expect(ctx.stroke).toHaveBeenCalledTimes(0); // Grid defaults off
   });
 
-  it("draws the fallback pair while the source lacks the requested one", () => {
+  it("draws the fallback pair only while the source lacks the requested one", () => {
     const ctx = mockCanvas();
-    renderPanel(
-      baseAudioData({
-        channelCount: 2,
-        panelControls: { stereoMapPair: { x: 2, y: 3 } },
-        displayAudio: { stereoMapResultsByKey: { [KEY]: primitiveRow() } },
-      })
-    );
-
-    // Pair 2:3 is kept as the request; on two channels the panel analyses and draws pair 0:1.
+    const panelControls = { stereoMapPair: { x: 2, y: 3 } };
+    const tree = (channelCount, key) =>
+      stereoMapPanelTree(
+        baseAudioData({
+          channelCount,
+          panelControls,
+          displayAudio: { stereoMapResultsByKey: { [key]: primitiveRow() } },
+        })
+      );
+    const { rerender } = render(tree(2, KEY));
     expect(ctx.fill).toHaveBeenCalled();
+
+    // A new source offers the original pair. Ignore the last fallback frame.
+    ctx.fill.mockClear();
+    rerender(tree(4, KEY));
+    expect(ctx.fill).not.toHaveBeenCalled();
+    rerender(tree(4, "stereoMap:pair:2:3:sp25:sm12"));
+    expect(ctx.fill).toHaveBeenCalled();
+    expect(panelControls.stereoMapPair).toEqual({ x: 2, y: 3 });
   });
 
   it("refreshes a resting readout when the requested Snapshot arrives", () => {

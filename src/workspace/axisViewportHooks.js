@@ -39,7 +39,10 @@ export function useAxisViewport(kindId, localKeys) {
     [instance, kindId]
   );
 
-  const local = normalizePanelControls(panelControls ?? {});
+  const local = useMemo(
+    () => (viewport ? null : normalizePanelControls(panelControls ?? {})),
+    [viewport, panelControls]
+  );
   const min = viewport ? viewport.min : local[localKeys.minKey];
   const max = viewport ? viewport.max : local[localKeys.maxKey];
 
