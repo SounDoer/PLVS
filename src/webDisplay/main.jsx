@@ -2,7 +2,7 @@ import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
 import { isWebDisplay } from "../ipc/env.js";
 import { openWebDisplayConnection, webDisplaySocketUrl } from "../ipc/webDisplayConnection.js";
-import { startWebDisplayStats } from "../ipc/webDisplayStats.js";
+import { useLayoutEffect } from "react";
 import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
 import {
   applyPanelAppearance,
@@ -13,7 +13,12 @@ import "../index.css";
 if (!isWebDisplay()) throw Error("Expected a Web Display build.");
 const root = createRoot(document.getElementById("root"));
 let appearance;
-function show(view, message) {
+function MeasuredWorkspace({ view, onCommit }) {
+  useLayoutEffect(onCommit, [view, onCommit]);
+  return <DisplayWorkspace {...view} />;
+}
+
+function show(view, message, onCommit) {
   if (!view) {
     root.render(
       <p role="status" className="m-8 text-foreground">
@@ -27,7 +32,13 @@ function show(view, message) {
     const { id, custom, interfaceSize } = appearance;
     applyPanelAppearance(id, interfaceSize, custom ? { [id]: custom } : {});
   }
-  root.render(<DisplayWorkspace {...view} />);
+  root.render(
+    onCommit ? (
+      <MeasuredWorkspace view={view} onCommit={onCommit} />
+    ) : (
+      <DisplayWorkspace {...view} />
+    )
+  );
 }
 initializePanelDocument("plvs-dark", "default");
 show(null, "Connecting to PLVS…");
@@ -38,15 +49,12 @@ if (/^[a-f0-9]{32}$/.test(invitation) || (local && !invitation)) {
     show,
     invitation,
   });
-  let stopStats = invitation ? null : startWebDisplayStats(connection);
   window.addEventListener("pagehide", () => {
-    stopStats?.();
     // The page can be cached as soon as this handler returns.
     flushSync(() => connection.suspend());
   });
   window.addEventListener("pageshow", (event) => {
     if (!event.persisted) return;
     connection.resume();
-    if (!invitation) stopStats = startWebDisplayStats(connection);
   });
 } else show(null, "Open the link or scan the QR code in PLVS Settings.");

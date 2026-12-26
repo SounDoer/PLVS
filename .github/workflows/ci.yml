@@ -178,8 +178,8 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Build frontend (Vite)
-        run: npm run build
+      - name: Build desktop and Web Display (Vite)
+        run: npm run build:dev
 
   rust:
     needs: [scope, licenses]

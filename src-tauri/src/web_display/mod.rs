@@ -138,6 +138,8 @@ fn start<R: Runtime>(
       bind,
       max_clients: MAX_PAGES,
       require_invite,
+      #[cfg(any(test, feature = "dev-identity"))]
+      page_stats: !require_invite || std::env::var("PLVS_WEB_DISPLAY_STATS").as_deref() == Ok("1"),
     },
     assets,
   )

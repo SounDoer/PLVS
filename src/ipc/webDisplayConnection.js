@@ -1,3 +1,4 @@
+import { startWebDisplayStats } from "./webDisplayStats.js";
 import { decodePacket } from "../webDisplay/wire.js";
 import { createViewReceiver } from "../webDisplay/receiveView.js";
 
@@ -20,7 +21,11 @@ export function openWebDisplayConnection(
     suspended = false,
     timeout,
     delay = 500;
-  const listeners = new Set();
+  let stats;
+  function stopStats() {
+    stats?.stop();
+    stats = undefined;
+  }
   const decoder = new TextDecoder();
   function connect() {
     if (stopped || suspended) return;
@@ -50,13 +55,20 @@ export function openWebDisplayConnection(
           }
           session = hello.session;
           ready = true;
+          if (hello.pageStats === true) {
+            stats = startWebDisplayStats((report) => {
+              if (current !== socket || current.readyState !== 1 || current.bufferedAmount) return;
+              current.send(JSON.stringify(report));
+            });
+          }
           return;
         }
+        const start = stats?.arrival(data.byteLength);
         const view = receive(decodePacket(decoder.decode(data)));
+        stats?.processed(start);
         if (!view) return;
         delay = 500;
-        for (const listener of listeners) listener(data.byteLength);
-        show(view);
+        show(view, undefined, stats?.commit);
       } catch (error) {
         console.error(error);
         current.close(updateFailed);
@@ -64,6 +76,7 @@ export function openWebDisplayConnection(
     };
     current.onclose = () => {
       if (stopped || socket !== current) return;
+      stopStats();
       clearTimeout(timeout);
       socket = null;
       show(
@@ -77,6 +90,7 @@ export function openWebDisplayConnection(
     };
   }
   function disconnect(code = 1000) {
+    stopStats();
     suspended = true;
     clearTimeout(timeout);
     clearTimeout(timer);
@@ -102,13 +116,6 @@ export function openWebDisplayConnection(
       if (!suspended || stopped) return;
       suspended = false;
       connect();
-    },
-    subscribeArrivals(listener) {
-      listeners.add(listener);
-      return () => listeners.delete(listener);
-    },
-    send(report) {
-      if (socket?.readyState === 1 && report.type === "stats") socket.send(JSON.stringify(report));
     },
   };
 }

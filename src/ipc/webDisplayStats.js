@@ -1,10 +1,6 @@
-/**
- * The Web Display page's own measurements, sent to PLVS as a `stats` message every few
- * seconds. PLVS logs them beside the frames it had to drop for the page, so smoothness can be
- * read from numbers: frames lost before sending, late arrivals (the network), and late paints
- * (the device).
- */
-
+// One foreground interval per socket. A requestAnimationFrame callback
+// indicates a refresh opportunity. Count it as an update only if React has
+// committed a new view since the previous callback.
 export const STATS_INTERVAL_MS = 5000;
 /** An arrival gap this long is a visible pause at 50 frames a second. */
 export const LATE_ARRIVAL_MS = 100;
@@ -22,6 +18,12 @@ export function createStatsWindow() {
   let lastPaint = null;
   let maxPaintGapMs = 0;
   let longPaints = 0;
+  let processingMs = 0;
+  let maxProcessingMs = 0;
+  let pending = false;
+  let updates = 0;
+  let lastUpdate = null;
+  let maxUpdateGapMs = 0;
 
   return {
     /** @param {number} at ms  @param {number} byteLength */
@@ -35,6 +37,13 @@ export function createStatsWindow() {
       }
       lastArrival = at;
     },
+    processed(duration) {
+      processingMs += duration;
+      maxProcessingMs = Math.max(maxProcessingMs, duration);
+    },
+    commit() {
+      pending = true;
+    },
     /** @param {number} at ms */
     paint(at) {
       paints += 1;
@@ -44,6 +53,12 @@ export function createStatsWindow() {
         if (gap >= LONG_PAINT_MS) longPaints += 1;
       }
       lastPaint = at;
+      if (pending) {
+        pending = false;
+        updates++;
+        if (lastUpdate !== null) maxUpdateGapMs = Math.max(maxUpdateGapMs, at - lastUpdate);
+        lastUpdate = at;
+      }
     },
     /**
      * Ends the window and starts the next one. Gaps that span two windows count in the later.
@@ -59,6 +74,10 @@ export function createStatsWindow() {
         paints,
         maxPaintGapMs: Math.round(maxPaintGapMs),
         longPaints,
+        processingMs: Math.round(processingMs),
+        maxProcessingMs: Math.round(maxProcessingMs),
+        updates,
+        maxUpdateGapMs: Math.round(maxUpdateGapMs),
       };
       frames = 0;
       bytes = 0;
@@ -67,68 +86,69 @@ export function createStatsWindow() {
       paints = 0;
       maxPaintGapMs = 0;
       longPaints = 0;
+      processingMs = 0;
+      maxProcessingMs = 0;
+      updates = 0;
+      maxUpdateGapMs = 0;
       return report;
-    },
-    /** Forget the last timestamps, so time spent hidden is not reported as a gap. */
-    resume() {
-      lastArrival = null;
-      lastPaint = null;
     },
   };
 }
 
-/**
- * Measures the page and reports to PLVS until the returned function is called.
- *
- * @param {{ subscribeArrivals: (fn: (byteLength: number) => void) => () => void, send: (message: object) => void }} connection
- * @param {{
- *   now?: () => number,
- *   requestFrame?: (fn: (at: number) => void) => number,
- *   cancelFrame?: (id: number) => void,
- *   isHidden?: () => boolean,
- *   setInterval?: typeof globalThis.setInterval,
- *   clearInterval?: typeof globalThis.clearInterval,
- * }} [env]
- */
-export function startWebDisplayStats(connection, env = {}) {
+/** Start only after this socket has been accepted by the host. */
+export function startWebDisplayStats(send, env = {}) {
   const now = env.now ?? (() => performance.now());
   const requestFrame = env.requestFrame ?? ((fn) => requestAnimationFrame(fn));
   const cancelFrame = env.cancelFrame ?? ((id) => cancelAnimationFrame(id));
-  const isHidden = env.isHidden ?? (() => document.visibilityState === "hidden");
+  const page = env.page ?? document;
   const startInterval = env.setInterval ?? globalThis.setInterval;
   const stopInterval = env.clearInterval ?? globalThis.clearInterval;
+  let frameId, timer, stats;
 
-  const window = createStatsWindow();
-  let windowStart = now();
-  let wasHidden = isHidden();
-  let frameId = 0;
-  let stopped = false;
-
-  const unsubscribe = connection.subscribeArrivals((byteLength) => {
-    window.arrival(now(), byteLength);
-  });
-  const onPaint = (at) => {
-    if (stopped) return;
-    window.paint(at);
-    frameId = requestFrame(onPaint);
-  };
-  frameId = requestFrame(onPaint);
-
-  const timer = startInterval(() => {
-    const at = now();
-    const hidden = isHidden();
-    const report = window.take(at - windowStart);
-    windowStart = at;
-    // A window that saw the page hidden measures the browser's throttling, not the display.
-    if (!hidden && !wasHidden) connection.send({ type: "stats", ...report });
-    if (hidden !== wasHidden) window.resume();
-    wasHidden = hidden;
-  }, STATS_INTERVAL_MS);
-
-  return () => {
-    stopped = true;
-    unsubscribe();
+  function suspend() {
+    if (!stats) return;
+    stats = null;
     cancelFrame(frameId);
     stopInterval(timer);
+  }
+
+  function visibility() {
+    suspend();
+    if (page.visibilityState === "hidden") return;
+    const active = (stats = createStatsWindow());
+    let start = now();
+    const onPaint = (at) => {
+      if (stats !== active) return;
+      active.paint(at);
+      frameId = requestFrame(onPaint);
+    };
+    frameId = requestFrame(onPaint);
+    timer = startInterval(() => {
+      if (stats !== active || page.visibilityState === "hidden") return;
+      const at = now();
+      send({ type: "stats", ...active.take(at - start) });
+      start = at;
+    }, STATS_INTERVAL_MS);
+  }
+
+  page.addEventListener("visibilitychange", visibility);
+  visibility();
+  return {
+    arrival(bytes) {
+      if (!stats) return;
+      const at = now();
+      stats.arrival(at, bytes);
+      return at;
+    },
+    processed(start) {
+      if (start != null) stats?.processed(now() - start);
+    },
+    commit() {
+      stats?.commit();
+    },
+    stop() {
+      page.removeEventListener("visibilitychange", visibility);
+      suspend();
+    },
   };
 }

@@ -28,58 +28,58 @@ describe("createStatsWindow", () => {
     expect(window.take(5000)).toMatchObject({ frames: 1, maxArrivalGapMs: 300, lateArrivals: 1 });
   });
 
-  it("does not report time spent hidden as a gap", () => {
+  it("counts at most one new view per refresh and carries gaps across windows", () => {
     const window = createStatsWindow();
-    window.arrival(0, 10);
-    window.paint(0);
-    window.resume();
-    window.arrival(60_000, 10);
-    window.paint(60_000);
-    expect(window.take(5000)).toMatchObject({ maxArrivalGapMs: 0, maxPaintGapMs: 0 });
+    window.processed(1.25);
+    window.processed(4.5);
+    window.commit();
+    window.commit();
+    window.paint(16);
+    window.paint(32);
+    window.commit();
+    expect(window.take(40)).toMatchObject({
+      paints: 2,
+      updates: 1,
+      processingMs: 6,
+      maxProcessingMs: 5,
+    });
+    window.paint(100);
+    expect(window.take(60)).toMatchObject({
+      updates: 1,
+      maxUpdateGapMs: 84,
+      longPaints: 1,
+      processingMs: 0,
+      maxProcessingMs: 0,
+    });
   });
 });
 
 describe("startWebDisplayStats", () => {
   function harness() {
     let time = 0;
-    let arrivals = null;
-    let paint = null;
-    let tick = null;
-    let hidden = false;
+    let paint, tick;
+    const page = Object.assign(new EventTarget(), { visibilityState: "visible" });
     const sent = [];
-    const connection = {
-      subscribeArrivals: (fn) => {
-        arrivals = fn;
-        return () => (arrivals = null);
-      },
-      send: (message) => sent.push(message),
-    };
-    const stop = startWebDisplayStats(connection, {
+    const stats = startWebDisplayStats((message) => sent.push(message), {
       now: () => time,
-      requestFrame: (fn) => {
-        paint = fn;
-        return 1;
-      },
+      page,
+      requestFrame: (fn) => (paint = fn),
       cancelFrame: () => (paint = null),
-      isHidden: () => hidden,
-      setInterval: /** @type {any} */ (
-        (fn) => {
-          tick = fn;
-          return 1;
-        }
-      ),
-      clearInterval: /** @type {any} */ (() => (tick = null)),
+      setInterval: (fn) => (tick = fn),
+      clearInterval: () => (tick = null),
     });
     return {
       sent,
-      stop,
+      stats,
       at: (t) => (time = t),
-      arrive: (bytes) => arrivals?.(bytes),
       paint: () => paint?.(time),
       tick: () => tick?.(),
-      hide: (value) => (hidden = value),
-      get subscribed() {
-        return arrivals !== null;
+      hide(value) {
+        page.visibilityState = value ? "hidden" : "visible";
+        page.dispatchEvent(new Event("visibilitychange"));
+      },
+      get scheduled() {
+        return Boolean(paint || tick);
       },
     };
   }
@@ -87,7 +87,10 @@ describe("startWebDisplayStats", () => {
   it("sends one stats message per window", () => {
     const page = harness();
     page.at(10);
-    page.arrive(500);
+    const start = page.stats.arrival(500);
+    page.at(14);
+    page.stats.processed(start);
+    page.stats.commit();
     page.paint();
     page.at(STATS_INTERVAL_MS);
     page.tick();
@@ -97,25 +100,47 @@ describe("startWebDisplayStats", () => {
         windowMs: STATS_INTERVAL_MS,
         frames: 1,
         bytes: 500,
+        processingMs: 4,
         paints: 1,
+        updates: 1,
       }),
     ]);
+    page.stats.stop();
   });
 
-  it("skips windows that saw the page hidden", () => {
+  it("discards interrupted windows even if the browser freezes all timers while hidden", () => {
     const page = harness();
+    page.stats.arrival(900);
+    page.stats.commit();
+    page.paint();
     page.hide(true);
+    expect(page.scheduled).toBe(false);
     page.tick();
+    page.at(60000);
     page.hide(false);
+    page.stats.arrival(40);
+    page.paint();
+    page.at(65000);
     page.tick();
-    page.tick();
-    expect(page.sent).toHaveLength(1);
+    expect(page.sent).toEqual([
+      expect.objectContaining({
+        frames: 1,
+        bytes: 40,
+        updates: 0,
+        windowMs: 5000,
+        maxArrivalGapMs: 0,
+        maxPaintGapMs: 0,
+      }),
+    ]);
+    page.stats.stop();
   });
 
-  it("stops measuring when stopped", () => {
+  it("cannot restart a closed socket's measurements by changing visibility", () => {
     const page = harness();
-    page.stop();
-    expect(page.subscribed).toBe(false);
+    page.stats.stop();
+    page.hide(true);
+    page.hide(false);
+    expect(page.scheduled).toBe(false);
     page.tick();
     expect(page.sent).toEqual([]);
   });

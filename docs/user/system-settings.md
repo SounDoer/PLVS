@@ -110,6 +110,19 @@ Each entry shows why the connection ended, how long it lasted and the slowest da
 write. **deferred_updates** counts updates the host postponed because the viewer's
 queue was full. The count alone cannot identify the cause of a delay.
 
+For a local performance test, launch the dev app with `PLVS_WEB_DISPLAY_STATS=1`
+before enabling sharing. Invited viewers send no performance reports by default.
+With this option, each foreground viewer sends timing and count totals to the
+sharing Mac or PC every five seconds over the existing unencrypted connection.
+The dev log labels each connection by number. Reports exclude audio, meter
+readings, device names, addresses and invitation links. Tell viewers before
+testing. Quit and launch without the option to return to the default.
+
+Compare **Web Display page** entries during Live. **received** counts data
+messages. **updates** counts browser refresh callbacks with at least one newly
+committed view. A quiet or frozen view can have few updates. A busy browser
+can delay both message handling and refresh callbacks.
+
 Turn off **Web Display** to disconnect everyone and retire the link. Sharing continues when you
 hide the window. It ends when the Workbench exits. Start again for a fresh link if the old one
 was forwarded or the network changed. Stopping cannot remove copies a viewer already saved.

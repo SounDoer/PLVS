@@ -10,7 +10,8 @@ use std::sync::{Arc, Mutex, OnceLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use serde_json::Value;
+#[cfg(any(test, feature = "dev-identity"))]
+mod diagnostics;
 
 use super::websocket::{self, Opcode};
 
@@ -38,6 +39,8 @@ pub struct ServerConfig {
   pub bind: SocketAddr,
   pub max_clients: usize,
   pub require_invite: bool,
+  #[cfg(any(test, feature = "dev-identity"))]
+  pub page_stats: bool,
 }
 
 enum Outgoing {
@@ -91,9 +94,8 @@ struct Writes {
 struct PageCounters {
   disconnect: OnceLock<Disconnect>,
   deferred: AtomicU64,
-  // Only the loopback stats window resets these counters.
+  #[cfg(any(test, feature = "dev-identity"))]
   queued: AtomicU64,
-  dropped: AtomicU64,
 }
 
 struct Shared {
@@ -101,6 +103,8 @@ struct Shared {
   session: String,
   invitation: Option<String>,
   host: String,
+  #[cfg(any(test, feature = "dev-identity"))]
+  reports: Option<AtomicU64>,
   connections: AtomicU64,
   clients: Mutex<HashMap<u64, Client>>,
   next_client: AtomicU64,
@@ -169,6 +173,8 @@ impl Server {
       session: format!("{:016x}", getrandom::u64().map_err(io::Error::other)?),
       host: address.to_string(),
       invitation,
+      #[cfg(any(test, feature = "dev-identity"))]
+      reports: config.page_stats.then(|| AtomicU64::new(1)),
       connections: AtomicU64::new(0),
       clients: Mutex::new(HashMap::new()),
       next_client: AtomicU64::new(getrandom::u64().map_err(io::Error::other)? >> 12),
@@ -218,12 +224,14 @@ impl Server {
         } else {
           match client.queue.try_send(Outgoing::Frame(bytes.clone())) {
             Ok(()) => {
-              client.counters.queued.fetch_add(1, Ordering::Relaxed);
+              #[cfg(any(test, feature = "dev-identity"))]
+              if self.shared.reports.is_some() {
+                client.counters.queued.fetch_add(1, Ordering::Relaxed);
+              }
               return true;
             }
             Err(TrySendError::Full(_)) => {
               client.counters.deferred.fetch_add(1, Ordering::Relaxed);
-              client.counters.dropped.fetch_add(1, Ordering::Relaxed);
               deferred.push(*id);
               return true;
             }
@@ -470,10 +478,11 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
   let (queue, outgoing) = mpsc::sync_channel::<Outgoing>(QUEUE_FRAMES);
   let id = shared.next_client.fetch_add(1, Ordering::Relaxed);
   let counters = Arc::new(PageCounters::default());
-  let peer = stream
-    .peer_addr()
-    .map(|address| address.ip().to_string())
-    .unwrap_or_default();
+  #[cfg(any(test, feature = "dev-identity"))]
+  let mut reports = shared
+    .reports
+    .as_ref()
+    .map(|next| diagnostics::Reports::new(next.fetch_add(1, Ordering::Relaxed), counters.clone()));
   {
     let mut clients = shared
       .clients
@@ -490,6 +499,14 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
       );
     }
     let hello = serde_json::json!({"type":"hello","session":shared.session});
+    #[cfg(any(test, feature = "dev-identity"))]
+    let hello = {
+      let mut hello = hello;
+      if reports.is_some() {
+        hello["pageStats"] = true.into();
+      }
+      hello
+    };
     let _ = queue.try_send(Outgoing::Text(hello.to_string()));
     clients.insert(
       id,
@@ -503,7 +520,6 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
 
   let started = Instant::now();
   let mut writes = Writes::default();
-  let reader_counters = counters.clone();
   let setup = (|| -> io::Result<()> {
     stream.write_all(websocket::handshake_response(key, shared.invitation.is_some()).as_bytes())?;
     let mut reader = stream.try_clone()?;
@@ -518,11 +534,10 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
               let _ = queue.try_send(Outgoing::Pong(frame.payload));
             }
             Ok(frame) if frame.opcode == Opcode::Close => break Disconnect::peer(&frame.payload),
+            #[cfg(any(test, feature = "dev-identity"))]
             Ok(frame) if frame.opcode == Opcode::Text => {
-              let queued = reader_counters.queued.swap(0, Ordering::Relaxed);
-              let dropped = reader_counters.dropped.swap(0, Ordering::Relaxed);
-              if reader_shared.invitation.is_none() {
-                if let Some(line) = page_report(id, &peer, queued, dropped, &frame.payload) {
+              if let Some(reports) = reports.as_mut() {
+                if let Some(line) = reports.receive(&frame.payload, Instant::now()) {
                   log::info!("{line}");
                 }
               }
@@ -563,30 +578,6 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
     counters.deferred.load(Ordering::Relaxed)
   );
   result
-}
-
-/// One log line from a page's `stats` message and what PLVS did for that page in the same
-/// window: frames queued for it and frames it was too far behind to take. `None` for any other
-/// message.
-fn page_report(id: u64, peer: &str, queued: u64, dropped: u64, payload: &[u8]) -> Option<String> {
-  let stats: Value = serde_json::from_slice(payload).ok()?;
-  if stats.get("type")?.as_str()? != "stats" {
-    return None;
-  }
-  let field = |name: &str| stats.get(name).and_then(Value::as_u64).unwrap_or(0);
-  let seconds = (field("windowMs") as f64 / 1000.0).max(0.001);
-  Some(format!(
-    "Web Display page {id} ({peer}) over {:.1} s: PLVS queued {queued}, dropped {dropped} | page received {} ({:.0} kB/s), late arrivals {}, longest gap {} ms | painted {} ({:.0}/s), long paints {}, longest paint gap {} ms",
-    seconds,
-    field("frames"),
-    field("bytes") as f64 / 1000.0 / seconds,
-    field("lateArrivals"),
-    field("maxArrivalGapMs"),
-    field("paints"),
-    field("paints") as f64 / seconds,
-    field("longPaints"),
-    field("maxPaintGapMs"),
-  ))
 }
 
 fn write_loop(
@@ -630,13 +621,16 @@ fn write_frame(stream: &mut TcpStream, opcode: Opcode, payload: &[u8]) -> io::Re
 #[cfg(test)]
 mod tests {
   use super::*;
-  use serde_json::json;
+  use serde_json::{json, Value};
   use std::net::Ipv4Addr;
 
   fn start(max_clients: usize) -> Server {
     make_server(max_clients, false)
   }
   fn make_server(max_clients: usize, require_invite: bool) -> Server {
+    configured_server(max_clients, require_invite, !require_invite)
+  }
+  fn configured_server(max_clients: usize, require_invite: bool, page_stats: bool) -> Server {
     let assets: AssetSource = Arc::new(|path: &str| match path {
       "web-display/web-display.html" => Some(Asset {
         bytes: b"<html>page</html>".to_vec(),
@@ -653,6 +647,7 @@ mod tests {
         bind: (Ipv4Addr::LOCALHOST, 0).into(),
         max_clients,
         require_invite,
+        page_stats,
       },
       assets,
     )
@@ -737,14 +732,16 @@ mod tests {
   }
 
   #[test]
-  fn reports_a_page_window_in_one_line() {
-    let stats = br#"{"type":"stats","windowMs":5000,"frames":240,"bytes":5000000,"lateArrivals":2,"maxArrivalGapMs":180,"paints":300,"longPaints":1,"maxPaintGapMs":67}"#;
-    assert_eq!(
-      page_report(3, "192.168.1.9", 250, 10, stats).unwrap(),
-      "Web Display page 3 (192.168.1.9) over 5.0 s: PLVS queued 250, dropped 10 | page received 240 (1000 kB/s), late arrivals 2, longest gap 180 ms | painted 300 (60/s), long paints 1, longest paint gap 67 ms"
-    );
-    assert!(page_report(3, "x", 0, 0, br#"{"type":"hello"}"#).is_none());
-    assert!(page_report(3, "x", 0, 0, b"not json").is_none());
+  fn only_opted_in_invited_pages_receive_the_diagnostic_flag() {
+    for enabled in [false, true] {
+      let server = configured_server(1, true, enabled);
+      let url = server.invitation();
+      let token = url.split_once('#').unwrap().1;
+      let (mut socket, _) = invited_socket(&server, "http://{host}", token);
+      let hello = read_json(&mut socket);
+      assert_eq!(hello.get("pageStats"), enabled.then_some(&json!(true)));
+      server.stop();
+    }
   }
 
   #[test]
@@ -768,14 +765,14 @@ mod tests {
   }
 
   #[test]
-  fn joins_with_only_a_session_and_receives_addressed_packets_in_order() {
+  fn loopback_requests_stats_and_receives_addressed_packets_in_order() {
     let server = start(4);
     let (mut first, head) = open_socket(&server, "http://{host}");
     assert!(head.starts_with("HTTP/1.1 101"));
     let hello = read_json(&mut first);
     assert_eq!(
       hello,
-      json!({"type":"hello", "session": server.shared.session})
+      json!({"type":"hello", "session": server.shared.session, "pageStats": true})
     );
     let ids = server.publish(&[], None).ready();
     let (mut second, _) = open_socket(&server, "http://{host}");

@@ -352,6 +352,27 @@ name is echoed. No viewer operation is routed to a Workbench command. Stopping d
 listener, all clients and the invitation. HTTP and WebSocket traffic is unencrypted. The
 dev diagnostic port is loopback-only and has no invitation requirement.
 
+The desktop build clears `dist/`. Only the dev app's build hook appends
+`dist/web-display/`. Stable and Preview omit the guest page and compile
+without the native page report parser. The loopback test listener requests
+statistics. The invited listener requests them only with
+`PLVS_WEB_DISPLAY_STATS=1` at host startup. Only an accepted socket with
+`pageStats: true` in its hello starts a sampler. Visibility changes discard
+partial intervals. A rejoin starts a fresh interval after the new hello.
+A pending socket send skips a report.
+
+Each five-second foreground report contains numeric counts and timings.
+The reader accepts at most one report per connection every four seconds,
+limits size and fields, and logs a connection ordinal scoped to this
+listener. The host's queue and deferral totals are cumulative for that
+socket. Browser counters cover the reported window. Browser data is advisory
+and never affects scheduling or the Workbench. Arrival gaps measure time
+between message callbacks, including event loop delays. Processing covers
+decoding and view assembly. The browser counts animation callbacks and
+callbacks following at least one committed React view separately. Neither
+confirms physical presentation. A gap crossing windows is counted on the
+next event. Interpret gaps in the context of Live, silence or Snapshot.
+
 For each admitted socket the dev log records one `Web Display disconnect` line.
 The first removal owns the reason so later shutdown errors cannot mask it.
 The writer reports socket lifetime, deferred update count, completed binary writes

@@ -1,3 +1,4 @@
+import process from "node:process";
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -45,6 +46,18 @@ const defaultCapability = JSON.parse(
 );
 
 describe("Tauri security configuration", () => {
+  it("embeds the Web Display page and guest diagnostics only in the dev app", () => {
+    const dev = JSON.parse(readFileSync("src-tauri/tauri.dev.conf.json", "utf8"));
+    const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
+    for (const overlay of [{}, tauriPreviewConfig]) {
+      const build = { ...tauriConfig.build, ...overlay.build };
+      expect(build.beforeBuildCommand).toBe("npm run build");
+    }
+    expect(scripts.build).toBe("vite build");
+    expect(dev.build.beforeBuildCommand).toBe("npm run build:dev");
+    expect(scripts["build:dev"]).toBe("npm run build && npm run build:web-display");
+  });
+
   it("keeps a production CSP enabled", () => {
     expect(tauriConfig.app.security.csp).toEqual(expect.stringContaining("default-src 'self'"));
   });

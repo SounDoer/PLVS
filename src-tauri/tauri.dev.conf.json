@@ -2,6 +2,9 @@
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "PLVS Dev",
   "identifier": "com.soundoer.plvs.dev",
+  "build": {
+    "beforeBuildCommand": "npm run build:dev"
+  },
   "bundle": {
     "icon": [
       "icons/dev/32x32.png",

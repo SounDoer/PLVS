@@ -90,3 +90,58 @@ it("distinguishes a silent socket from a malformed update without sending error 
     connection.close();
   }
 });
+
+it("reports only on an opted-in socket and never carries reports into a rejoin", () => {
+  vi.useFakeTimers();
+  const sockets = [];
+  class Socket {
+    constructor() {
+      sockets.push(this);
+    }
+    readyState = 1;
+    bufferedAmount = 0;
+    send = vi.fn();
+    close = vi.fn();
+  }
+  vi.stubGlobal("document", Object.assign(new EventTarget(), { visibilityState: "visible" }));
+  vi.stubGlobal("requestAnimationFrame", (fn) => setTimeout(() => fn(performance.now()), 16));
+  vi.stubGlobal("cancelAnimationFrame", clearTimeout);
+  const token = "c".repeat(32);
+  const client = openWebDisplayConnection("ws://host/ws", {
+    WebSocketImpl: /** @type {typeof WebSocket} */ (/** @type {unknown} */ (Socket)),
+    invitation: token,
+    show: vi.fn(),
+  });
+  const hello = (socket, pageStats) =>
+    socket.onmessage({ data: JSON.stringify({ type: "hello", session: "abc", pageStats }) });
+  try {
+    hello(sockets[0], undefined);
+    vi.advanceTimersByTime(5000);
+    expect(sockets[0].send).not.toHaveBeenCalled();
+    sockets[0].onclose();
+    vi.advanceTimersByTime(500);
+    hello(sockets[1], true);
+    vi.advanceTimersByTime(5000);
+    expect(sockets[1].send).toHaveBeenCalledTimes(1);
+    const report = sockets[1].send.mock.calls[0][0];
+    expect(report).not.toContain(token);
+    expect(JSON.parse(report)).toMatchObject({
+      type: "stats",
+      windowMs: 5000,
+      frames: 0,
+      updates: 0,
+    });
+    sockets[1].bufferedAmount = 1;
+    vi.advanceTimersByTime(5000);
+    expect(sockets[1].send).toHaveBeenCalledTimes(1);
+    client.suspend();
+    client.resume();
+    hello(sockets[2], false);
+    vi.advanceTimersByTime(5000);
+    expect(sockets[2].send).not.toHaveBeenCalled();
+    expect(sockets[1].send).toHaveBeenCalledTimes(1);
+  } finally {
+    client.close();
+    vi.unstubAllGlobals();
+  }
+});
