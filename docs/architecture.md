@@ -333,6 +333,14 @@ gaps first. The browser indexes received visual rows in contiguous runs so a
 timestamp search can cross a missing interval without reading an absent row.
 A new measurement, source, frozen view or configuration replaces the baseline.
 
+Within one baseline, `webDisplay/receiveView.js` preserves each unchanged
+history view across new readings. Spectrogram views depend on every contributing
+track for a key. Waveform overlays belong to individual panels. Scalar history
+also depends on the retained origin, length, timestamps, markers and scroll
+bounds. A repair can change a row without changing the length. Copying touched
+row chunks keeps previously published views intact while React finishes drawing
+them. A new baseline clears all three caches.
+
 Each socket queues at most two messages behind the active write. A publication
 normally returns the connected viewer IDs. If any queue is full, it returns
 `{ clients, deferred }` with the connected IDs and the subset that declined
