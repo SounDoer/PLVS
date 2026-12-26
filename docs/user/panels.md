@@ -511,6 +511,8 @@ If PLVS fills in several missing readings, a later Live channel change stays out
 
 A Live window can span gaps between Stop and Start. Scroll back to see the earliest retained reading.
 Web Display follows the same scroll limits as the desktop, including across pauses.
+On a slow connection, Web Display keeps the visible Spectrogram columns it has already received.
+New readings arrive first. Gaps fill in as bandwidth becomes available.
 In File mode the final interval can be shorter than a full measurement step. Loudness includes every
 checkpoint inside that time window, including the first one after its left edge.
 

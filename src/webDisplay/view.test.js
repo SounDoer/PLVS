@@ -66,9 +66,9 @@ function fixture(modules = ["loudness"], length = 1000) {
   const setup = projectConfig(state, data, {});
   return { data, state, rows, setup };
 }
-function publish({ data, setup }, cursor, generation = 1) {
+function publish({ data, setup }, cursor, generation = 1, backfill = true) {
   const { frame, history } = projectView(setup, data);
-  const page = historyPage(history, cursor ?? new Map());
+  const page = historyPage(history, cursor ?? new Map(), backfill);
   const text = encodePacket({
     generation,
     config: cursor ? undefined : setup.config,
@@ -320,6 +320,68 @@ it("initializes late arrivals separately, publishes silent Hold clears, stops wo
   expect(packets.length).toBe(count);
   publisher.close();
   expect(vi.getTimerCount()).toBe(0);
+});
+
+it.each([8, 11])("keeps accepted Spectrogram columns across repeated %i-column jumps", (jump) => {
+  const f = fixture(["spectrogram"], 13);
+  const receive = createViewReceiver();
+  const slab = {
+    length: 31,
+    bands: Array.from({ length: 958 }, (_, i) => i + 20),
+    timestampAt: (i) => i * 40,
+    rowAt: (i) => ({ timestampMs: i * 40, dbList: [-i] }),
+  };
+  f.data.historyData.getSpectrogramSnapsForKey = () => slab;
+  let cursor;
+  function advance(last, backfill = true) {
+    slab.length = last + 1;
+    while (f.rows.length * 100 <= last * 40)
+      f.rows.push({ ...f.rows[0], timestampMs: f.rows.length * 100 });
+    const page = publish(f, cursor, 1, backfill);
+    cursor = page.next;
+    const { changes } = page.wire.pages[0];
+    expect(changes.length).toBeLessThanOrEqual(8);
+    const history = receive(page.wire).historyData.getSpectrogramSnapsForKey(f.setup.panels[0].key);
+    const times = Array.from({ length: history.length }, (_, i) => history.timestampAt(i));
+    return { times, changes, more: page.more };
+  }
+  for (let i = 0; i < 3; i++) advance(30);
+  expect(advance(30).more).toBe(false);
+  let last = 30;
+  const expected = Array.from({ length: 31 }, (_, i) => i * 40);
+  for (let i = 0; i < 3; i++) {
+    last += jump;
+    const page = advance(last);
+    for (let j = last - 7; j <= last; j++) expected.push(j * 40);
+    expect(page.times).toEqual(expected);
+    expect(page.more).toBe(jump > 8);
+  }
+  expect(advance(last, false).changes).toEqual([]);
+  advance(last);
+  const caughtUp = advance(last);
+  expect(caughtUp.more).toBe(false);
+  expect(caughtUp.times).toEqual(Array.from({ length: last + 1 }, (_, i) => i * 40));
+});
+
+it("drops expired Spectrogram gaps and retries cold rows within the remaining page budget", () => {
+  const source = { columns: { pending: new Set([12]) } };
+  const bands = Array(958).fill(1);
+  const read = (n) => (source.columns.pending.has(n) ? undefined : { timestampMs: n * 40 });
+  function page(first, last, previous = new Map()) {
+    const track = { id: 1, kind: "spectrum", source, first, last, read, bands };
+    const result = historyPage({ timeline: {}, tracks: [track] }, previous);
+    return { ...result, sent: result.packet.pages[0].changes.map(([n]) => n) };
+  }
+  const initial = page(0, 7);
+  const jump = page(1, 19, initial.next);
+  expect(jump.sent).toEqual([13, 14, 15, 16, 17, 18, 19]);
+  source.columns.pending.clear();
+  const full = page(9, 27, jump.next);
+  expect(full.sent).toEqual([20, 21, 22, 23, 24, 25, 26, 27]);
+  expect(full.more).toBe(true);
+  const caughtUp = page(11, 28, full.next);
+  expect(caughtUp.sent).toEqual([11, 12, 28]);
+  expect(caughtUp.more).toBe(false);
 });
 
 it("revisits cold spectrum columns and excludes the previous archive when switching to Off", () => {

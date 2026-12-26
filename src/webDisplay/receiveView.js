@@ -8,6 +8,28 @@ import {
 import { buildStatsMetrics, loudnessTraceRules } from "../lib/statsCatalog.js";
 import { PEAK_RELEASE, samplePeakChannel } from "../lib/levelMeterPeak.js";
 
+// Visual history is searched by timestamp. Keep only received runs in its
+// index so binary searches never encounter an undelivered column in a gap.
+function receivedRanges(previous, page) {
+  const ranges = [];
+  function add(start, last) {
+    if (last < page.first) return;
+    const prior = ranges.at(-1);
+    if (prior && start <= prior.last + 1) prior.last = Math.max(prior.last, last);
+    else ranges.push({ start: Math.max(start, page.first), last });
+  }
+  let i = 0;
+  for (const [seq, row] of page.changes) {
+    while (i < previous.length && previous[i].start <= seq) {
+      add(previous[i].start, previous[i].last);
+      i++;
+    }
+    if (row) add(seq, seq);
+  }
+  for (; i < previous.length; i++) add(previous[i].start, previous[i].last);
+  return ranges;
+}
+
 function applyPages(previous, pages) {
   const tracks = new Map();
   for (const page of pages) {
@@ -26,10 +48,10 @@ function applyPages(previous, pages) {
       step: page.step,
       rows,
       bands: page.bands ?? old?.bands,
-      start: Math.max(
-        page.first,
-        Math.min(old?.start ?? Infinity, page.changes[0]?.[0] ?? Infinity)
-      ),
+      ranges:
+        page.kind === "spectrum" || page.kind === "overlay"
+          ? receivedRanges(old?.ranges ?? [], page)
+          : undefined,
     });
   }
   return tracks;
@@ -37,6 +59,43 @@ function applyPages(previous, pages) {
 
 function slab(length, rowAt, version) {
   return { length, version, rowAt, timestampAt: (i) => rowAt(i)?.timestampMs };
+}
+
+function visualHistory(parts, version) {
+  // Unlinked panels can cover overlapping or disjoint portions of one key.
+  const runs = parts.flatMap(({ ranges, rows, bands }) =>
+    ranges.map(({ start, last }) => ({ start, last, rows, bands }))
+  );
+  const ranges = [];
+  for (const part of runs.sort((a, b) => a.start - b.start)) {
+    const prior = ranges.at(-1);
+    const first = Math.max(part.start, prior ? prior.last + 1 : part.start);
+    if (first <= part.last)
+      ranges.push({
+        ...part,
+        first,
+        offset: prior?.end ?? 0,
+        end: (prior?.end ?? 0) + part.last - first + 1,
+      });
+  }
+  return slab(
+    ranges.at(-1)?.end ?? 0,
+    (i) => {
+      if (i < 0) return;
+      let lo = 0,
+        hi = ranges.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >>> 1;
+        if (ranges[mid].end <= i) lo = mid + 1;
+        else hi = mid;
+      }
+      const range = ranges[lo];
+      if (!range) return;
+      const row = range.rows.get(i - range.offset + range.first);
+      return range.bands && row ? { ...row, bands: range.bands } : row;
+    },
+    version
+  );
 }
 
 function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, version) {
@@ -48,45 +107,22 @@ function chartInputs({ length, base, times, blocks, scrollBounds }, tracks, vers
     spectra = {},
     byKey = new Map();
   for (const track of tracks.values()) {
-    const { kind, key, rows, start, last, bands } = track;
+    const { kind, key, rows } = track;
     if (kind === "markers") {
       for (const [seq, marker] of rows) {
         if (Number.isFinite(marker.timestampMs)) clocks.set(seq - base, marker.timestampMs);
         markers.set(seq, { from: marker.from, to: marker.to });
       }
     } else if (kind === "overlay") {
-      const history = slab(last - start + 1, (i) => rows.get(start + i), version);
-      overlays.set(track.id, history);
+      overlays.set(track.id, visualHistory([track], version));
     } else if (kind === "blocks") wave.set(track.id, track);
     else if (kind === "spectrum") {
       if (!byKey.has(key)) byKey.set(key, []);
-      byKey.get(key).push({ start, last, rows, bands });
+      byKey.get(key).push(track);
     } else scalar.push(rows);
   }
   for (const [key, parts] of byKey) {
-    // A gap between two unlinked charts with the same key stays a gap.
-    const ranges = [];
-    for (const part of parts.sort((a, b) => a.start - b.start)) {
-      const prior = ranges.at(-1);
-      const first = Math.max(part.start, prior ? prior.last + 1 : part.start);
-      if (first <= part.last)
-        ranges.push({
-          ...part,
-          first,
-          offset: prior?.end ?? 0,
-          end: (prior?.end ?? 0) + part.last - first + 1,
-        });
-    }
-    const view = slab(
-      ranges.at(-1)?.end ?? 0,
-      (i) => {
-        const range = ranges.find((r) => i >= r.offset && i < r.end);
-        if (!range) return;
-        const row = range.rows.get(i - range.offset + range.first);
-        return row ? { ...row, bands: range.bands } : undefined;
-      },
-      version
-    );
+    const view = visualHistory(parts, version);
     view.bands = parts[0]?.bands;
     spectra[key] = view;
   }

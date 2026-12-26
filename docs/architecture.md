@@ -327,6 +327,10 @@ Live viewers and new baselines go first. During simultaneous recovery the first
 older page rotates among groups. After a soft 2 ms budget for preparing group
 packets, the remaining groups still receive fresh readings and the new tail.
 Deferred older rows and cold retries keep their place for the next publication.
+When a Live tail fills a page, keep the accepted overlap. Track larger jumps
+as missing sequence intervals within the visible window and fill the newest
+gaps first. The browser indexes received visual rows in contiguous runs so a
+timestamp search can cross a missing interval without reading an absent row.
 A new measurement, source, frozen view or configuration replaces the baseline.
 
 Each socket queues at most two messages behind the active write. A publication

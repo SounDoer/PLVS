@@ -168,7 +168,7 @@ export function visibleHistory(state, history, panels) {
   };
 }
 
-// New tail and one bounded slice of older rows per publication. A page and
+// The new tail and older rows share one page budget per track. A page and
 // its current readings travel together. No snapshot or source is retained by
 // a viewer cursor beyond its lifetime.
 export function historyPage({ timeline, tracks }, previous, backfill = true) {
@@ -186,16 +186,24 @@ export function historyPage({ timeline, tracks }, previous, backfill = true) {
       source !== prior.source ||
       step !== prior.step ||
       last < prior.last ||
-      first > prior.last + 1 ||
-      last - prior.last >= limit;
-    const tail = reset ? last + 1 : Math.max(first, prior.last + 1);
-    const edge = reset ? last + 1 : Math.max(first, prior.start);
-    const start =
-      !reset && (!backfill || prior.retry.size)
-        ? edge
-        : Math.max(first, edge - (limit - (last - tail + 1)));
-    // Cold columns are read asynchronously by the existing reader. Keep the
-    // oldest unfinished slice pending, while continuing to send the new tail.
+      first > prior.last + 1;
+    // Keep accepted overlap even when the new tail fills or exceeds a page.
+    // Remember skipped intervals, never individual rows for a large jump.
+    const tail = Math.max(first, last - limit + 1, reset ? first : prior.last + 1);
+    const gaps = [];
+    function defer(start, end) {
+      start = Math.max(first, start);
+      if (start > end) return;
+      const previousGap = gaps.at(-1);
+      if (previousGap?.end === start - 1) previousGap.end = end;
+      else gaps.push({ start, end });
+    }
+    if (reset) defer(first, tail - 1);
+    else {
+      defer(first, prior.first - 1);
+      for (const gap of prior.gaps) defer(gap.start, gap.end);
+      defer(prior.last + 1, tail - 1);
+    }
     const changes = new Map();
     const retry = new Set();
     function append(n) {
@@ -203,26 +211,33 @@ export function historyPage({ timeline, tracks }, previous, backfill = true) {
       if (source.columns?.pending?.size && (!row || kind === "blocks")) retry.add(n);
       if (row || (kind !== "spectrum" && kind !== "markers")) changes.set(n, row);
     }
+    let remaining = backfill ? limit - (last - tail + 1) : 0;
     if (!reset) {
       for (const n of prior.retry) {
         if (n < first || n > last) continue;
-        if (backfill) append(n);
-        else retry.add(n);
+        if (remaining) {
+          append(n);
+          remaining--;
+        } else retry.add(n);
       }
     }
-    const add = (from, to) => {
-      for (let n = from; n <= to; n++) append(n);
-    };
-    add(start, edge - 1);
-    add(tail, last);
+    // Let outstanding archive reads finish before requesting older slices.
+    while (remaining && !retry.size && gaps.length) {
+      const gap = gaps.at(-1);
+      const start = Math.max(gap.start, gap.end - remaining + 1);
+      for (let n = start; n <= gap.end; n++) append(n);
+      remaining -= gap.end - start + 1;
+      if (start === gap.start) gaps.pop();
+      else gap.end = start - 1;
+    }
+    for (let n = tail; n <= last; n++) append(n);
     if (kind === "blocks" && !reset) {
       // A previously partial tail may now be a whole column.
-      add(Math.max(start, prior.last), Math.min(last, prior.last));
-      if (start === first) add(first, first);
-      if (last !== prior.last) add(last, last);
+      if (prior.last >= first) append(prior.last);
+      if (gaps[0]?.start !== first) append(first);
     }
-    if (start > first || retry.size) more = true;
-    next.set(trackId, { source, step, start, last, retry });
+    if (gaps.length || retry.size) more = true;
+    next.set(trackId, { source, step, first, last, gaps, retry });
     return {
       id,
       trackId,
