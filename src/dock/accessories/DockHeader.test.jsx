@@ -81,7 +81,7 @@ describe("DockHeader", () => {
     const value = screen.getByText("EBU R128");
     hoverForTip(value);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.mouseLeave(value);
+    fireEvent.pointerLeave(value);
     Object.defineProperty(value, "scrollWidth", { configurable: true, value: 120 });
     Object.defineProperty(value, "clientWidth", { configurable: true, value: 40 });
     hoverForTip(value);

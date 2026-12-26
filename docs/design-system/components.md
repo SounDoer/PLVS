@@ -146,8 +146,10 @@ Menu and list keyboard highlights use `focus:bg-ui-hover` independently of the r
 
 ## Tooltips and popovers
 
-Passive help uses Delay for pointer hover and intentional keyboard focus. Cancel pending
-tips on exit or blur and hide immediately. Focus restoration alone must leave tips closed.
+Passive help uses Delay for intentional keyboard focus or non-touch pointer movement
+with no buttons pressed. A tap can synthesize mouse entry and a layout change can put a
+new control under a stationary pointer. Neither starts dwell. Cancel pending and visible
+tips on touch, exit, blur or a change of action. Focus restoration alone must leave tips closed.
 Chart probes and slider feedback are Instant. Data updates must never restart dwell.
 
 Hover previews use Delay to open and allow another Delay to cross into the preview.
@@ -157,15 +159,16 @@ interactive warnings. The tray picker uses Delay on entry and exit and cancels d
 when the pointer reaches the submenu.
 
 - Use [`HoverTip`](../../src/components/HoverTip.jsx) for brief, passive help. Use
-  `useHoverTip` when an existing element needs to be the anchor. Keep the control's accessible
-  name on the control itself. In-app tooltips use this shared themed surface in place of a
-  native `title` tooltip.
+  `useHoverTip` when an existing element needs to be the anchor. Spread its `hoverProps`
+  on the hover target and pass a stable `identity` for controls that switch actions in place.
+  Keep the accessible name on the control itself. In-app tooltips use this shared themed
+  surface in place of a native `title` tooltip.
 - For an inline icon button, pass `tip` to `IconAction` to anchor its tooltip to the button while
-  preserving its position and accessible name.
+  preserving its position and accessible name. Web Display places the tip below the panel
+  action to keep the button visible at the top edge of the viewport.
 - Use [`TruncatingLabel`](../../src/components/TruncatingLabel.jsx) for a single line with an end
   ellipsis. It reveals the full label on hover or keyboard navigation when the text is clipped. For a custom label,
-  `useTruncationTip` can measure the clipping element, or `useHoverTip` can display the result of
-  a custom clipping check.
+  pass a custom `clipped` check to `useTruncationTip`.
 - Use [`Popover`, `PopoverTrigger`, and `PopoverContent`](../../src/components/ui/popover.jsx) for
   anchored menus, settings, or details the user can keep open. `PopoverContent` owns the shared
   surface, layer, and default positioning. File Summary details use

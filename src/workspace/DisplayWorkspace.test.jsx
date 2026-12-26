@@ -6,7 +6,7 @@ import { displayLayout } from "./displayLayout.js";
 import { resolveInterfacePreferences, UI_PREFERENCES } from "../preferences/data.js";
 import { applyLayoutToDocument, applyThemeToDocument } from "../preferences/applyDocumentTheme.js";
 import { buildStatsMetrics } from "../lib/statsCatalog.js";
-import { hoverForTip } from "../testing/dwell.js";
+import { tabForTip } from "../testing/dwell.js";
 import { DELAY_MS } from "../lib/motion.js";
 import { SHOW_PANEL_TITLE_ICON } from "../lib/shellLayout.js";
 
@@ -154,12 +154,64 @@ it("keeps drawing a Spectrum panel while it is enlarged", () => {
   const before = container.querySelectorAll("svg").length;
   expect(before).toBeGreaterThan(1);
   const enlarge = within(container).getByLabelText("enlarge panel");
-  hoverForTip(enlarge);
-  expect(within(document.body).getByRole("tooltip").textContent).toBe("Enlarge Panel");
-  fireEvent.mouseLeave(enlarge);
+  tabForTip(enlarge);
+  const page = within(document.body);
+  expect(page.getByRole("tooltip").textContent).toBe("Enlarge Panel");
   fireEvent.click(enlarge);
-  expect(within(container).getByLabelText("restore layout")).toBeTruthy();
+  expect(document.activeElement).toBe(within(container).getByLabelText("restore layout"));
+  expect(page.queryByRole("tooltip")).toBeNull();
   expect(container.querySelectorAll("svg")).toHaveLength(before);
+  fireEvent.click(enlarge);
+  expect(document.activeElement).toBe(within(container).getByLabelText("enlarge panel"));
+  expect(page.queryByRole("tooltip")).toBeNull();
+});
+
+it("keeps touch and layout changes from leaving a tip over the panel action", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const { container } = render(
+      <DisplayWorkspace {...data} state={displayLayout(host, measure)} />
+    );
+    const button = within(container).getAllByLabelText("enlarge panel")[0];
+    const page = within(document.body);
+    const dwell = () => act(() => vi.advanceTimersByTime(DELAY_MS));
+    for (const label of ["restore layout", "enlarge panel"]) {
+      fireEvent.pointerEnter(button, { pointerType: "touch" });
+      fireEvent.pointerDown(button, { pointerType: "touch" });
+      fireEvent.pointerMove(button, { pointerType: "touch" });
+      dwell();
+      expect(page.queryByRole("tooltip")).toBeNull();
+      fireEvent.pointerUp(button, { pointerType: "touch" });
+      fireEvent.pointerLeave(button, { pointerType: "touch" });
+      // WebKit sends compatibility mouse events after the touch pointer leaves.
+      fireEvent.mouseEnter(button);
+      fireEvent.click(button);
+      expect(button.getAttribute("aria-label")).toBe(label);
+      dwell();
+      expect(page.queryByRole("tooltip")).toBeNull();
+    }
+    // Restoring can put another button under a stationary mouse.
+    fireEvent.pointerEnter(button, { pointerType: "mouse" });
+    fireEvent.mouseEnter(button);
+    dwell();
+    expect(page.queryByRole("tooltip")).toBeNull();
+    fireEvent.pointerMove(button, { pointerType: "mouse" });
+    dwell();
+    expect(page.getByRole("tooltip").textContent).toBe("Enlarge Panel");
+    fireEvent.pointerLeave(button, { pointerType: "mouse" });
+    expect(page.queryByRole("tooltip")).toBeNull();
+    fireEvent.pointerMove(button, { pointerType: "mouse" });
+    dwell();
+    fireEvent.click(button);
+    expect(page.queryByRole("tooltip")).toBeNull();
+    fireEvent.pointerMove(button, { pointerType: "mouse" });
+    fireEvent.keyDown(document.body, { key: "Escape" });
+    expect(button.getAttribute("aria-label")).toBe("enlarge panel");
+    dwell();
+    expect(page.queryByRole("tooltip")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it("switches tabs by keyboard locally and restores even after the plot loses focus", () => {

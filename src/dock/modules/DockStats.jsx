@@ -87,7 +87,7 @@ function DockStatCell({
   watched,
   status,
 }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+  const { anchorRef, hoverProps, tipNode } = useHoverTip({
     tip: offHint ?? hint,
     side: "top",
     tipClassName: DOCK_TIP_CLASS,
@@ -106,8 +106,7 @@ function DockStatCell({
         height: `calc(var(--ui-font-l) + ${DOCK_STATS_ROW_EXTRA_PX}px)`,
       }}
       aria-label={`${accessibleLabel} ${offHint ? "Off" : value}`}
-      onMouseEnter={hint ? showTip : undefined}
-      onMouseLeave={hint ? hideTip : undefined}
+      {...(hint && hoverProps)}
     >
       <span
         data-testid="dock-stat-label"

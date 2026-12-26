@@ -9,19 +9,13 @@ import { cn } from "@/lib/utils";
  * @param {{ text: string, className: string, side?: "top" | "bottom" | "left" | "right", align?: "start" | "center" | "end" } & import("react").ComponentPropsWithoutRef<"span">} props
  */
 export function TruncatingLabel({ text, className, side = "top", align = "start", ...props }) {
-  const { anchorRef, showIfClipped, hideTip, tipNode } = useTruncationTip({
+  const { anchorRef, hoverProps, tipNode } = useTruncationTip({
     tip: text,
     side,
     align,
   });
   return (
-    <span
-      {...props}
-      ref={anchorRef}
-      onMouseEnter={() => showIfClipped()}
-      onMouseLeave={hideTip}
-      className={cn("truncate", className)}
-    >
+    <span {...props} ref={anchorRef} {...hoverProps} className={cn("truncate", className)}>
       {text}
       {tipNode}
     </span>

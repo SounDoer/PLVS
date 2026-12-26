@@ -23,7 +23,7 @@ describe("ChannelLabel", () => {
     hoverForTip(label);
     expect(screen.queryByRole("tooltip")).toBeNull();
 
-    fireEvent.mouseLeave(label);
+    fireEvent.pointerLeave(label);
     textRect.mockReturnValue(new DOMRect(0, 0, 26.25, 12));
     hoverForTip(label);
     expect(screen.getByRole("tooltip").textContent).toBe("LFE");

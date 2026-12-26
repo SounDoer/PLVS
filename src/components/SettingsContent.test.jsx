@@ -65,13 +65,13 @@ describe("shared Settings content", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
     hoverForTip(close);
     expect(screen.getByRole("tooltip").textContent).toBe("Close Settings");
-    fireEvent.mouseLeave(close);
+    fireEvent.pointerLeave(close);
 
     const status = screen.getByText("Update Ready · Download Failed");
     expect(status.getAttribute("title")).toBeNull();
     hoverForTip(status);
     expect(screen.getByRole("tooltip").textContent).toBe("Disk full");
-    fireEvent.mouseLeave(status);
+    fireEvent.pointerLeave(status);
     const summary = screen.getByText("Download Error Details");
     fireEvent.click(summary);
     expect(summary.parentElement.hasAttribute("open")).toBe(true);

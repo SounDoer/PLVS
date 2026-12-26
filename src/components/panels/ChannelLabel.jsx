@@ -1,5 +1,5 @@
 import { useCallback } from "react";
-import { useHoverTip, useIdentifierFocus } from "../HoverTip.jsx";
+import { useTruncationTip } from "../HoverTip.jsx";
 import { cn } from "@/lib/utils";
 import { chartChannelName } from "@/lib/chartChannelName.js";
 
@@ -17,11 +17,6 @@ const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
 export function ChannelLabel({ text: name, rail = false, className, ...props }) {
   const text = chartChannelName(name);
   const shortened = text !== name;
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
-    tip: name,
-    side: "top",
-    align: "start",
-  });
   const clipped = useCallback(
     (target) => {
       const label = target.firstElementChild;
@@ -35,7 +30,7 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
     },
     [rail, shortened]
   );
-  useIdentifierFocus(anchorRef, clipped, showTip, hideTip, name);
+  const { anchorRef, hoverProps, tipNode } = useTruncationTip({ tip: name, clipped });
   return (
     <span
       {...props}
@@ -51,10 +46,7 @@ export function ChannelLabel({ text: name, rail = false, className, ...props }) 
           : "block w-full truncate",
         className
       )}
-      onMouseEnter={({ currentTarget }) => {
-        if (clipped(currentTarget)) showTip();
-      }}
-      onMouseLeave={hideTip}
+      {...hoverProps}
     >
       {rail ? (
         <span className="min-w-0 truncate text-start">

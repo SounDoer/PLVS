@@ -106,7 +106,7 @@ describe("DockModulesEditor", () => {
     expect(settings.title).toBe("");
     hoverForTip(settings);
     expect(screen.getByRole("tooltip").textContent).toBe("Settings");
-    fireEvent.mouseLeave(settings);
+    fireEvent.pointerLeave(settings);
 
     const rename = screen.getByRole("button", { name: "Rename Spectrum" });
     hoverForTip(rename);
@@ -129,7 +129,7 @@ describe("DockModulesEditor", () => {
     const remove = screen.getByRole("button", { name: "Delete Spectrum" });
     hoverForTip(remove);
     expect(screen.getByRole("tooltip").textContent).toBe("Delete");
-    fireEvent.mouseLeave(remove);
+    fireEvent.pointerLeave(remove);
 
     const reset = screen.getByRole("button", { name: "Reset layout" });
     expect(reset.title).toBe("");

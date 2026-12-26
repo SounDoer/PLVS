@@ -12,7 +12,7 @@ describe("PanelSettingsHeader", () => {
     expect(back.title).toBe("");
     hoverForTip(back);
     expect(screen.getByRole("tooltip").textContent).toBe("Back");
-    fireEvent.mouseLeave(back);
+    fireEvent.pointerLeave(back);
 
     const reset = screen.getByRole("button", { name: "Reset Level Meter settings" });
     expect(reset.parentElement?.title).toBe("");

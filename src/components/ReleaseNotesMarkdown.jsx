@@ -4,20 +4,13 @@ import { Marked } from "marked";
 import { useHoverTip } from "./HoverTip.jsx";
 
 function ReleaseNoteImage({ src, alt, description }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+  const { anchorRef, hoverProps, tipNode } = useHoverTip({
     tip: description,
     tipClassName: "max-w-[calc(100vw-1rem)] whitespace-normal",
   });
   return (
     <>
-      <img
-        ref={anchorRef}
-        src={src}
-        alt={alt}
-        aria-description={description}
-        onMouseEnter={showTip}
-        onMouseLeave={hideTip}
-      />
+      <img ref={anchorRef} src={src} alt={alt} aria-description={description} {...hoverProps} />
       {tipNode}
     </>
   );

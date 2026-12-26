@@ -81,7 +81,7 @@ describe("InlineConfirm", () => {
     expect(screen.queryByRole("tooltip")).toBeNull();
     hoverForTip(cancel);
     expect(screen.getByRole("tooltip").textContent).toBe("Cancel");
-    fireEvent.mouseLeave(cancel);
+    fireEvent.pointerLeave(cancel);
     tabForTip(confirm);
     expect(screen.getByRole("tooltip").textContent).toBe("Confirm");
     fireEvent.blur(confirm);

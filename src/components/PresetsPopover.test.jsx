@@ -397,7 +397,7 @@ describe("PresetsPopoverContent", () => {
       const button = screen.getByRole("button", { name });
       hoverForTip(button);
       expect(screen.getByRole("tooltip").textContent).toBe(tip);
-      fireEvent.mouseLeave(button);
+      fireEvent.pointerLeave(button);
       expect(screen.queryByRole("tooltip")).toBeNull();
     }
   });

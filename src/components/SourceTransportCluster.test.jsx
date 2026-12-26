@@ -125,11 +125,11 @@ describe("SourceTransportCluster", () => {
     Object.defineProperty(label, "scrollWidth", { configurable: true, value: 80 });
     hoverForTip(label);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.mouseLeave(label);
+    fireEvent.pointerLeave(label);
     Object.defineProperty(label, "scrollWidth", { value: 100 });
     hoverForTip(label);
     expect(screen.getByRole("tooltip").textContent).toBe("Ready");
-    fireEvent.mouseLeave(label);
+    fireEvent.pointerLeave(label);
     expect(screen.queryByRole("tooltip")).toBeNull();
   });
 

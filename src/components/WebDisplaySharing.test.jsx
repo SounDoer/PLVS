@@ -43,7 +43,7 @@ it("discloses access and encryption in tips and starts only on an explicit toggl
   const help = screen.getByRole("button", { name: /^Web Display help/ });
   hoverForTip(help);
   expect(screen.getByRole("tooltip").textContent).toContain("all tabs and visible history");
-  fireEvent.mouseLeave(help);
+  fireEvent.pointerLeave(help);
   tabForTip(toggle());
   expect(screen.getByRole("tooltip").textContent).toMatch(/unencrypted.*trusted network/i);
   expect(webDisplaySharing).not.toHaveBeenCalled();

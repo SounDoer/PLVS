@@ -44,6 +44,9 @@ between controls with Tab; shortcuts and pointer use never show it. Single- and 
 accent color. Expanded dropdown options use the same neutral highlight for pointer and keyboard
 navigation. Disabled controls use the standard arrow pointer. Dark / Light selection in the Theme Editor uses a neutral selected background.
 
+To read a control's tooltip, hover with a mouse or trackpad or move focus to it with Tab.
+Touching the screen dismisses these tips. Sliders still show values during adjustment.
+
 Settings-page transfer actions such as Export and Import use the same transparent base and neutral
 hover feedback as toolbar actions. The final confirmation action inside a dialog remains filled.
 
@@ -92,6 +95,8 @@ when the pointer leaves, after three seconds on touch, or when keyboard focus mo
 
 If a panel says **Panel Too Small** or its tabs do not fit, use **Enlarge Panel**
 to give it the full browser window. Use **Restore Layout** or press Esc to return.
+Hover over the button or focus it with Tab to see its label. Tapping the button
+switches layouts without opening a tooltip.
 When a tab has focus, Left and Right switch tabs. Home and End select the first
 and last tabs.
 

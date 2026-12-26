@@ -208,17 +208,13 @@ function DockHeaderUpdate({ update, onAction }) {
  * @param {{ label: string, value: string }} props
  */
 function DockContextItem({ label, value }) {
-  const { anchorRef, showIfClipped, hideTip, tipNode } = useTruncationTip({
+  const { anchorRef, hoverProps, tipNode } = useTruncationTip({
     tip: `${label}: ${value}`,
     side: "right",
     align: "center",
   });
   return (
-    <span
-      className="flex min-w-0 items-center gap-2"
-      onMouseEnter={() => showIfClipped()}
-      onMouseLeave={hideTip}
-    >
+    <span className="flex min-w-0 items-center gap-2" {...hoverProps}>
       <span className={cn(FOOTER_LABEL, "shrink-0")}>{label}</span>
       <span ref={anchorRef} data-context-value className={FOOTER_VALUE}>
         {value}

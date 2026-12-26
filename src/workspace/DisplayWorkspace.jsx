@@ -50,6 +50,7 @@ function DisplayLeaf({ node, state, style }) {
             expanded={expanded}
             label={expanded ? "restore layout" : "enlarge panel"}
             tip={expanded ? "Restore Layout" : "Enlarge Panel"}
+            tipSide="bottom"
             onClick={() => setEnlarged(expanded ? null : { id: panelId, moduleId: view.moduleId })}
           />
         </PanelHeader>

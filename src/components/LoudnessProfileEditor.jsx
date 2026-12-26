@@ -122,7 +122,7 @@ function RuleNumber({ ariaLabel, metricId, value, onCommit }) {
 // The enclosing trigger remains the keyboard focus owner.
 function MetricSelect({ position, rule, onPatch }) {
   const meta = STATS_META[rule.metricId];
-  const { anchorRef, showIfClipped, hideTip, tipNode } = useTruncationTip({
+  const { anchorRef, hoverProps, tipNode } = useTruncationTip({
     tip: meta?.label ?? rule.metricId,
   });
 
@@ -131,8 +131,7 @@ function MetricSelect({ position, rule, onPatch }) {
       <Select value={rule.metricId} onValueChange={(value) => onPatch({ metricId: value })}>
         <SelectTrigger
           aria-label={`Rule ${position} metric`}
-          onMouseEnter={() => showIfClipped()}
-          onMouseLeave={hideTip}
+          {...hoverProps}
           variant="inline"
           className={`${TRIGGER_CLASS} min-w-0 flex-1 shrink`}
         >

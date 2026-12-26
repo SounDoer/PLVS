@@ -109,7 +109,7 @@ describe("PanelSettingsMenu", () => {
     hoverForTip(trigger);
     expect(screen.getByRole("tooltip").textContent).toBe("Panel Settings");
     fireEvent.click(trigger);
-    fireEvent.mouseLeave(trigger);
+    fireEvent.pointerLeave(trigger);
 
     const field = screen.getByRole("combobox", { name: "level meter mode" });
     field.focus();

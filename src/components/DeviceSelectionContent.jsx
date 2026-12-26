@@ -23,13 +23,12 @@ import { SourceGroupHeading, SourceOptionContent } from "./SourceOptionContent.j
 
 /** @param {{ primary: string, secondary?: string, selected: boolean, onSelect: (...args: any[]) => any, ariaLabel: string, uiTarget?: string, actions?: import("react").ReactNode, tip?: string }} props */
 function SourceRow({ primary, secondary, selected, onSelect, ariaLabel, uiTarget, actions, tip }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({ tip, align: "start" });
+  const { anchorRef, hoverProps, showTip, hideTip, tipNode } = useHoverTip({ tip, align: "start" });
   const Row = actions ? RowAction : MenuRow;
   const row = (
     <Row
       ref={anchorRef}
-      onMouseEnter={tip ? showTip : undefined}
-      onMouseLeave={tip ? hideTip : undefined}
+      {...hoverProps}
       onFocus={tip ? showTip : undefined}
       onBlur={tip ? hideTip : undefined}
       aria-label={ariaLabel}

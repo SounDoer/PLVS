@@ -149,12 +149,13 @@ export function PanelHeader({ onPointerDown = undefined, hint = null, children, 
   );
 }
 
-export function PanelExpandAction({ expanded, label, tip, onClick }) {
+export function PanelExpandAction({ expanded, label, tip, tipSide = undefined, onClick }) {
   const Icon = expanded ? Minimize2 : Maximize2;
   return (
     <IconAction
       aria-label={label}
       tip={tip}
+      tipSide={tipSide}
       data-ui-part="fullscreen"
       className={PANEL_HEADER_ACTION_BUTTON}
       onClick={onClick}

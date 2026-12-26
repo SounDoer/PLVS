@@ -1,5 +1,5 @@
 import { cn } from "../lib/utils.js";
-import { useHoverTip, useIdentifierFocus } from "./HoverTip.jsx";
+import { useTruncationTip } from "./HoverTip.jsx";
 
 function clipped(target) {
   const segments = target.childElementCount ? Array.from(target.children) : [target];
@@ -29,23 +29,19 @@ function splitTail(text) {
  * @param {{ text: string, className?: string }} props
  */
 export function MiddleTruncatedText({ text, className }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+  const { anchorRef, hoverProps, tipNode } = useTruncationTip({
     tip: text,
-    align: "start",
+    side: "bottom",
+    clipped,
     tipClassName: "max-w-[calc(100vw_-_16px)] whitespace-pre-wrap [overflow-wrap:anywhere]",
   });
   const parts = splitTail(text);
 
-  useIdentifierFocus(anchorRef, clipped, showTip, hideTip, text);
-  const checkTruncation = (event) => {
-    if (clipped(event.currentTarget)) showTip();
-  };
   return (
     <span
       ref={anchorRef}
       className={cn(parts ? "flex min-w-0 overflow-hidden whitespace-pre" : "truncate", className)}
-      onPointerEnter={checkTruncation}
-      onPointerLeave={hideTip}
+      {...hoverProps}
     >
       {parts ? (
         <>

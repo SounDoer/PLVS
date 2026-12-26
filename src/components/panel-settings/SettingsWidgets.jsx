@@ -53,7 +53,7 @@ export function SettingsGroup({ children }) {
  * }} props
  */
 export function SettingsRow({ label, tooltip, action, uiTarget, children }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+  const { anchorRef, hoverProps, tipNode } = useHoverTip({
     tip: tooltip,
     side: "top",
     align: "start",
@@ -64,8 +64,7 @@ export function SettingsRow({ label, tooltip, action, uiTarget, children }) {
     <div className="grid min-h-[var(--ui-height-m)] grid-cols-[max-content_minmax(0,1fr)] items-start gap-2 rounded-xs px-2 text-[length:var(--ui-font-m)]">
       <span
         ref={anchorRef}
-        onMouseEnter={tooltip ? showTip : undefined}
-        onMouseLeave={tooltip ? hideTip : undefined}
+        {...hoverProps}
         className="flex h-[var(--ui-height-m)] items-center gap-1 whitespace-nowrap font-normal text-muted-foreground"
       >
         {label}

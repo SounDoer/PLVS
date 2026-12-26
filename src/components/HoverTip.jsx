@@ -88,7 +88,10 @@ function getTipPosition(anchor, tip, side, align) {
  * anchor must be an existing element with its own positioning/layout (e.g. an
  * absolutely-positioned marker); otherwise prefer the `HoverTip` wrapper component below.
  *
- * @param {{ tip?: import("react").ReactNode, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end", tipClassName?: string, immediate?: boolean }} [opts]
+ * Spread hoverProps for passive hover. Immediate chart and slider feedback uses
+ * showTip and hideTip directly so it can follow the gesture.
+ *
+ * @param {{ tip?: import("react").ReactNode, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end", tipClassName?: string, immediate?: boolean, identity?: string, clipped?: (anchor: HTMLElement) => boolean }} [opts]
  */
 export function useHoverTip({
   tip,
@@ -96,6 +99,8 @@ export function useHoverTip({
   align = "center",
   tipClassName,
   immediate = false,
+  identity,
+  clipped,
 } = {}) {
   const anchorRef = useRef(null);
   const tipRef = useRef(null);
@@ -107,13 +112,10 @@ export function useHoverTip({
     setPosition(getTipPosition(anchorRef.current, tipRef.current, side, align));
   }, [align, side]);
 
-  const timer = useRef(null);
-  const blur = useRef(null);
+  const unsubscribe = useRef(null);
   const cancel = useCallback(() => {
-    if (blur.current) window.removeEventListener("blur", blur.current);
-    blur.current = null;
-    window.clearTimeout(timer.current);
-    timer.current = null;
+    unsubscribe.current?.();
+    unsubscribe.current = null;
   }, []);
   const hideTip = useCallback(() => {
     cancel();
@@ -123,26 +125,50 @@ export function useHoverTip({
     (event = undefined) => {
       if (event?.type === "focus" && !isNavigating()) return;
       const anchor = anchorRef.current;
-      if (!anchor || timer.current !== null || blur.current) return;
-      blur.current = hideTip;
+      if (!anchor || unsubscribe.current) return;
+      let timer;
+      const onPress = (event) => {
+        if (event.pointerType === "touch") hideTip();
+      };
       window.addEventListener("blur", hideTip);
+      if (!immediate) window.addEventListener("pointerdown", onPress, true);
+      unsubscribe.current = () => {
+        window.clearTimeout(timer);
+        window.removeEventListener("blur", hideTip);
+        if (!immediate) window.removeEventListener("pointerdown", onPress, true);
+      };
       const reveal = () => {
-        timer.current = null;
         if (anchorRef.current !== anchor || !anchor.isConnected) return cancel();
+        // Measure once after dwell, never on every pointer move.
+        if (clipped && !clipped(anchor)) return cancel();
         updatePosition();
         setOpen(true);
       };
       if (immediate) reveal();
-      else timer.current = window.setTimeout(reveal, DELAY_MS);
+      else timer = window.setTimeout(reveal, DELAY_MS);
     },
-    [updatePosition, immediate, hideTip, cancel]
+    [updatePosition, immediate, hideTip, cancel, clipped]
   );
+
+  // A tap can synthesize mouse entry and a layout change can place a new
+  // control under a stationary pointer. Only actual hover starts dwell.
+  const hoverProps =
+    tip && !immediate
+      ? {
+          onPointerMove(event) {
+            if (event.pointerType !== "touch" && !event.buttons) showTip();
+          },
+          onPointerLeave: hideTip,
+        }
+      : undefined;
+
+  // A focused control can change actions without a leave or blur. Keep live
+  // content updates independent of the action or identifier being described.
+  useLayoutEffect(() => hideTip, [identity, hideTip]);
 
   useEffect(() => {
     if (!tip) hideTip();
   }, [tip, hideTip]);
-
-  useEffect(() => cancel, [cancel]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -192,15 +218,14 @@ export function useHoverTip({
         )
       : null;
 
-  return { anchorRef, showTip, hideTip, tipNode };
+  return { anchorRef, hoverProps, showTip, hideTip, tipNode };
 }
 
 const isClipped = (el) => el.scrollWidth > el.clientWidth + 1;
 
 // Reuse an interactive row's tab stop. Give a standalone clipped label
 // its own stop only while it needs a disclosure.
-export function useIdentifierFocus(anchorRef, clipped, show, hide, identifier) {
-  useLayoutEffect(() => hide, [identifier, hide]);
+function useIdentifierFocus(anchorRef, clipped, show, hide, identifier) {
   useLayoutEffect(() => {
     const anchor = anchorRef.current;
     if (!anchor) return;
@@ -220,28 +245,35 @@ export function useIdentifierFocus(anchorRef, clipped, show, hide, identifier) {
     const observer =
       standalone && typeof ResizeObserver !== "undefined" ? new ResizeObserver(update) : null;
     observer?.observe(anchor);
-    const focus = () => {
-      if (isNavigating() && clipped(anchor)) show();
-    };
-    owner.addEventListener("focus", focus);
+    owner.addEventListener("focus", show);
     owner.addEventListener("blur", hide);
     return () => {
       observer?.disconnect();
       if (standalone) anchor.removeAttribute("tabindex");
-      owner.removeEventListener("focus", focus);
+      owner.removeEventListener("focus", show);
       owner.removeEventListener("blur", hide);
     };
   }, [anchorRef, clipped, show, hide, identifier]);
 }
 
-/** @param {{tip?: string, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end"}} opts */
-export function useTruncationTip({ tip, side = "top", align = "start" }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({ tip, side, align });
-  useIdentifierFocus(anchorRef, isClipped, showTip, hideTip, tip);
-  const showIfClipped = (el = anchorRef.current) => {
-    if (el && isClipped(el)) showTip();
-  };
-  return { anchorRef, showIfClipped, hideTip, tipNode };
+/** @param {{tip?: string, side?: "bottom" | "top" | "left" | "right", align?: "start" | "center" | "end", tipClassName?: string, clipped?: (anchor: HTMLElement) => boolean}} opts */
+export function useTruncationTip({
+  tip,
+  side = "top",
+  align = "start",
+  clipped = isClipped,
+  tipClassName,
+}) {
+  const { anchorRef, hoverProps, showTip, hideTip, tipNode } = useHoverTip({
+    tip,
+    side,
+    align,
+    clipped,
+    tipClassName,
+    identity: tip,
+  });
+  useIdentifierFocus(anchorRef, clipped, showTip, hideTip, tip);
+  return { anchorRef, hoverProps, tipNode };
 }
 
 /**
@@ -268,7 +300,7 @@ export function HoverTip({
   className,
   tipClassName,
 }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+  const { anchorRef, hoverProps, showTip, hideTip, tipNode } = useHoverTip({
     tip,
     side,
     align,
@@ -279,8 +311,7 @@ export function HoverTip({
     <div
       ref={anchorRef}
       className={cn("relative", className)}
-      onMouseEnter={tip ? showTip : undefined}
-      onMouseLeave={tip ? hideTip : undefined}
+      {...hoverProps}
       onFocus={tip && showOnFocus ? showTip : undefined}
       onBlur={tip ? hideTip : undefined}
     >

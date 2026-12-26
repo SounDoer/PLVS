@@ -13,23 +13,24 @@ const IconAction = React.forwardRef(function IconAction(
     tipSide = "top",
     tipAlign,
     showTipOnFocus = true,
-    onMouseEnter,
-    onMouseLeave,
+    onPointerMove,
+    onPointerLeave,
     onFocus,
     onBlur,
     ...props
   },
   ref
 ) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({
+  const { anchorRef, hoverProps, showTip, hideTip, tipNode } = useHoverTip({
     tip,
     side: tipSide,
+    identity: props["aria-label"],
     align: tipAlign,
   });
   React.useImperativeHandle(ref, () => anchorRef.current, [anchorRef]);
 
   function withTip(handler, updateTip) {
-    if (!tip) return handler;
+    if (!tip || !updateTip) return handler;
     return (event) => {
       handler?.(event);
       updateTip(event);
@@ -43,8 +44,8 @@ const IconAction = React.forwardRef(function IconAction(
         data-icon-action=""
         type="button"
         className={cn(ICON_ACTION_CLASS, className)}
-        onMouseEnter={withTip(onMouseEnter, showTip)}
-        onMouseLeave={withTip(onMouseLeave, hideTip)}
+        onPointerMove={withTip(onPointerMove, hoverProps?.onPointerMove)}
+        onPointerLeave={withTip(onPointerLeave, hoverProps?.onPointerLeave)}
         onFocus={showTipOnFocus ? withTip(onFocus, showTip) : onFocus}
         onBlur={withTip(onBlur, hideTip)}
         {...props}

@@ -2567,7 +2567,7 @@ describe("PanelSettingsContent", () => {
       .find((button) => {
         hoverForTip(button);
         const isLocked = Boolean(screen.queryByText(/locked by Spectrum/));
-        fireEvent.mouseLeave(button);
+        fireEvent.pointerLeave(button);
         return isLocked;
       });
     expect(slotPinButton).toBeTruthy();

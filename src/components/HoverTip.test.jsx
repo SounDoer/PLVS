@@ -5,8 +5,70 @@ import { act } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { HoverTip } from "./HoverTip.jsx";
+import { IconAction } from "./ui/icon-action.jsx";
 
 describe("HoverTip", () => {
+  it.each(["wrapper", "icon"])(
+    "ignores touch, drag and synthetic mouse entry on the %s but still accepts mouse hover",
+    (kind) => {
+      vi.useFakeTimers();
+      try {
+        const click = vi.fn();
+        render(
+          kind === "wrapper" ? (
+            <HoverTip tip="Help">
+              <button onClick={click}>Info</button>
+            </HoverTip>
+          ) : (
+            <IconAction tip="Help" aria-label="info" onClick={click} />
+          )
+        );
+        const button = screen.getByRole("button");
+        const dwell = () => act(() => vi.advanceTimersByTime(300));
+        fireEvent.pointerMove(button, { pointerType: "touch" });
+        fireEvent.mouseEnter(button);
+        fireEvent.focus(button);
+        fireEvent.click(button);
+        expect(click).toHaveBeenCalledOnce();
+        dwell();
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        fireEvent.pointerMove(button, { pointerType: "mouse", buttons: 1 });
+        dwell();
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        hoverForTip(button);
+        expect(screen.getByRole("tooltip").textContent).toBe("Help");
+        fireEvent.pointerDown(document.body, { pointerType: "touch" });
+        expect(screen.queryByRole("tooltip")).toBeNull();
+        fireEvent.pointerMove(button, { pointerType: "mouse" });
+        fireEvent.pointerDown(button, { pointerType: "touch" });
+        dwell();
+        expect(screen.queryByRole("tooltip")).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it("keeps dwell through mouse movement and content updates but drops a replaced action", () => {
+    vi.useFakeTimers();
+    try {
+      const { rerender } = render(<IconAction aria-label="copy" tip="Copy" />);
+      const button = screen.getByRole("button");
+      fireEvent.pointerMove(button, { pointerType: "mouse" });
+      act(() => vi.advanceTimersByTime(200));
+      fireEvent.pointerMove(button, { pointerType: "mouse" });
+      rerender(<IconAction aria-label="copy" tip="Copied" />);
+      act(() => vi.advanceTimersByTime(100));
+      expect(screen.getByRole("tooltip").textContent).toBe("Copied");
+      rerender(<IconAction aria-label="close" tip="Close" />);
+      expect(screen.queryByRole("tooltip")).toBeNull();
+      hoverForTip(button);
+      expect(screen.getByRole("tooltip").textContent).toBe("Close");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it.each(["hover", "Tab"])(
     "waits for uninterrupted %s and clears pending or visible tips",
     (method) => {
@@ -21,14 +83,14 @@ describe("HoverTip", () => {
         const anchor = screen.getByRole("button");
         const advance = (ms) => act(() => vi.advanceTimersByTime(ms));
         const enter = () => {
-          if (method === "hover") fireEvent.mouseEnter(anchor);
+          if (method === "hover") fireEvent.pointerMove(anchor, { pointerType: "mouse" });
           else {
             fireEvent.keyDown(document, { key: "Tab" });
             fireEvent.focus(anchor);
           }
         };
         const leave = () =>
-          method === "hover" ? fireEvent.mouseLeave(anchor) : fireEvent.blur(anchor);
+          method === "hover" ? fireEvent.pointerLeave(anchor) : fireEvent.blur(anchor);
         enter();
         advance(299);
         expect(screen.queryByRole("tooltip")).toBeNull();
@@ -74,7 +136,7 @@ describe("HoverTip", () => {
     rerender(tip("Open files"));
     fireEvent.focus(trigger);
     expect(screen.queryByRole("tooltip")).toBeNull();
-    fireEvent.mouseLeave(trigger);
+    fireEvent.pointerLeave(trigger);
     hoverForTip(trigger);
     expect(screen.getByRole("tooltip")).toBeTruthy();
   });

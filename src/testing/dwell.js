@@ -15,7 +15,10 @@ function dwell(enter) {
 }
 
 export function hoverForTip(element) {
-  dwell(() => fireEvent.mouseEnter(element));
+  dwell(() => {
+    fireEvent.mouseEnter(element);
+    fireEvent.pointerMove(element, { pointerType: "mouse" });
+  });
 }
 export function pointerForTip(element) {
   dwell(() => fireEvent.pointerEnter(element));

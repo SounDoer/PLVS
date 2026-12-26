@@ -765,7 +765,7 @@ describe("SettingsPanel", () => {
     const mcpHelp = screen.getByRole("button", { name: /^MCP Setup help:/i });
     hoverForTip(mcpHelp);
     expect(screen.getByRole("tooltip").textContent).toMatch(/connect it to PLVS through MCP/);
-    fireEvent.mouseLeave(mcpHelp);
+    fireEvent.pointerLeave(mcpHelp);
     expect(screen.queryByRole("tooltip")).toBeNull();
 
     const promptHelp = screen.getByRole("button", { name: /^Prompt Starter help:/i });

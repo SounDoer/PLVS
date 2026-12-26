@@ -753,7 +753,7 @@ describe("WaveformPanel", () => {
         });
         hoverForTip(clipped);
         expect(screen.getByRole("tooltip").textContent).toBe(clipped.textContent);
-        fireEvent.mouseLeave(clipped);
+        fireEvent.pointerLeave(clipped);
         expect(screen.queryByRole("tooltip")).toBeNull();
         textRect.mockReturnValue(new DOMRect(0, 0, 12.01, 12));
         hoverForTip(clipped);

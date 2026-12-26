@@ -64,14 +64,13 @@ function MixCheckRow({
   route = undefined,
   details = undefined,
 }) {
-  const { anchorRef, showTip, hideTip, tipNode } = useHoverTip({ tip, align: "start" });
+  const { anchorRef, hoverProps, showTip, hideTip, tipNode } = useHoverTip({ tip, align: "start" });
   return (
     <div>
       <div className="flex items-center">
         <label
           ref={anchorRef}
-          onMouseEnter={tip ? showTip : undefined}
-          onMouseLeave={tip ? hideTip : undefined}
+          {...hoverProps}
           onFocus={tip ? showTip : undefined}
           onBlur={tip ? hideTip : undefined}
           className="flex min-h-[var(--ui-height-m)] min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-xs px-2 hover:bg-ui-hover focus-within:bg-ui-hover"
@@ -488,8 +487,7 @@ export function SourceMixEditor({
                 variant="inline"
                 className="max-w-[65%]"
                 ref={formatTip.anchorRef}
-                onMouseEnter={formatTip.showTip}
-                onMouseLeave={formatTip.hideTip}
+                {...formatTip.hoverProps}
                 onFocus={formatTip.showTip}
                 onBlur={formatTip.hideTip}
                 {...formatDropdown.triggerProps}
