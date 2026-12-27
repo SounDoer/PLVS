@@ -25,6 +25,7 @@ export function CableApproval({ token }) {
     active: true,
     kind: "confirmation",
     origin: "nested",
+    developmentFixture: { none: "USB approval requires a pending request from a wired device." },
     blocking: true,
     dismissible: true,
     target: { phase: "decision" },
