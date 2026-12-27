@@ -376,6 +376,10 @@ finishes the remaining rows in JS. Without a trusted marker it redraws
 the entire affected range before submission. No new network request,
 CSP permission, history format or host computation is required.
 
+Each binary message contains a complete UTF-8 document. Decode it with a
+fresh decoder so a long session cannot exhaust WebKit's cumulative input
+limit and carry the failed decoder across reconnects.
+
 Each socket queues at most two messages behind the active write. A publication
 normally returns the connected viewer IDs. If any queue is full, it returns
 `{ clients, deferred }` with the connected IDs and the subset that declined

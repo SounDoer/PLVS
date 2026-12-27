@@ -1,3 +1,4 @@
+import { openWebDisplayConnection } from "../ipc/webDisplayConnection.js";
 import { createSectionEncoder } from "./sectionEncoding.js";
 import { createSpectrumHold } from "../lib/liveSpectrumHolds.js";
 import { displayRowRevision } from "../lib/displayRows.js";
@@ -60,6 +61,51 @@ function stream(send) {
   }
   return { audio, history, step, close: publisher.close };
 }
+
+it("keeps delivering Live views when WebKit limits cumulative bytes per decoder", async () => {
+  vi.useFakeTimers();
+  // Model the lifetime limit with two messages instead of allocating gigabytes.
+  const Decoder = TextDecoder;
+  vi.stubGlobal(
+    "TextDecoder",
+    class extends Decoder {
+      used = false;
+      decode(input, options) {
+        if (this.used) throw new RangeError("Bad value");
+        this.used = true;
+        return super.decode(input, options);
+      }
+    }
+  );
+  let socket;
+  class Socket {
+    constructor() {
+      socket = this;
+    }
+    close = vi.fn();
+  }
+  const frames = [];
+  const client = openWebDisplayConnection("ws://host/ws", {
+    WebSocketImpl: /** @type {typeof WebSocket} */ (/** @type {unknown} */ (Socket)),
+    show: (view) => frames.push(view.frameData.displayAudio.frameSequence),
+  });
+  const host = stream(async (ids, text) => {
+    if (ids.length) socket.onmessage({ data: new TextEncoder().encode(text).buffer });
+    return [1];
+  });
+  try {
+    socket.onmessage({ data: JSON.stringify({ type: "hello", session: "same" }) });
+    await host.step(1);
+    await host.step(2);
+    expect(frames).toEqual([1, 2]);
+    expect(socket.close).not.toHaveBeenCalled();
+  } finally {
+    client.close();
+    host.close();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
 
 it("sends unchanged channel maxima only on join, propagating mutation and removal", async () => {
   vi.useFakeTimers();

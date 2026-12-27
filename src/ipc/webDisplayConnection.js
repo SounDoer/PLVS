@@ -26,7 +26,6 @@ export function openWebDisplayConnection(
     stats?.stop();
     stats = undefined;
   }
-  const decoder = new TextDecoder();
   function connect() {
     if (stopped || suspended) return;
     const current = invitation
@@ -64,7 +63,9 @@ export function openWebDisplayConnection(
           return;
         }
         const start = stats?.arrival(data.byteLength);
-        const view = receive(decodePacket(decoder.decode(data)));
+        // Each binary message is complete UTF-8. Some WebKit builds limit the
+        // cumulative input of a decoder even across non-streaming calls.
+        const view = receive(decodePacket(new TextDecoder().decode(data)));
         stats?.processed(start);
         if (!view) return;
         delay = 500;
