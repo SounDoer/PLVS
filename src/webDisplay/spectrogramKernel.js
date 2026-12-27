@@ -1,7 +1,7 @@
 // The fixed memory begins with the actual ImageData. The remaining bytes hold
 // one row, the column plan, save and move pairs, the palette and color steps.
 const PAGE = 65536;
-export function rasterLayout(width, height, allowance) {
+export function rasterLayout(width, height, allowance, bands = 0) {
   // Leave room for rounding to Wasm pages and bookkeeping. Avoid making a
   // second image when a small remaining share would buy almost no columns.
   const capacity = Math.min(
@@ -10,7 +10,15 @@ export function rasterLayout(width, height, allowance) {
   );
   const start = 4 * width * height;
   const bytes = start + 24 * width + 1024 + capacity * height;
-  const pages = Math.ceil(bytes / PAGE);
+  // Keep the original eviction capacity. Use spare budget for a projection
+  // and one column of levels only when the rounded allocation still fits.
+  const scratch = Math.ceil(bytes / 8) * 8;
+  const needed = scratch + 16 * (height + bands);
+  const extended = Math.ceil(needed / PAGE);
+  const pages =
+    bands && needed < 0x7fffffff && extended * PAGE - start <= allowance
+      ? extended
+      : Math.ceil(bytes / PAGE);
   const charge = pages * PAGE - start;
   if (allowance < 524288 || capacity < 1 || bytes >= 0x7fffffff || charge > allowance) return null;
   return { width, height, capacity, start, bytes, pages, charge };
@@ -65,6 +73,55 @@ export function createKernel(encoded) {
     return views(new ArrayBuffer(layout.bytes), layout, null);
   }
 
+  // The projection lives after the eviction vectors and never aliases them.
+  // Its rows are { first: i32, end: i32, mix: f64 }, followed by the f64
+  // tilt offsets and the reusable f64 input vector for one immutable snapshot.
+  function spanPainter(arena, projection) {
+    const { kernel, image, vectors, palette } = arena;
+    if (disabled || typeof kernel?.span !== "function") return null;
+    const { rows, offsets } = projection;
+    const { buffer } = vectors;
+    const start = Math.ceil((vectors.byteOffset + vectors.byteLength) / 8) * 8;
+    const tilt = start + rows.length * 16;
+    if (
+      rows.length !== image.height ||
+      !offsets.length ||
+      tilt + offsets.length * 16 > buffer.byteLength
+    )
+      return null;
+    const map = new DataView(buffer, start, tilt - start);
+    for (let y = 0; y < rows.length; y++) {
+      const { first, end, mix } = rows[y];
+      map.setInt32(y * 16, first, true);
+      map.setInt32(y * 16 + 4, end, true);
+      map.setFloat64(y * 16 + 8, mix, true);
+    }
+    new Float64Array(buffer, tilt, offsets.length).set(offsets);
+    const input = new Float64Array(buffer, tilt + offsets.byteLength, offsets.length);
+    return (from, to, levels, floor) => {
+      if (disabled) return false;
+      input.set(levels);
+      try {
+        kernel.span(
+          from * 4,
+          (to - from) * 4,
+          image.width * 4,
+          start,
+          tilt,
+          input.byteOffset,
+          palette.byteOffset,
+          floor
+        );
+        return true;
+      } catch {
+        // A failed cold span may be incomplete. The caller repaints the entire
+        // range from the original snapshots before any pixels are submitted.
+        disabled = true;
+        return false;
+      }
+    };
+  }
+
   function apply(arena, words, packed, saved, repaintRow) {
     const {
       kernel,
@@ -96,7 +153,7 @@ export function createKernel(encoded) {
     scanRows(arena, words, packed, saved, start);
     return true;
   }
-  return { allocate, apply };
+  return { allocate, apply, spanPainter };
 }
 
 // Each pick names an old column, a gap (-1), or a saved step vector (-2-slot).

@@ -95,7 +95,7 @@ export function createSpectrogramRaster(encoded, budget = 4 * MiB) {
     }
     if (!p.arena) {
       const allowance = Math.min(p.share, budget - used);
-      const layout = rasterLayout(W, H, allowance);
+      const layout = rasterLayout(W, H, allowance, cache.projection?.offsets.length);
       if (!layout) return null;
       try {
         p.arena = kernel.allocate(layout);
@@ -140,6 +140,7 @@ function createPlan(arena, kernel) {
     previous = new WeakMap(),
     recorded = 0;
   let valid = true;
+  let coldProjection, coldSpan;
 
   function shift(amount, end) {
     for (const entry of visible) {
@@ -192,6 +193,7 @@ function createPlan(arena, kernel) {
   function finish(words, packed, projection, floor, paintSpan) {
     if (!valid) return false;
     frame++;
+    let missing = 0;
     let reuse = false;
     const next = [];
     for (let x = 0; x < width; x++) {
@@ -205,6 +207,7 @@ function createPlan(arena, kernel) {
       if (entry.frame === frame - 1 && entry.x >= 0) pick[x] = entry.x;
       else if (entry.slot >= 0) pick[x] = -2 - entry.slot;
       if (pick[x] !== -1) reuse = true;
+      else missing++;
     }
     const saved = saveEvictions();
     if (!reuse && !saved) words.fill(0);
@@ -222,8 +225,17 @@ function createPlan(arena, kernel) {
     )
       return false;
 
+    // An enlarged image can start with millions of uncached pixels. Keep
+    // small repairs on the direct path without packing a whole input vector.
+    const cold = missing * height >= 65536;
+    if (cold && projection !== coldProjection) {
+      coldSpan = kernel.spanPainter(arena, projection);
+      coldProjection = projection;
+    }
+    if (cold && coldSpan) arena.palette.set(packed);
+
     // Respect last-writer ownership for overlapping spans. Only misses
-    // evaluate levels, using the exact same inner loop as the direct path.
+    // evaluate levels. A failed native write invalidates the entire plan.
     for (let x = 0; x < width;) {
       const owner = owners[x];
       if (!owner) {
@@ -239,7 +251,9 @@ function createPlan(arena, kernel) {
       }
       let end = x + 1;
       while (end < width && owners[end] === owner) end++;
-      paintSpan(words, width, height, x, end, snap, projection, packed, floor);
+      if (cold && coldSpan && snap.dbList.length === projection.offsets.length) {
+        if (!coldSpan(x, end, snap.dbList, floor)) return false;
+      } else paintSpan(words, width, height, x, end, snap, projection, packed, floor);
       x = end;
     }
     for (const entry of next) {

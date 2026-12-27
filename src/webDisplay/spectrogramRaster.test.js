@@ -144,3 +144,91 @@ it("budgets small and large views together and frees space for a returning panel
   raster.release(last);
   expect(raster.bytes).toBe(0);
 });
+
+it.each(["interpolate", "peak", "ties", "partial"])(
+  "paints cold Live spans exactly or discards an interrupted resize (%s)",
+  (mode) => {
+    // Cross the large-window threshold with an empty column cache. A taller
+    // projection interpolates, a denser frequency grid selects a tilted peak.
+    const width = 291,
+      height = 257,
+      count = 1200;
+    const grid = Array.from({ length: mode === "peak" ? 550 : 55 }, (_, i) => ({
+      fCenter: 20 * 2 ** (i / (mode === "peak" ? 56 : 6)),
+    }));
+    const map = heatmapProjection(grid, height, 20, 20000, mode === "ties" ? 0 : 3.5);
+    const edge = [-Infinity, Infinity, NaN, -84, -73, -42, -42.00000000000001, 0, 1];
+    const items = Array.from({ length: count }, (_, i) => ({
+      timestampMs: i * 40,
+      dbList: Array.from(grid, (_, k) =>
+        mode === "ties"
+          ? edge[i % edge.length]
+          : k % 41 === 0
+            ? edge[i % edge.length]
+            : -90 + ((i + 17 * k) % 101)
+      ),
+    }));
+    let spans = 0;
+    vi.spyOn(WebAssembly, "Instance").mockImplementation(function (module, imports) {
+      const { exports } = new OriginalInstance(module, imports);
+      const span = exports.span;
+      if (typeof span !== "function") throw Error("missing span");
+      return /** @type {WebAssembly.Instance} */ ({
+        exports: {
+          ...exports,
+          span(...args) {
+            spans++;
+            span(...args);
+            if (mode === "partial" && spans === 5)
+              throw new WebAssembly.RuntimeError("after write");
+          },
+        },
+      });
+    });
+    const raster = createSpectrogramRaster(encoded);
+    const cache = { W: width, H: height, projection: map, imageData: null };
+    const { plan } = raster.prepare(cache, count, false, true);
+    const view = {
+      length: count,
+      timestampAt: (i) => items[i].timestampMs,
+      rowAt: (i) => items[i],
+    };
+    const times = new Float64Array(width);
+    const draw = (image, target, remap) =>
+      paintSpectrogramImageData(
+        image,
+        view,
+        0,
+        count - 1,
+        0,
+        count * 40,
+        40,
+        map,
+        palette,
+        -73,
+        0,
+        width,
+        target,
+        true,
+        null,
+        remap
+      );
+    const ok = draw(cache.imageData, times, plan);
+    expect(spans).toBeGreaterThan(0);
+    if (mode === "partial") {
+      expect(ok).toBe(false);
+      raster.release(cache);
+      expect(cache.imageData).toBeNull();
+      return;
+    }
+    expect(ok).not.toBe(false);
+    const reference = new ImageData(new Uint8ClampedArray(width * height * 4), width, height);
+    const expectedTimes = new Float64Array(width);
+    draw(reference, expectedTimes, null);
+    expect(times).toEqual(expectedTimes);
+    expect(cache.imageData.data.every((byte, i) => byte === reference.data[i])).toBe(true);
+    expect(raster.bytes).toBeLessThanOrEqual(2 * 1024 * 1024);
+    raster.release(cache);
+    expect(raster.bytes).toBe(0);
+  }
+);

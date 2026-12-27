@@ -356,7 +356,8 @@ previous batch's lookups reused a row. Weak markers allow recovery.
 Larger overlapping windows map immutable arrays to their previous columns
 and retain evicted columns as one-byte color steps. Alpha holds that same
 step. A sample of up to twelve rows can veto reuse. A sample match never
-establishes pixel identity. Repaint missing spans with the direct loop.
+establishes pixel identity. On resize, seed a fresh plan even if releasing
+the old image also dropped its history references.
 
 The optional typed storage allowance is 4 MiB per page and up to 2 MiB
 per panel, excluding the existing image, canvas and object metadata.
@@ -364,13 +365,21 @@ Reserve small caches first. Divide the remainder among admitted large
 views in descending backing area. A panel without space draws directly.
 Release on unmount, disable, empty input or projection change.
 
-The guest build compiles [integer pixel operations](../scripts/spectrogram-kernel.mjs)
+The guest build compiles [pixel operations](../scripts/spectrogram-kernel.mjs)
 with the development-only WABT package and embeds the bytes in the guest JS.
 The first eligible large view compiles the module once per page. Each
 admitted panel uses fixed memory shared with its own ImageData. Save
 evicted steps before moving pixels, order moves to preserve donors and
-use a row copy for mixed directions. A fault disables Wasm for the page.
-After saving a row's spills, the kernel marks that row before modifying it.
+use a row copy for mixed directions. For large misses (at least
+65,536 pixels), the guest can also paint the newly exposed spans from
+the original levels. Pack the shared projection and one column of levels
+only if they fit within the same allowance. Match the JS painter's f64
+interpolation, peak selection, tilt, floor and palette rounding. Smaller
+repairs and views without scratch space use the direct loop.
+
+A fault disables Wasm for the page. A failed span requires a direct
+repaint of the entire affected range. For the row remapping pass,
+the kernel marks each row after saving its spills and before modifying it.
 On a valid marker the painter regenerates that row from its owners and
 finishes the remaining rows in JS. Without a trusted marker it redraws
 the entire affected range before submission. No new network request,

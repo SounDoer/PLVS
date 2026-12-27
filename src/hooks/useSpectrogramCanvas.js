@@ -630,7 +630,11 @@ export function useSpectrogramCanvas({
             cache,
             count,
             compatible,
-            !large || overlaps(cache.paintedSnaps, snaps, startIdx, endIdx)
+            // A resize retired the old image. Seed the new plan from scratch
+            // even when the previous large arena also released its history.
+            !large ||
+              (last.W > 0 && (last.W !== W || last.H !== H)) ||
+              overlaps(cache.paintedSnaps, snaps, startIdx, endIdx)
           );
           limit = allocation?.rows ?? 0;
           plan = allocation?.plan;
