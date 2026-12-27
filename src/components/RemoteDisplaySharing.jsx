@@ -1,0 +1,187 @@
+import { useEffect, useState } from "react";
+import { QrCode, Unlink } from "lucide-react";
+import { remoteAction, useRemoteStatus } from "../ipc/remoteDisplay.js";
+import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
+import { SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
+import { Button } from "./ui/button.jsx";
+import { IconAction } from "./ui/icon-action.jsx";
+import { Switch } from "./ui/switch.jsx";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+} from "./ui/dialog.jsx";
+import { LAYER_CONFIRMATION } from "./ui/layers.js";
+import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.jsx";
+import { ConfirmDialog } from "./ConfirmDialog.jsx";
+
+export function CableApproval({ token }) {
+  const answer = (allow) => remoteAction(allow ? "allow" : "deny", token).catch(console.error);
+  const dismiss = () => answer(false);
+  // An external agent can dismiss the prompt but cannot approve a new device.
+  useUiSurface({
+    active: true,
+    kind: "confirmation",
+    origin: "nested",
+    blocking: true,
+    dismissible: true,
+    target: { phase: "decision" },
+    supportedActions: ["cancel"],
+    onCancel: dismiss,
+    choices: [{ id: "cancel", label: "Deny", run: dismiss }],
+  });
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) dismiss();
+      }}
+    >
+      <DialogContent size="sm" role="alertdialog" layer={LAYER_CONFIRMATION}>
+        <DialogTitle>Allow PLVS Remote?</DialogTitle>
+        <DialogDescription>
+          The connected device can view this Workbench, see saved Preset names and choose its own
+          display over USB or Wi-Fi. Only allow a device you recognize.
+        </DialogDescription>
+        <DialogFooter className="mt-3">
+          <Button variant="ghost" onClick={dismiss}>
+            Deny
+          </Button>
+          <Button onClick={() => answer(true)}>Allow</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function PairCode() {
+  const [open, setOpen] = useState(false);
+  const [code, setCode] = useState(null);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    let invitation;
+    const dismiss = () => {
+      if (invitation) void remoteAction("dismiss", invitation.invite).catch(console.error);
+    };
+    async function load() {
+      try {
+        invitation = await remoteAction("invite");
+        if (cancelled) {
+          dismiss();
+          return;
+        }
+        if (!invitation) throw Error("Connection unavailable");
+        const { default: qr } = await import("qrcode");
+        const url = await qr.toDataURL(JSON.stringify(invitation), { margin: 4, scale: 5 });
+        if (!cancelled) setCode(url);
+      } catch {
+        if (!cancelled) setCode("");
+      }
+    }
+    void load();
+    const timeout = setTimeout(() => setOpen(false), 120000);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+      dismiss();
+      setCode(null);
+    };
+  }, [open]);
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <IconAction aria-label="pair remote display" tip="Pair Using QR Code">
+          <QrCode aria-hidden />
+        </IconAction>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        aria-label="pair remote display"
+        className="w-60 max-w-[calc(100vw-1rem)]"
+      >
+        {code ? (
+          <img className="w-full rounded-xs" src={code} alt="PLVS Remote pairing code" />
+        ) : null}
+        <p className="text-[length:var(--ui-font-m)]">
+          {code === ""
+            ? "Could not create a code. Close and try again."
+            : "Scan in PLVS Remote within two minutes. Keep this code private."}
+        </p>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+export function RemoteDisplaySharing() {
+  const status = useRemoteStatus();
+  const [pending, setPending] = useState(false);
+  const [forget, setForget] = useState(false);
+  const [error, setError] = useState("");
+  if (status === undefined) return null;
+  async function change(action) {
+    setPending(true);
+    setError("");
+    try {
+      await remoteAction(action, status?.session);
+    } catch (reason) {
+      setError(String(reason));
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <>
+      <SettingsRow
+        labelNode={
+          <SettingsLabelWithTip
+            label="Remote Display"
+            tip="Pair one iPhone or iPad with this Workbench. The device can view readings and choose a saved Preset without changing the desktop."
+          />
+        }
+      >
+        <div className="flex items-center gap-1">
+          {status ? (
+            <span role="status" className="text-muted-foreground">
+              {status.path ?? (status.paired ? "Paired" : status.wireless ? "Connect" : "USB Only")}
+            </span>
+          ) : null}
+          {status?.paired ? (
+            <IconAction
+              aria-label="forget remote device"
+              tip="Forget Device"
+              onClick={() => setForget(true)}
+            >
+              <Unlink aria-hidden />
+            </IconAction>
+          ) : status?.wireless ? (
+            <PairCode />
+          ) : null}
+          <Switch
+            aria-label="remote display"
+            checked={!!status}
+            disabled={pending}
+            onCheckedChange={(on) => change(on ? "start" : "stop")}
+          />
+        </div>
+      </SettingsRow>
+      {error ? (
+        <p role="alert" className="break-words text-[length:var(--ui-font-m)] text-destructive">
+          {error}
+        </p>
+      ) : null}
+      {forget && status?.paired ? (
+        <ConfirmDialog
+          open
+          onOpenChange={setForget}
+          title="Forget Remote Device?"
+          description="This stops Remote Display and revokes access over USB and Wi-Fi. Choose Forget Mac on the device before pairing again."
+          confirmLabel="Forget Device"
+          onConfirm={() => change("forget")}
+        />
+      ) : null}
+    </>
+  );
+}

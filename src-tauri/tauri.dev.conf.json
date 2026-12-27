@@ -3,6 +3,7 @@
   "productName": "PLVS Dev",
   "identifier": "com.soundoer.plvs.dev",
   "bundle": {
+    "macOS": { "infoPlist": "Info.dev.plist" },
     "icon": [
       "icons/dev/32x32.png",
       "icons/dev/128x128.png",

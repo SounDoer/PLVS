@@ -45,6 +45,8 @@ mod macos_dock_window;
 pub mod persistence;
 mod pointer;
 mod profile;
+#[cfg(all(feature = "dev-identity", target_os = "macos"))]
+mod remote_display;
 #[cfg(feature = "dev-identity")]
 mod remote_probe;
 pub mod runtime_diagnostics;
@@ -300,6 +302,10 @@ pub fn run() {
       remote_probe::remote_probe_status,
       #[cfg(feature = "dev-identity")]
       remote_probe::remote_probe_publish,
+      #[cfg(all(feature = "dev-identity", target_os = "macos"))]
+      remote_display::remote_display,
+      #[cfg(all(feature = "dev-identity", target_os = "macos"))]
+      remote_display::remote_display_publish,
       web_display::web_display_publish,
       web_display::web_display_sharing,
       hardware_display::hardware_display_info,
@@ -593,6 +599,8 @@ pub fn run() {
         .install(session)?;
       #[cfg(feature = "dev-identity")]
       web_display::start_from_environment(app.handle());
+      #[cfg(all(feature = "dev-identity", target_os = "macos"))]
+      app.manage(remote_display::Manager::new(app_data_dir.clone()));
       #[cfg(feature = "dev-identity")]
       if isolated_app_data.is_some() {
         remote_probe::start(app.handle());

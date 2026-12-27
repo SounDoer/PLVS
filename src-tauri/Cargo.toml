@@ -38,7 +38,7 @@ path = "src/main.rs"
 # Off by default. `npm run desktop:dev` and `desktop:dev-optimized` enable it alongside
 # `--config src-tauri/tauri.dev.conf.json`, so build.rs reads the app identifier from the same
 # overlay Tauri does. See the comment on `emit_app_id` in build.rs.
-dev-identity = ["windows-sys/Win32_System_Memory", "plvs-firmware-verifier/development"]
+dev-identity = ["windows-sys/Win32_System_Memory", "plvs-firmware-verifier/development", "dep:rcgen", "dep:plist", "dep:tokio-rustls", "dep:uuid", "tokio/net", "tokio/io-util", "tokio/sync"]
 # Installable test packages use an identity isolated from both local development and stable PLVS.
 # The feature also compiles the updater out of Preview builds.
 preview-identity = []
@@ -118,6 +118,11 @@ dirs = "7"
 # per-pixel-transparent window, so this dependency isn't needed on that target at all.
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-nspanel = "=2.1.1"
+# PLVS Remote internal alpha. Use the system cable daemon and one pinned TLS identity.
+plist = { version = "1.10", optional = true }
+rcgen = { version = "0.14", default-features = false, features = ["ring"], optional = true }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"], optional = true }
+uuid = { version = "1", features = ["v4"], optional = true }
 libc = "0.2"
 # NSProcessInfo activities, which keep the hardware display's link on time (hardware_display/link.rs).
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSObjCRuntime", "NSProcessInfo", "NSString"] }

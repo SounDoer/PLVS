@@ -59,7 +59,7 @@ function DisplayLeaf({ node, state, style }) {
   );
 }
 const Layout = memo(
-  /** @param {{state: any}} props */ function Layout({ state }) {
+  /** @param {{state: any, Divider?: any}} props */ function Layout({ state, Divider = Gap }) {
     const [choice, setEnlarged] = useState(null);
     const enlarged =
       choice && state.panelsById[choice.id]?.moduleId === choice.moduleId ? choice.id : null;
@@ -69,7 +69,7 @@ const Layout = memo(
         <WorkspaceLayout
           state={state}
           Leaf={DisplayLeaf}
-          Divider={Gap}
+          Divider={Divider}
           onRestore={enlarged ? () => setEnlarged(null) : null}
         />
       </ViewingContext>
@@ -85,6 +85,7 @@ export function DisplayWorkspace({
   historyData,
   metricsData,
   panelChromeData,
+  Divider = undefined,
   header = null,
   footer = null,
 }) {
@@ -113,7 +114,7 @@ export function DisplayWorkspace({
             {history.sourceMode === "file" && history.fileHistoryStatus ? (
               <FileHistoryNotice pending={history.fileHistoryStatus === "preparing"} />
             ) : (
-              <Layout state={state} />
+              <Layout state={state} Divider={Divider} />
             )}
             {footer}
           </div>

@@ -6,14 +6,26 @@ import { readerSession, observation } from "../testing/readerSession.js";
 import { createViewReceiver } from "../webDisplay/receiveView.js";
 import { decodePacket } from "../webDisplay/wire.js";
 import RemoteProbe from "./RemoteProbe.jsx";
+import PersonalDisplay from "./PersonalDisplay.jsx";
+import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 
 const host = vi.hoisted(() => ({
+  status: vi.fn(),
+  personal: vi.fn(),
+  action: vi.fn(),
   attach: vi.fn(),
   connect: vi.fn(),
   liveIntakeRef: { current: null },
   profiles: [],
   publish: vi.fn(),
 }));
+vi.mock("../ipc/remoteDisplay.js", () => ({
+  observePersonalDisplay: () => {},
+  useRemoteStatus: host.status,
+  publishPersonalDisplay: host.personal,
+  remoteAction: host.action,
+}));
+vi.mock("../components/RemoteDisplaySharing.jsx", () => ({ CableApproval: () => null }));
 vi.mock("../ipc/liveReader.js", () => ({ attachLiveReader: host.attach }));
 vi.mock("../ipc/remoteProbe.js", () => ({
   observeRemoteProbe: (update) => {
@@ -35,7 +47,7 @@ vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
 vi.mock("../runtime/SourceActionsContext.jsx", () => ({ useSourceActions: () => ({}) }));
 vi.mock("../runtime/AnalysisSessionContext.jsx", () => ({ useAnalysisSession: () => ({}) }));
 vi.mock("../hooks/LoudnessProfileContext.jsx", () => ({
-  useLoudnessProfile: () => ({ profiles: host.profiles }),
+  useLoudnessProfile: () => ({ profiles: host.profiles, document: null }),
 }));
 vi.mock("../settings/SettingsContext.jsx", () => ({
   useAppSettings: () => ({ historyRetentionSec: 60, interfaceSize: "default" }),
@@ -86,6 +98,89 @@ it("subscribes to a saved Spectrum without borrowing a desktop panel or restarti
     expect(session.attach).toHaveBeenCalledTimes(1);
     act(() => host.connect(null));
     await waitFor(() => expect(client.detach).toHaveBeenCalledTimes(1));
+  } finally {
+    ui.unmount();
+  }
+});
+
+it("keeps one reader while a paired display switches between a private Preset and the desktop", async () => {
+  const session = readerSession();
+  host.attach.mockImplementation(session.attach);
+  host.action.mockResolvedValue(null);
+  const setups = [];
+  host.personal.mockImplementation(async (revision, _, packet) => {
+    const setup = packet && decodePacket(packet).config;
+    if (setup) setups.push({ revision, setup });
+    return [1];
+  });
+  function single(moduleId) {
+    return {
+      ...DEFAULT_PRESET,
+      id: moduleId,
+      name: "Private " + moduleId,
+      tree: { type: "leaf", tabs: [moduleId], activeTab: moduleId },
+      panelOrder: [moduleId],
+      panelsById: { [moduleId]: DEFAULT_PRESET.panelsById[moduleId] },
+    };
+  }
+  const workspace = single("loudness");
+  const list = [single("spectrum")];
+  const presentation = normalizePanelPresentation(null);
+  const first = { session: "mac", revision: "a", path: "USB", selected: null };
+  function scene(status, blocked = false, library = list) {
+    host.status.mockReturnValue(status);
+    return (
+      <PersonalDisplay
+        presets={{ list: library, blocked }}
+        workspace={workspace}
+        panelPresentation={presentation}
+      />
+    );
+  }
+  const ui = render(scene(first));
+  try {
+    await waitFor(() => expect(session.clients).toHaveLength(1));
+    const reader = session.clients[0];
+    async function frame(n) {
+      session.record(observation(n));
+      await act(async () => reader.send(n));
+    }
+    await frame(1);
+    await waitFor(() => expect(setups.at(-1)?.setup.state.panelOrder).toEqual(["loudness"]));
+    expect(setups.at(-1).setup.remote.choices).toEqual([
+      { id: "spectrum", name: "Private spectrum" },
+    ]);
+    const request = { token: "req", preset: "spectrum" };
+    ui.rerender(scene({ ...first, request }, true));
+    expect(host.action).toHaveBeenLastCalledWith("reject", "req");
+    expect(reader.requests).toBeNull();
+    ui.rerender(scene({ ...first, request: { token: "allowed", preset: "spectrum" } }));
+    expect(host.action).toHaveBeenLastCalledWith("accept", "allowed");
+    const changed = { ...first, revision: "b", selected: "spectrum" };
+    ui.rerender(scene(changed));
+    await waitFor(() => expect(reader.requests.spectrum).toHaveLength(1));
+    await frame(2);
+    await waitFor(() => expect(setups.at(-1)?.setup.state.panelOrder).toEqual(["spectrum"]));
+    expect(
+      setups
+        .filter((item) => item.revision === "b")
+        .every(
+          (item) =>
+            item.setup.remote.selected === "spectrum" &&
+            item.setup.state.panelOrder[0] === "spectrum"
+        )
+    ).toBe(true);
+    ui.rerender(scene({ ...changed, path: "Wi-Fi" }, false, []));
+    await waitFor(() => expect(setups.at(-1)?.setup.remote.detached).toBe(true));
+    expect(setups.at(-1).setup.state.panelOrder).toEqual(["spectrum"]);
+    ui.rerender(scene({ ...first, revision: "c" }));
+    await waitFor(() => expect(reader.requests).toBeNull());
+    await frame(3);
+    await waitFor(() => expect(setups.at(-1)?.setup.state.panelOrder).toEqual(["loudness"]));
+    expect(workspace).toEqual(single("loudness"));
+    expect(session.attach).toHaveBeenCalledTimes(1);
+    ui.rerender(scene({ ...first, path: null }));
+    await waitFor(() => expect(reader.detach).toHaveBeenCalledTimes(1));
   } finally {
     ui.unmount();
   }

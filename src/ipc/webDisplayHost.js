@@ -14,7 +14,7 @@ export function startWebDisplayHost() {
 }
 
 // One publisher per audience. No shared packet cursors or client IDs.
-export function startDisplayPublisher(send) {
+export function startDisplayPublisher(send, personal = null) {
   function prepare({ workspace, data, interfaceSize, extent }, prior) {
     const theme = themeRuntime.getSnapshot();
     const deps = [
@@ -30,6 +30,7 @@ export function startDisplayPublisher(send) {
     const state = displayLayout(workspace, extent);
     const id = data.frameData.resolvedThemeId;
     const next = projectConfig(state, data, { interfaceSize, id, custom: listCustomThemes()[id] });
+    if (personal) return { ...next, config: { ...next.config, remote: personal }, deps };
     return { ...next, deps };
   }
   const host = createPublisher(send, prepare);

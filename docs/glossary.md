@@ -106,6 +106,11 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Auto Download Updates      | The Settings option that downloads and verifies an update in the background                         | 自动下载更新       |                             |
 | Ask to Send Crash Reports  | The option to ask for permission to send a saved report after a crash                               | 发送崩溃报告前询问 |                             |
 | MCP Setup                  | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                 | MCP 设置           | connector, plugin           |
+| PLVS Remote                | The iPhone and iPad companion for a paired desktop Workbench                                        | PLVS Remote        |                             |
+| Remote Display             | A paired Workbench display over USB or Wi-Fi                                                        | 远程显示屏         |                             |
+| Follow Desktop             | Uses the current desktop layout on the paired display                                               | 跟随桌面           |                             |
+| Pair Using QR Code         | Opens a single-use invitation for PLVS Remote                                                       | 扫码配对           |                             |
+| Forget Device              | Revokes the paired device's access on both transports                                               | 忘记设备           |                             |
 | Web Display                | An optional read-only browser view of a Workbench on a trusted local network                        | 网页显示屏         |                             |
 | Enlarge Panel              | Gives one panel the full Web Display viewport without changing the Workbench                        | 放大面板           |                             |
 | Restore Layout             | Returns a Web Display viewer to the shared layout after enlarging a panel                           | 恢复布局           |                             |

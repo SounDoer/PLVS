@@ -61,6 +61,32 @@ Profile rule fields retain their special empty value, meaning the bound is not j
 picker gestures and sliders still preview immediately, except analysis parameters that commit
 when adjustment finishes.
 
+## Remote Display
+
+In the macOS development build, open **Settings** in one Workbench and turn on
+**Remote Display** to connect one iPhone or iPad running **PLVS Remote**. Sharing
+starts off. Use your own devices and a trusted network. The paired device can see
+the meters, visible history and saved Preset names.
+
+- **USB**. Open the app and connect one device with a data cable. Trust the Mac if
+  prompted by the system. Click **Allow** in PLVS only for a device you recognize.
+  After **Deny**, unplug the cable and reconnect to try again.
+- **Wi-Fi**. On the same local network, open **Pair Using QR Code** and scan the code
+  in PLVS Remote. Allow local network access. Keep the code private. Closing it
+  cancels a pending invitation. It expires after two minutes.
+
+With both paths available, the app prefers USB and can resume over Wi-Fi when
+unplugged. **USB Only** means wireless access was unavailable at startup.
+Turn sharing off and on again after connecting the Mac to a private network.
+
+Choose **Follow Desktop** or a saved Preset in the app. Drag a divider, switch
+tabs or enlarge a panel locally. These changes leave the desktop layout, transport
+and saved Presets untouched. The Mac owns the audio and history selection.
+
+Turning off **Remote Display** disconnects the app and keeps its pairing. To revoke
+access, choose **Forget Device** while sharing is on. Choose **Forget Mac** in the
+app before pairing again. Web Display links are separate.
+
 ## Web Display
 
 Web Display starts off each time you open a Workbench. To share its meters with a phone,

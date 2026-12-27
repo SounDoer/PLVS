@@ -27,6 +27,7 @@ import {
 import { ThemePicker } from "./ThemePicker.jsx";
 import { SharesetsBrowseButton } from "./SharesetsBrowseButton.jsx";
 import { DOCS_URL, RELEASES_INDEX_URL, SHARESETS_URL } from "../ipc/openExternal.js";
+import { RemoteDisplaySharing } from "./RemoteDisplaySharing.jsx";
 import { WebDisplaySharing } from "./WebDisplaySharing.jsx";
 import { ROW_CLASS, SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
 import { CopyTextButton } from "./CopyTextButton.jsx";
@@ -1634,6 +1635,7 @@ export function SettingsContent({
         ) : null}
 
         <div className={cn(SECTION_CLASS, "border-t border-border pt-2 empty:hidden")}>
+          {settingsOpen ? <RemoteDisplaySharing /> : null}
           {settingsOpen ? <WebDisplaySharing /> : null}
           {hardwareDisplayAvailable() ? (
             <HardwareDisplaySection

@@ -33,7 +33,15 @@ export default function RemoteProbe({ presets }) {
   return selected ? <Reader selected={selected} profiles={profiles} /> : null;
 }
 
-function Reader({ selected, profiles }) {
+export function Reader({
+  selected,
+  profiles,
+  desktop = null,
+  connection = selected?.presetId,
+  memory = null,
+  send = publishRemoteProbe,
+  personal = null,
+}) {
   const { historyRetentionSec, channelLabelOverrides, resolvedThemeId, interfaceSize } =
     useAppSettings();
   const analysis = useAnalysisSession();
@@ -41,33 +49,41 @@ function Reader({ selected, profiles }) {
   const settings = useMemo(
     () =>
       displayReaderSettings(
-        { historyRetentionSec, channelLabelOverrides: overrides },
+        { ...desktop, historyRetentionSec, channelLabelOverrides: overrides },
         selected,
         profiles
       ),
-    [selected, profiles, historyRetentionSec, overrides]
+    [desktop, selected, profiles, historyRetentionSec, overrides]
   );
-  const { view } = useDisplayReader(selected.presetId, settings);
+  const { view } = useDisplayReader(connection, settings, memory);
   const { sourceMode, running } = useMeterRuntime();
   const { displayDialogueDetection, measurementResetEpoch } = useSourceActions();
   const file = useFileDisplay();
-  if (!view) return null;
+  if (
+    !view ||
+    view.display.requestedWorkspace !== settings.workspace ||
+    view.display.profileDocument !== settings.profileDocument ||
+    view.display.followDesktop !== settings.followDesktop
+  )
+    return null;
   const context = { ...settings, running, resolvedThemeId, displayDialogueDetection };
   const inputs =
     sourceMode === "file"
       ? fileDisplayInputs(view.display, context, file, analysis, measurementResetEpoch)
       : view.displayAudio && displayReaderInputs(view, context);
-  return inputs ? <Publisher inputs={inputs} interfaceSize={interfaceSize} /> : null;
+  return inputs ? (
+    <Publisher inputs={inputs} interfaceSize={interfaceSize} send={send} personal={personal} />
+  ) : null;
 }
 
-function Publisher({ inputs, interfaceSize }) {
+function Publisher({ inputs, interfaceSize, send, personal }) {
   const { data } = useDisplayData(inputs);
   const host = useRef(null);
   useEffect(() => {
-    const publisher = startDisplayPublisher(publishRemoteProbe);
+    const publisher = startDisplayPublisher(send, personal);
     host.current = publisher;
     return () => publisher.close();
-  }, []);
+  }, [send, personal]);
   useEffect(() => {
     host.current.update({ data, workspace: inputs.workspaceState, interfaceSize, extent: null });
   });

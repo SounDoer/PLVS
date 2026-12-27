@@ -53,6 +53,7 @@ import { AgentControlBridge } from "./agentControl/AgentControlBridge.jsx";
 import { HardwareDisplayBridge } from "./hardwareDisplay/HardwareDisplayBridge.jsx";
 import { hardwareDisplayAvailable } from "./hardwareDisplay/hardwareDisplay.js";
 
+const PersonalDisplay = lazy(() => import("./dev/PersonalDisplay.jsx"));
 const RemoteProbe = lazy(() => import("./dev/RemoteProbe.jsx"));
 
 const APP_VERSION = packageInfo.version;
@@ -570,6 +571,13 @@ function AppContent() {
       {window.__PLVS_INITIAL_STATE__?.developmentEventFixtures === true && (
         <Suspense fallback={null}>
           <RemoteProbe presets={presets} />
+          {isMacOS() && isTauri() ? (
+            <PersonalDisplay
+              presets={presets}
+              workspace={workspaceState}
+              panelPresentation={panelPresentation}
+            />
+          ) : null}
         </Suspense>
       )}
       {hardwareDisplayAvailable() ? <HardwareDisplayBridge presets={presets} /> : null}

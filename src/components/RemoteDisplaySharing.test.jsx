@@ -1,0 +1,64 @@
+/** @vitest-environment jsdom */
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { invoke } from "@tauri-apps/api/core";
+import qr from "qrcode";
+import { CableApproval, RemoteDisplaySharing } from "./RemoteDisplaySharing.jsx";
+import { remoteAction, useRemoteStatus } from "../ipc/remoteDisplay.js";
+
+vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
+  ...(await importOriginal()),
+  invoke: vi.fn(),
+}));
+vi.mock("qrcode", () => ({
+  default: { toDataURL: vi.fn(async () => "data:image/png;base64,AA==") },
+}));
+
+it("keeps the single-use code out of status and retires it when Settings closes", async () => {
+  const running = { session: "first", wireless: true, paired: false };
+  const invitation = { invite: "fixture", pin: "pin" };
+  vi.mocked(invoke)
+    .mockResolvedValueOnce(null)
+    .mockResolvedValueOnce(running)
+    .mockResolvedValueOnce({ ...running, invitation })
+    .mockResolvedValueOnce(running);
+  function Status() {
+    return <output data-testid="public-status">{JSON.stringify(useRemoteStatus())}</output>;
+  }
+  const ui = render(
+    <>
+      <Status />
+      <RemoteDisplaySharing />
+    </>
+  );
+  expect(screen.queryByRole("switch")).toBeNull();
+  await act(async () => {
+    await remoteAction("status");
+  });
+  fireEvent.click(screen.getByRole("switch", { name: "remote display" }));
+  fireEvent.click(await screen.findByRole("button", { name: "pair remote display" }));
+  await screen.findByAltText("PLVS Remote pairing code");
+  expect(qr.toDataURL).toHaveBeenCalledWith(JSON.stringify(invitation), expect.anything());
+  expect(screen.getByTestId("public-status").textContent).toBe(JSON.stringify(running));
+  ui.unmount();
+  await waitFor(() =>
+    expect(invoke).toHaveBeenLastCalledWith("remote_display", {
+      action: "dismiss",
+      token: "fixture",
+    })
+  );
+});
+
+it("binds each USB decision to the prompt the user actually saw", async () => {
+  vi.mocked(invoke).mockResolvedValue(null);
+  const ui = render(<CableApproval token="one" />);
+  fireEvent.click(screen.getByRole("button", { name: "Deny" }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenLastCalledWith("remote_display", { action: "deny", token: "one" })
+  );
+  ui.rerender(<CableApproval token="two" />);
+  fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenLastCalledWith("remote_display", { action: "allow", token: "two" })
+  );
+});

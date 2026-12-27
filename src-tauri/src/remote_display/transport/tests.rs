@@ -1,0 +1,326 @@
+use super::super::{Audience, Identity};
+use super::*;
+use rustls::pki_types::{CertificateDer, ServerName};
+use tokio::io::{duplex, DuplexStream};
+use tokio_rustls::{client::TlsStream, TlsConnector};
+
+type Client = TlsStream<DuplexStream>;
+
+fn fixture() -> (tempfile::TempDir, Arc<Shared>) {
+  let dir = tempfile::tempdir().unwrap();
+  let identity = Identity::open(dir.path()).unwrap();
+  (
+    dir,
+    Shared::new(identity, "127.0.0.1".into(), 9999).unwrap(),
+  )
+}
+fn status(host: &Shared) -> super::super::Status {
+  host.status("status", None).unwrap()
+}
+
+async fn connect(host: &Arc<Shared>, key: u8, invite: &str) -> Client {
+  let mut roots = rustls::RootCertStore::empty();
+  roots
+    .add(CertificateDer::from(
+      host.state.lock().unwrap().identity.test_cert(),
+    ))
+    .unwrap();
+  #[expect(deprecated, reason = "Same provider as the dev Workbench")]
+  let cfg =
+    rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
+      .with_protocol_versions(&[&rustls::version::TLS13])
+      .unwrap()
+      .with_root_certificates(roots)
+      .with_no_client_auth();
+  let (a, b) = duplex(64000);
+  tokio::spawn(serve(host.clone(), b, None));
+  let mut client = TlsConnector::from(Arc::new(cfg))
+    .connect(ServerName::try_from("plvs.local").unwrap(), a)
+    .await
+    .unwrap();
+  let hello = json!({"protocol":1,"secret":STANDARD.encode([key;32]),"invite":invite});
+  client
+    .write_all(format!("{hello}\n").as_bytes())
+    .await
+    .unwrap();
+  client.flush().await.unwrap();
+  client
+}
+async fn packet(client: &mut Client) -> Value {
+  timeout(Duration::from_secs(3), async {
+    let len = client.read_u32().await.unwrap();
+    assert!(len <= 16384);
+    let mut data = vec![0; len as usize];
+    client.read_exact(&mut data).await.unwrap();
+    serde_json::from_slice(&data).unwrap()
+  })
+  .await
+  .unwrap()
+}
+fn invite(host: &Shared) -> String {
+  host.status("invite", None).unwrap().invitation.unwrap()["invite"]
+    .as_str()
+    .unwrap()
+    .to_owned()
+}
+
+#[tokio::test]
+async fn expired_dismissed_and_interrupted_invitations_never_grant_access() {
+  let (_dir, host) = fixture();
+  let expired = invite(&host);
+  host
+    .state
+    .lock()
+    .unwrap()
+    .invitation
+    .as_mut()
+    .unwrap()
+    .expires = Instant::now();
+  let mut first = connect(&host, 1, &expired).await;
+  assert_eq!(packet(&mut first).await["error"], "Pairing Declined");
+  let closed = invite(&host);
+  host.status("dismiss", Some(&closed)).unwrap();
+  let mut second = connect(&host, 1, &closed).await;
+  assert_eq!(packet(&mut second).await["error"], "Pairing Declined");
+  let token = invite(&host);
+  let mut interrupted = connect(&host, 1, &token).await;
+  assert_eq!(packet(&mut interrupted).await["confirm"], true);
+  host.status("dismiss", Some(&token)).unwrap();
+  interrupted
+    .write_all(b"{\"confirm\":true}\n")
+    .await
+    .unwrap();
+  interrupted.flush().await.unwrap();
+  assert_eq!(packet(&mut interrupted).await["error"], "Pairing Declined");
+  let token = invite(&host);
+  let mut abandoned = connect(&host, 1, &token).await;
+  assert_eq!(packet(&mut abandoned).await["confirm"], true);
+  drop(abandoned);
+  let mut retry = connect(&host, 1, &token).await;
+  assert_eq!(packet(&mut retry).await["error"], "Pairing Declined");
+  assert!(!status(&host).paired);
+}
+
+#[tokio::test]
+async fn paired_tls_stream_accepts_only_the_current_display_revision_and_requires_receipts() {
+  let (_dir, host) = fixture();
+  let mut client = connect(&host, 7, &invite(&host)).await;
+  assert_eq!(packet(&mut client).await["confirm"], true);
+  client
+    .write_all(b"{\"confirm\":true}\nPLVS-USB-DISPLAY/1\n")
+    .await
+    .unwrap();
+  client.flush().await.unwrap();
+  let welcome = packet(&mut client).await;
+  assert_eq!(welcome["personal"], true);
+  assert_eq!(status(&host).path, Some("Wi-Fi"));
+  let mut stranger = connect(&host, 9, "").await;
+  assert_eq!(packet(&mut stranger).await["error"], "Pairing Declined");
+  let revision = status(&host).revision;
+  let id = welcome["revision"].as_u64().unwrap();
+  assert!(
+    matches!(host.publish(&revision,&[id],Some("{}".into())),Some(Audience::Ready(ids)) if ids==[id])
+  );
+  assert_eq!(packet(&mut client).await, json!({}));
+  let choice = json!({"select":{"preset":"meter","revision":revision}});
+  client
+    .write_all(format!("{{\"count\":1}}\n{choice}\n").as_bytes())
+    .await
+    .unwrap();
+  client.flush().await.unwrap();
+  let token = timeout(Duration::from_secs(2), async {
+    loop {
+      if let Some(req) = status(&host).request {
+        return req.token;
+      }
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .unwrap();
+  host.status("accept", Some("old")).unwrap();
+  assert!(status(&host).selected.is_none());
+  host.status("accept", Some(&token)).unwrap();
+  assert_eq!(status(&host).selected.as_deref(), Some("meter"));
+  assert!(host.publish(&revision, &[id], Some("{}".into())).is_none());
+  client
+    .write_all(format!("{choice}\n{{\"count\":2}}\n").as_bytes())
+    .await
+    .unwrap();
+  client.flush().await.unwrap();
+  timeout(Duration::from_secs(2), async {
+    while status(&host).path.is_some() {
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .unwrap();
+  assert!(status(&host).request.is_none());
+}
+
+#[tokio::test]
+async fn handover_drops_retired_intent_and_keeps_independent_flow_control() {
+  let (_dir, host) = fixture();
+  let (wifi, _wifi_rx) = Attachment::open(host.clone(), false).unwrap();
+  let revision = status(&host).revision;
+  let command = json!({"preset":"one","revision":revision});
+  wifi.select(&command).unwrap();
+  let stale = status(&host).request.unwrap().token;
+  let (usb, mut usb_rx) = Attachment::open(host.clone(), true).unwrap();
+  host.status("accept", Some(&stale)).unwrap();
+  assert!(status(&host).selected.is_none());
+  wifi.select(&command).unwrap();
+  assert!(status(&host).request.is_none());
+  assert!(Attachment::open(host.clone(), false).is_none());
+  for _ in 0..2 {
+    host.publish(&revision, &[wifi.id], Some("{}".into()));
+  }
+  assert!(
+    matches!(host.publish(&revision,&[wifi.id,usb.id],Some("current".into())),Some(Audience::Partial{deferred,..}) if deferred==[wifi.id])
+  );
+  assert_eq!(&*usb_rx.recv().await.unwrap(), "current");
+  drop(wifi);
+  assert_eq!(status(&host).path, Some("USB"));
+  usb.select(&command).unwrap();
+  drop(usb);
+  assert!(status(&host).request.is_none());
+  host.shutdown();
+  assert!(Attachment::open(host, false).is_none());
+}
+
+#[test]
+fn one_workbench_owns_pairing_and_forget_survives_restart() {
+  let (dir, host) = fixture();
+  assert!(Identity::open(dir.path()).is_err());
+  let pin = host.pin;
+  host
+    .state
+    .lock()
+    .unwrap()
+    .identity
+    .store(Some([7; 32]))
+    .unwrap();
+  drop(host);
+  let mut identity = Identity::open(dir.path()).unwrap();
+  assert_eq!(identity.pin(), pin);
+  assert_eq!(identity.paired(), Some([7; 32]));
+  identity.store(None).unwrap();
+  drop(identity);
+  assert!(Identity::open(dir.path()).unwrap().paired().is_none());
+}
+
+// Optional cross-repository acceptance. The client reads an ephemeral
+// invitation on stdin. No physical attachment or LAN listener is involved.
+#[tokio::test]
+#[ignore = "requires a macOS display client and nine-panel replay fixture"]
+async fn paired_display_client() {
+  use std::io::{Read, Write};
+  use std::process::{Command, Stdio};
+  let control = std::env::var("PLVS_TEST_REMOTE_CLIENT").expect("Set PLVS_TEST_REMOTE_CLIENT");
+  let fixture = std::env::var("PLVS_TEST_REMOTE_REPLAY").expect("Set PLVS_TEST_REMOTE_REPLAY");
+  let mut source = std::fs::File::open(fixture).unwrap();
+  let mut len = [0; 4];
+  source.read_exact(&mut len).unwrap();
+  let mut frame = vec![0; u32::from_be_bytes(len) as usize];
+  source.read_exact(&mut frame).unwrap();
+  let mut baseline: Value = serde_json::from_slice(&frame).unwrap();
+  let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+  let dir = tempfile::tempdir().unwrap();
+  let shared = Shared::new(
+    Identity::open(dir.path()).unwrap(),
+    "127.0.0.1".into(),
+    listener.local_addr().unwrap().port(),
+  )
+  .unwrap();
+  let invite = shared.status("invite", None).unwrap().invitation.unwrap();
+  let mut child = Command::new(control).stdin(Stdio::piped()).spawn().unwrap();
+  child
+    .stdin
+    .take()
+    .unwrap()
+    .write_all(invite.to_string().as_bytes())
+    .unwrap();
+  let result = timeout(Duration::from_secs(25), async {
+    let (raw, _) = listener.accept().await.unwrap();
+    let mut channel = tokio::spawn(serve(shared.clone(), raw, None));
+    let desktop = baseline["config"]["state"]["tree"].clone();
+    let mut accepted = Vec::new();
+    let mut sent = String::new();
+    let mut step = 0;
+    let mut since = Instant::now();
+    while !channel.is_finished() {
+      let current = status(&shared);
+      if let Some(request) = current.request {
+        accepted.push(request.preset.clone());
+        shared.status("accept", Some(&request.token)).unwrap();
+        since = Instant::now();
+      } else if current.path.is_some() {
+        let Audience::Ready(ids) = shared.publish(&current.revision, &[], None).unwrap() else {
+          panic!("Polling should not enqueue data");
+        };
+        // A transport switch always starts with a fresh baseline even
+        // when the selected Preset and the session did not change.
+        let packet = if sent != current.revision {
+          sent = current.revision;
+          baseline["config"]["remote"] = json!({
+            "revision": sent,
+            "choices": [{"id": "solo", "name": "Solo Spectrum"}],
+            "selected": current.selected
+          });
+          baseline["config"]["state"]["tree"] = if current.selected.is_some() {
+            json!({"type": "leaf", "tabs": ["spectrum"], "activeTab": "spectrum"})
+          } else {
+            desktop.clone()
+          };
+          since = Instant::now();
+          baseline.to_string()
+        } else {
+          let mut delta = baseline.clone();
+          delta.as_object_mut().unwrap().remove("config");
+          delta["pages"] = json!([]);
+          delta["sections"] = json!({});
+          delta.to_string()
+        };
+        shared.publish(&sent, &ids, Some(packet));
+        if step < 3 && current.selected.is_some() && since.elapsed() > Duration::from_millis(1400) {
+          if step == 1 {
+            // Unplug. Only the Swift client's normal reconnect logic can
+            // establish a fresh connection to the wireless listener.
+            channel.abort();
+            let _ = channel.await;
+            let (raw, _) = listener.accept().await.unwrap();
+            channel = tokio::spawn(serve(shared.clone(), raw, None));
+          } else {
+            // Model the socket returned by usbmux after device discovery.
+            let mut raw = tokio::net::TcpStream::connect("127.0.0.1:49683")
+              .await
+              .unwrap();
+            raw.write_all(&shared.pin).await.unwrap();
+            let wired = tokio::spawn(serve(shared.clone(), raw, Some(cable::simulated())));
+            while status(&shared).path != Some("USB") {
+              sleep(Duration::from_millis(10)).await;
+            }
+            channel = wired;
+          }
+          step += 1;
+          sent.clear();
+        }
+      }
+      sleep(Duration::from_millis(35)).await;
+    }
+    (step, accepted)
+  })
+  .await;
+  let success = child.try_wait().unwrap().or_else(|| {
+    for _ in 0..20 {
+      if let Some(exit) = child.try_wait().unwrap() {
+        return Some(exit);
+      }
+      std::thread::sleep(Duration::from_millis(25));
+    }
+    let _ = child.kill();
+    child.wait().ok()
+  });
+  assert!(success.is_some_and(|s| s.success()));
+  assert_eq!(result.unwrap(), (3, vec![Some("solo".to_string()), None]));
+}

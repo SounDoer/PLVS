@@ -43,7 +43,7 @@ pub fn web_display_publish(
 
 // Ask the OS which interface it would use. UDP connect does not send a
 // datagram. Bind only that private IPv4 address, never all interfaces.
-fn lan_address() -> Result<SocketAddr, String> {
+pub(crate) fn lan_address() -> Result<SocketAddr, String> {
   let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).map_err(|e| e.to_string())?;
   for destination in [
     [192, 0, 2, 1],
