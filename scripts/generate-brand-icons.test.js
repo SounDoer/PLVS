@@ -139,6 +139,25 @@ describe("PLVS brand icon pipeline", () => {
       ]);
       expect(stableIcnsBuf.equals(devIcnsBuf)).toBe(false);
 
+      // Verify the layered macOS 26 documents, and that each identity's bundle uses its own
+      const layered = [
+        ["src-tauri/icons/icon.icon", "stable", "src-tauri/tauri.conf.json"],
+        ["src-tauri/icons/dev/icon.icon", "dev", "src-tauri/tauri.dev.conf.json"],
+      ];
+      for (const [dir, identity, configPath] of layered) {
+        const { groups } = JSON.parse(readFileSync(join(tempRoot, dir, "icon.json"), "utf8"));
+        const mark = readFileSync(join(tempRoot, dir, "Assets", groups[0].layers[0]["image-name"]));
+        expect(mark.toString()).toContain(BRAND_ICON_SPEC.palettes[identity].solidHex);
+        const { icon } = JSON.parse(readFileSync(configPath, "utf8")).bundle;
+        expect(icon).toContain(dir.replace("src-tauri/", ""));
+        expect(icon).toContain(dir.replace("src-tauri/", "").replace(/\.icon$/, ".icns"));
+        for (const file of ["icon.json", "Assets/mark.svg"]) {
+          expect(readFileSync(join(dir, file), "utf8")).toBe(
+            readFileSync(join(tempRoot, dir, file), "utf8")
+          );
+        }
+      }
+
       // Verify distinct dark/light 32x32 tray PNGs
       const trayDark = readFileSync(join(tempRoot, "src-tauri/icons/tray-dark.png"));
       const trayLight = readFileSync(join(tempRoot, "src-tauri/icons/tray-light.png"));

@@ -52,6 +52,18 @@ if [[ "$bundle_id" != "$app_id" ]]; then
   exit 1
 fi
 
+# Tauri skips the layered icon with only a log line when actool is missing or older than 26.
+icon_name="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconName' "$app/Contents/Info.plist" 2>/dev/null || true)"
+icon_file="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIconFile' "$app/Contents/Info.plist" 2>/dev/null || true)"
+if [[ -z "$icon_name" || ! -s "$app/Contents/Resources/Assets.car" ]]; then
+  echo "App bundle has no layered macOS 26 icon; build with Xcode 26 or later" >&2
+  exit 1
+fi
+if [[ -z "$icon_file" || ! -s "$app/Contents/Resources/$icon_file" ]]; then
+  echo "App bundle has no .icns fallback icon" >&2
+  exit 1
+fi
+
 if [[ "$verification" == release ]]; then
   codesign --verify --deep --strict --verbose=2 "$app"
   xcrun stapler validate "$app"

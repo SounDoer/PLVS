@@ -2,3 +2,5 @@
 docs/agent-control/generated/
 # Preserve the exact signed firmware catalog bytes.
 firmware/catalog.json
+# Written by scripts/generate-brand-icons.mjs; its test compares the bytes.
+src-tauri/icons/**/*.icon/

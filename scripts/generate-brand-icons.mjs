@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import sharp from "sharp";
 import {
   BRAND_ICON_SPEC,
+  buildIconComposerDocument,
   encodeIcns,
   encodeIco,
   renderAndroidForegroundSvg,
@@ -303,7 +304,17 @@ export async function generateBrandIcons({ rootDir = defaultRootDir, exportDir =
     write(join(devIconsDir, file), await svgToPngBuffer(devMacDarkSvg, size));
   }
 
-  // 5. Optional gitignored high-res dual-state export (Apple Icon Composer / Website / Hardware / Promo)
+  // 5. Apple Icon Composer documents: light, dark and tinted appearances on macOS 26
+  for (const [identity, dir] of [
+    ["stable", iconsDir],
+    ["dev", devIconsDir],
+  ]) {
+    for (const [file, content] of Object.entries(buildIconComposerDocument({ identity }))) {
+      write(join(dir, "icon.icon", file), content);
+    }
+  }
+
+  // 6. Optional gitignored high-res dual-state export (Apple Icon Composer / Website / Hardware / Promo)
   if (exportDir) {
     write(join(exportDir, "mark-color.svg"), appIconSvg);
     write(

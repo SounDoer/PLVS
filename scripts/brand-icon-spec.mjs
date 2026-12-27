@@ -231,16 +231,65 @@ export function renderAndroidForegroundSvg({ identity = "stable", size = 432 } =
 }
 
 /**
- * Renders the standalone monochrome foreground layer on a 128x128 squircle grid
- * for Apple Icon Composer / macOS 26 Liquid Glass Tinted & Clear appearances.
+ * Renders the mark alone on Apple Icon Composer's canvas, where the plate fills the whole
+ * 1024px square. Cropping to the plate keeps the mark-to-plate ratio of the `.icns`.
  */
 export function renderLayeredForegroundSvg({ color = "#ffffff", size = 1024 } = {}) {
+  const plate = 128 - 2 * PLATE_INSET;
   return [
-    `<svg width="${size}" height="${size}" viewBox="0 0 128 128" xmlns="http://www.w3.org/2000/svg">`,
+    `<svg width="${size}" height="${size}" viewBox="${PLATE_INSET} ${PLATE_INSET} ${plate} ${plate}" xmlns="http://www.w3.org/2000/svg">`,
     `  <path fill="${color}" d="${CANONICAL_MARK_PATH}"/>`,
     `</svg>`,
     "",
   ].join("\n");
+}
+
+function iconComposerSolid(hex) {
+  const channels = [1, 3, 5].map((i) => (parseInt(hex.slice(i, i + 2), 16) / 255).toFixed(5));
+  return { solid: `srgb:${channels.join(",")},1.00000` };
+}
+
+/**
+ * Builds the files of an Apple Icon Composer `.icon` document, keyed by relative path.
+ * macOS 26 picks the plate for the system's light, dark, clear and tinted icon styles.
+ * The mark opts out of glass, specular and shadow effects to stay matte. Tinted styles derive
+ * their brightness from the mark, so it turns white there to stay legible.
+ */
+export function buildIconComposerDocument({ identity = "stable" } = {}) {
+  const palette = BRAND_ICON_SPEC.palettes[identity];
+  if (!palette) throw new Error(`Unknown icon identity: ${identity}`);
+  const { dark, light } = BRAND_ICON_SPEC.plates;
+
+  const document = {
+    "fill-specializations": [
+      { value: iconComposerSolid(light.bg) },
+      { appearance: "dark", value: iconComposerSolid(dark.bg) },
+    ],
+    groups: [
+      {
+        layers: [
+          {
+            "fill-specializations": [
+              { value: iconComposerSolid(palette.solidHex) },
+              { appearance: "tinted", value: iconComposerSolid("#ffffff") },
+            ],
+            glass: false,
+            "image-name": "mark.svg",
+            name: "Mark",
+          },
+        ],
+        shadow: { kind: "none", opacity: 0.5 },
+        specular: false,
+        translucency: { enabled: false, value: 0.5 },
+      },
+    ],
+    "supported-platforms": { squares: ["macOS"] },
+  };
+
+  return {
+    "icon.json": `${JSON.stringify(document, null, 2)}\n`,
+    "Assets/mark.svg": renderLayeredForegroundSvg({ color: palette.solidHex }),
+  };
 }
 
 /**
