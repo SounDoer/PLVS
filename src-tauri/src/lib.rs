@@ -45,6 +45,8 @@ mod macos_dock_window;
 pub mod persistence;
 mod pointer;
 mod profile;
+#[cfg(feature = "dev-identity")]
+mod remote_probe;
 pub mod runtime_diagnostics;
 pub mod runtime_identity;
 mod runtime_logging;
@@ -294,6 +296,10 @@ pub fn run() {
       isolated_app_data: startup_test_root.clone(),
     })
     .invoke_handler(tauri::generate_handler![
+      #[cfg(feature = "dev-identity")]
+      remote_probe::remote_probe_status,
+      #[cfg(feature = "dev-identity")]
+      remote_probe::remote_probe_publish,
       web_display::web_display_publish,
       web_display::web_display_sharing,
       hardware_display::hardware_display_info,
@@ -587,6 +593,10 @@ pub fn run() {
         .install(session)?;
       #[cfg(feature = "dev-identity")]
       web_display::start_from_environment(app.handle());
+      #[cfg(feature = "dev-identity")]
+      if isolated_app_data.is_some() {
+        remote_probe::start(app.handle());
+      }
 
       let settings = hydrated.settings;
       let workspace = hydrated.workspace;

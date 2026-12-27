@@ -8,6 +8,13 @@ import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { subscribePeakChange } from "../lib/levelMeterPeak.js";
 
 export function startWebDisplayHost() {
+  return startDisplayPublisher((clients, packet) =>
+    invoke("web_display_publish", { clients, packet })
+  );
+}
+
+// One publisher per audience. No shared packet cursors or client IDs.
+export function startDisplayPublisher(send) {
   function prepare({ workspace, data, interfaceSize, extent }, prior) {
     const theme = themeRuntime.getSnapshot();
     const deps = [
@@ -25,10 +32,7 @@ export function startWebDisplayHost() {
     const next = projectConfig(state, data, { interfaceSize, id, custom: listCustomThemes()[id] });
     return { ...next, deps };
   }
-  const host = createPublisher(
-    (clients, packet) => invoke("web_display_publish", { clients, packet }),
-    prepare
-  );
+  const host = createPublisher(send, prepare);
   const refresh = () => host.update();
   const unsubs = [
     subscribePeakChange(refresh),

@@ -3,7 +3,7 @@ import { QuickTour } from "./onboarding/QuickTour.jsx";
 import { PanelDataProviders } from "./workspace/PanelDataProviders.jsx";
 import { usePanelRuntimeData } from "./workspace/usePanelRuntimeData.js";
 import { normalizePanelPresentation } from "./lib/panelPresentation.js";
-import { useLayoutEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useLayoutEffect, useMemo, useState } from "react";
 import { WorkspaceProvider, useWorkspaceStore } from "./workspace/WorkspaceContext.jsx";
 import { workspaceUsesDefaults } from "./workspace/constants.js";
 import {
@@ -52,6 +52,8 @@ import packageInfo from "../package.json";
 import { AgentControlBridge } from "./agentControl/AgentControlBridge.jsx";
 import { HardwareDisplayBridge } from "./hardwareDisplay/HardwareDisplayBridge.jsx";
 import { hardwareDisplayAvailable } from "./hardwareDisplay/hardwareDisplay.js";
+
+const RemoteProbe = lazy(() => import("./dev/RemoteProbe.jsx"));
 
 const APP_VERSION = packageInfo.version;
 // The provider order is the dependency order: a provider may read the ones that enclose it and
@@ -565,6 +567,11 @@ function AppContent() {
   return (
     <>
       <AgentControlBridge />
+      {window.__PLVS_INITIAL_STATE__?.developmentEventFixtures === true && (
+        <Suspense fallback={null}>
+          <RemoteProbe presets={presets} />
+        </Suspense>
+      )}
       {hardwareDisplayAvailable() ? <HardwareDisplayBridge presets={presets} /> : null}
       <UpdateSurfaces currentVersion={APP_VERSION} />
       <QuickTour

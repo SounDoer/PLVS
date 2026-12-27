@@ -3,6 +3,8 @@ import { liveDisplayView } from "./liveDisplayView.js";
 import { normalizeAxisViewport } from "../workspace/axisViewports.js";
 import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 
+// A changing options identity would force a new display baseline on every frame.
+const emptyPairs = [];
 const defaultPresentation = normalizePanelPresentation(null);
 
 function presentation(display, settings, workspace, current, instruments) {
@@ -23,7 +25,7 @@ function presentation(display, settings, workspace, current, instruments) {
     stereoMapResetEpoch: current.measurementResetEpoch,
     displayDialogueDetection: settings.displayDialogueDetection,
     peakLabelContext: current.peakLabelContext,
-    vectorscopePairOptions: [],
+    vectorscopePairOptions: emptyPairs,
     spectrumChannelOptions: current.spectrumChannelOptions,
     instruments,
     peakRuntime: instruments?.peakRuntime,

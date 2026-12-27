@@ -150,6 +150,29 @@ The three app identities are named `stable` (`com.soundoer.plvs`), `dev` (`com.s
 | `DEVELOPMENT_TARGET_DIRECTORY`                                 | `DEV_IDENTITY_TARGET_DIRECTORY`                           |
 | Earlier stable/dev identity wording                            | stable identity, dev identity, dev app                    |
 
+### Independent display probe
+
+For an isolated dev Workbench launched with `--plvs-test-app-data-root`, set
+`PLVS_REMOTE_PORT` to an unused TCP port and `PLVS_REMOTE_PRESET` to the exact
+name of one saved Preset in the test Library. Connect a diagnostic client to
+`ws://127.0.0.1:<port>/ws` with the matching HTTP origin. This read-only
+loopback endpoint has no authentication. Use test data only on a trusted
+machine and close the Workbench to remove the listener. It serves no pages.
+Stable and preview builds omit the native probe.
+
+The first viewer starts an independent display reader. Up to two overlapping
+connections can receive the same view during handover. The last disconnect
+releases the reader on the next status poll. Missing or ambiguous Presets
+and blocked scene operations suppress the projection. Selection stays on
+the host. This experiment provides no device enrollment or control channel.
+
+For comparison, set `PLVS_WEB_DISPLAY_PORT` to a different port in the same
+test process. Keep only Loudness open on the desktop while the saved Preset
+also includes Spectrum. Check that the desktop stream excludes Spectrum,
+the independent stream has changing curves, and matching measurement
+timestamps carry the same input peaks. Each stream maintains its own
+baselines and history cursors.
+
 ### Identities and build profiles
 
 Two independent choices describe every build. The identity decides which app it is; the Cargo profile decides how it is compiled.
