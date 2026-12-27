@@ -79,6 +79,23 @@ jobs:
         shell: bash
         run: if [[ -f scripts/setup-ci-npm.sh ]]; then bash scripts/setup-ci-npm.sh; fi
 
+      - name: Check timing support in the selected commit
+        run: |
+          if [[ -f scripts/soak-profiles.mjs ]]; then
+            node --input-type=module -e '
+              import { SOAK_PROFILES } from "./scripts/soak-profiles.mjs";
+              const match = Object.entries(SOAK_PROFILES).find(([, p]) =>
+                p.seconds === Number(process.env.SOAK_SECONDS) && p.historyRetentionSec === Number(process.env.HISTORY_SECONDS));
+              if (!match) throw Error("This commit cannot run the requested duration and history.");
+              console.log("LEGACY_PROFILE=" + match[0]);
+            ' >> "$GITHUB_ENV"
+          elif ! grep -q -- '--history-seconds' scripts/soak-desktop.mjs; then
+            [[ "$SOAK_SECONDS" == 14400 && "$HISTORY_SECONDS" == 14400 ]] || {
+              echo "This commit requires 240 minutes for both duration and history." >&2; exit 1
+            }
+            echo "FIXED_HISTORY=true" >> "$GITHUB_ENV"
+          fi
+
       - name: Install Rust toolchain
         run: rustup toolchain install --no-self-update
 
@@ -106,7 +123,14 @@ jobs:
 
       - name: Run stereo desktop soak
         run: |
-          args=(node scripts/soak-desktop.mjs --scenario default --seconds "$SOAK_SECONDS" --history-seconds "$HISTORY_SECONDS" --every 2 --wait --out "$SOAK_DIR/run/samples.jsonl")
+          args=(node scripts/soak-desktop.mjs --scenario default --every 2 --wait --out "$SOAK_DIR/run/samples.jsonl")
+          if [[ -n "${LEGACY_PROFILE:-}" ]]; then
+            args+=(--profile "$LEGACY_PROFILE")
+          elif [[ "${FIXED_HISTORY:-}" == true ]]; then
+            args+=(--seconds "$SOAK_SECONDS")
+          else
+            args+=(--seconds "$SOAK_SECONDS" --history-seconds "$HISTORY_SECONDS")
+          fi
           if [[ "$PLATFORM" == macos ]]; then
             caffeinate -d -i "${args[@]}" 2>&1 | tee "$SOAK_DIR/soak.log"
           elif [[ "$PLATFORM" == linux && -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then

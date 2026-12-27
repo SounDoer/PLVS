@@ -80,7 +80,22 @@ jobs:
       - name: Record run identity
         run: |
           mkdir -p artifacts/soak
-          node scripts/capture-soak-baselines.mjs record --seconds "$SOAK_SECONDS"
+          if [[ -f scripts/soak-profiles.mjs ]]; then
+            legacy=$(node --input-type=module -e '
+              import { SOAK_PROFILES } from "./scripts/soak-profiles.mjs";
+              const match = Object.entries(SOAK_PROFILES).find(([, p]) => p.seconds === Number(process.env.SOAK_SECONDS));
+              if (!match) throw Error("This commit cannot record the requested duration.");
+              console.log(match[0]);
+            ')
+            node scripts/capture-soak-baselines.mjs record --profile "$legacy"
+          else
+            node scripts/capture-soak-baselines.mjs record --seconds "$SOAK_SECONDS"
+          fi
+          node -e '
+            const run = require("./artifacts/soak/run.json");
+            if (run.seconds !== Number(process.env.SOAK_SECONDS) || run.contract.seconds !== run.seconds)
+              throw Error("This commit cannot record the requested duration. Original capture runs require 240 minutes.");
+          '
 
       - name: Rust toolchain
         run: rustup toolchain install --no-self-update

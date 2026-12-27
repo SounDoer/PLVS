@@ -422,6 +422,8 @@ In Run workflow, set `duration_minutes` to a whole number of minutes up to 1,440
 accepts one minute or more. Capture needs at least three minutes for drift readings after
 warmup. Set Desktop `history_minutes` independently to 10, 30, 60, 120 or 240. Zero disables
 history. For comparison with the original four-hour Desktop runs, set both fields to 240.
+When targeting a commit with fixed four-hour baselines, also set Capture to 240 minutes.
+Both workflows check the selected commit before building and reject unsupported timings.
 
 Local commands use seconds. These examples run for three hours with Desktop retaining 30 minutes.
 
