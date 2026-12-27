@@ -65,6 +65,34 @@ fn invite(host: &Shared) -> String {
 }
 
 #[tokio::test]
+async fn interrupted_approval_does_not_deny_the_next_cable_request() {
+  let (_dir, host) = fixture();
+  let device = cable::simulated();
+  let hello = json!({"protocol":1,"secret":STANDARD.encode([7;32])});
+  for deny in [false, true] {
+    let mut stream = BufReader::new(duplex(1024).0);
+    let (result, ()) = tokio::join!(
+      authorize(&host, &mut stream, Some(&device), &hello),
+      async {
+        let token = status(&host).approval.unwrap();
+        if deny {
+          host.status("deny", Some(&token)).unwrap();
+        } else {
+          host.state.lock().unwrap().approval = None;
+        }
+      }
+    );
+    assert!(result.is_none());
+    assert!(status(&host).approval.is_none());
+    let mut state = host.state.lock().unwrap();
+    assert_eq!(
+      cable::candidate(std::slice::from_ref(&device), &mut state.declined).is_none(),
+      deny
+    );
+  }
+}
+
+#[tokio::test]
 async fn expired_dismissed_and_interrupted_invitations_never_grant_access() {
   let (_dir, host) = fixture();
   let expired = invite(&host);

@@ -67,11 +67,17 @@ struct Invitation {
   claimed: bool,
 }
 
+struct Approval {
+  id: String,
+  device: cable::Device,
+  reply: oneshot::Sender<bool>,
+}
+
 struct State {
   identity: Identity,
   closed: bool,
   invitation: Option<Invitation>,
-  approval: Option<(String, oneshot::Sender<bool>)>,
+  approval: Option<Approval>,
   declined: Option<cable::Device>,
   next: u64,
   peers: Vec<Peer>,
@@ -175,14 +181,18 @@ impl Shared {
         if !state
           .approval
           .as_ref()
-          .is_some_and(|(id, _)| Some(id.as_str()) == token)
+          .is_some_and(|a| Some(a.id.as_str()) == token)
         {
           return Err("USB request expired".into());
         }
-        if let Some((_, reply)) = state.approval.take() {
-          reply
+        if let Some(approval) = state.approval.take() {
+          approval
+            .reply
             .send(action == "allow")
             .map_err(|_| "USB request expired")?;
+          if action == "deny" {
+            state.declined = Some(approval.device);
+          }
         }
       }
       "accept" | "reject" => {
@@ -206,7 +216,7 @@ impl Shared {
       revision: state.revision.clone(),
       wireless: self.port != 0,
       paired: state.identity.paired().is_some(),
-      approval: state.approval.as_ref().map(|(id, _)| id.clone()),
+      approval: state.approval.as_ref().map(|a| a.id.clone()),
       path: state
         .peers
         .iter()

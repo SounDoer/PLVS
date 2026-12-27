@@ -1,6 +1,6 @@
 use super::{
   cable::{self, Device},
-  nonce, Peer, Request, Shared,
+  nonce, Approval, Peer, Request, Shared,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
@@ -129,10 +129,14 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     if let Some(known) = state.identity.paired() {
       return bool::from(known.ct_eq(&digest)).then_some(());
     }
-    if device.is_some() {
+    if let Some(device) = device {
       let (send, recv) = oneshot::channel();
       let id = nonce();
-      state.approval = Some((id.clone(), send));
+      state.approval = Some(Approval {
+        id: id.clone(),
+        device: device.clone(),
+        reply: send,
+      });
       prompt = Some((id, recv));
     } else {
       let token = hello.get("invite")?.as_str()?;
@@ -159,19 +163,18 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
         }
       }
     })
-    .await
-    .unwrap_or(false);
+    .await;
     {
       let mut state = host.state.lock().ok()?;
-      if state
-        .approval
-        .as_ref()
-        .is_some_and(|(current, _)| current == &id)
-      {
+      if state.approval.as_ref().is_some_and(|a| a.id == id) {
         state.approval = None;
+        // Leave an unanswered prompt quiet after its deadline. A temporary
+        // loss of a unique attachment only cancels the current request.
+        if accepted.is_err() {
+          state.declined = Some(device.clone());
+        }
       }
-      if !accepted {
-        state.declined = Some(device.clone());
+      if !matches!(accepted, Ok(true)) {
         return None;
       }
     }
