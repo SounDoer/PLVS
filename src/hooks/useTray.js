@@ -1045,7 +1045,7 @@ export function useTray({
         nativeMenuRef.current = nativeMenu;
         // The icon effect skipped any scheme change made before trayRef was set.
         if (iconSchemeRef.current !== createdScheme) {
-          await tray.setIcon(await loadTrayIcon(iconSchemeRef.current));
+          await tray.setIconTemplated(await loadTrayIcon(iconSchemeRef.current));
         }
         // Reconcile anything that changed during async creation without replacing the menu.
         await nativeMenu?.update(menuDefinitions(menuConfig(menuInputsRef.current)));
@@ -1106,7 +1106,7 @@ export function useTray({
     if (!isTauri() || !trayRef.current) return;
     (async () => {
       const icon = await loadTrayIcon(iconScheme);
-      await trayRef.current?.setIcon(icon);
+      await trayRef.current?.setIconTemplated(icon);
     })();
   }, [iconScheme]);
 

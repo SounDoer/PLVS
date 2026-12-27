@@ -233,29 +233,31 @@ describe("useTray", () => {
     expect(useTaskbarColorScheme).toHaveBeenLastCalledWith(false);
   });
 
+  // On macOS a plain setIcon drops the template flag, leaving a fixed white or black glyph that
+  // disappears against a menu bar of the same shade.
   it("swaps the icon when the taskbar mode changes", async () => {
-    const setIcon = vi.fn();
+    const setIconTemplated = vi.fn();
     vi.mocked(TrayIcon.new).mockResolvedValue(
       standIn({
         setMenu: vi.fn(),
-        setIcon,
+        setIconTemplated,
         close: vi.fn(),
       })
     );
     vi.mocked(useTaskbarColorScheme).mockReturnValue("dark");
     const { rerender } = renderHook(() => useTray(defaultProps));
     await act(async () => {});
-    expect(setIcon).not.toHaveBeenCalled();
+    expect(setIconTemplated).not.toHaveBeenCalled();
 
     vi.mocked(useTaskbarColorScheme).mockReturnValue("light");
     await act(async () => rerender());
 
     expect(Image.fromPath).toHaveBeenLastCalledWith("/fake/icons/tray-light.png");
-    expect(setIcon).toHaveBeenCalledTimes(1);
+    expect(setIconTemplated).toHaveBeenCalledTimes(1);
   });
 
   it("applies a taskbar mode that arrives while the tray is being created", async () => {
-    const setIcon = vi.fn();
+    const setIconTemplated = vi.fn();
     const pending = deferred();
     vi.mocked(TrayIcon.new).mockReturnValue(pending.promise);
     const { rerender } = renderHook(() => useTray(defaultProps));
@@ -264,10 +266,10 @@ describe("useTray", () => {
 
     vi.mocked(useTaskbarColorScheme).mockReturnValue("light");
     await act(async () => rerender());
-    await act(async () => pending.resolve({ setMenu: vi.fn(), setIcon, close: vi.fn() }));
+    await act(async () => pending.resolve({ setMenu: vi.fn(), setIconTemplated, close: vi.fn() }));
 
     expect(Image.fromPath).toHaveBeenLastCalledWith("/fake/icons/tray-light.png");
-    expect(setIcon).toHaveBeenCalledTimes(1);
+    expect(setIconTemplated).toHaveBeenCalledTimes(1);
   });
 
   it("lists Source-named workbenches and routes Start or Stop to the selected instance", async () => {

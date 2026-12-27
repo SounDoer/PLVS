@@ -144,7 +144,7 @@ vi.mock("@tauri-apps/api/tray", () => ({
     new: vi.fn().mockResolvedValue({
       close: vi.fn(),
       setMenu: vi.fn().mockResolvedValue(undefined),
-      setIcon: vi.fn().mockResolvedValue(undefined),
+      setIconTemplated: vi.fn().mockResolvedValue(undefined),
     }),
   },
 }));
