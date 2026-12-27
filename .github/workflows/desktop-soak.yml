@@ -81,6 +81,11 @@ jobs:
 
       - name: Check timing support in the selected commit
         run: |
+          for script in scripts/soak-desktop.mjs scripts/desktop-soak-baselines.mjs; do
+            [[ -f "$script" && -s "$script" && -r "$script" ]] || {
+              echo "Cannot run Desktop Soak at this commit. Missing or unreadable $script" >&2; exit 1
+            }
+          done
           if [[ -f scripts/soak-profiles.mjs ]]; then
             node --input-type=module -e '
               import { SOAK_PROFILES } from "./scripts/soak-profiles.mjs";
@@ -89,7 +94,10 @@ jobs:
               if (!match) throw Error("This commit cannot run the requested duration and history.");
               console.log("LEGACY_PROFILE=" + match[0]);
             ' >> "$GITHUB_ENV"
-          elif ! grep -q -- '--history-seconds' scripts/soak-desktop.mjs; then
+          elif grep -q -- '--history-seconds' scripts/soak-desktop.mjs; then
+            echo "Using independent duration and history."
+          else
+            [[ $? == 1 ]] || exit 1
             [[ "$SOAK_SECONDS" == 14400 && "$HISTORY_SECONDS" == 14400 ]] || {
               echo "This commit requires 240 minutes for both duration and history." >&2; exit 1
             }
