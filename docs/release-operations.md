@@ -97,8 +97,8 @@ drifted by many hours. Dispatch it for the release candidate before a stable rel
 capture-layer work. It tests the dispatched `main` commit on all three home runners, building the current capture
 harness, passing capture smoke and then running `soak:capture` for 7,200 seconds by default with 10-second
 sampling. The dispatch can select a full commit SHA reachable from `main`. Both diagnostics
-wait for the machine-wide rig lease. Both workflows accept the same [soak profiles](visual-and-capture-validation.md#soak-profiles).
-Each job allows two extra hours for preparation, lease waiting and teardown.
+wait for the machine-wide rig lease. Both workflows accept a [run time in minutes](visual-and-capture-validation.md#soak-timing).
+Jobs have a four-hour timeout for runs up to two hours and a 26-hour timeout for longer runs.
 Soak is diagnostic and does not gate a release. A busy runner can delay a release until its soak
 job finishes; a soak never cancels a running release or another soak.
 
@@ -345,7 +345,7 @@ on the Windows, macOS and Ubuntu home runners, using the same machine-wide captu
 Capture Soak. Keep the Mac and Windows desktops unlocked throughout the selected stereo session and keep an interactive
 Windows audio endpoint available. On Ubuntu, the runner uses a private Xvfb display when its service
 has no desktop and a private D-Bus session when needed. The default job runs for two hours with ten minutes of retained history.
-Choose a longer profile explicitly for capacity or endurance checks.
+Set the run time and history length independently for capacity or endurance checks.
 
 The workflow uploads run identity, native and renderer RSS, audio and UI counters, logs and
 available screenshots for 90 days, including partial diagnostics on failure. Review the desktop

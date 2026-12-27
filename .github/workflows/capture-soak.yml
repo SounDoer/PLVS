@@ -7,11 +7,10 @@ name: Capture Soak
 on:
   workflow_dispatch:
     inputs:
-      profile:
-        description: Continuous capture duration
-        type: choice
-        default: daily-2h
-        options: [daily-2h, legacy-4h, rollover-8h, endurance-24h]
+      duration_minutes:
+        description: Run time in minutes (3–1440)
+        type: number
+        default: 120
       commit_sha:
         description: Full main commit SHA to verify (defaults to the triggering commit)
         required: false
@@ -37,20 +36,23 @@ jobs:
           - platform: linux
             labels: [self-hosted, plvs-rig, linux]
     runs-on: ${{ matrix.labels }}
-    # Allow two additional hours for builds, smoke, lease waiting and upload.
-    timeout-minutes: ${{ inputs.profile == 'endurance-24h' && 1560 || inputs.profile == 'rollover-8h' && 600 || inputs.profile == 'legacy-4h' && 360 || 240 }}
+    timeout-minutes: ${{ inputs.duration_minutes > 120 && 1560 || 240 }}
     defaults:
       run:
         shell: bash
     env:
-      SOAK_PROFILE: ${{ inputs.profile || 'daily-2h' }}
+      DURATION_MINUTES: ${{ inputs.duration_minutes }}
       COMMIT_SHA: ${{ inputs.commit_sha || github.sha }}
       COREPACK_ENABLE_AUTO_PIN: 0
       PLATFORM: ${{ matrix.platform }}
     steps:
-      - name: Validate the commit
+      - name: Validate the commit and timing
         run: |
           [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid commit SHA" >&2; exit 1; }
+          [[ "$DURATION_MINUTES" =~ ^[1-9][0-9]{0,3}$ ]] && (( DURATION_MINUTES >= 3 && DURATION_MINUTES <= 1440 )) || {
+            echo "invalid run time in minutes" >&2; exit 1
+          }
+          echo "SOAK_SECONDS=$((DURATION_MINUTES * 60))" >> "$GITHUB_ENV"
 
       - name: Checkout the exact commit
         uses: actions/checkout@v7
@@ -78,7 +80,7 @@ jobs:
       - name: Record run identity
         run: |
           mkdir -p artifacts/soak
-          node scripts/capture-soak-baselines.mjs record --profile "$SOAK_PROFILE"
+          node scripts/capture-soak-baselines.mjs record --seconds "$SOAK_SECONDS"
 
       - name: Rust toolchain
         run: rustup toolchain install --no-self-update
@@ -97,7 +99,7 @@ jobs:
         run: node scripts/verify-capture-evidence.mjs --sha "$COMMIT_SHA" --platform "$PLATFORM"
 
       - name: Run capture soak
-        run: npm run soak:capture -- --profile "$SOAK_PROFILE" --every 10 --wait 2>&1 | tee artifacts/soak/soak.log
+        run: npm run soak:capture -- --seconds "$SOAK_SECONDS" --every 10 --wait 2>&1 | tee artifacts/soak/soak.log
 
       - name: Compare archived capture baselines
         run: node scripts/capture-soak-baselines.mjs compare --run-dir artifacts/soak
@@ -105,7 +107,7 @@ jobs:
       - name: Summarize the run
         if: always()
         run: |
-          echo "Capture diagnostics ($SOAK_PROFILE) for $PLATFORM at $COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Capture diagnostics ($DURATION_MINUTES min) for $PLATFORM at $COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
           if [[ -f artifacts/soak/soak.log ]]; then
             echo '```text' >> "$GITHUB_STEP_SUMMARY"
             tail -40 artifacts/soak/soak.log >> "$GITHUB_STEP_SUMMARY"

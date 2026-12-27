@@ -1,9 +1,9 @@
 # Capture soak reference recordings
 
 The default two-hour contract expects 720 ten-second samples and a successful final report.
-Each [profile](../../docs/visual-and-capture-validation.md#soak-profiles) has a separate duration.
-The comparator shows current spreads even before a profile has reviewed references.
-Keep the full four-hour archive for `legacy-4h`. Never trim longer captures to seed a shorter
+Only compare equal [run times](../../docs/visual-and-capture-validation.md#soak-timing).
+The comparator shows current spreads even when the selected duration has no reviewed references.
+Keep the full four-hour archive for four-hour runs. Never trim longer captures to seed a shorter
 reference. Smoke and soak verdicts remain independent of the historical comparison.
 
 The initial three recordings come from GitHub Actions run `41280426903` on 2026-11-01, commit

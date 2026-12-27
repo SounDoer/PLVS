@@ -12,7 +12,7 @@ import {
   startLiveCapture,
   stopDesktopPerfRig,
 } from "./desktop-perf-rig.mjs";
-import { RigError, SIGNAL, withCaptureRig } from "./capture-rig.mjs";
+import { DEFAULT_SOAK_SECONDS, RigError, SIGNAL, withCaptureRig } from "./capture-rig.mjs";
 import {
   INSTALL_RUNTIME_PROBE,
   readProcessTree,
@@ -20,14 +20,16 @@ import {
   summarizeDesktopSoak,
   slopePerMinute,
 } from "./webview-observability.mjs";
-import { profileForArgs, soakProfile, SOAK_PROFILES } from "./soak-profiles.mjs";
+import {
+  DEFAULT_HISTORY_RETENTION_SEC,
+  HISTORY_RETENTION_OPTIONS_SEC,
+} from "../src/settings/defaults.js";
 
 export const MAX_SAMPLE_GAP_SECONDS = 10;
 const CHECKPOINTS = [600, 1800, 3600, 5400, 7200, 14400];
 export const DESKTOP_SOAK_INTERVAL_SECONDS = 2;
 export function desktopContract(seconds, retention) {
-  const legacy = soakProfile("legacy-4h");
-  return seconds === legacy.seconds && retention === legacy.historyRetentionSec ? 1 : 2;
+  return seconds === 14400 && retention === 14400 ? 1 : 2;
 }
 export const MAX_VISIBLE_FRAME_GAP_MS = 5_000;
 
@@ -84,7 +86,7 @@ export function stereoCaptureFailure(reading, generation) {
 export async function configureStereoSoak(
   session,
   directory,
-  historyRetentionSec = soakProfile().historyRetentionSec
+  historyRetentionSec = DEFAULT_HISTORY_RETENTION_SEC
 ) {
   const mutate = (args) =>
     session.control([...args, "--expected-revision", String(session.inspect().revision), "--json"]);
@@ -400,16 +402,15 @@ export async function runDesktopSoak(options, log = console.log) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const args = process.argv.slice(2);
-  const profile = profileForArgs(args);
-  const options = parseRigArgs(args, {
-    ...profile,
+  const options = parseRigArgs(process.argv.slice(2), {
+    seconds: DEFAULT_SOAK_SECONDS,
+    historyRetentionSec: DEFAULT_HISTORY_RETENTION_SEC,
     every: DESKTOP_SOAK_INTERVAL_SECONDS,
     out: join(process.cwd(), "artifacts", "desktop-soak", String(Date.now()), "samples.jsonl"),
   });
   if (options.help) {
     console.log(
-      `Usage: npm run soak:desktop -- [--scenario default|heavy] [--profile ${Object.keys(SOAK_PROFILES).join("|")} | --seconds N] [--every 2] [--wait] [--out file.jsonl]`
+      `Usage: npm run soak:desktop -- [--scenario default|heavy] [--seconds ${DEFAULT_SOAK_SECONDS}] [--history-seconds ${HISTORY_RETENTION_OPTIONS_SEC.join("|")}] [--every 2] [--wait] [--out file.jsonl]`
     );
   } else {
     const cancellation = new AbortController();

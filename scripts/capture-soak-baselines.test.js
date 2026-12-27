@@ -67,9 +67,14 @@ describe("archived capture soak baselines", () => {
     );
   });
 
-  it.each([28800, 86400])("requires the full %i second manual series", (seconds) => {
+  it.each([
+    [9900, 990],
+    [9907, 990],
+    [28800, 2880],
+    [86400, 8640],
+  ])("requires the full %i second manual series", (seconds, expected) => {
     const rows = series(0, seconds);
-    expect(analyzeSeries(encode(rows), captureContract(seconds)).samples).toBe(seconds / 10);
+    expect(analyzeSeries(encode(rows), captureContract(seconds)).samples).toBe(expected);
     rows.at(-1).source.capturedMs = 7200000;
     expect(() => analyzeSeries(encode(rows), captureContract(seconds))).toThrow(/Incomplete/);
   });

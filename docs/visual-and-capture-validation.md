@@ -412,31 +412,30 @@ first; the macOS runner refuses ambiguous process attribution. WKWebView does no
 Windows JavaScript-heap or long-task metrics, and its shared GPU/WebContent processes cannot always
 be attributed safely, so unavailable fields remain `null` instead of being reported as zero.
 
-### Soak profiles
+### Soak timing
 
-Both dispatch-only workflows default to `daily-2h` when the caller supplies only a main SHA.
-Choose `profile` in Run workflow or pass the same name locally. Capture uses the summary meter
-and samples every ten seconds. Only Desktop configures the Live history window.
+Both workflows default to two hours. Desktop retains ten minutes of Live history, leaving
+110 minutes to observe reuse after the window fills. Capture samples the summary meter every
+ten seconds and has no history setting.
 
-| Profile         | Run time | Desktop history | Job timeout | Intended comparison                                 |
-| --------------- | -------: | --------------: | ----------: | --------------------------------------------------- |
-| `daily-2h`      |      2 h |          10 min |         4 h | Default use, including 110 minutes after first fill |
-| `legacy-4h`     |      4 h |             4 h |         6 h | Reviewed four-hour references                       |
-| `rollover-8h`   |      8 h |             4 h |        10 h | Four hours after the largest window fills           |
-| `endurance-24h` |     24 h |          10 min |        26 h | Extended stability at default retention             |
+In Run workflow, set `duration_minutes` to a whole number of minutes up to 1,440. Desktop
+accepts one minute or more. Capture needs at least three minutes for drift readings after
+warmup. Set Desktop `history_minutes` independently to 10, 30, 60, 120 or 240. Zero disables
+history. For comparison with the original four-hour Desktop runs, set both fields to 240.
+
+Local commands use seconds. These examples run for three hours with Desktop retaining 30 minutes.
 
 ```sh
-npm run soak:capture -- --profile legacy-4h --wait
-npm run soak:desktop -- --profile rollover-8h --wait
-npm run soak:desktop -- --profile endurance-24h --wait
+npm run soak:capture -- --seconds 10800 --wait
+npm run soak:desktop -- --seconds 10800 --history-seconds 1800 --wait
 ```
 
 For a 24-hour run, keep a local copy of the evidence until artifact upload is confirmed.
 [GitHub limits job tokens to 24 hours](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes)
 even when the self-hosted job has a longer timeout.
 
-Use `--seconds N` alone for a custom duration. Desktop keeps ten minutes of history in that
-case. Baselines require the complete duration, cadence and workload of a listed profile.
+Omit either argument to keep its default. Baselines require the same duration and cadence.
+Desktop comparisons also require matching retention and layout.
 The optional Desktop `--scenario heavy` uses separate instrumentation outside the comparison.
 The short `verify:ui-backpressure` check remains independent.
 
@@ -511,10 +510,9 @@ target SHA does. This report organizes evidence; it does not approve a stable re
 the domain-specific update verifier.
 
 Each stereo soak generates one continuous 48 kHz stereo PCM file and plays it once.
-Capture adds 32 seconds of headroom and Desktop adds 120 seconds. Allow roughly 1.4, 2.8,
-5.6 or 16.7 GB of temporary space respectively for the four profiles, plus space for
-history, build output and diagnostics. The two shorter profiles use RIFF WAV. The two
-longer profiles use RF64 WAV with 64-bit lengths. Synthesis uses bounded memory and normal
+Capture adds 32 seconds of headroom and Desktop adds 120 seconds. Allow roughly 0.7 GB per hour of temporary space,
+plus space for history, build output and diagnostics. Files exceeding the RIFF size limit
+use RF64 WAV with 64-bit lengths. Synthesis uses bounded memory and normal
 teardown removes the file. Avoid looping short files because VLC's restart can insert
 silence and create real intersample peaks, invalidating the constant-signal drift check. The
 0.01 dB drift limit and historical warmup windows remain unchanged.

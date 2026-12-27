@@ -3,8 +3,11 @@ import { join } from "node:path";
 import { cwd } from "node:process";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
-import { SOAK_PROFILES } from "./soak-profiles.mjs";
-import { BUILD_HARNESS } from "./capture-rig.mjs";
+import {
+  DEFAULT_HISTORY_RETENTION_SEC,
+  HISTORY_RETENTION_OPTIONS_SEC,
+} from "../src/settings/defaults.js";
+import { BUILD_HARNESS, DEFAULT_SOAK_SECONDS } from "./capture-rig.mjs";
 import { selfHostedViolations } from "./self-hosted-workflow-guard.mjs";
 
 const workflowDirectory = join(cwd(), ".github", "workflows");
@@ -97,21 +100,32 @@ describe("self-hosted runners on a public repository", () => {
     (family) => {
       const workflow = parse(workflows[family + "-soak.yml"]);
       expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
-      expect(workflow.on.workflow_dispatch.inputs.profile).toMatchObject({
-        type: "choice",
-        default: "daily-2h",
-        options: Object.keys(SOAK_PROFILES),
-      });
+      const inputs = workflow.on.workflow_dispatch.inputs;
+      expect(inputs).not.toHaveProperty("profile");
+      expect(inputs.duration_minutes).toMatchObject({ type: "number", default: 120 });
+      expect(inputs.duration_minutes.default * 60).toBe(DEFAULT_SOAK_SECONDS);
       const job = workflow.jobs[family + "-soak"];
-      expect(job.env.SOAK_PROFILE).toContain("inputs.profile || 'daily-2h'");
+      expect(job.env.DURATION_MINUTES).toBe("${{ inputs.duration_minutes }}");
       const run = job.steps.find(
         (step) => step.name?.startsWith("Run ") && step.name.endsWith("soak")
       );
-      expect(run.run).toContain('--profile "$SOAK_PROFILE"');
+      expect(run.run).toContain('--seconds "$SOAK_SECONDS"');
       expect(run.run).toContain("--wait");
-      expect(job["timeout-minutes"]).toContain("'endurance-24h' && 1560");
-      expect(job["timeout-minutes"]).toContain("'rollover-8h' && 600");
-      expect(job["timeout-minutes"]).toContain("'legacy-4h' && 360 || 240");
+      expect(job.steps[0].run).toContain("SOAK_SECONDS=$((DURATION_MINUTES * 60))");
+      expect(job["timeout-minutes"]).toContain("inputs.duration_minutes > 120 && 1560 || 240");
+      if (family === "desktop") {
+        expect(inputs.history_minutes.default).toBe("10");
+        expect(Number(inputs.history_minutes.default) * 60).toBe(DEFAULT_HISTORY_RETENTION_SEC);
+        expect(inputs.history_minutes.options.map((value) => Number(value) * 60)).toEqual(
+          HISTORY_RETENTION_OPTIONS_SEC
+        );
+        expect(job.env.HISTORY_MINUTES).toBe("${{ inputs.history_minutes }}");
+        expect(job.steps[0].run).toContain("HISTORY_SECONDS=$((HISTORY_MINUTES * 60))");
+        expect(run.run).toContain('--history-seconds "$HISTORY_SECONDS"');
+      } else {
+        expect(inputs).not.toHaveProperty("history_minutes");
+        expect(run.run).not.toContain("--history-seconds");
+      }
       expect(
         job.steps.findIndex((step) => step.name === "Verify exact-commit smoke evidence")
       ).toBe(job.steps.indexOf(run) - 1);
@@ -140,14 +154,14 @@ describe("self-hosted runners on a public repository", () => {
     expect(index("Run capture soak")).toBeGreaterThan(index("Verify exact-commit smoke evidence"));
     expect(index("Compare archived capture baselines")).toBe(index("Run capture soak") + 1);
     expect(steps[index("Record run identity")].run).toContain(
-      'capture-soak-baselines.mjs record --profile "$SOAK_PROFILE"'
+      'capture-soak-baselines.mjs record --seconds "$SOAK_SECONDS"'
     );
     expect(steps[index("Compare archived capture baselines")].run).toContain(
       "capture-soak-baselines.mjs compare"
     );
     expect(steps[index("Capture smoke")].run).toContain("npm run smoke:capture -- --wait");
     expect(steps[index("Run capture soak")].run).toContain(
-      'npm run soak:capture -- --profile "$SOAK_PROFILE" --every 10 --wait'
+      'npm run soak:capture -- --seconds "$SOAK_SECONDS" --every 10 --wait'
     );
     for (const name of ["Capture smoke", "Run capture soak"]) {
       expect(steps[index(name)]).not.toHaveProperty("if");

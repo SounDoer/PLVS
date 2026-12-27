@@ -3,6 +3,7 @@ import { open, mkdtemp, rm, writeFile } from "node:fs/promises";
 import process from "node:process";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { HISTORY_RETENTION_OPTIONS_SEC } from "../src/settings/defaults.js";
 import { checkDesktopTray } from "./stage-desktop-dev.mjs";
 
 import {
@@ -109,7 +110,14 @@ export function parseRigArgs(argv, defaults = {}) {
     else if (flag === "--device") options.device = String(take());
     else if (flag === "--scenario") options.scenario = String(take());
     else if (flag === "--seconds") options.seconds = Number(take());
-    else if (flag === "--every") options.every = Number(take());
+    else if (flag === "--history-seconds" && "historyRetentionSec" in defaults) {
+      const value = take();
+      if (!value?.trim() || !HISTORY_RETENTION_OPTIONS_SEC.includes(Number(value)))
+        throw new Error(
+          `--history-seconds must be one of ${HISTORY_RETENTION_OPTIONS_SEC.join(", ")}`
+        );
+      options.historyRetentionSec = Number(value);
+    } else if (flag === "--every") options.every = Number(take());
     else if (flag === "--stall-ms") options.stallMs = Number(take());
     else if (flag === "--browser-args") options.browserArgs = String(take());
     else if (flag === "--out") options.out = resolve(String(take()));
@@ -122,6 +130,11 @@ export function parseRigArgs(argv, defaults = {}) {
   if (!new Set(["default", "heavy", "all"]).has(options.scenario)) {
     throw new Error('--scenario must be "default", "heavy", or "all"');
   }
+  if (
+    options.scenario !== "default" &&
+    argv.some((arg) => arg.split("=")[0] === "--history-seconds")
+  )
+    throw new Error("--history-seconds requires the default stereo scenario");
   for (const key of ["seconds", "every", "stallMs"]) {
     if (options[key] !== undefined && (!Number.isFinite(options[key]) || options[key] <= 0)) {
       throw new Error(`--${key === "stallMs" ? "stall-ms" : key} must be positive`);

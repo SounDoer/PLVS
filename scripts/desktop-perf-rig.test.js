@@ -75,6 +75,49 @@ describe("parseRigArgs", () => {
     });
   });
 
+  it.each([
+    [7200, 600],
+    [14400, 14400],
+    [28800, 14400],
+    [86400, 600],
+    [10800, 1800],
+    [10800, 0],
+  ])(
+    "runs for %i seconds independently of %i seconds of history",
+    (seconds, historyRetentionSec) => {
+      const defaults = { historyRetentionSec: 600, seconds: 7200 };
+      expect(
+        parseRigArgs(
+          [
+            "--seconds",
+            String(seconds),
+            "--history-seconds",
+            String(historyRetentionSec),
+            "--wait",
+          ],
+          defaults
+        )
+      ).toMatchObject({ seconds, historyRetentionSec, wait: true });
+    }
+  );
+
+  it("changes only the requested timing and rejects unsupported history before launch", () => {
+    const defaults = { historyRetentionSec: 600, seconds: 7200 };
+    expect(parseRigArgs(["--history-seconds=3600"], defaults)).toMatchObject({
+      seconds: 7200,
+      historyRetentionSec: 3600,
+    });
+    expect(parseRigArgs(["--seconds", "9900"], defaults)).toMatchObject({
+      seconds: 9900,
+      historyRetentionSec: 600,
+    });
+    expect(() => parseRigArgs(["--history-seconds", "123"], defaults)).toThrow(/history-seconds/);
+    expect(() =>
+      parseRigArgs(["--history-seconds", "600", "--scenario", "heavy"], defaults)
+    ).toThrow(/stereo/);
+    expect(() => parseRigArgs(["--profile", "unknown"], defaults)).toThrow(/unknown argument/);
+  });
+
   it("rejects an unknown scenario and non-positive timing", () => {
     expect(() => parseRigArgs(["--scenario", "unknown"])).toThrow(/scenario/);
     expect(() => parseRigArgs(["--seconds", "0"])).toThrow(/positive/);

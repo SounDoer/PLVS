@@ -4,10 +4,10 @@ The default two-hour recording uses ten minutes of history. Review host RSS, ren
 and history file length separately. The optimized Dev Workbench uses stereo capture, nine
 panels, a 60-second visible Waveform window and two-second sampling. Comparisons are advisory.
 
-Contract 2 matches the full [profile](../../docs/visual-and-capture-validation.md#soak-profiles),
-including duration and retention. Contract 1 remains available through `legacy-4h` for the
-four-hour recordings below. Older recordings lack file lengths. Missing observations remain
-unavailable. A profile without matching references reports current measurements alone.
+Comparisons require the same [duration and retention](../../docs/visual-and-capture-validation.md#soak-timing).
+A four-hour run with four hours of history uses contract 1 for compatibility with the recordings
+below. All other combinations use contract 2. Older recordings lack file lengths. Missing observations remain
+unavailable. A run without matching references reports current measurements alone.
 
 The GitHub Actions Desktop Soak workflow keeps full results, logs and screenshots in its artifacts.
 A reference contains only the numeric time series and comparison metadata. It excludes runner

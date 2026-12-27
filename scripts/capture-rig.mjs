@@ -423,6 +423,8 @@ export function assertSoakCaptureCompleted(status, finalReport) {
   }
 }
 
+export const DEFAULT_SOAK_SECONDS = 7200;
+
 /** Readings the soak holds still over its constant signal. Each is the whole capture's value so
  *  far, so after warmup any movement is accumulation error or corrupted PCM. */
 export const SOAK_DRIFT_LIMIT_DB = 0.01;

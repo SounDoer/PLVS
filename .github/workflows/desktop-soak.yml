@@ -3,11 +3,15 @@ name: Desktop Soak
 on:
   workflow_dispatch:
     inputs:
-      profile:
-        description: Soak duration (Desktop retains 10 min for 2h/24h and 4h for 4h/8h)
+      duration_minutes:
+        description: Run time in minutes (1–1440)
+        type: number
+        default: 120
+      history_minutes:
+        description: History Length in minutes (0 disables history)
         type: choice
-        default: daily-2h
-        options: [daily-2h, legacy-4h, rollover-8h, endurance-24h]
+        default: "10"
+        options: ["0", "10", "30", "60", "120", "240"]
       commit_sha:
         description: Full main commit SHA to verify (defaults to the triggering commit)
         required: false
@@ -33,22 +37,28 @@ jobs:
           - platform: linux
             labels: [self-hosted, plvs-rig, linux]
     runs-on: ${{ matrix.labels }}
-    # Allow two additional hours for builds, smoke, lease waiting and upload.
-    timeout-minutes: ${{ inputs.profile == 'endurance-24h' && 1560 || inputs.profile == 'rollover-8h' && 600 || inputs.profile == 'legacy-4h' && 360 || 240 }}
+    timeout-minutes: ${{ inputs.duration_minutes > 120 && 1560 || 240 }}
     defaults:
       run:
         shell: bash
     env:
-      SOAK_PROFILE: ${{ inputs.profile || 'daily-2h' }}
+      DURATION_MINUTES: ${{ inputs.duration_minutes }}
+      HISTORY_MINUTES: ${{ inputs.history_minutes }}
       COMMIT_SHA: ${{ inputs.commit_sha || github.sha }}
       COREPACK_ENABLE_AUTO_PIN: 0
       PLATFORM: ${{ matrix.platform }}
       SOAK_DIR: artifacts/desktop-soak
 
     steps:
-      - name: Validate the commit
+      - name: Validate the commit and timing
         run: |
           [[ "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid commit SHA" >&2; exit 1; }
+          [[ "$DURATION_MINUTES" =~ ^[1-9][0-9]{0,3}$ ]] && (( DURATION_MINUTES >= 1 && DURATION_MINUTES <= 1440 )) || {
+            echo "invalid run time in minutes" >&2; exit 1
+          }
+          echo "SOAK_SECONDS=$((DURATION_MINUTES * 60))" >> "$GITHUB_ENV"
+          [[ "$HISTORY_MINUTES" =~ ^(0|10|30|60|120|240)$ ]] || { echo "invalid history length" >&2; exit 1; }
+          echo "HISTORY_SECONDS=$((HISTORY_MINUTES * 60))" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v7
         with:
@@ -96,7 +106,7 @@ jobs:
 
       - name: Run stereo desktop soak
         run: |
-          args=(node scripts/soak-desktop.mjs --scenario default --profile "$SOAK_PROFILE" --every 2 --wait --out "$SOAK_DIR/run/samples.jsonl")
+          args=(node scripts/soak-desktop.mjs --scenario default --seconds "$SOAK_SECONDS" --history-seconds "$HISTORY_SECONDS" --every 2 --wait --out "$SOAK_DIR/run/samples.jsonl")
           if [[ "$PLATFORM" == macos ]]; then
             caffeinate -d -i "${args[@]}" 2>&1 | tee "$SOAK_DIR/soak.log"
           elif [[ "$PLATFORM" == linux && -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ]]; then
@@ -115,7 +125,7 @@ jobs:
       - name: Summarize desktop diagnostics
         if: always()
         run: |
-          echo "Desktop diagnostics ($SOAK_PROFILE) for $PLATFORM at $COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "Desktop diagnostics ($DURATION_MINUTES min, $HISTORY_MINUTES min history) for $PLATFORM at $COMMIT_SHA" >> "$GITHUB_STEP_SUMMARY"
           if [[ -f "$SOAK_DIR/run/comparison.md" ]]; then
             cat "$SOAK_DIR/run/comparison.md" >> "$GITHUB_STEP_SUMMARY"
           elif [[ -f "$SOAK_DIR/soak.log" ]]; then

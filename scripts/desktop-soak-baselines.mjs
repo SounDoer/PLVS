@@ -12,7 +12,7 @@ import {
   DESKTOP_SOAK_INTERVAL_SECONDS,
   desktopMemorySummary,
 } from "./soak-desktop.mjs";
-import { SOAK_PROFILES } from "./soak-profiles.mjs";
+import { HISTORY_RETENTION_OPTIONS_SEC } from "../src/settings/defaults.js";
 
 const BASELINES = fileURLToPath(new URL("../fixtures/desktop-soak-baselines/", import.meta.url));
 
@@ -21,11 +21,9 @@ function assertComplete(recording) {
   if (
     meta.contract !== desktopContract(meta.seconds, meta.layout?.historyRetentionSec) ||
     meta.scenario !== "default" ||
-    !Object.values(SOAK_PROFILES).some(
-      (profile) =>
-        profile.seconds === meta.seconds &&
-        profile.historyRetentionSec === meta.layout?.historyRetentionSec
-    ) ||
+    !Number.isSafeInteger(meta.seconds) ||
+    meta.seconds <= 0 ||
+    !HISTORY_RETENTION_OPTIONS_SEC.includes(meta.layout?.historyRetentionSec) ||
     meta.every !== DESKTOP_SOAK_INTERVAL_SECONDS ||
     !/^[0-9a-f]{40}$/.test(meta.commit) ||
     !["darwin", "linux", "win32"].includes(meta.platform) ||
@@ -145,7 +143,7 @@ export function desktopReport(run, references, qualityGap, summary) {
   const lines = [
     "### Desktop Soak",
     "",
-    `${run.meta.seconds / 3600} h run, ${Number.isFinite(retention) ? retention / 60 + " min history" : "history unavailable"}. ` +
+    `${run.meta.seconds} s run, ${Number.isFinite(retention) ? retention / 60 + " min history" : "history unavailable"}. ` +
       (qualityGap ?? `${references.length} matching reviewed runs. Comparisons are diagnostic.`),
     "",
     `UI frame drops: ${summary.uiDroppedFrames}. Audio chunk drops: ${summary.audioDroppedChunks}. Stereo checks in one Live session: ${summary.signalChecks ?? "Unavailable"}.`,

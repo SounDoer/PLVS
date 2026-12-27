@@ -7,18 +7,18 @@ import { isDeepStrictEqual } from "node:util";
 import process from "node:process";
 import {
   SIGNAL,
+  DEFAULT_SOAK_SECONDS,
   SOAK_DRIFT_LIMIT_DB,
   SOAK_WARMUP_SECONDS,
   SOAK_MAX_WARMUP_SECONDS,
   SOAK_MAX_TO_INTEGRATED_DB,
   judgeSoak,
 } from "./capture-rig.mjs";
-import { SOAK_PROFILES, soakProfile } from "./soak-profiles.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const BASELINES = join(ROOT, "fixtures/capture-soak-baselines");
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-export const captureContract = (seconds = soakProfile().seconds) => ({
+export const captureContract = (seconds = DEFAULT_SOAK_SECONDS) => ({
   revision: "continuous-stereo-tone-v1",
   signal: {
     sampleRateHz: SIGNAL.sampleRateHz,
@@ -36,7 +36,8 @@ export const captureContract = (seconds = soakProfile().seconds) => ({
 
 export function analyzeSeries(text, contract = captureContract()) {
   if (
-    !Object.values(SOAK_PROFILES).some(({ seconds }) => seconds === contract.seconds) ||
+    !Number.isSafeInteger(contract.seconds) ||
+    contract.seconds <= 0 ||
     contract.every !== 10 ||
     ![
       contract.warmupSeconds,
@@ -47,7 +48,7 @@ export function analyzeSeries(text, contract = captureContract()) {
   ) {
     throw new Error("Invalid archived measurement contract.");
   }
-  const expected = contract.seconds / contract.every;
+  const expected = Math.floor(contract.seconds / contract.every);
   const rows = text
     .trim()
     .split(/\r?\n/)
@@ -198,7 +199,9 @@ function main(args) {
   if (command === "verify") {
     console.log(`Verified ${loadBaselines().length} archived full-duration baselines.`);
   } else if (command === "record") {
-    const { seconds } = soakProfile(option("--profile"));
+    const seconds = Number(option("--seconds", DEFAULT_SOAK_SECONDS));
+    if (!Number.isSafeInteger(seconds) || seconds <= 0)
+      throw new Error("Invalid capture duration.");
     const env = process.env;
     if (
       !/^[0-9a-f]{40}$/.test(env.COMMIT_SHA ?? "") ||
@@ -252,7 +255,7 @@ function main(args) {
       console.log(`::warning::Larger historical spreads: ${report.increasedMetrics.join(", ")}`);
   } else
     throw new Error(
-      "Usage: node scripts/capture-soak-baselines.mjs verify|record|compare [--out <file>] [--run-dir <directory>]"
+      "Usage: node scripts/capture-soak-baselines.mjs verify|record|compare [--seconds N] [--out <file>] [--run-dir <directory>]"
     );
 }
 

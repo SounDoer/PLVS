@@ -3,7 +3,7 @@
  * Long-run diagnostic for the capture path. Never a gate: a leak comes from a
  * commit, not from a release, and a long test cannot sit inside one.
  *
- * Usage: node scripts/soak-capture.mjs [--profile NAME | --seconds 7200] [--every 10] [--evidence]
+ * Usage: node scripts/soak-capture.mjs [--seconds 7200] [--every 10] [--evidence]
  *
  * Exit codes match the smoke check: 0 clean, 1 drift detected, 2 rig unusable.
  */
@@ -13,8 +13,10 @@ import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import { parseArgs } from "node:util";
 import {
   RigError,
+  DEFAULT_SOAK_SECONDS,
   SOAK_WARMUP_SECONDS,
   SIGNAL,
   ensureLinuxDecoders,
@@ -27,32 +29,40 @@ import {
   stopPlayer,
   synthesizeSignal,
 } from "./capture-rig.mjs";
-import { profileForArgs, SOAK_PROFILES } from "./soak-profiles.mjs";
 
 const SETTLE_MS = 2000;
 
-function arg(name, fallback) {
-  const i = process.argv.indexOf(`--${name}`);
-  if (i === -1) return fallback;
-  const value = Number(process.argv[i + 1]);
-  if (!Number.isFinite(value) || value <= 0) {
-    console.error(`--${name} must be a positive number`);
-    process.exit(2);
-  }
-  return value;
-}
-
 // Parse before touching the player, device or temporary file.
-if (process.argv.includes("--help") || process.argv.includes("-h")) {
+let values;
+try {
+  values = parseArgs({
+    options: {
+      seconds: { type: "string" },
+      every: { type: "string" },
+      wait: { type: "boolean" },
+      evidence: { type: "boolean" },
+      "evidence-self-test": { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+  }).values;
+} catch (error) {
+  console.error(error.message);
+  process.exit(2);
+}
+if (values.help) {
   console.log(
-    `Usage: npm run soak:capture -- [--profile ${Object.keys(SOAK_PROFILES).join("|")} | --seconds N] [--every 10] [--wait] [--evidence]`
+    `Usage: npm run soak:capture -- [--seconds ${DEFAULT_SOAK_SECONDS}] [--every 10] [--wait] [--evidence]`
   );
   process.exit(0);
 }
-const seconds = arg("seconds", profileForArgs(process.argv.slice(2)).seconds);
-const every = arg("every", 10);
-const evidenceSelfTest = process.argv.includes("--evidence-self-test");
-if (evidenceSelfTest && (!process.argv.includes("--evidence") || seconds < 140)) {
+const seconds = Number(values.seconds ?? DEFAULT_SOAK_SECONDS);
+const every = Number(values.every ?? 10);
+if (![seconds, every].every((value) => Number.isSafeInteger(value) && value > 0)) {
+  console.error("--seconds and --every must be positive whole seconds");
+  process.exit(2);
+}
+const evidenceSelfTest = values["evidence-self-test"];
+if (evidenceSelfTest && (!values.evidence || seconds < 140)) {
   console.error("--evidence-self-test requires --evidence and at least 140 seconds.");
   process.exit(2);
 }
@@ -60,7 +70,7 @@ const wav = join(tmpdir(), `plvs-soak-signal-${process.pid}.wav`);
 // Runs are kept as the drift baseline for later ones, so they land beside the other rig output
 // rather than in the repository root.
 const outPath = join(process.cwd(), "artifacts", "soak", `soak-${Date.now()}.jsonl`);
-const evidencePath = process.argv.includes("--evidence") ? `${outPath}.evidence` : null;
+const evidencePath = values.evidence ? `${outPath}.evidence` : null;
 let player = null;
 let route = null;
 
@@ -119,7 +129,7 @@ try {
     console.log("EVIDENCE SELF-TEST: intentional 10 ms signal interruption at 130 seconds.");
   }
   player = await startPlayer(route.playerTarget, wav, {
-    wait: process.argv.includes("--wait"),
+    wait: values.wait,
     loop: false,
   });
   await new Promise((resolve) => setTimeout(resolve, SETTLE_MS));

@@ -97,10 +97,37 @@ describe("desktop soak fixture preparation", () => {
     expect(matchesDesktopBaseline(run.meta, result.meta)).toBe(false);
     expect(matchesDesktopBaseline(run.meta, { ...meta, layout: result.meta.layout })).toBe(false);
     expect(matchesDesktopBaseline(run.meta, { ...meta, commit: "b".repeat(40) })).toBe(true);
-    const wrong = { ...daily, meta: { ...meta, layout: result.meta.layout } };
+    const changed = { ...daily, meta: { ...meta, layout: result.meta.layout } };
+    expect(
+      sanitizeDesktopRecording(changed, evidence(changed, rows)).meta.layout.historyRetentionSec
+    ).toBe(14400);
+    const wrong = {
+      ...daily,
+      meta: { ...meta, layout: { ...meta.layout, historyRetentionSec: 123 } },
+    };
     expect(() => sanitizeDesktopRecording(wrong, evidence(wrong, rows))).toThrow(/complete/);
     const incomplete = run.samples.filter((row) => row.t < 4000 || row.t > 4800);
     expect(desktopStorageStats(incomplete, 7200).historyMiB.hourTwoMiBPerMin).toBeNull();
+  });
+
+  it("accepts custom duration and retention but compares only identical workloads", () => {
+    const meta = {
+      ...result.meta,
+      contract: 2,
+      seconds: 9900,
+      layout: { ...result.meta.layout, historyRetentionSec: 1800 },
+    };
+    const rows = samples.slice(0, 4951);
+    const custom = withSamples({ ...result, meta }, rows);
+    const run = sanitizeDesktopRecording(custom, evidence(custom, rows));
+    expect(matchesDesktopBaseline(run.meta, { ...meta, commit: "b".repeat(40) })).toBe(true);
+    expect(matchesDesktopBaseline(run.meta, { ...meta, seconds: 7200 })).toBe(false);
+    expect(
+      matchesDesktopBaseline(run.meta, {
+        ...meta,
+        layout: { ...meta.layout, historyRetentionSec: 600 },
+      })
+    ).toBe(false);
   });
 
   it("rejects incomplete timelines and missing process attribution", () => {
