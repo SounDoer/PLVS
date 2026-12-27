@@ -40,40 +40,45 @@ async fn request(operation: &str, device: Option<&Device>) -> io::Result<(UnixSt
   Ok((raw, value))
 }
 
-fn unique_device(value: &Value) -> Option<Device> {
-  let mut entries = value
-    .as_dictionary()?
-    .get("DeviceList")?
-    .as_array()?
-    .iter()
-    .filter_map(Value::as_dictionary)
-    .filter(|entry| {
-      entry
-        .get("Properties")
-        .and_then(Value::as_dictionary)
-        .and_then(|v| v.get("ConnectionType"))
-        .and_then(Value::as_string)
-        == Some("USB")
-    });
-  let first = entries.next()?;
-  if entries.next().is_some() {
-    return None;
+fn wired_devices(value: &Value) -> Option<Vec<Device>> {
+  let mut devices = Vec::new();
+  for entry in value.as_dictionary()?.get("DeviceList")?.as_array()? {
+    let entry = entry.as_dictionary()?;
+    let props = entry.get("Properties")?.as_dictionary()?;
+    if props.get("ConnectionType")?.as_string()? != "USB" {
+      continue;
+    }
+    let id = entry
+      .get("DeviceID")?
+      .as_unsigned_integer()?
+      .try_into()
+      .ok()?;
+    let serial = props.get("SerialNumber")?.as_string()?;
+    if serial.trim().is_empty() {
+      return None;
+    }
+    devices.push(Device(id, serial.into()));
   }
-  let id = first
-    .get("DeviceID")?
-    .as_unsigned_integer()?
-    .try_into()
-    .ok()?;
-  let serial = first
-    .get("Properties")?
-    .as_dictionary()?
-    .get("SerialNumber")?
-    .as_string()?;
-  (!serial.trim().is_empty()).then(|| Device(id, serial.into()))
+  Some(devices)
+}
+
+pub(super) async fn inventory() -> Option<Vec<Device>> {
+  wired_devices(&request("ListDevices", None).await.ok()?.1)
+}
+
+pub(super) fn candidate(devices: &[Device], declined: &mut Option<Device>) -> Option<Device> {
+  // Only a successful inventory can establish that a refused cable was unplugged.
+  if declined.as_ref().is_some_and(|d| !devices.contains(d)) {
+    *declined = None;
+  }
+  match devices {
+    [device] if declined.as_ref() != Some(device) => Some(device.clone()),
+    _ => None,
+  }
 }
 
 pub(super) async fn attached() -> Option<Device> {
-  unique_device(&request("ListDevices", None).await.ok()?.1)
+  candidate(&inventory().await?, &mut None)
 }
 
 pub(super) async fn open(device: &Device) -> Option<UnixStream> {
@@ -113,13 +118,18 @@ mod tests {
       d.insert("DeviceList".into(), Value::Array(entries));
       Value::Dictionary(d)
     };
-    assert!(unique_device(&inventory(vec![entry("Network")])).is_none());
-    assert!(unique_device(&inventory(vec![entry("USB"), entry("USB")])).is_none());
-    assert_eq!(
-      unique_device(&inventory(vec![entry("Network"), entry("USB")]))
-        .unwrap()
-        .0,
-      42
-    );
+    let network = wired_devices(&inventory(vec![entry("Network")])).unwrap();
+    let single = wired_devices(&inventory(vec![entry("Network"), entry("USB")])).unwrap();
+    let multiple = wired_devices(&inventory(vec![entry("USB"), entry("USB")])).unwrap();
+    let mut declined = None;
+    assert!(candidate(&network, &mut declined).is_none());
+    assert!(candidate(&multiple, &mut declined).is_none());
+    declined = candidate(&single, &mut declined);
+    assert_eq!(declined.as_ref().unwrap().0, 42);
+    assert!(candidate(&multiple, &mut declined).is_none());
+    assert!(wired_devices(&inventory(vec![Value::Boolean(false)])).is_none());
+    assert!(candidate(&single, &mut declined).is_none());
+    assert!(candidate(&network, &mut declined).is_none());
+    assert!(candidate(&single, &mut declined).is_some());
   }
 }

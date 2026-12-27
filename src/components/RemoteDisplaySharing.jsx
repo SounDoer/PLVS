@@ -145,7 +145,8 @@ export function RemoteDisplaySharing() {
         <div className="flex items-center gap-1">
           {status ? (
             <span role="status" className="text-muted-foreground">
-              {status.path ?? (status.paired ? "Paired" : status.wireless ? "Connect" : "USB Only")}
+              {status.path ??
+                (!status.wireless ? "USB Only" : status.paired ? "Paired" : "Connect")}
             </span>
           ) : null}
           {status?.paired ? (

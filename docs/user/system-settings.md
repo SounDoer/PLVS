@@ -65,7 +65,8 @@ when adjustment finishes.
 
 In the macOS development build, open **Settings** in one Workbench and turn on
 **Remote Display** to connect one iPhone or iPad running **PLVS Remote**. Sharing
-starts off. Use your own devices and a trusted network. The paired device can see
+starts off. Exit Dock mode to manage sharing in the main Workbench window.
+Use your own devices and a trusted network. The paired device can see
 the meters, visible history and saved Preset names.
 
 - **USB**. Open the app and connect one device with a data cable. Trust the Mac if

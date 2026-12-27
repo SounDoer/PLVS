@@ -54,21 +54,18 @@ pub(super) async fn run(shared: Arc<Shared>, listener: Option<TcpListener>) {
 async fn cable_loop(shared: Arc<Shared>) {
   loop {
     sleep(Duration::from_millis(400)).await;
-    let Ok(device) = timeout(IO, cable::attached()).await else {
+    let Ok(Some(devices)) = timeout(IO, cable::inventory()).await else {
       continue;
     };
-    {
+    let device = {
       let Ok(mut state) = shared.state.lock() else {
         return;
       };
       if state.closed {
         return;
       }
-      if device.is_some() && state.declined == device {
-        continue;
-      }
-      state.declined = None;
-    }
+      cable::candidate(&devices, &mut state.declined)
+    };
     let Some(device) = device else {
       continue;
     };

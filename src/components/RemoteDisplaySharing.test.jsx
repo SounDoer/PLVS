@@ -62,3 +62,21 @@ it("binds each USB decision to the prompt the user actually saw", async () => {
     expect(invoke).toHaveBeenLastCalledWith("remote_display", { action: "allow", token: "two" })
   );
 });
+
+it("shows USB Only for a retained pairing without a wireless listener", async () => {
+  const paired = { session: "second", paired: true, wireless: false };
+  vi.mocked(invoke)
+    .mockResolvedValueOnce(paired)
+    .mockResolvedValueOnce({ ...paired, path: "USB" });
+  const ui = render(<RemoteDisplaySharing />);
+  await act(async () => {
+    await remoteAction("status");
+  });
+  expect(screen.getByRole("status").textContent).toBe("USB Only");
+  expect(screen.getByRole("button", { name: "forget remote device" })).toBeTruthy();
+  await act(async () => {
+    await remoteAction("status");
+  });
+  expect(screen.getByRole("status").textContent).toBe("USB");
+  ui.unmount();
+});
