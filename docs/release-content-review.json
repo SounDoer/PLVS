@@ -3,40 +3,43 @@
   "version": "0.30.0",
   "baselineTag": "v0.29.0",
   "baselineRevision": "2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8",
-  "candidateRevision": "19282daacc006e2113ea67aa53732b6bbb315a0d",
-  "contentSha256": "c17e13abe56febf701c51a1e773b019b1862b9441f4a6e0eb54ed5740c95ede9",
-  "websiteSourceSha": "fdb1a6d395bc000468a97a9e43a2eaf4e14c85e8",
+  "candidateRevision": "f9610851d2b0927cd2585dbdd76000c83ae0b4d6",
+  "contentSha256": "050807681ec918a0500de41cef486286072233428d9c0a9b229a0f46ac156bb1",
+  "websiteSourceSha": "095be5d99a527407fb0f9230ecc8ad35105216db",
   "reviews": {
     "userGuide": {
       "status": "updated",
-      "rationale": "The guide covers USB Hardware Display in stable, separate firmware availability, dev-only Web Display, measurement changes and sharing limits.",
+      "rationale": "The guide now covers USB displays, read-only Web Display in stable, measurement and history changes, and compatibility with older exports. It labels paired Remote Display as a macOS development feature.",
       "evidence": [
-        "Compared v0.29.0 through 19282daac with docs/user/hardware-display.md, system-settings.md and cli.md. Checked native availability in hardware_display/mod.rs and web_display/mod.rs. The first installation section tells owners to wait if images are unavailable.",
+        "Reviewed v0.29.0 through f9610851, including the changes since the first review at 19282daac. Checked hardware-display.md, system-settings.md, troubleshooting.md and cli.md against hardware_display/mod.rs, web_display/mod.rs, web_display/server.rs and the dev-only registration in src-tauri/src/lib.rs. Web Display starts off, admits up to four viewers and exposes rolling chart history over an unencrypted local connection.",
         "Checked panels.md, workspace.md, signal-source.md, file-mode.md, multichannel.md, dialogue-gated-loudness.md and loudness-profiles.md against the changes to Mono, correlation, Live estimates, temporary history, Snapshot, Presets and Decay.",
-        "Verified Theme contract 1:6 first appears after v0.29.0. Reproduced the old Dock export failure and checked Workspace and Dock exports at 0 and -6 dBFS. Only explicit amplitude ranges raise the format 2 Preset minimum to 0.30.0."
+        "Verified Theme contract 1:6 first appears after v0.29.0. Reproduced the old Dock export failure and checked Workspace and Dock exports at 0 and -6 dBFS. Only explicit amplitude ranges raise the format 2 Preset minimum to 0.30.0.",
+        "Compared workspace.md and panels.md with PanelTitleGroup.jsx, the shared Workspace and Web Display views, and Spectrogram history handling. The Web Display guide covers tab navigation, enlarged panels, viewer recovery and timing reports restricted to the dev app."
       ]
     },
     "readme": {
       "status": "updated",
-      "rationale": "README now links to the Hardware Display guide and identifies the separate firmware requirement. Existing metering, local audio and platform highlights remain accurate.",
+      "rationale": "The highlights now distinguish optional read-only browser sharing from USB hardware with separate firmware. The updated hero still shows the default 7.1.4 layout.",
       "evidence": [
-        "Compared README.md with CHANGELOG 0.30.0 and the supported Guition models in firmware/README.md. The existing landing-hero.webp URL follows the updated image in PLVS-Website."
+        "Compared README.md with CHANGELOG 0.30.0 and the supported Guition models in firmware/README.md. The existing landing-hero.webp URL follows the updated image in PLVS-Website.",
+        "Compared README.md and docs/prd.md with Web Display invitation handling, the four-page limit and the default-off state. Neither advertises the paired mobile app for stable."
       ]
     },
     "website": {
       "status": "updated",
-      "rationale": "The existing homepage messaging still applies. The new guide and assets describe this release without offering a firmware image or Web Display in stable.",
+      "rationale": "The homepage still describes desktop metering. The rendered guide distinguishes the three display options and the policy covers voluntary sharing. Homepage asset changes preserve the existing layout and download routes.",
       "evidence": [
-        "Exported 30 listings from 19282daac. PLVS-Website fdb1a6d passed 68 tests and built 39 HTML pages. Inspected the four desktop download filenames, Hardware Display chapter, Web Display scope and privacy page.",
-        "Privacy review from 2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8 to 19282daacc006e2113ea67aa53732b6bbb315a0d and website 5051902 to fdb1a6d. Website changes are images and provenance only. Reviewed local Live history, USB display identifiers, GitHub firmware checks and downloads, consent, feedback projections, log and journal cleanup and inactive update storage against docs/privacy-review.json. Material changes warrant the proposed December 25 effective date. Reconcile the date before publication if rollout moves. No new backend or analytics provider."
+        "Exported 30 listings from f9610851. PLVS-Website 095be5d passed 68 tests and built 39 HTML pages. Verified four 0.30.0 download names, the display sections and the December 28 policy. Checked the homepage, guide and policy at 1440, 820 and 390 CSS pixels.",
+        "Privacy review from 2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8 to f9610851d2b0927cd2585dbdd76000c83ae0b4d6 and from website 5051902378e5f41ffb8248ea471fd03fb924dd3b to 095be5d99a527407fb0f9230ecc8ad35105216db. The live publication markers identified v0.29.0 for product, policy and Catalogue. Only images and provenance changed in PLVS-Website. No new service provider or analytics integration.",
+        "Checked local Live history, USB identifiers, GitHub firmware requests, consent and local check records, opt-in diagnostics, crash log filtering, retired journals and inactive package cleanup against docs/privacy-review.json. Web Display adds direct browser recipients for visible readings and history. Reviewed invitation retirement, local disconnect diagnostics and dev-only timing reports. The first stable rollout of these changes warrants the December 28 effective date. The previous live policy took effect on December 10."
       ]
     },
     "screenshots": {
       "status": "updated",
-      "rationale": "Chart labels, icons, typography and controls changed. The Small interface setting keeps the complete Profile editor in the existing crop.",
+      "rationale": "Panel titles now leave more space for names. Refreshed all eight recipe renders from the clean product tree before the release documentation edits. Published Catalogue previews retain their original artwork.",
       "evidence": [
-        "Compared all eight recipe renders from 796d833ca with 5051902 using comparison.html image pairs. The corrected run at 19282daac changed only rules-editor.png. Inspected the seven rows and the Save and Cancel buttons. The hero and both Dock WebPs passed lossless verification.",
-        "Reviewed workspace-1440.png, workspace-820.png and workspace-390.png from review-dock-pair.mjs. Both strips passed dimensions and the mobile scroll check. The site stores the render commit and fixture hashes under website/assets/raw."
+        "Compared all eight images from 3c16d9bc with PLVS-Website fdb1a6d in comparison.html using Chromium 160.0.8195.19. The hero shows full Spatial Scope and Vectorscope titles. Inspected frequency markers, history, multichannel labels, both Dock strips and all seven Profile rows with Save and Cancel. The lossless hero and Dock validation passed.",
+        "Inspected the homepage and workspace-1440.png, workspace-820.png and workspace-390.png from review-dock-pair.mjs. Both Dock images passed dimension and mobile scroll checks. The recipe and fixture hashes are recorded under website/assets/raw. All 32 marketing tests passed."
       ]
     }
   }
