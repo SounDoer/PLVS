@@ -1,7 +1,6 @@
 import { WorkspaceSurface, FileHistoryNotice } from "../workspace/WorkspaceSurface.jsx";
 import { dismissOnHeaderPress } from "../lib/popoverDismissal.js";
-import { TruncatingLabel } from "./TruncatingLabel.jsx";
-import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
+import { ShellFooter } from "./ShellBars.jsx";
 import { useCallback } from "react";
 import { MeterRuntimeEngines } from "../runtime/MeterRuntimeEngines.jsx";
 import { AppHeader } from "./AppHeader.jsx";
@@ -14,12 +13,7 @@ import { DockStrip } from "../dock/DockStrip.jsx";
 import { RecordingIndicator } from "./RecordingIndicator.jsx";
 import { Button } from "./ui/button.jsx";
 import {
-  FOOTER_DIVIDER,
-  FOOTER_LABEL,
-  FOOTER_VALUE,
   SHELL_BOTTOM_REVEAL_HOT_ZONE,
-  SHELL_FOOTER,
-  SHELL_FOOTER_OVERLAY,
   SHELL_INNER,
   SHELL_INNER_FOCUS,
   SHELL_TOP_REVEAL_HOT_ZONE,
@@ -147,38 +141,12 @@ export function AppShell({
                 )}
 
                 {!autoHideControls || footerVisible ? (
-                  <footer
-                    className={autoHideControls ? SHELL_FOOTER_OVERLAY : SHELL_FOOTER}
-                    onPointerEnter={autoHideControls ? shellHandlers.showFooter : undefined}
-                    onPointerLeave={autoHideControls ? shellHandlers.hideFooterLater : undefined}
-                  >
-                    <span className={FOOTER_LABEL}>Source</span>
-                    <TruncatingLabel className={FOOTER_VALUE} text={footer.sourceLabel} />
-                    {/* Which regime you are monitoring under is the fact worth a permanent slot;
-                      the reference value is already drawn on the chart as the line it describes.
-                      Labelled Loudness, not Profile: that word belongs to Configuration Profile,
-                      and this item sits directly beside Preset. */}
-                    {footer.loudnessProfileName ? (
-                      <>
-                        <div className={FOOTER_DIVIDER} />
-                        <span className={FOOTER_LABEL}>Loudness</span>
-                        <MiddleTruncatedText
-                          className={FOOTER_VALUE}
-                          text={footer.loudnessProfileName}
-                        />
-                      </>
-                    ) : null}
-                    {footer.activePresetName ? (
-                      <>
-                        <div className={FOOTER_DIVIDER} />
-                        <span className={FOOTER_LABEL}>Preset</span>
-                        <MiddleTruncatedText
-                          className={FOOTER_VALUE}
-                          text={footer.activePresetName}
-                        />
-                      </>
-                    ) : null}
-                  </footer>
+                  <ShellFooter
+                    footer={footer}
+                    autoHideControls={autoHideControls}
+                    onPointerEnter={shellHandlers.showFooter}
+                    onPointerLeave={shellHandlers.hideFooterLater}
+                  />
                 ) : null}
                 {autoHideControls ? (
                   <div

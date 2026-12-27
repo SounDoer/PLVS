@@ -32,6 +32,13 @@ The footer uses Height L as its minimum. Both use 8px horizontal padding.
 A panel header uses Height S. Popover and dialog title rows use Height S as a
 minimum inside their own padding.
 
+Use [ShellHeader and ShellFooter](../../src/components/ShellBars.jsx) for
+Workspace bars. The caller supplies the available actions and values. A locked
+source without a primary action shows only the source and status. On small
+displays the footer can opt into compact labels below 32rem of available width.
+Keep Source, Loudness and Preset labels accessible when only their values fit.
+The read-only Web Display omits both bars.
+
 [Shell layout](../../src/lib/shellLayout.js) keeps panels, bars and File Summary
 free of permanent outer borders and header underlines. Floating variants keep their
 Raised shadow. Reserve usable hit regions for resize rails. Show the line in Border

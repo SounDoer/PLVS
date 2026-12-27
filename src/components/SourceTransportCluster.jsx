@@ -49,10 +49,10 @@ const dockActionTip = ({ actionKind, actionLabel }) =>
 export function SourceTransportCluster({
   state,
   sourceMode,
-  sourceLocked = false,
   onOpenChange = null,
-  onSourceModeChange,
-  onPrimaryAction,
+  onSourceModeChange = null,
+  sourceLocked = !onSourceModeChange,
+  onPrimaryAction = null,
   presentation = "horizontal",
   uiTarget = null,
 }) {
@@ -67,6 +67,7 @@ export function SourceTransportCluster({
         ? RotateCw
         : chrome.Icon;
   const vertical = presentation === "dock";
+  const statusOnly = !vertical && sourceLocked && !onPrimaryAction;
   const hours = /^(\d+):\d{2}:\d{2}$/.exec(state.statusLabel)?.[1];
   const hourDigits = Math.max(3, hours?.length ?? 0);
   const clockRef = useRef(null);
@@ -78,7 +79,8 @@ export function SourceTransportCluster({
     const sizing = sizingRef.current;
     const content = layoutRef.current;
     const clock = clockRef.current;
-    if (!clock || !sizing || !content || typeof ResizeObserver === "undefined") return;
+    if (statusOnly || !clock || !sizing || !content || typeof ResizeObserver === "undefined")
+      return;
     const measure = () => {
       const width = sizing.getBoundingClientRect().width;
       const available = content.getBoundingClientRect().width;
@@ -100,7 +102,7 @@ export function SourceTransportCluster({
     observer.observe(sizing);
     measure();
     return () => observer.disconnect();
-  }, [vertical, sourceLocked]);
+  }, [vertical, sourceLocked, statusOnly]);
 
   useEffect(() => {
     if (!open || !onOpenChange) return undefined;
@@ -119,7 +121,7 @@ export function SourceTransportCluster({
     return () => document.removeEventListener("pointerdown", handlePointerDown);
   }, [open]);
 
-  const actionButton = (
+  const actionButton = statusOnly ? null : (
     <button
       type="button"
       disabled={state.primaryActionDisabled}
@@ -155,7 +157,7 @@ export function SourceTransportCluster({
         chrome.shell
       )}
     >
-      {!vertical && (
+      {!vertical && !statusOnly && (
         <div
           ref={sizingRef}
           aria-hidden="true"
@@ -176,7 +178,13 @@ export function SourceTransportCluster({
       )}
       <div
         ref={layoutRef}
-        className={vertical ? "contents" : "transport-content absolute inset-0 flex items-center"}
+        className={
+          vertical
+            ? "contents"
+            : statusOnly
+              ? "flex min-w-0 items-center pr-2"
+              : "transport-content absolute inset-0 flex items-center"
+        }
       >
         {vertical ? null : sourceLocked ? (
           <span className="transport-source-locked flex justify-center h-full shrink-0 items-center rounded-full pl-3 pr-2 font-semibold uppercase tracking-[0.08em]">

@@ -85,6 +85,8 @@ export function DisplayWorkspace({
   historyData,
   metricsData,
   panelChromeData,
+  header = null,
+  footer = null,
 }) {
   const history = {
     ...historyData,
@@ -107,11 +109,13 @@ export function DisplayWorkspace({
       >
         <WorkspaceSurface historyState={history}>
           <div className={SHELL_INNER}>
+            {header}
             {history.sourceMode === "file" && history.fileHistoryStatus ? (
               <FileHistoryNotice pending={history.fileHistoryStatus === "preparing"} />
             ) : (
               <Layout state={state} />
             )}
+            {footer}
           </div>
         </WorkspaceSurface>
       </PanelDataProviders>

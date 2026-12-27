@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, within } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
+import { ShellHeader, ShellFooter } from "../components/ShellBars.jsx";
 import { DisplayWorkspace } from "./DisplayWorkspace.jsx";
 import { displayLayout } from "./displayLayout.js";
 import { resolveInterfacePreferences, UI_PREFERENCES } from "../preferences/data.js";
@@ -302,4 +303,37 @@ it("applies the workspace History palette only to a Live Snapshot", () => {
   expect(panel.closest("[data-history]")).toBeTruthy();
   rerender(view("live", -1));
   expect(panel.closest("[data-history]")).toBeNull();
+});
+
+it("shows the shared bars only when supplied and keeps status-only displays free of desktop actions", () => {
+  const state = displayLayout(host, measure);
+  const transport = {
+    sourceMode: "live",
+    state: { chromeState: "live", sourceLabel: "Live", statusLabel: "00:01:02" },
+  };
+  const footer = { sourceLabel: "Studio", loudnessProfileName: "Music", activePresetName: "Wide" };
+  const viewer = <DisplayWorkspace {...data} state={state} />;
+  const { container, rerender } = render(viewer);
+  const ui = within(container);
+  expect(ui.queryByRole("banner")).toBeNull();
+  expect(ui.queryByRole("contentinfo")).toBeNull();
+  rerender(
+    <DisplayWorkspace
+      {...data}
+      state={state}
+      header={<ShellHeader transport={transport} />}
+      footer={<ShellFooter compactLabels footer={footer} />}
+    />
+  );
+  const header = within(ui.getByRole("banner"));
+  expect(header.getByText("00:01:02")).toBeTruthy();
+  expect(header.getByText("Live")).toBeTruthy();
+  expect(header.queryByRole("button")).toBeNull();
+  const info = within(ui.getByRole("contentinfo"));
+  for (const text of Object.values(footer)) expect(info.getByText(text)).toBeTruthy();
+  fireEvent.click(ui.getAllByLabelText("enlarge panel")[0]);
+  expect(ui.getByLabelText("restore layout")).toBeTruthy();
+  rerender(viewer);
+  expect(ui.queryByRole("banner")).toBeNull();
+  expect(ui.queryByRole("contentinfo")).toBeNull();
 });
