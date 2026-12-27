@@ -409,17 +409,22 @@ it.each([99, 101])(
   async (delay) => {
     vi.useFakeTimers();
     try {
-      const { intake, push, gate, selection } = queuedChannelChange(4);
+      const { intake, push, gate, selection } = queuedChannelChange(4, () => "R/L");
+      const missing = meterRow(2);
+      Object.assign(missing.frame.loudnessHistTick, { vectorscopePairX: 0, vectorscopePairY: 1 });
       const read = async ({ after }) => ({
         through: 4,
-        rows: [1, 2, 3, 4].filter((n) => n > after).map(meterRow),
+        rows: [meterRow(1), missing, meterRow(3), meterRow(4)].filter((r) => r.sequence > after),
       });
       const loading = loadSnapshot(intake, selection, [], read, new AbortController().signal);
       await vi.advanceTimersByTimeAsync(delay);
-      gate.resolve({ through: 2, rows: [meterRow(2)] });
+      gate.resolve({ through: 2, rows: [missing] });
       await vi.advanceTimersByTimeAsync(0);
       push(4);
       const { source, intake: review } = await loading;
+      const labels = source?.channelMetadata ?? review.getChannelMetadataSnap();
+      expect(labels.rowAt(1).vectorscopePairLabel).toBe("R/L");
+      expect(labels.rowAt(1).frequencyLabel).not.toBe("C");
       const expected = [
         [2, "R"],
         [3, "C"],

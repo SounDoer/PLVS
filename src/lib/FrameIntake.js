@@ -2,7 +2,11 @@ import { getPeakMeterChannelLabels } from "../math/peakMeterChannelLabels.js";
 import { formatVectorscopePairLabel } from "../math/vectorscopePairMath.js";
 import { LIVE_DISPLAY_ONLY_SEC } from "../math/historyMath.js";
 import { MeterDetails } from "./MeterDetails.js";
-import { LiveHistoryRecovery, snapshotSelectionAt } from "./LiveHistoryRecovery.js";
+import {
+  LiveHistoryRecovery,
+  snapshotSelectionAt,
+  usesSnapshotPair,
+} from "./LiveHistoryRecovery.js";
 import { RollingSnapshot } from "./rollingSnapshot.js";
 import { PlaybackHistory } from "./PlaybackHistory.js";
 import { createPeakRuntime } from "./peakRuntime.js";
@@ -671,10 +675,7 @@ export class FrameIntake {
     // A pending Snapshot belongs to this display regardless of whether
     // Stop, a Live repair or the pinned read supplies its missing rows.
     if (snapshotTail && this._snapshotPairLabel)
-      return {
-        ...this._currentChannelMetadata,
-        vectorscopePairLabel: this._snapshotPairLabel(frame),
-      };
+      return { vectorscopePairLabel: this._snapshotPairLabel(frame) };
     const local = this._localLabels?.(tick.timestampMs);
     if (local) return local;
     const { vectorscopePairX: x, vectorscopePairY: y } = tick;
@@ -713,7 +714,7 @@ export class FrameIntake {
         localTick,
         metadata: undefined,
       },
-      !!tail,
+      usesSnapshotPair(channels, sequence),
       sequence
     );
   }

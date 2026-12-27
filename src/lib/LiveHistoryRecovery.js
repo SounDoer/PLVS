@@ -10,6 +10,12 @@ export function snapshotSelectionAt(selection, sequence) {
   return selection && sequence > selection.after && sequence <= selection.target ? selection : null;
 }
 
+// A queued frequency change can follow a gap. The display's vectorscope
+// pair still applies to the missing observations in that gap.
+export function usesSnapshotPair(selection, sequence) {
+  return !!selection && sequence > selection.pairAfter && sequence <= selection.target;
+}
+
 export class LiveHistoryRecovery {
   constructor(read, append, onRecovered = null, takeMarker = null) {
     this.takeMarker = takeMarker;
@@ -41,7 +47,7 @@ export class LiveHistoryRecovery {
         }
       }
       if (item.frame.historyProjected) this.lastProjected = sequence;
-      append(item, !!selection, sequence);
+      append(item, usesSnapshotPair(this.snapshotTick, sequence), sequence);
       if (item.frame.loudnessHistTick) this.lastMeterSequence = sequence;
       this.onAppend?.(sequence);
     };
@@ -71,18 +77,19 @@ export class LiveHistoryRecovery {
     // A gap before an already queued tick predates the pending change.
     // Copy only the bindings, never queued audio or the mutable Live cursor.
     const ticks = new Map();
-    let after = Math.max(this.last, this.attachedThrough);
+    const pairAfter = Math.max(this.last, this.attachedThrough);
+    let after = pairAfter;
     for (const [sequence, tick] of this.localTicks) {
       after = Math.max(after, sequence);
       if (sequence <= target) ticks.set(sequence, { ...tick });
     }
-    return { ticks, after, target, marker, frequencyLabel };
+    return { ticks, pairAfter, after, target, marker, frequencyLabel };
   }
 
   // The Snapshot reply can overtake the same observation on the Live channel.
   // Freeze inside append, even in the middle of a batch of repaired rows.
   atSequence(channels, signal, freeze, readPage) {
-    const { after, target, marker, frequencyLabel } = channels;
+    const { pairAfter, after, target, marker, frequencyLabel } = channels;
     this.onAppend?.(null);
     if (signal.aborted) return Promise.resolve(null);
     return new Promise((resolve, reject) => {
@@ -106,7 +113,7 @@ export class LiveHistoryRecovery {
       };
       signal.addEventListener("abort", cancel, { once: true });
       this.onAppend = finish;
-      this.snapshotTick = { after, target, marker, frequencyLabel };
+      this.snapshotTick = { pairAfter, after, target, marker, frequencyLabel };
     });
   }
 
