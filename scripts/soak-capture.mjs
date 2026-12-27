@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Long-run diagnostic for the capture path. Never a gate: a leak comes from a
- * commit, not from a release, and a four-hour test cannot sit inside one.
+ * commit, not from a release, and a long test cannot sit inside one.
  *
- * Usage: node scripts/soak-capture.mjs [--seconds 14400] [--every 10] [--evidence]
+ * Usage: node scripts/soak-capture.mjs [--profile NAME | --seconds 7200] [--every 10] [--evidence]
  *
  * Exit codes match the smoke check: 0 clean, 1 drift detected, 2 rig unusable.
  */
@@ -27,6 +27,7 @@ import {
   stopPlayer,
   synthesizeSignal,
 } from "./capture-rig.mjs";
+import { profileForArgs, SOAK_PROFILES } from "./soak-profiles.mjs";
 
 const SETTLE_MS = 2000;
 
@@ -41,8 +42,14 @@ function arg(name, fallback) {
   return value;
 }
 
-// Parsed before any rig setup, so exiting here leaks neither a player nor a file.
-const seconds = arg("seconds", 14400);
+// Parse before touching the player, device or temporary file.
+if (process.argv.includes("--help") || process.argv.includes("-h")) {
+  console.log(
+    `Usage: npm run soak:capture -- [--profile ${Object.keys(SOAK_PROFILES).join("|")} | --seconds N] [--every 10] [--wait] [--evidence]`
+  );
+  process.exit(0);
+}
+const seconds = arg("seconds", profileForArgs(process.argv.slice(2)).seconds);
 const every = arg("every", 10);
 const evidenceSelfTest = process.argv.includes("--evidence-self-test");
 if (evidenceSelfTest && (!process.argv.includes("--evidence") || seconds < 140)) {
@@ -90,7 +97,10 @@ try {
   // VLC's file-loop restart inserts silence into the cable. Its abrupt edges create real
   // intersample peaks and make a constant-signal drift test invalid. Keep the entire capture
   // inside one file, including setup/teardown headroom, without changing any verdict limit.
-  await synthesizeSignal(wav, { seconds: Math.ceil(seconds + SETTLE_MS / 1000 + 30) });
+  await synthesizeSignal(wav, {
+    seconds: Math.ceil(seconds + SETTLE_MS / 1000 + 30),
+    allowRf64: !evidenceSelfTest,
+  });
   if (evidenceSelfTest) {
     // Intentional fixture, never used in a normal soak: a 10 ms interruption near a
     // sine maximum after warmup must produce evidence and a failed drift verdict.

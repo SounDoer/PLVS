@@ -171,6 +171,10 @@ for desktop-performance acceptance. Inspect combines the production native UI-fr
 with a continuously maintained renderer animation-frame snapshot; it never waits for a new frame.
 When the browser supplies valid heap estimates, `renderer.capabilities.jsHeap` is true and
 `renderer.jsHeap` includes `usedBytes` and `totalBytes`. Otherwise the heap object is omitted.
+Dev builds report `native.historyFileBytes` as the logical length of the currently published Live
+history file. A busy index, missing publication or unavailable file metadata yields `null`. The
+diagnostic reads no payload and exposes no path. Logical length differs from cumulative writes
+and physical disk allocation.
 Windows dev builds also return `native.memory` with `rustLiveBytes`, `heapAllocatedBytes`,
 `heapCommittedBytes`, `timelineBufferBytes` and `spectrumBufferBytes`. Unavailable heap or
 history buffer counters are null. On Windows, dev builds also expose `native.historyWrites`

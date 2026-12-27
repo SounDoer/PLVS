@@ -13,11 +13,12 @@ import {
   SOAK_MAX_TO_INTEGRATED_DB,
   judgeSoak,
 } from "./capture-rig.mjs";
+import { SOAK_PROFILES, soakProfile } from "./soak-profiles.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 export const BASELINES = join(ROOT, "fixtures/capture-soak-baselines");
 export const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-export const captureContract = () => ({
+export const captureContract = (seconds = soakProfile().seconds) => ({
   revision: "continuous-stereo-tone-v1",
   signal: {
     sampleRateHz: SIGNAL.sampleRateHz,
@@ -25,7 +26,7 @@ export const captureContract = () => ({
     peakLDb: SIGNAL.peakLDb,
     peakRDb: SIGNAL.peakRDb,
   },
-  seconds: 14400,
+  seconds,
   every: 10,
   warmupSeconds: SOAK_WARMUP_SECONDS,
   maximumWarmupSeconds: SOAK_MAX_WARMUP_SECONDS,
@@ -35,7 +36,7 @@ export const captureContract = () => ({
 
 export function analyzeSeries(text, contract = captureContract()) {
   if (
-    contract.seconds !== 14400 ||
+    !Object.values(SOAK_PROFILES).some(({ seconds }) => seconds === contract.seconds) ||
     contract.every !== 10 ||
     ![
       contract.warmupSeconds,
@@ -46,6 +47,7 @@ export function analyzeSeries(text, contract = captureContract()) {
   ) {
     throw new Error("Invalid archived measurement contract.");
   }
+  const expected = contract.seconds / contract.every;
   const rows = text
     .trim()
     .split(/\r?\n/)
@@ -53,23 +55,25 @@ export function analyzeSeries(text, contract = captureContract()) {
   const samples = rows.filter((row) => typeof row.t === "number");
   const finals = rows.filter((row) => row.command === "capture");
   if (
-    rows.length !== 1441 ||
-    samples.length !== 1440 ||
+    rows.length !== expected + 1 ||
+    samples.length !== expected ||
     finals.length !== 1 ||
     rows.at(-1) !== finals[0]
   ) {
-    throw new Error("A baseline requires exactly 1440 samples and one final capture report.");
+    throw new Error(
+      `A baseline requires exactly ${expected} samples and one final capture report.`
+    );
   }
   const final = finals[0];
   if (
     samples.some((row, index) => row.t !== (index + 1) * 10 || row.droppedChunks !== 0) ||
     final.status !== "ok" ||
-    final.source?.capturedMs !== 14400000 ||
+    final.source?.capturedMs !== contract.seconds * 1000 ||
     final.source?.sampleRateHz !== 48000 ||
     final.source?.channelCount !== 2 ||
     final.health?.droppedChunks !== 0
   ) {
-    throw new Error("Incomplete, dropped, or incompatible four-hour capture.");
+    throw new Error("Incomplete, dropped, or incompatible capture.");
   }
   const metrics = ["integratedLufs", "lra", "mMaxLufs", "stMaxLufs", "truePeakMaxDbtp"];
   if (metrics.some((key) => !Number.isFinite(final.summary?.[key]))) {
@@ -96,6 +100,8 @@ export function loadBaselines(root = BASELINES) {
       !run.runnerName ||
       !run.rigRevision ||
       !run.contract ||
+      run.seconds !== run.contract.seconds ||
+      run.every !== run.contract.every ||
       !/^\d+$/.test(run.runId) ||
       seen.has(run.file) ||
       seen.has(provenance) ||
@@ -115,7 +121,12 @@ export function loadBaselines(root = BASELINES) {
 }
 
 export function compareRun(identity, series, baselines) {
-  const analysis = analyzeSeries(series);
+  if (
+    identity.seconds !== identity.contract?.seconds ||
+    identity.every !== identity.contract?.every
+  )
+    throw new Error("Capture duration or cadence differs from the recorded contract.");
+  const analysis = analyzeSeries(series, captureContract(identity.seconds));
   const matches = baselines.filter(
     (baseline) =>
       baseline.platform === identity.platform &&
@@ -135,6 +146,7 @@ export function compareRun(identity, series, baselines) {
     }
   }
   return {
+    seconds: identity.seconds,
     platform: identity.platform,
     runnerName: identity.runnerName,
     analysis,
@@ -153,7 +165,7 @@ export function renderReport(report) {
   const lines = [
     "### Capture Soak Baseline Comparison",
     "",
-    `${report.platform} / ${report.runnerName}: ${report.status} (${report.baselineCount} reference runs).`,
+    `${report.platform} / ${report.runnerName} / ${report.seconds}s: ${report.status} (${report.baselineCount} reference runs).`,
     "",
     "Historical deviations are advisory; the existing capture verdict is unchanged.",
   ];
@@ -164,7 +176,12 @@ export function renderReport(report) {
     "| Metric | Current Spread | Reference Min | Reference Max | Larger Spread |",
     "| --- | ---: | ---: | ---: | --- |"
   );
-  for (const [metric, range] of Object.entries(report.ranges)) {
+  for (const [metric, current] of Object.entries(report.analysis.spreads)) {
+    const range = report.ranges[metric];
+    if (!range) {
+      lines.push(`| ${metric} | ${current.toExponential(6)} | — | — | Unavailable |`);
+      continue;
+    }
     lines.push(
       `| ${metric} | ${range.current.toExponential(6)} | ${range.minimum.toExponential(6)} | ${range.maximum.toExponential(6)} | ${range.increased ? "Investigate" : "No"} |`
     );
@@ -181,6 +198,7 @@ function main(args) {
   if (command === "verify") {
     console.log(`Verified ${loadBaselines().length} archived full-duration baselines.`);
   } else if (command === "record") {
+    const { seconds } = soakProfile(option("--profile"));
     const env = process.env;
     if (
       !/^[0-9a-f]{40}$/.test(env.COMMIT_SHA ?? "") ||
@@ -200,10 +218,10 @@ function main(args) {
           rigRevision: env.CAPTURE_RIG_REVISION || "1",
           runId: env.GITHUB_RUN_ID,
           runAttempt: env.GITHUB_RUN_ATTEMPT,
-          seconds: 14400,
+          seconds,
           every: 10,
           startedAt: new Date().toISOString(),
-          contract: captureContract(),
+          contract: captureContract(seconds),
         },
         null,
         2
@@ -216,7 +234,7 @@ function main(args) {
       !identity.runnerName ||
       !identity.rigRevision ||
       !identity.contract ||
-      identity.seconds !== 14400 ||
+      !isDeepStrictEqual(identity.contract, captureContract(identity.seconds)) ||
       identity.every !== 10
     ) {
       throw new Error("Missing comparable run metadata.");

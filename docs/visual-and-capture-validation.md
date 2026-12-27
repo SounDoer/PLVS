@@ -300,9 +300,9 @@ Real-machine verification outside `check`, run manually as needed:
 ```bash
 npm run smoke:file-analysis   # File mode analysis smoke test
 npm run smoke:capture         # real capture smoke; VLC + VB-Cable (Windows) or BlackHole 2ch (macOS)
-npm run soak:capture          # long capture run, 4 hours by default; the only check that finds leaks and metric drift
+npm run soak:capture          # long capture run, 2 hours by default; the only check that finds leaks and metric drift
 npm run verify:ui-backpressure # optimized desktop normal/stalled/recovered acceptance
-npm run soak:desktop          # visible stereo desktop soak; 4 hours by default
+npm run soak:desktop          # visible stereo desktop soak; 2 hours by default
 npm run verify:loudness-reference  # loudness meters against FFmpeg ebur128; needs a full FFmpeg (PLVS_REFERENCE_FFMPEG or PATH)
 ```
 
@@ -412,17 +412,46 @@ first; the macOS runner refuses ambiguous process attribution. WKWebView does no
 Windows JavaScript-heap or long-task metrics, and its shared GPU/WebContent processes cannot always
 be attributed safely, so unavailable fields remain `null` instead of being reported as zero.
 
-`verify:ui-backpressure` is the short pass/fail check. The default `soak:desktop` runs for four
-hours on the leased stereo rig with a visible 1000 × 600 CSS pixel Dev Workbench. Agent Control
-verifies the default nine panels, a 60-second Waveform window and four hours of retained history.
-It checks both stereo lanes and the Live capture session throughout the run. The Windows soak
-uses Agent Control for this scenario. The optional `heavy` scenario retains the desktop performance
-harness instrumentation and can run for a shorter interval with `--seconds 1800`.
+### Soak profiles
 
-The default scenario samples the host and attributable renderer RSS every two seconds and records
-the peak, first-hour and fourth-hour values. Use `--wait` to queue for a busy capture rig.
+Both dispatch-only workflows default to `daily-2h` when the caller supplies only a main SHA.
+Choose `profile` in Run workflow or pass the same name locally. Capture uses the summary meter
+and samples every ten seconds. Only Desktop configures the Live history window.
+
+| Profile         | Run time | Desktop history | Job timeout | Intended comparison                                 |
+| --------------- | -------: | --------------: | ----------: | --------------------------------------------------- |
+| `daily-2h`      |      2 h |          10 min |         4 h | Default use, including 110 minutes after first fill |
+| `legacy-4h`     |      4 h |             4 h |         6 h | Reviewed four-hour references                       |
+| `rollover-8h`   |      8 h |             4 h |        10 h | Four hours after the largest window fills           |
+| `endurance-24h` |     24 h |          10 min |        26 h | Extended stability at default retention             |
+
+```sh
+npm run soak:capture -- --profile legacy-4h --wait
+npm run soak:desktop -- --profile rollover-8h --wait
+npm run soak:desktop -- --profile endurance-24h --wait
+```
+
+For a 24-hour run, keep a local copy of the evidence until artifact upload is confirmed.
+[GitHub limits job tokens to 24 hours](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax#jobsjob_idtimeout-minutes)
+even when the self-hosted job has a longer timeout.
+
+Use `--seconds N` alone for a custom duration. Desktop keeps ten minutes of history in that
+case. Baselines require the complete duration, cadence and workload of a listed profile.
+The optional Desktop `--scenario heavy` uses separate instrumentation outside the comparison.
+The short `verify:ui-backpressure` check remains independent.
+
+The default stereo scenario uses a visible 1000 × 600 CSS pixel optimized Dev Workbench. Agent
+Control verifies nine default panels, a 60-second Waveform and the selected retention. The rig
+checks both stereo lanes and the same Live capture session throughout. UI or audio drops and
+loss of visible rendering invalidate the run. Use `--wait` to queue for a busy rig.
+
+Desktop samples every two seconds. Review renderer RSS, host RSS and logical Live history file
+length at 10, 30, 60, 90 and 120 minutes, at four hours when applicable and at completion.
+The hour-two slope fits a line to observations from 60 to 120 minutes, in MiB per minute.
+A missing endpoint by more than ten seconds or a gap over ten seconds makes that trend unavailable.
+A busy archive can leave a gap. File length does not measure physical disk usage or cumulative writes.
+Review the trends alongside the peak and drop counters. Comparisons are advisory.
 Raw JSONL, screenshots, app and console logs and the result land under `artifacts/desktop-soak/`.
-UI or audio drops and loss of visible rendering invalidate the run. Memory comparisons are advisory.
 
 ### Shared Live reader soak
 
@@ -481,10 +510,12 @@ reported as advisory gaps and do not return a failure exit code. A failure recor
 target SHA does. This report organizes evidence; it does not approve a stable release or replace
 the domain-specific update verifier.
 
-The capture soak writes one continuous temporary WAV for the run plus 32 seconds of headroom,
-then plays it once. A four-hour run needs about 2.77 GB of temporary disk space; synthesis uses
-bounded memory and the file is removed on normal teardown. Durations exceeding the PCM RIFF
-4 GiB limit are rejected. Do not replace this with looping a short file: VLC's restart can insert
+Each stereo soak generates one continuous 48 kHz stereo PCM file and plays it once.
+Capture adds 32 seconds of headroom and Desktop adds 120 seconds. Allow roughly 1.4, 2.8,
+5.6 or 16.7 GB of temporary space respectively for the four profiles, plus space for
+history, build output and diagnostics. The two shorter profiles use RIFF WAV. The two
+longer profiles use RF64 WAV with 64-bit lengths. Synthesis uses bounded memory and normal
+teardown removes the file. Avoid looping short files because VLC's restart can insert
 silence and create real intersample peaks, invalidating the constant-signal drift check. The
 0.01 dB drift limit and historical warmup windows remain unchanged.
 
@@ -512,7 +543,7 @@ To validate the complete recording path, run
 This explicitly marked diagnostic inserts a 10 ms interruption at 130 seconds in
 the source file. Expect exit 1 and an evidence clip that reproduces the peak on
 replay; exit 0 or a missing clip does not validate the recorder. This intentional
-failure is not a normal soak baseline. Never pass this flag to a four-hour baseline run.
+failure is not a normal soak baseline. Never pass this flag to a baseline run.
 
 ## Theme design review
 

@@ -353,6 +353,7 @@ describe("useAgentControlBridge", () => {
         sentFrames: 10,
         droppedFrames: 0,
         audioDroppedChunks: 0,
+        historyFileBytes: 123456,
         memory: { rustLiveBytes: 12544, timelineBufferBytes: null },
         historyWrites: {
           timelineBytes: 4097,
@@ -384,6 +385,7 @@ describe("useAgentControlBridge", () => {
       native: {
         sentFrames: 10,
         mixDrops: { lateFrames: 23 },
+        historyFileBytes: 123456,
         memory: { rustLiveBytes: 12544, timelineBufferBytes: null },
         historyWrites: {
           timelineBytes: 4097,

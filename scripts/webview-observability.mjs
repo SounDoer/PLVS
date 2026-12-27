@@ -400,6 +400,15 @@ async function readLinuxProcessTree(appPid) {
     }));
 }
 
+export function slopePerMinute(rows, read) {
+  if (rows.length < 2) return 0;
+  const xMean = rows.reduce((sum, row) => sum + row.t, 0) / rows.length;
+  const yMean = rows.reduce((sum, row) => sum + read(row), 0) / rows.length;
+  const numerator = rows.reduce((sum, row) => sum + (row.t - xMean) * (read(row) - yMean), 0);
+  const denominator = rows.reduce((sum, row) => sum + (row.t - xMean) ** 2, 0);
+  return denominator === 0 ? 0 : (60 * numerator) / denominator;
+}
+
 export function summarizeDesktopSoak(samples) {
   if (samples.length === 0) return { sampleCount: 0 };
   const first = samples[0];
@@ -409,14 +418,6 @@ export function summarizeDesktopSoak(samples) {
   const duration = Math.max(1, last.t - first.t);
   const afterWarmup = samples.filter((sample) => sample.t >= (last.t >= 600 ? 300 : 0));
   const secondHalf = samples.filter((sample) => sample.t >= last.t / 2);
-  const slopePerMinute = (rows, read) => {
-    if (rows.length < 2) return 0;
-    const xMean = rows.reduce((sum, row) => sum + row.t, 0) / rows.length;
-    const yMean = rows.reduce((sum, row) => sum + read(row), 0) / rows.length;
-    const numerator = rows.reduce((sum, row) => sum + (row.t - xMean) * (read(row) - yMean), 0);
-    const denominator = rows.reduce((sum, row) => sum + (row.t - xMean) ** 2, 0);
-    return denominator === 0 ? 0 : (60 * numerator) / denominator;
-  };
   const kinds = [...new Set(samples.flatMap((sample) => sample.processes.map((row) => row.kind)))];
   const sumKind = (sample, kind, field) =>
     sample.processes.filter((row) => row.kind === kind).reduce((sum, row) => sum + row[field], 0);

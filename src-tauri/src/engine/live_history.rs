@@ -365,6 +365,17 @@ pub(crate) struct Capture {
 }
 
 impl Session {
+  // Clone only the file handle. Never hold a publication lock across metadata I/O.
+  #[cfg(any(test, feature = "dev-identity"))]
+  pub(crate) fn file_bytes(&self) -> Option<u64> {
+    let file = {
+      let views = self.views.try_lock().ok()?;
+      let state = views.try_lock().ok()?;
+      state.live.as_ref()?.file.clone()
+    };
+    Some(file.metadata().ok()?.len())
+  }
+
   // Do not wait for publication or pin a Cut across an append. A pin would
   // force the writer to copy the index that we are trying to measure.
   #[cfg(all(windows, feature = "dev-identity"))]

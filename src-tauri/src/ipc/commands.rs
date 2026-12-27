@@ -835,13 +835,13 @@ fn frame_diagnostics(state: &AppState) -> UiFrameDiagnostics {
     .snapshot(inflight, cpal_backend::MAX_FRAMES_INFLIGHT)
 }
 
-#[cfg(not(all(windows, feature = "dev-identity")))]
+#[cfg(not(feature = "dev-identity"))]
 #[tauri::command]
 pub fn get_ui_frame_diagnostics(state: State<'_, AppState>) -> Result<UiFrameDiagnostics, String> {
   Ok(frame_diagnostics(&state))
 }
 
-#[cfg(all(windows, feature = "dev-identity"))]
+#[cfg(feature = "dev-identity")]
 #[tauri::command]
 pub fn get_ui_frame_diagnostics(
   app: AppHandle,
@@ -851,17 +851,26 @@ pub fn get_ui_frame_diagnostics(
   struct Diagnostics {
     #[serde(flatten)]
     frames: UiFrameDiagnostics,
+    #[serde(rename = "historyFileBytes")]
+    history_file_bytes: Option<u64>,
+    #[cfg(windows)]
     memory: crate::dev_memory::Memory,
+    #[cfg(windows)]
     #[serde(rename = "historyWrites")]
     history_writes: crate::engine::history_writes::HistoryWrites,
+    #[cfg(windows)]
     #[serde(rename = "inputTiming")]
     input_timing: serde_json::Value,
   }
   let session = app.try_state::<crate::engine::live_history::Session>();
   Ok(Diagnostics {
     frames: frame_diagnostics(&state),
+    history_file_bytes: session.as_deref().and_then(|history| history.file_bytes()),
+    #[cfg(windows)]
     memory: crate::dev_memory::snapshot(session.as_deref()),
+    #[cfg(windows)]
     history_writes: crate::engine::history_writes::snapshot(),
+    #[cfg(windows)]
     input_timing: crate::audio::input_timing::snapshot(),
   })
 }

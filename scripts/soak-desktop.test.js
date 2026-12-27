@@ -8,6 +8,7 @@ import { describe, expect, it, vi } from "vitest";
 import { launchDesktopPerfRig, stopDesktopPerfRig } from "./desktop-perf-rig.mjs";
 import { leasePath, machineLeaseDirectory } from "./rig-lease.mjs";
 import {
+  configureStereoSoak,
   desktopMemorySummary,
   desktopSurfaceFailure,
   MAX_VISIBLE_FRAME_GAP_MS,
@@ -103,6 +104,54 @@ describe("desktop soak surface validation", () => {
 });
 
 describe("desktop stereo soak measurements", () => {
+  it.for([undefined, 14400])(
+    "configures and verifies retention %s independently of duration",
+    async (requested, { onTestFinished }) => {
+      const directory = await mkdtemp(join(tmpdir(), "plvs-soak-"));
+      onTestFinished(() => rm(directory, { recursive: true, force: true }));
+      const expected = requested ?? 600;
+      const panelIds = [
+        "levelMeter",
+        "loudness",
+        "spatial-scope",
+        "spectrogram",
+        "spectrum",
+        "stats",
+        "stereo-map",
+        "vectorscope",
+        "waveform",
+      ];
+      let retention = expected;
+      const session = {
+        inspect: () => ({
+          revision: 2,
+          workspace: {
+            layout: { children: panelIds.map((panelId) => ({ type: "panel", panelId })) },
+          },
+        }),
+        control: ([family, command]) => {
+          if (family === "settings" && command === "inspect")
+            return { historyRetentionSec: retention };
+          if (family === "axis")
+            return {
+              panels: [
+                { id: "waveform", axes: { time: { range: { windowSec: 60, offsetSec: 0 } } } },
+              ],
+            };
+        },
+      };
+      await expect(configureStereoSoak(session, directory, requested)).resolves.toMatchObject({
+        historyRetentionSec: expected,
+        visibleSeconds: 60,
+      });
+      expect(JSON.parse(await readFile(join(directory, "settings.json"), "utf8"))).toEqual({
+        historyRetentionSec: expected,
+      });
+      retention = 7200;
+      await expect(configureStereoSoak(session, directory, requested)).rejects.toThrow(/history/);
+    }
+  );
+
   it("requires a fresh signal on both lanes and a continuous capture session", () => {
     const reading = {
       source: { state: "running", sessionGeneration: 3 },
@@ -111,6 +160,9 @@ describe("desktop stereo soak measurements", () => {
       levels: { channels: [{ peakDbfs: -20 }, { peakDbfs: -26 }] },
     };
     expect(stereoCaptureFailure(reading, 3)).toBeNull();
+    expect(stereoCaptureFailure({ ...reading, source: { state: "running" } })).toMatch(
+      /generation/
+    );
     expect(stereoCaptureFailure(reading, 4)).toMatch(/restarted/);
     expect(
       stereoCaptureFailure(

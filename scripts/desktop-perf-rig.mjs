@@ -252,7 +252,7 @@ export async function launchDesktopPerfRig(options) {
     const wav = join(userDataFolder, "signal.wav");
     await synthesizeSignal(
       wav,
-      options.stereoSoak ? { seconds: options.seconds + 120 } : undefined
+      options.stereoSoak ? { seconds: options.seconds + 120, allowRf64: true } : undefined
     );
     route = agentControl
       ? resolveCaptureRoute(process.platform === "win32" ? null : locateHarness())

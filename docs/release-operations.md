@@ -95,9 +95,10 @@ that `main` commit so a broken harness surfaces before release day.
 `capture-soak.yml` runs only when dispatched; it has no schedule because GitHub's cron start
 drifted by many hours. Dispatch it for the release candidate before a stable release, and after
 capture-layer work. It tests the dispatched `main` commit on all three home runners, building the current capture
-harness, passing capture smoke and then running `soak:capture` for 14,400 seconds with 10-second
+harness, passing capture smoke and then running `soak:capture` for 7,200 seconds by default with 10-second
 sampling. The dispatch can select a full commit SHA reachable from `main`. Both diagnostics
-wait for the machine-wide rig lease; the six-hour job timeout includes build and lease waiting.
+wait for the machine-wide rig lease. Both workflows accept the same [soak profiles](visual-and-capture-validation.md#soak-profiles).
+Each job allows two extra hours for preparation, lease waiting and teardown.
 Soak is diagnostic and does not gate a release. A busy runner can delay a release until its soak
 job finishes; a soak never cancels a running release or another soak.
 
@@ -105,7 +106,7 @@ Each platform uploads raw JSONL, smoke evidence, console logs (including drift a
 and the source SHA/run identity for 90 days, including available partial output on failure.
 The Actions job summary includes the soak log tail. Failed jobs use normal GitHub Actions failure
 notifications; maintainers must enable their Actions notification preferences. Download earlier
-complete runs for the same platform to compare post-warmup spreads against the historical baseline;
+complete runs for the same platform and duration to compare post-warmup spreads against the historical baseline;
 this comparison remains a maintainer review, not an automated cross-run verdict. Partial runs are
 diagnostic only. The computers must be awake with their runner and audio route available.
 This schedule exercises capture stability, not continuous visible UI rendering.
@@ -341,10 +342,10 @@ gh api repos/SounDoer/PLVS/actions/runners --jq '.runners[] | "\(.name) \(.statu
 
 Dispatch `desktop-soak.yml` for an exact commit on `main`. It runs the optimized Dev Workbench
 on the Windows, macOS and Ubuntu home runners, using the same machine-wide capture rig lease as
-Capture Soak. Keep the Mac and Windows desktops unlocked for the four-hour stereo session and keep an interactive
+Capture Soak. Keep the Mac and Windows desktops unlocked throughout the selected stereo session and keep an interactive
 Windows audio endpoint available. On Ubuntu, the runner uses a private Xvfb display when its service
-has no desktop and a private D-Bus session when needed. The jobs
-have a six-hour budget including builds, capture smoke and lease waiting.
+has no desktop and a private D-Bus session when needed. The default job runs for two hours with ten minutes of retained history.
+Choose a longer profile explicitly for capacity or endurance checks.
 
 The workflow uploads run identity, native and renderer RSS, audio and UI counters, logs and
 available screenshots for 90 days, including partial diagnostics on failure. Review the desktop

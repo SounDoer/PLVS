@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { cwd } from "node:process";
 import { parse } from "yaml";
 import { describe, expect, it } from "vitest";
+import { SOAK_PROFILES } from "./soak-profiles.mjs";
 import { BUILD_HARNESS } from "./capture-rig.mjs";
 import { selfHostedViolations } from "./self-hosted-workflow-guard.mjs";
 
@@ -91,7 +92,33 @@ describe("self-hosted runners on a public repository", () => {
     expect(workflow).not.toContain("secrets.");
   });
 
-  it("runs on-demand four-hour capture diagnostics without weakening release gates", () => {
+  it.each(["capture", "desktop"])(
+    "defaults %s to two hours and budgets manual long runs",
+    (family) => {
+      const workflow = parse(workflows[family + "-soak.yml"]);
+      expect(Object.keys(workflow.on)).toEqual(["workflow_dispatch"]);
+      expect(workflow.on.workflow_dispatch.inputs.profile).toMatchObject({
+        type: "choice",
+        default: "daily-2h",
+        options: Object.keys(SOAK_PROFILES),
+      });
+      const job = workflow.jobs[family + "-soak"];
+      expect(job.env.SOAK_PROFILE).toContain("inputs.profile || 'daily-2h'");
+      const run = job.steps.find(
+        (step) => step.name?.startsWith("Run ") && step.name.endsWith("soak")
+      );
+      expect(run.run).toContain('--profile "$SOAK_PROFILE"');
+      expect(run.run).toContain("--wait");
+      expect(job["timeout-minutes"]).toContain("'endurance-24h' && 1560");
+      expect(job["timeout-minutes"]).toContain("'rollover-8h' && 600");
+      expect(job["timeout-minutes"]).toContain("'legacy-4h' && 360 || 240");
+      expect(
+        job.steps.findIndex((step) => step.name === "Verify exact-commit smoke evidence")
+      ).toBe(job.steps.indexOf(run) - 1);
+    }
+  );
+
+  it("runs on-demand capture diagnostics without weakening release gates", () => {
     const text = workflows["capture-soak.yml"];
     const workflow = parse(text);
     expect(workflow.on).not.toHaveProperty("schedule");
@@ -104,26 +131,25 @@ describe("self-hosted runners on a public repository", () => {
       "macos",
       "linux",
     ]);
-    expect(job["timeout-minutes"]).toBeGreaterThan(240);
     const steps = job.steps;
     const index = (name) => steps.findIndex((step) => step.name === name);
     expect(index("Require the commit on main")).toBe(index("Checkout the exact commit") + 1);
     expect(text).toContain(BUILD_HARNESS);
     expect(text).not.toContain("npm ci");
     expect(index("Capture smoke")).toBeGreaterThan(index("Build the capture harness"));
-    expect(index("Four-hour capture soak")).toBeGreaterThan(
-      index("Verify exact-commit smoke evidence")
+    expect(index("Run capture soak")).toBeGreaterThan(index("Verify exact-commit smoke evidence"));
+    expect(index("Compare archived capture baselines")).toBe(index("Run capture soak") + 1);
+    expect(steps[index("Record run identity")].run).toContain(
+      'capture-soak-baselines.mjs record --profile "$SOAK_PROFILE"'
     );
-    expect(index("Compare archived capture baselines")).toBe(index("Four-hour capture soak") + 1);
-    expect(steps[index("Record run identity")].run).toContain("capture-soak-baselines.mjs record");
     expect(steps[index("Compare archived capture baselines")].run).toContain(
       "capture-soak-baselines.mjs compare"
     );
     expect(steps[index("Capture smoke")].run).toContain("npm run smoke:capture -- --wait");
-    expect(steps[index("Four-hour capture soak")].run).toContain(
-      "npm run soak:capture -- --seconds 14400 --every 10 --wait"
+    expect(steps[index("Run capture soak")].run).toContain(
+      'npm run soak:capture -- --profile "$SOAK_PROFILE" --every 10 --wait'
     );
-    for (const name of ["Capture smoke", "Four-hour capture soak"]) {
+    for (const name of ["Capture smoke", "Run capture soak"]) {
       expect(steps[index(name)]).not.toHaveProperty("if");
       expect(steps[index(name)]).not.toHaveProperty("continue-on-error");
     }

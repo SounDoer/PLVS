@@ -44,6 +44,22 @@ describe("synthesizeSignal", () => {
     }
   });
 
+  it.each([28800 + 32, 86400 + 120])(
+    "preserves the complete %is timeline in an RF64 header",
+    (seconds) => {
+      const header = captureRig.signalHeader(seconds, true);
+      const frames = BigInt(seconds) * 48000n;
+      expect(header.length).toBe(80);
+      expect(header.toString("ascii", 0, 4)).toBe("RF64");
+      expect(header.toString("ascii", 8, 16)).toBe("WAVEds64");
+      expect(header.readBigUInt64LE(20)).toBe(frames * 4n + 72n);
+      expect(header.readBigUInt64LE(28)).toBe(frames * 4n);
+      expect(header.readBigUInt64LE(36)).toBe(frames);
+      expect(header.subarray(48, 76)).toEqual(captureRig.signalHeader(7200).subarray(12, 40));
+      expect(header.readUInt32LE(76)).toBe(0xffffffff);
+    }
+  );
+
   it.each([0, -1, NaN, Infinity, 24000])(
     "rejects invalid or oversized duration %s",
     async (seconds) => {

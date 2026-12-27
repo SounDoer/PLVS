@@ -1,8 +1,12 @@
 # Capture soak reference recordings
 
-These are reviewed, full four-hour recordings for historical drift comparison, not generated
-test expectations or a replacement for the capture smoke and soak verdicts. The initial three
-recordings come from GitHub Actions run `41280426903` on 2026-11-01, commit
+The default two-hour contract expects 720 ten-second samples and a successful final report.
+Each [profile](../../docs/visual-and-capture-validation.md#soak-profiles) has a separate duration.
+The comparator shows current spreads even before a profile has reviewed references.
+Keep the full four-hour archive for `legacy-4h`. Never trim longer captures to seed a shorter
+reference. Smoke and soak verdicts remain independent of the historical comparison.
+
+The initial three recordings come from GitHub Actions run `41280426903` on 2026-11-01, commit
 `c76d2d90499a31c3fe6f40f14bc039166101fbec`. Each contains 1,440 ten-second samples and one
 successful final report. Run `41591156604` on 2026-11-03, commit
 `c9c1fd9a4d299ef58cd03ddcfcc13de0fee95add`, added a second recording per platform under the same
@@ -66,7 +70,8 @@ Only promote a recording after review, through an ordinary repository change:
 
 1. Download the exact run's artifacts before expiry. Confirm source SHA, runner assignment,
    successful smoke, complete soak and clean teardown in the original workflow.
-2. Verify 14,400 captured seconds, 1,440 samples, non-null settled/final metrics and zero drops.
+2. Verify the selected duration, exactly one sample per ten seconds, non-null settled/final
+   metrics and zero drops. Check that the final captured milliseconds match the full run.
    Investigate drift or memory changes; a green workflow alone is not approval.
 3. Retain numeric samples and the final report's schema, app, format/duration, summary and health.
    Omit endpoint names/IDs, paths and other host identifiers; preserve the original source hash.
@@ -78,5 +83,5 @@ Only promote a recording after review, through an ordinary repository change:
    measurement-contract revision. Never silently merge incompatible cohorts.
 
 Keep a small reviewed collection per environment (for example 3–5 full runs), including its first
-qualification and meaningful later changes. Weekly output remains in ignored `artifacts/soak/`
+qualification and meaningful later changes. Routine output remains in ignored `artifacts/soak/`
 and Actions artifacts; CI has no baseline write/promotion command or repository write permission.

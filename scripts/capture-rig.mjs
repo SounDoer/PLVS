@@ -66,10 +66,51 @@ const MACOS_AUDIO_PROBE = join(ROOT, "scripts", "macos", "core-audio-output.swif
 /** The rig is unusable: not a code signal. Callers map this to exit 2. */
 export class RigError extends Error {}
 
+export function signalHeader(seconds, allowRf64 = false) {
+  const { sampleRateHz } = SIGNAL;
+  const frames = Math.round(sampleRateHz * seconds);
+  const dataBytes = frames * 2 * 2;
+  const rf64 = dataBytes > 0xffffffff - 36;
+  if (
+    !Number.isFinite(seconds) ||
+    !Number.isSafeInteger(dataBytes) ||
+    frames < 1 ||
+    (rf64 && !allowRf64)
+  ) {
+    throw new RigError("Invalid signal duration or PCM RIFF WAV exceeds 4 GiB.");
+  }
+  const buf = Buffer.alloc(rf64 ? 80 : 44);
+  buf.write(rf64 ? "RF64" : "RIFF", 0);
+  buf.writeUInt32LE(rf64 ? 0xffffffff : 36 + dataBytes, 4);
+  buf.write("WAVE", 8);
+  if (rf64) {
+    // The ds64 chunk holds the real sizes for a single uninterrupted long tone.
+    buf.write("ds64", 12);
+    buf.writeUInt32LE(28, 16);
+    buf.writeBigUInt64LE(BigInt(dataBytes + 72), 20);
+    buf.writeBigUInt64LE(BigInt(dataBytes), 28);
+    buf.writeBigUInt64LE(BigInt(frames), 36);
+  }
+  const fmt = buf.subarray(rf64 ? 48 : 12);
+  fmt.write("fmt ", 0);
+  fmt.writeUInt32LE(16, 4);
+  fmt.writeUInt16LE(1, 8);
+  fmt.writeUInt16LE(2, 10);
+  fmt.writeUInt32LE(sampleRateHz, 12);
+  fmt.writeUInt32LE(sampleRateHz * 4, 16);
+  fmt.writeUInt16LE(4, 20);
+  fmt.writeUInt16LE(16, 22);
+  fmt.write("data", 24);
+  fmt.writeUInt32LE(rf64 ? 0xffffffff : dataBytes, 28);
+
+  return buf;
+}
+
 export async function synthesizeSignal(
   path,
   {
     seconds = SIGNAL.seconds,
+    allowRf64 = false,
     peakLDb = SIGNAL.peakLDb,
     peakRDb = SIGNAL.peakRDb,
     freqHz = SIGNAL.freqHz,
@@ -81,26 +122,9 @@ export async function synthesizeSignal(
   }
   const ampL = 10 ** (peakLDb / 20);
   const ampR = 10 ** (peakRDb / 20);
+  const buf = signalHeader(seconds, allowRf64);
   const frames = Math.round(sampleRateHz * seconds);
-  const dataBytes = frames * 2 * 2;
-  if (!Number.isFinite(seconds) || seconds <= 0 || frames < 1 || dataBytes > 0xffffffff - 36) {
-    throw new RigError("Signal duration must fit a nonempty PCM RIFF WAV (less than 4 GiB).");
-  }
-  const buf = Buffer.alloc(44);
-
-  buf.write("RIFF", 0);
-  buf.writeUInt32LE(36 + dataBytes, 4);
-  buf.write("WAVE", 8);
-  buf.write("fmt ", 12);
-  buf.writeUInt32LE(16, 16);
-  buf.writeUInt16LE(1, 20); // PCM
-  buf.writeUInt16LE(2, 22);
-  buf.writeUInt32LE(sampleRateHz, 24);
-  buf.writeUInt32LE(sampleRateHz * 4, 28);
-  buf.writeUInt16LE(4, 32);
-  buf.writeUInt16LE(16, 34);
-  buf.write("data", 36);
-  buf.writeUInt32LE(dataBytes, 40);
+  const dataBytes = frames * 4;
 
   // One second contains an integer number of cycles. Repeat these PCM bytes inside
   // a single file, without player restarts or a multi-gigabyte allocation for a soak.

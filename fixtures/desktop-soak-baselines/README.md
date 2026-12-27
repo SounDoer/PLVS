@@ -1,8 +1,13 @@
 # Desktop soak reference recordings
 
-Use these reviewed four-hour recordings to compare renderer resident memory on the same platform
-and rig revision. The default load is an optimized Dev Workbench with stereo capture, nine panels,
-a 60-second visible Waveform window and four hours of history. Memory differences are diagnostic.
+The default two-hour recording uses ten minutes of history. Review host RSS, renderer RSS
+and history file length separately. The optimized Dev Workbench uses stereo capture, nine
+panels, a 60-second visible Waveform window and two-second sampling. Comparisons are advisory.
+
+Contract 2 matches the full [profile](../../docs/visual-and-capture-validation.md#soak-profiles),
+including duration and retention. Contract 1 remains available through `legacy-4h` for the
+four-hour recordings below. Older recordings lack file lengths. Missing observations remain
+unavailable. A profile without matching references reports current measurements alone.
 
 The GitHub Actions Desktop Soak workflow keeps full results, logs and screenshots in its artifacts.
 A reference contains only the numeric time series and comparison metadata. It excludes runner
@@ -58,7 +63,7 @@ boundary, so these recordings do not establish steady-state memory beyond four h
 ## Promote a reviewed reference
 
 1. Download the platform artifact from a successful Desktop Soak run. Confirm its source commit,
-   runner assignment, four-hour capture, healthy UI and clean teardown. Inspect the memory curve
+   runner assignment, selected duration and retention, healthy UI and clean teardown. Inspect the memory curve
    and ensure background activity or renderer loss did not spoil the run.
 2. Prepare a new reference from that artifact's `desktop-soak/run` directory.
 

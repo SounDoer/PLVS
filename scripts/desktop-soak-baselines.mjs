@@ -4,29 +4,36 @@ import { isDeepStrictEqual } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gunzipSync, gzipSync } from "node:zlib";
 import {
-  DESKTOP_SOAK_CONTRACT,
+  desktopContract,
+  MAX_SAMPLE_GAP_SECONDS,
+  desktopStorageSample,
+  desktopStorageStats,
+  DESKTOP_STORAGE_FIELDS,
   DESKTOP_SOAK_INTERVAL_SECONDS,
-  DESKTOP_SOAK_SECONDS,
   desktopMemorySummary,
 } from "./soak-desktop.mjs";
+import { SOAK_PROFILES } from "./soak-profiles.mjs";
 
 const BASELINES = fileURLToPath(new URL("../fixtures/desktop-soak-baselines/", import.meta.url));
-const MAX_SAMPLE_GAP_SECONDS = 10;
 
 function assertComplete(recording) {
   const { meta, samples } = recording;
   if (
-    meta.contract !== DESKTOP_SOAK_CONTRACT ||
+    meta.contract !== desktopContract(meta.seconds, meta.layout?.historyRetentionSec) ||
     meta.scenario !== "default" ||
-    meta.seconds !== DESKTOP_SOAK_SECONDS ||
+    !Object.values(SOAK_PROFILES).some(
+      (profile) =>
+        profile.seconds === meta.seconds &&
+        profile.historyRetentionSec === meta.layout?.historyRetentionSec
+    ) ||
     meta.every !== DESKTOP_SOAK_INTERVAL_SECONDS ||
     !/^[0-9a-f]{40}$/.test(meta.commit) ||
     !["darwin", "linux", "win32"].includes(meta.platform) ||
     meta.layout?.panelIds?.length !== 9 ||
-    meta.layout.historyRetentionSec !== DESKTOP_SOAK_SECONDS ||
     meta.layout.visibleSeconds !== 60 ||
     samples[0]?.t > meta.every ||
     samples.at(-1)?.t < meta.seconds ||
+    samples.at(-1)?.t > meta.seconds + MAX_SAMPLE_GAP_SECONDS ||
     samples.length < meta.seconds / MAX_SAMPLE_GAP_SECONDS ||
     samples.some(
       ({ t, rendererRssMiB, hostRssMiB }, index) =>
@@ -37,7 +44,7 @@ function assertComplete(recording) {
     )
   ) {
     throw new Error(
-      "Desktop baseline needs a complete four-hour default stereo run with attributable RSS."
+      "Desktop baseline needs a complete supported default stereo run with attributable RSS."
     );
   }
   return recording;
@@ -84,10 +91,13 @@ export function sanitizeDesktopRecording(result, rows, { requireComplete = true 
   ) {
     throw new Error("The raw sample count and memory readings must match the reported summary.");
   }
-  const samples = rawSamples.map((sample) => {
-    const { end } = desktopMemorySummary([sample], sample.t);
-    return { t: sample.t, rendererRssMiB: end.rendererRssMiB, hostRssMiB: end.hostRssMiB };
-  });
+  const samples = rawSamples.map(desktopStorageSample);
+  if (
+    summary.storage &&
+    !isDeepStrictEqual(desktopStorageStats(samples, seconds), summary.storage)
+  ) {
+    throw new Error("The raw samples must match the storage report.");
+  }
   const recording = {
     meta: {
       contract,
@@ -109,7 +119,7 @@ export function sanitizeDesktopRecording(result, rows, { requireComplete = true 
   return requireComplete ? assertComplete(recording) : recording;
 }
 
-function matches(left, right) {
+export function matchesDesktopBaseline(left, right) {
   return (
     [
       "contract",
@@ -121,18 +131,49 @@ function matches(left, right) {
       "scenario",
       "seconds",
       "every",
-    ].every((key) => left[key] === right[key]) &&
-    left.layout.panelIds.join() === right.layout.panelIds.join()
+    ].every((key) => left[key] === right[key]) && isDeepStrictEqual(left.layout, right.layout)
   );
 }
 
-function stats({ samples }) {
-  const values = samples.map(({ rendererRssMiB }) => rendererRssMiB).filter(Number.isFinite);
-  return {
-    "1 hour": samples.find(({ t }) => t >= 3600)?.rendererRssMiB ?? null,
-    "4 hours": samples.find(({ t }) => t >= DESKTOP_SOAK_SECONDS)?.rendererRssMiB ?? null,
-    Peak: values.length ? Math.max(...values) : null,
-  };
+function stats({ meta, samples }) {
+  return desktopStorageStats(samples, meta.seconds);
+}
+
+export function desktopReport(run, references, qualityGap, summary) {
+  const current = stats(run);
+  const retention = run.meta.layout?.historyRetentionSec;
+  const lines = [
+    "### Desktop Soak",
+    "",
+    `${run.meta.seconds / 3600} h run, ${Number.isFinite(retention) ? retention / 60 + " min history" : "history unavailable"}. ` +
+      (qualityGap ?? `${references.length} matching reviewed runs. Comparisons are diagnostic.`),
+    "",
+    `UI frame drops: ${summary.uiDroppedFrames}. Audio chunk drops: ${summary.audioDroppedChunks}. Stereo checks in one Live session: ${summary.signalChecks ?? "Unavailable"}.`,
+  ];
+  for (const [key, label] of Object.entries(DESKTOP_STORAGE_FIELDS)) {
+    const data = current[key];
+    lines.push(
+      "",
+      `#### ${label}`,
+      "",
+      `${data.missing} unavailable samples.`,
+      "",
+      "| Measurement | Current | Reviewed range |",
+      "| --- | ---: | ---: |"
+    );
+    const compare = (title, read, precision = 1) => {
+      const values = references.map((ref) => read(ref[key])).filter(Number.isFinite);
+      const range = values.length
+        ? `${Math.min(...values).toFixed(precision)}–${Math.max(...values).toFixed(precision)} (n=${values.length})`
+        : "No matching reference";
+      lines.push(`| ${title} | ${read(data)?.toFixed(precision) ?? "Unavailable"} | ${range} |`);
+    };
+    for (const second of Object.keys(data.checkpoints))
+      compare(`${Number(second) / 60} min (MiB)`, (entry) => entry.checkpoints[second]);
+    compare("Peak (MiB)", (entry) => entry.peak);
+    compare("Hour 2 (MiB/min)", (entry) => entry.hourTwoMiBPerMin, 3);
+  }
+  return [...lines, ""].join("\n");
 }
 
 async function main() {
@@ -178,12 +219,8 @@ async function main() {
   for (const file of qualityGap ? [] : files) {
     try {
       const reference = JSON.parse(gunzipSync(await readFile(join(BASELINES, file))));
-      if (reference.meta.contract !== run.meta.contract) {
-        console.warn(`Skipping older desktop soak contract in ${file}.`);
-        continue;
-      }
       if (
-        matches(run.meta, reference.meta) &&
+        matchesDesktopBaseline(run.meta, reference.meta) &&
         !(
           run.meta.runId === reference.meta.runId &&
           run.meta.runAttempt === reference.meta.runAttempt
@@ -195,30 +232,15 @@ async function main() {
       console.warn(`Skipping unusable desktop soak reference ${file}: ${error.message}`);
     }
   }
-  const comparisons = Object.entries(stats(run)).map(([name, current]) => {
-    const values = references.map((reference) => reference[name]);
-    const range = values.length
-      ? `${Math.min(...values).toFixed(1)}–${Math.max(...values).toFixed(1)}`
-      : "No matching reference";
-    return `| ${name} | ${current?.toFixed(1) ?? "Unavailable"} | ${range} |`;
-  });
-  const report = [
-    "### Renderer resident memory",
-    "",
-    "| Time | Current (MiB) | Reviewed range (MiB) |",
-    "| --- | ---: | ---: |",
-    ...comparisons,
-    "",
-    qualityGap ?? `${references.length} matching reviewed runs. Memory comparisons are diagnostic.`,
-    "",
-  ].join("\n");
+  const report = desktopReport(run, references, qualityGap, result.summary);
   await writeFile(join(directory, "comparison.md"), report);
   const series = run.samples.map(
-    ({ t, rendererRssMiB, hostRssMiB }) => `${t},${rendererRssMiB ?? ""},${hostRssMiB ?? ""}`
+    ({ t, rendererRssMiB, hostRssMiB, historyMiB }) =>
+      `${t},${rendererRssMiB ?? ""},${hostRssMiB ?? ""},${historyMiB ?? ""}`
   );
   await writeFile(
     join(directory, "memory.csv"),
-    ["elapsed_seconds,renderer_rss_mib,host_rss_mib", ...series, ""].join("\n")
+    ["elapsed_seconds,renderer_rss_mib,host_rss_mib,history_mib", ...series, ""].join("\n")
   );
   console.log(report);
 }

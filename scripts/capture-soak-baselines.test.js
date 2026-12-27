@@ -12,7 +12,7 @@ import {
 } from "./capture-soak-baselines.mjs";
 
 const baseline = loadBaselines().find((run) => run.platform === "windows");
-function series(spread = 0) {
+function series(spread = 0, seconds = 7200) {
   const metric = {
     integratedLufs: -22,
     lra: 0,
@@ -20,16 +20,16 @@ function series(spread = 0) {
     stMaxLufs: -22,
     truePeakMaxDbtp: -20,
   };
-  const rows = Array.from({ length: 1440 }, (_, index) => ({
+  const rows = Array.from({ length: seconds / 10 }, (_, index) => ({
     t: (index + 1) * 10,
     ...metric,
-    integratedLufs: -22 + (index === 1439 ? spread : 0),
+    integratedLufs: -22 + (index === seconds / 10 - 1 ? spread : 0),
     droppedChunks: 0,
   }));
   rows.push({
     command: "capture",
     status: "ok",
-    source: { capturedMs: 14400000, sampleRateHz: 48000, channelCount: 2 },
+    source: { capturedMs: seconds * 1000, sampleRateHz: 48000, channelCount: 2 },
     summary: metric,
     health: { droppedChunks: 0 },
   });
@@ -40,19 +40,38 @@ const identity = () => ({
   ...baseline,
   runId: "999999",
   runAttempt: "1",
+  seconds: 7200,
   contract: captureContract(),
 });
 
 describe("archived capture soak baselines", () => {
-  it("verifies all three checksum-pinned full-duration recordings", () => {
+  it("verifies checksum-pinned full-duration recordings on all three platforms", () => {
     const runs = loadBaselines();
     expect([...new Set(runs.map((run) => run.platform))].sort()).toEqual([
       "linux",
       "macos",
       "windows",
     ]);
-    expect(runs.every((run) => run.analysis.samples === 1440)).toBe(true);
+    expect(runs.every((run) => run.analysis.samples === run.seconds / 10)).toBe(true);
     expect(runs.every((run) => run.rssMb.seriesAvailable === false)).toBe(true);
+  });
+
+  it("reports daily spreads without borrowing four-hour references", () => {
+    const report = compareRun(identity(), encode(series()), [baseline]);
+    expect(report.analysis.samples).toBe(720);
+    expect(report.baselineCount).toBe(0);
+    expect(renderReport(report)).toContain("truePeakMaxDbtp");
+    expect(() => compareRun(identity(), encode(series(0, 14400)), [])).toThrow(/720 samples/);
+    expect(() => compareRun({ ...identity(), seconds: 14400 }, encode(series()), [])).toThrow(
+      /duration/
+    );
+  });
+
+  it.each([28800, 86400])("requires the full %i second manual series", (seconds) => {
+    const rows = series(0, seconds);
+    expect(analyzeSeries(encode(rows), captureContract(seconds)).samples).toBe(seconds / 10);
+    rows.at(-1).source.capturedMs = 7200000;
+    expect(() => analyzeSeries(encode(rows), captureContract(seconds))).toThrow(/Incomplete/);
   });
 
   it("rejects tampered compressed data", () => {
@@ -92,7 +111,9 @@ describe("archived capture soak baselines", () => {
   });
 
   it("treats a larger spread below the hard limit as an advisory single-reference comparison", () => {
-    const report = compareRun(identity(), encode(series(0.001)), [baseline]);
+    const report = compareRun({ ...baseline, runId: "999999" }, encode(series(0.001, 14400)), [
+      baseline,
+    ]);
     expect(report.status).toBe("single-reference");
     expect(report.baselineCount).toBe(1);
     expect(report.increasedMetrics).toContain("integratedLufs");
@@ -105,14 +126,14 @@ describe("archived capture soak baselines", () => {
       const current = identity();
       current[field] =
         field === "contract" ? { ...current.contract, revision: "different" } : "different";
-      expect(compareRun(current, encode(series()), [baseline]).status).toBe(
+      expect(compareRun(current, encode(series()), [{ ...identity(), runId: "1" }]).status).toBe(
         "no-comparable-baseline"
       );
     }
   );
 
   it("does not compare a recording with itself", () => {
-    expect(compareRun(baseline, encode(series()), [baseline]).baselineCount).toBe(0);
+    expect(compareRun(baseline, encode(series(0, 14400)), [baseline]).baselineCount).toBe(0);
   });
 
   it("validates historical data under its recorded policy without changing today's gate", () => {
@@ -125,7 +146,7 @@ describe("archived capture soak baselines", () => {
 
   it("recomputes a range from multiple comparable complete runs", () => {
     const refs = [0, 0.001].map((spread, index) => ({
-      ...baseline,
+      ...identity(),
       runId: String(index),
       analysis: analyzeSeries(encode(series(spread))),
     }));

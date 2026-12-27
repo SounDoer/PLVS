@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { desktopMemorySummary } from "./soak-desktop.mjs";
-import { sanitizeDesktopRecording } from "./desktop-soak-baselines.mjs";
+import { desktopMemorySummary, desktopStorageStats } from "./soak-desktop.mjs";
+import {
+  sanitizeDesktopRecording,
+  matchesDesktopBaseline,
+  desktopReport,
+} from "./desktop-soak-baselines.mjs";
 
 const result = {
   meta: {
@@ -53,10 +57,50 @@ Object.assign(result, withSamples(result, samples));
 describe("desktop soak fixture preparation", () => {
   it("keeps anonymous host and renderer data for a complete capture", () => {
     const fixture = sanitizeDesktopRecording(result, evidence(result, samples));
-    expect(fixture.samples.at(-1)).toEqual({ t: 14_400, rendererRssMiB: 400, hostRssMiB: 90 });
+    expect(fixture.samples.at(-1)).toEqual({
+      t: 14_400,
+      rendererRssMiB: 400,
+      hostRssMiB: 90,
+      historyMiB: null,
+    });
     expect(fixture.meta).not.toHaveProperty("runner");
     expect(fixture.meta).not.toHaveProperty("device");
     expect(fixture.meta).not.toHaveProperty("appPid");
+  });
+
+  it("separates the daily load and reports hour-two trends without counting gaps as zero", () => {
+    const rows = samples.slice(0, 3601).map((row) => ({
+      ...row,
+      ui: { historyFileBytes: row.t === 600 ? null : Math.round((100 + row.t / 60) * 1048576) },
+    }));
+    const meta = {
+      ...result.meta,
+      contract: 2,
+      seconds: 7200,
+      layout: { ...result.meta.layout, historyRetentionSec: 600 },
+    };
+    const daily = withSamples({ ...result, meta }, rows);
+    const run = sanitizeDesktopRecording(daily, evidence(daily, rows));
+    const stats = desktopStorageStats(run.samples, 7200);
+    expect(stats.historyMiB.checkpoints).toEqual({
+      600: null,
+      1800: 130,
+      3600: 160,
+      5400: 190,
+      7200: 220,
+    });
+    expect(stats.historyMiB.hourTwoMiBPerMin).toBeCloseTo(1, 6);
+    expect(stats.hostRssMiB.hourTwoMiBPerMin).toBe(0);
+    expect(stats.rendererRssMiB.peak).toBe(400);
+    expect(desktopReport(run, [stats], null, daily.summary)).toContain("1.000–1.000 (n=1)");
+    expect(desktopReport(run, [], null, daily.summary)).toContain("No matching reference");
+    expect(matchesDesktopBaseline(run.meta, result.meta)).toBe(false);
+    expect(matchesDesktopBaseline(run.meta, { ...meta, layout: result.meta.layout })).toBe(false);
+    expect(matchesDesktopBaseline(run.meta, { ...meta, commit: "b".repeat(40) })).toBe(true);
+    const wrong = { ...daily, meta: { ...meta, layout: result.meta.layout } };
+    expect(() => sanitizeDesktopRecording(wrong, evidence(wrong, rows))).toThrow(/complete/);
+    const incomplete = run.samples.filter((row) => row.t < 4000 || row.t > 4800);
+    expect(desktopStorageStats(incomplete, 7200).historyMiB.hourTwoMiBPerMin).toBeNull();
   });
 
   it("rejects incomplete timelines and missing process attribution", () => {

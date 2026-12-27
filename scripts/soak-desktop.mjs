@@ -18,11 +18,17 @@ import {
   readProcessTree,
   readWebViewSample,
   summarizeDesktopSoak,
+  slopePerMinute,
 } from "./webview-observability.mjs";
+import { profileForArgs, soakProfile, SOAK_PROFILES } from "./soak-profiles.mjs";
 
-export const DESKTOP_SOAK_SECONDS = 14_400;
+export const MAX_SAMPLE_GAP_SECONDS = 10;
+const CHECKPOINTS = [600, 1800, 3600, 5400, 7200, 14400];
 export const DESKTOP_SOAK_INTERVAL_SECONDS = 2;
-export const DESKTOP_SOAK_CONTRACT = 1;
+export function desktopContract(seconds, retention) {
+  const legacy = soakProfile("legacy-4h");
+  return seconds === legacy.seconds && retention === legacy.historyRetentionSec ? 1 : 2;
+}
 export const MAX_VISIBLE_FRAME_GAP_MS = 5_000;
 
 const DEFAULT_PANELS = [
@@ -57,6 +63,8 @@ export function stereoCaptureFailure(reading, generation) {
   if (generation != null && reading.source.sessionGeneration !== generation) {
     return "the Live capture session restarted";
   }
+  if (!Number.isSafeInteger(reading.source.sessionGeneration))
+    return "missing Live capture session generation";
   const channels = reading.levels?.channels ?? [];
   if (reading.topology?.channelCount !== 2 || channels.length !== 2) {
     return "the capture source is not stereo";
@@ -73,14 +81,18 @@ export function stereoCaptureFailure(reading, generation) {
   return null;
 }
 
-export async function configureStereoSoak(session, directory) {
+export async function configureStereoSoak(
+  session,
+  directory,
+  historyRetentionSec = soakProfile().historyRetentionSec
+) {
   const mutate = (args) =>
     session.control([...args, "--expected-revision", String(session.inspect().revision), "--json"]);
   mutate(["workspace", "reset"]);
   mutate(["window", "resize", "--width", "1000", "--height", "600"]);
   mutate(["window", "show"]);
   const patch = join(directory, "settings.json");
-  await writeFile(patch, JSON.stringify({ historyRetentionSec: DESKTOP_SOAK_SECONDS }));
+  await writeFile(patch, JSON.stringify({ historyRetentionSec }));
   mutate(["settings", "update", patch, "--allow-measurement-restart"]);
   const panels = [];
   const collect = (node) => {
@@ -94,11 +106,13 @@ export async function configureStereoSoak(session, directory) {
   const waveform = axis.panels.find(({ id }) => id === "waveform")?.axes.time.range;
   if (
     panels.sort().join() !== DEFAULT_PANELS.join() ||
-    retention !== DESKTOP_SOAK_SECONDS ||
+    retention !== historyRetentionSec ||
     waveform?.windowSec !== 60 ||
     waveform.offsetSec !== 0
   ) {
-    throw new RigError("the desktop load differs from the default nine-panel, four-hour scenario");
+    throw new RigError(
+      `expected nine default panels, a 60s Waveform and ${historyRetentionSec}s history`
+    );
   }
   return { panelIds: panels, historyRetentionSec: retention, visibleSeconds: waveform.windowSec };
 }
@@ -129,6 +143,52 @@ function workingSet(sample, kind) {
   return rows.reduce((sum, row) => sum + row.workingSetMb, 0);
 }
 
+export function desktopStorageSample(sample) {
+  const bytes = sample.ui?.historyFileBytes;
+  return {
+    t: sample.t,
+    rendererRssMiB: workingSet(sample, "renderer"),
+    hostRssMiB: workingSet(sample, "host"),
+    historyMiB: Number.isSafeInteger(bytes) && bytes >= 0 ? bytes / 1048576 : null,
+  };
+}
+
+export const DESKTOP_STORAGE_FIELDS = {
+  rendererRssMiB: "Renderer RSS",
+  hostRssMiB: "Host RSS",
+  historyMiB: "History File",
+};
+
+export function desktopStorageStats(samples, seconds) {
+  const result = {};
+  const hourTwo = samples.filter(({ t }) => t >= 3600 && t <= 7200);
+  for (const field of Object.keys(DESKTOP_STORAGE_FIELDS)) {
+    const rows = samples.filter((sample) => Number.isFinite(sample[field]));
+    const points = {};
+    const checkpoints = new Set([...CHECKPOINTS, seconds]);
+    for (const second of checkpoints) {
+      if (second > seconds) continue;
+      const sample = samples.find(({ t }) => t >= second);
+      points[second] =
+        sample && sample.t - second <= MAX_SAMPLE_GAP_SECONDS ? (sample[field] ?? null) : null;
+    }
+    const valid = hourTwo.filter((row) => Number.isFinite(row[field]));
+    result[field] = {
+      checkpoints: points,
+      peak: rows.length ? Math.max(...rows.map((row) => row[field])) : null,
+      missing: samples.length - rows.length,
+      hourTwoMiBPerMin:
+        valid.length >= 2 &&
+        valid[0].t <= 3600 + MAX_SAMPLE_GAP_SECONDS &&
+        valid.at(-1).t >= 7200 - MAX_SAMPLE_GAP_SECONDS &&
+        valid.every((row, index) => !index || row.t - valid[index - 1].t <= MAX_SAMPLE_GAP_SECONDS)
+          ? slopePerMinute(valid, (row) => row[field])
+          : null,
+    };
+  }
+  return result;
+}
+
 export function desktopMemorySummary(samples, seconds) {
   const describe = (sample) =>
     sample
@@ -147,7 +207,7 @@ export function desktopMemorySummary(samples, seconds) {
   const after = (second) => describe(samples.find(({ t }) => t >= second));
   return {
     afterOneHour: after(3600),
-    afterFourHours: after(DESKTOP_SOAK_SECONDS),
+    afterFourHours: after(14400),
     end: after(seconds),
     peak: describe(peak),
     missingRendererSamples: samples.length - renderer.length,
@@ -180,7 +240,7 @@ async function run(options, log) {
   try {
     rig = await launchDesktopPerfRig(options);
     const layout = options.stereoSoak
-      ? await configureStereoSoak(rig.session, directory)
+      ? await configureStereoSoak(rig.session, directory, options.historyRetentionSec)
       : await configureScenario(rig.session, options.scenario);
     const device = await startLiveCapture(rig.session, options.device);
     if (options.stereoSoak) {
@@ -201,7 +261,7 @@ async function run(options, log) {
         : "native";
     const meta = {
       type: "meta",
-      contract: DESKTOP_SOAK_CONTRACT,
+      contract: desktopContract(options.seconds, layout?.historyRetentionSec),
       commit,
       startedAt: new Date().toISOString(),
       platform: process.platform,
@@ -228,9 +288,11 @@ async function run(options, log) {
     const samples = [];
     let generation;
     let nextSignalCheck = 0;
-    const screenshots = [0, 3600, DESKTOP_SOAK_SECONDS].filter(
-      (second) => second <= options.seconds
-    );
+    let signalChecks = 0;
+    // Preserve the original screenshot workload for comparison with contract 1.
+    const checkpoints = meta.contract === 1 ? [3600] : CHECKPOINTS;
+    const screenshots = [0, ...checkpoints].filter((second) => second < options.seconds);
+    screenshots.push(options.seconds);
     while (true) {
       options.signal?.throwIfAborted();
       const t = (performance.now() - started) / 1000;
@@ -276,6 +338,7 @@ async function run(options, log) {
         const failure = stereoCaptureFailure(reading, generation);
         if (failure) throw new RigError(failure);
         generation = reading.source.sessionGeneration;
+        signalChecks += 1;
         nextSignalCheck = t + 60;
         await record({ type: "signal", t, generation, channels: reading.levels.channels });
       }
@@ -295,7 +358,9 @@ async function run(options, log) {
 
     const summary = {
       ...summarizeDesktopSoak(samples),
+      signalChecks,
       memory: desktopMemorySummary(samples, options.seconds),
+      storage: desktopStorageStats(samples.map(desktopStorageSample), options.seconds),
     };
     await record({ type: "summary", ...summary });
     log(JSON.stringify(summary, null, 2));
@@ -335,14 +400,16 @@ export async function runDesktopSoak(options, log = console.log) {
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const options = parseRigArgs(process.argv.slice(2), {
-    seconds: DESKTOP_SOAK_SECONDS,
+  const args = process.argv.slice(2);
+  const profile = profileForArgs(args);
+  const options = parseRigArgs(args, {
+    ...profile,
     every: DESKTOP_SOAK_INTERVAL_SECONDS,
     out: join(process.cwd(), "artifacts", "desktop-soak", String(Date.now()), "samples.jsonl"),
   });
   if (options.help) {
     console.log(
-      "usage: npm run soak:desktop -- [--scenario default|heavy] [--seconds 14400] [--every 2] [--wait] [--out file.jsonl]"
+      `Usage: npm run soak:desktop -- [--scenario default|heavy] [--profile ${Object.keys(SOAK_PROFILES).join("|")} | --seconds N] [--every 2] [--wait] [--out file.jsonl]`
     );
   } else {
     const cancellation = new AbortController();

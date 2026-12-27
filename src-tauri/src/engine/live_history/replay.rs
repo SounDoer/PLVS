@@ -139,7 +139,15 @@ fn clear_releases_the_archive_after_the_last_read_and_restarts_at_zero() {
   let baseline = files();
   let cut = writer.published(&mut writer.views.lock().unwrap()).clone();
   let reader = Arc::downgrade(&cut.file);
+  let session = Session::new(writer.cache.clone());
+  *session.views.lock().unwrap() = writer.views.clone();
+  assert_eq!(session.file_bytes(), Some(8192));
+  {
+    let _busy = writer.views.lock().unwrap();
+    assert_eq!(session.file_bytes(), None);
+  }
   writer.reset(2);
+  assert_eq!(session.file_bytes(), None);
   assert!(writer.views.lock().unwrap().live.is_none());
   assert_eq!(writer.file.end, 0);
   assert_eq!(writer.reader.metadata().unwrap().len(), 0);
