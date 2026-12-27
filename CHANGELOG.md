@@ -7,10 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.30.0] - 2026-12-25
+## [0.30.0] - 2026-12-28
 
 ### Added
 
+- **[Web Display](https://github.com/SounDoer/PLVS/blob/v0.30.0/docs/user/system-settings.md#web-display)**
+  shares a read-only view of a Workbench with up to four browsers via a link or QR code. Viewers
+  can switch tabs and enlarge panels independently. Sharing starts off. Use a trusted local
+  network because the link and readings travel unencrypted. Audio stays on your computer.
 - **Hardware Display** connects a supported Guition ESP32-P4 7″ or 10.1″ LCD V2 screen over USB.
   Follow a Workbench or give the screen its own Preset. Both share the measurement, touch Transport
   controls and Snapshot position. Hardware Display starts off. PLVS Firmware ships separately.
@@ -33,7 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Displays following a Workbench share its Snapshot cursor. Saved Preset changes follow across
   Workbenches while preserving local edits.
 - Interface Size scales controls, menus and dialogs. The app and panels have new icons.
-  Compare Theme drafts in the editor and let new Themes choose Light or Dark from their colors.
+  Panel titles now omit icons to leave more room for names. The Panels and Add Panel menus
+  still show them.
+- Compare Theme drafts in the editor and let new Themes choose Light or Dark from their colors.
 - Live marks uncertain readings with ≈. Loudness Profile alerts and File reports compare values
   at the precision shown in Stats. Windows can warn about possible capture interruptions.
 
@@ -46,6 +52,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and hover values track the displayed curve more closely across sample rates.
 - Snapshot restores channel choices, readings and peaks more reliably after seeking, reconnecting
   a display or returning from File Mode. Short files retain their final Waveform peaks.
+- The macOS menu bar icon stays sharp on Retina displays and follows the menu bar appearance
+  when you change the PLVS Theme.
 
 ### Compatibility
 
