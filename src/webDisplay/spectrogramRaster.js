@@ -11,7 +11,57 @@ export function createSpectrogramRaster(encoded, budget = 4 * MiB) {
   const panels = new Map();
   let used = 0;
 
+  // A channel exists only for a slow enlargement. Each message allows input,
+  // layout and newer Live views to run between complete spans. Only the panel
+  // frame callback may submit pixels or choose the next view.
+  function defer(cache, view, resume, wake) {
+    let channel;
+    try {
+      channel = new MessageChannel();
+    } catch {
+      // A restricted environment may expose the constructor but reject it.
+      // Discard the partial plan. The next frame paints directly.
+      release(cache);
+      wake();
+      return;
+    }
+    const job = {
+      view,
+      wake,
+      done: false,
+      close() {
+        channel.port1.onmessage = null;
+        channel.port1.close();
+        channel.port2.close();
+      },
+    };
+    cache.pendingRaster = job;
+    cache.paintedSnaps = null;
+    channel.port1.onmessage = () => {
+      if (cache.pendingRaster !== job) return;
+      let result;
+      try {
+        result = resume();
+      } catch (error) {
+        if (!(error instanceof RangeError)) throw error;
+        result = false;
+      }
+      if (typeof result === "function") {
+        channel.port2.postMessage(0);
+        return;
+      }
+      if (result) {
+        job.done = true;
+        job.close();
+      } else release(cache);
+      job.wake();
+    };
+    channel.port2.postMessage(0);
+  }
+
   function release(cache) {
+    cache.pendingRaster?.close();
+    cache.pendingRaster = null;
     const panel = panels.get(cache);
     if (!panel) return;
     used -= panel.bytes;
@@ -43,7 +93,7 @@ export function createSpectrogramRaster(encoded, budget = 4 * MiB) {
     for (let i = 0; i < count; i++) large[i].share = Math.min(2 * MiB, Math.floor(left / count));
   }
 
-  function prepare(cache, count, compatible, overlap) {
+  function prepare(cache, count, compatible, overlap, growing = false) {
     const { W, H } = cache;
     const limit = Math.min(4 * W, Math.floor(MiB / H));
     const rows = Math.min(limit, 2 ** Math.ceil(Math.log2(count)));
@@ -108,7 +158,7 @@ export function createSpectrogramRaster(encoded, budget = 4 * MiB) {
       p.allowance = allowance;
       cache.imageData = p.arena.image;
     }
-    p.plan ??= createPlan(p.arena, kernel);
+    p.plan ??= createPlan(p.arena, kernel, growing);
     return { plan: p.plan };
   }
   function shift(cache, amount, end) {
@@ -116,6 +166,7 @@ export function createSpectrogramRaster(encoded, budget = 4 * MiB) {
   }
   return {
     prepare,
+    defer,
     release,
     shift,
     get bytes() {
@@ -127,7 +178,7 @@ export function createSpectrogramRaster(encoded, budget = 4 * MiB) {
 // Only receiver-owned immutable arrays have an identity across published views.
 // Remap pixels by that identity after the normal painter resolves the exact time
 // coverage. An evicted column needs just one byte per row: alpha is the color step.
-function createPlan(arena, kernel) {
+function createPlan(arena, kernel, growing) {
   const { image, capacity, pick, stash } = arena;
   const { width, height } = image;
   const owners = new Array(width);
@@ -234,42 +285,63 @@ function createPlan(arena, kernel) {
     }
     if (cold && coldSpan) arena.palette.set(packed);
 
-    // Respect last-writer ownership for overlapping spans. Only misses
-    // evaluate levels. A failed native write invalidates the entire plan.
-    for (let x = 0; x < width;) {
-      const owner = owners[x];
-      if (!owner) {
-        x++;
-        continue;
+    // A moving time grid can expose another batch of uncached columns on
+    // the next view. Limit deferral to two passes so Live cannot starve.
+    const slice = growing && cold && frame <= 2 && typeof MessageChannel === "function";
+    let x = 0;
+    let remaining = missing;
+    return paint();
+
+    function paint() {
+      const start = slice ? performance.now() : 0;
+      const first = x === 0;
+      let checkAt = x + 8;
+      // Respect last-writer ownership for overlapping spans. Only misses
+      // evaluate levels. A failed native write invalidates the entire plan.
+      while (x < width) {
+        const owner = owners[x];
+        if (!owner) {
+          x++;
+          continue;
+        }
+        const { entry, snap } = owner;
+        entry.x = x;
+        entry.frame = frame;
+        if (pick[x] !== -1) {
+          x++;
+          continue;
+        }
+        let end = x + 1;
+        while (end < width && owners[end] === owner) end++;
+        if (cold && coldSpan && snap.dbList.length === projection.offsets.length) {
+          if (!coldSpan(x, end, snap.dbList, floor)) return false;
+        } else paintSpan(words, width, height, x, end, snap, projection, packed, floor);
+        remaining -= end - x;
+        x = end;
+        if (slice && x >= checkAt && x < width) {
+          const elapsed = performance.now() - start;
+          // Avoid adding a frame on fast guests already over halfway through
+          // the misses at the first deadline. Keep checking for a slow tail.
+          const nearEnd = first && 2 * remaining <= missing;
+          if (elapsed >= (nearEnd ? 16 : 8)) return paint;
+          checkAt = x + 8;
+        }
       }
-      const { entry, snap } = owner;
-      entry.x = x;
-      entry.frame = frame;
-      if (pick[x] !== -1) {
-        x++;
-        continue;
+      for (const entry of next) {
+        if (entry.slot < 0) continue;
+        slots[entry.slot] = null;
+        free.push(entry.slot);
+        entry.slot = -1;
       }
-      let end = x + 1;
-      while (end < width && owners[end] === owner) end++;
-      if (cold && coldSpan && snap.dbList.length === projection.offsets.length) {
-        if (!coldSpan(x, end, snap.dbList, floor)) return false;
-      } else paintSpan(words, width, height, x, end, snap, projection, packed, floor);
-      x = end;
+      visible = next;
+      owners.fill(null);
+      if (recorded > 2 * Math.max(width, capacity)) {
+        previous = keys;
+        keys = new WeakMap();
+        recorded = 0;
+      }
+      return true;
     }
-    for (const entry of next) {
-      if (entry.slot < 0) continue;
-      slots[entry.slot] = null;
-      free.push(entry.slot);
-      entry.slot = -1;
-    }
-    visible = next;
-    owners.fill(null);
-    if (recorded > 2 * Math.max(width, capacity)) {
-      previous = keys;
-      keys = new WeakMap();
-      recorded = 0;
-    }
-    return true;
   }
   return { add, finish, shift };
 }

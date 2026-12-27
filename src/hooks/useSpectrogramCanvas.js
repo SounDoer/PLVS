@@ -427,11 +427,13 @@ export function useSpectrogramCanvas({
           raster?.release(cacheRef.current);
           return;
         }
-        applyCanvasBackingSize(canvas, canvasSize);
+        if (!raster) applyCanvasBackingSize(canvas, canvasSize);
       }
       const geometry = panelOrientation(orientation);
-      const W = geometry.vertical ? canvas.height : canvas.width;
-      const H = geometry.vertical ? canvas.width : canvas.height;
+      // Keep the last complete canvas visible while a guest prepares a larger bitmap.
+      const size = raster && canvasSize ? canvasSize : canvas;
+      const W = geometry.vertical ? size.height : size.width;
+      const H = geometry.vertical ? size.width : size.height;
       if (W === 0 || H === 0) {
         raster?.release(cacheRef.current);
         return;
@@ -448,29 +450,61 @@ export function useSpectrogramCanvas({
         maxHz,
         dbFloor,
       } = paramsRef.current;
-      if (!colormapLut || colormapLut.length < 256 * 3) return;
+      if (!colormapLut || colormapLut.length < 256 * 3) {
+        if (cacheRef.current.pendingRaster) raster.release(cacheRef.current);
+        return;
+      }
       const snaps = frozenSnaps ?? snapRef.current;
       const len = snaps ? snaps.length : 0;
       const version = snaps?.version ?? 0;
 
-      // Skip repaint when nothing changed.
+      const cache = cacheRef.current;
       const last = lastPaintRef.current;
-      if (
-        cacheRef.current.paintedSnaps === snaps &&
+      const job = cache.pendingRaster;
+      const sameMapping =
         last.orientation === orientation &&
-        last.len === len &&
-        last.version === version &&
-        last.oldestMs === oldestMs &&
-        last.newestMs === newestMs &&
-        last.sel === selectedOffset &&
         last.W === W &&
         last.H === H &&
         last.minHz === minHz &&
         last.maxHz === maxHz &&
         last.colormapLut === colormapLut &&
         last.dbFloor === dbFloor &&
-        last.tiltDbPerOctave === tiltDbPerOctave
+        last.tiltDbPerOctave === tiltDbPerOctave;
+      if (job) {
+        if (
+          !len ||
+          frozenSnaps ||
+          selectedOffset >= 0 ||
+          job.view.liveColorSource !== snaps.liveColorSource ||
+          !sameMapping ||
+          cache.bands !== snaps.rowAt(len - 1)?.bands ||
+          !(newestMs > oldestMs)
+        ) {
+          raster.release(cache);
+        } else if (!job.done) {
+          job.wake = schedule;
+          return;
+        } else {
+          // Completed pixels are donors only until the latest view is checked.
+          cache.pendingRaster = null;
+          cache.paintedSnaps = job.view;
+        }
+      }
+      // Skip repaint when nothing changed.
+      if (
+        cache.paintedSnaps === snaps &&
+        sameMapping &&
+        last.len === len &&
+        last.version === version &&
+        last.oldestMs === oldestMs &&
+        last.newestMs === newestMs &&
+        last.sel === selectedOffset
       ) {
+        if (job?.done) {
+          const ctx = canvas.getContext("2d");
+          if (ctx) submit(ctx);
+          return;
+        }
         recordPanelCpuEvent("spectrogram2d", "signatureSkip");
         return;
       }
@@ -495,7 +529,6 @@ export function useSpectrogramCanvas({
       if (!ctx) return;
 
       const span = Number.isFinite(oldestMs) && Number.isFinite(newestMs) ? newestMs - oldestMs : 0;
-      const cache = cacheRef.current;
       const firstSnap = snaps && snaps.length > 0 ? snaps.rowAt(snaps.length - 1) : null;
       const bands = firstSnap?.bands;
       if (!bands || bands.length === 0 || len === 0 || span <= 0) {
@@ -504,6 +537,7 @@ export function useSpectrogramCanvas({
         cache.colors = null;
         cache.paintedSnaps = null;
         cache.paintedOldestMs = NaN;
+        if (raster && canvasSize) applyCanvasBackingSize(canvas, canvasSize);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         notifyPaint();
         return;
@@ -537,6 +571,7 @@ export function useSpectrogramCanvas({
         raster?.release(cache);
         cache.colors = null;
         cache.paintedSnaps = null;
+        if (raster && canvasSize) applyCanvasBackingSize(canvas, canvasSize);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         cache.paintedOldestMs = NaN;
         notifyPaint();
@@ -575,7 +610,7 @@ export function useSpectrogramCanvas({
                     : !(oldestMs >= cache.paintedOldestMs)
                       ? "wentBackwards"
                       : null;
-      const slidable = blockedBy === null;
+      const slidable = !job && blockedBy === null;
       if (blockedBy) recordPanelCpuEvent("spectrogram2d", `noSlide:${blockedBy}`);
 
       // The image carries its own mapping: the span it was painted with, not the live one. A strip
@@ -634,7 +669,8 @@ export function useSpectrogramCanvas({
             // even when the previous large arena also released its history.
             !large ||
               (last.W > 0 && (last.W !== W || last.H !== H)) ||
-              overlaps(cache.paintedSnaps, snaps, startIdx, endIdx)
+              overlaps(cache.paintedSnaps, snaps, startIdx, endIdx),
+            last.W > 0 && W * H > last.W * last.H
           );
           limit = allocation?.rows ?? 0;
           plan = allocation?.plan;
@@ -648,6 +684,7 @@ export function useSpectrogramCanvas({
             : null;
       }
 
+      let resume;
       function paintRange(from, to) {
         const strip =
           from === 0 && to === W
@@ -682,7 +719,9 @@ export function useSpectrogramCanvas({
         // recompute the whole range before the existing canvas upload.
         let retry;
         try {
-          retry = drawRange(cache.colors, plan) === false;
+          const result = drawRange(cache.colors, plan);
+          if (typeof result === "function") resume = result;
+          retry = result === false;
         } catch (error) {
           if (!raster || !(plan || cache.colors) || !(error instanceof RangeError)) throw error;
           retry = true;
@@ -716,30 +755,46 @@ export function useSpectrogramCanvas({
       cache.columnsVersion = snaps.columns?.version;
       cache.paintedColormapLut = colormapLut;
       cache.paintedDbFloor = dbFloor;
-      if (orientation === "right-to-left") {
-        ctx.putImageData(cache.imageData, 0, 0);
-      } else {
-        // Keep the incremental cache in chronological coordinates. Only presentation is transformed.
-        const source =
-          cache.presentationCanvas ?? (cache.presentationCanvas = document.createElement("canvas"));
-        if (source.width !== W) source.width = W;
-        if (source.height !== H) source.height = H;
-        source.getContext("2d").putImageData(cache.imageData, 0, 0);
-        ctx.save();
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        if (geometry.vertical) {
-          ctx.setTransform(0, geometry.reversed ? -1 : 1, -1, 0, H, geometry.reversed ? W : 0);
-        } else {
-          ctx.setTransform(-1, 0, 0, 1, W, 0);
-        }
-        ctx.drawImage(source, 0, 0);
-        ctx.restore();
+      if (resume) {
+        raster.defer(cache, snaps, resume, schedule);
+        return;
       }
-      notifyPaint();
+      submit(ctx);
+
+      function submit(ctx) {
+        if (raster && canvasSize) applyCanvasBackingSize(canvas, canvasSize);
+        if (orientation === "right-to-left") {
+          ctx.putImageData(cache.imageData, 0, 0);
+        } else {
+          // Keep the incremental cache in chronological coordinates. Only presentation is transformed.
+          const source =
+            cache.presentationCanvas ??
+            (cache.presentationCanvas = document.createElement("canvas"));
+          if (source.width !== W) source.width = W;
+          if (source.height !== H) source.height = H;
+          source.getContext("2d").putImageData(cache.imageData, 0, 0);
+          ctx.save();
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          if (geometry.vertical) {
+            ctx.setTransform(0, geometry.reversed ? -1 : 1, -1, 0, H, geometry.reversed ? W : 0);
+          } else {
+            ctx.setTransform(-1, 0, 0, 1, W, 0);
+          }
+          ctx.drawImage(source, 0, 0);
+          ctx.restore();
+        }
+        notifyPaint();
+      }
     }
 
     recordPanelCpuEvent("spectrogram2d", "scheduled");
-    let pending = true;
+    let active = true;
+    let pending = false;
+    function schedule() {
+      if (!active || pending) return;
+      pending = true;
+      frames.request(paint);
+    }
     const paint = () => {
       pending = false;
       const startedAt = beginPanelCpuSample();
@@ -747,8 +802,9 @@ export function useSpectrogramCanvas({
       draw();
       finishPanelCpuSample("spectrogram2d", "callbackDuration", startedAt);
     };
-    frames.request(paint);
+    schedule();
     return () => {
+      active = false;
       if (pending) {
         recordPanelCpuEvent("spectrogram2d", "cancelled");
         frames.cancel(paint);

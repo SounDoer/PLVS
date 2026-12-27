@@ -377,6 +377,23 @@ only if they fit within the same allowance. Match the JS painter's f64
 interpolation, peak selection, tilt, floor and palette rounding. Smaller
 repairs and views without scratch space use the direct loop.
 
+On enlargement, a guest can split large batches of missing spans across
+MessageChannel tasks. Check elapsed time every eight columns, yielding
+around 8 ms. Allow up to 16 ms on the first task when more than half
+the work is already done. These are scheduling targets, not time limits
+on individual spans, memory operations or canvas upload. Only the first
+two passes of a growing plan may yield. This covers the empty image and
+a second batch of misses when the Live grid moves, without indefinitely
+postponing submission under continuous input.
+
+Keep the previous canvas until a complete replacement is ready. While a
+job owns the working bitmap, suppress hover reads from that bitmap and
+retain only the latest panel request. The next panel frame checks source,
+projection and view again. If Live advanced, use completed columns as
+donors and resolve the latest timestamps before submission. A resize,
+mode switch, settings change, disable or unmount retires obsolete work.
+No extra image or history queue is allocated for deferred rendering.
+
 A fault disables Wasm for the page. A failed span requires a direct
 repaint of the entire affected range. For the row remapping pass,
 the kernel marks each row after saving its spills and before modifying it.

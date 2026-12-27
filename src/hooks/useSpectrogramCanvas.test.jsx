@@ -7,6 +7,7 @@ import { act, render } from "@testing-library/react";
 import { useMemo, useRef } from "react";
 
 import {
+  SpectrogramRasterContext,
   paintSpectrogramImageData,
   scrollSpectrogramImageData,
   spectrogramScrollPlan,
@@ -15,6 +16,7 @@ import {
 } from "./useSpectrogramCanvas.js";
 import { SPECTROGRAM_DB_MIN } from "../config/scales.js";
 
+import { createSpectrogramRaster } from "../webDisplay/spectrogramRaster.js";
 import { standIn } from "../testing/standIn.js";
 import { computeSpectrogramHoverPoint } from "../math/hoverMath.js";
 import { heatmapProjection } from "../math/heatmapProjection.js";
@@ -92,7 +94,13 @@ describe("useSpectrogramCanvas", () => {
     vi.stubGlobal(
       "ImageData",
       class ImageDataStub {
-        constructor(width, height) {
+        constructor(width, height, rows) {
+          if (rows) {
+            this.data = width;
+            this.width = height;
+            this.height = rows;
+            return;
+          }
           this.width = width;
           this.height = height;
           this.data = new Uint8ClampedArray(width * height * 4);
@@ -105,6 +113,148 @@ describe("useSpectrogramCanvas", () => {
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
+
+  // Use a deterministic task queue and clock to interleave real Live renders
+  // with the work that would otherwise block an enlargement on a slow guest.
+  function resizeGuest() {
+    const raster = createSpectrogramRaster("blocked");
+    const tasks = [];
+    const painted = vi.fn();
+    const source = {};
+    const lut = Uint8Array.from({ length: 768 }, (_, i) => i % 251);
+    const small = { width: 24, height: 20 };
+    const large = { width: 272, height: 260 };
+    const rows = Array.from({ length: 1400 }, (_, i) => ({
+      timestampMs: i * 40,
+      bands: BANDS,
+      dbList: [-10 - (i % 60)],
+    }));
+    let now = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => (now += 9));
+    vi.stubGlobal(
+      "MessageChannel",
+      class {
+        port1 = { onmessage: null, close: vi.fn() };
+        port2 = { postMessage: () => tasks.push(this.port1.onmessage), close: vi.fn() };
+      }
+    );
+    const view = (start, token = source) => ({
+      liveColorSource: token,
+      length: rows.length,
+      version: start + 1,
+      rowAt: (i) => rows[i],
+      timestampAt: (i) => rows[i].timestampMs,
+    });
+    const tree = (size, start, token, options = {}) => (
+      <SpectrogramRasterContext.Provider value={raster}>
+        <Harness
+          snaps={view(start, token)}
+          colormapLut={lut}
+          canvasSize={size}
+          oldestMs={start * 40}
+          newestMs={(start + 1300) * 40}
+          painted={painted}
+          {...options}
+        />
+      </SpectrogramRasterContext.Provider>
+    );
+    const ui = render(tree(small, 0));
+    const fire = () => {
+      const callback = rafCallback;
+      rafCallback = null;
+      callback();
+    };
+    fire();
+    const draw = (...args) => {
+      ui.rerender(tree(...args));
+      fire();
+    };
+    const drain = () => {
+      for (let i = 0; tasks.length && i < 100; i++) tasks.shift()();
+      expect(tasks).toHaveLength(0);
+    };
+    draw(large, 1);
+    expect(tasks).toHaveLength(1);
+    expect(painted).toHaveBeenCalledTimes(1);
+    const canvas = ui.container.querySelector("canvas");
+    expect(canvas.width).toBe(small.width);
+    expect(raster.bytes).toBeGreaterThan(0);
+    return { raster, tasks, painted, large, small, draw, drain, fire, canvas, ui, lut, view, tree };
+  }
+
+  it("submits only the latest complete enlarged Live image while newer views arrive", () => {
+    const { raster, tasks, painted, large, draw, drain, fire, canvas, ui, lut, view } =
+      resizeGuest();
+    draw(large, 8);
+    tasks.shift()();
+    draw(large, 14);
+    drain();
+    expect(painted).toHaveBeenCalledTimes(1);
+    fire();
+    if (tasks.length) {
+      drain();
+      fire();
+    }
+    expect(canvas.width).toBe(large.width);
+    expect(painted).toHaveBeenCalledTimes(2);
+    const { imageData, columnTimes, projection, paintedSnaps } = painted.mock.calls.at(-1)[0];
+    expect(paintedSnaps.version).toBe(15);
+    const expected = new ImageData(large.width, large.height);
+    const times = new Float64Array(large.width);
+    paintSpectrogramImageData(
+      expected,
+      view(14),
+      14,
+      1314,
+      14 * 40,
+      1300 * 40,
+      40,
+      projection,
+      lut,
+      SPECTROGRAM_DB_MIN,
+      0,
+      large.width,
+      times
+    );
+    expect(columnTimes).toEqual(times);
+    expect(imageData.data.every((v, i) => v === expected.data[i])).toBe(true);
+    ui.unmount();
+    expect(raster.bytes).toBe(0);
+  });
+
+  it("finishes a paused resize without waiting for another Live message", () => {
+    const { raster, painted, drain, fire, canvas, large, ui } = resizeGuest();
+    drain();
+    expect(painted).toHaveBeenCalledTimes(1);
+    fire();
+    expect(painted).toHaveBeenCalledTimes(2);
+    expect(canvas.width).toBe(large.width);
+    expect(painted.mock.calls.at(-1)[0].paintedSnaps.version).toBe(2);
+    ui.unmount();
+    expect(raster.bytes).toBe(0);
+  });
+
+  it.each(["restore", "source", "snapshot", "palette", "hide", "unmount"])(
+    "retires an unfinished enlargement on %s without a late canvas submission",
+    (change) => {
+      const { raster, painted, large, small, draw, drain, ui, tree } = resizeGuest();
+      if (change === "unmount") ui.unmount();
+      else if (change === "restore") draw(small, 2);
+      else if (change === "source") draw(large, 2, {});
+      else if (change === "snapshot") draw(large, 2, undefined, { selectedOffset: 0 });
+      else if (change === "palette") draw(large, 2, undefined, { dbFloor: -20 });
+      else ui.rerender(tree(large, 2, undefined, { enabled: false }));
+      const removed = change === "unmount" || change === "hide";
+      expect(painted).toHaveBeenCalledTimes(removed ? 1 : 2);
+      if (change === "restore")
+        expect(painted.mock.calls.at(-1)[0].imageData.width).toBe(small.width);
+      drain();
+      expect(rafCallback).toBeNull();
+      expect(painted).toHaveBeenCalledTimes(removed ? 1 : 2);
+      ui.unmount();
+      expect(raster.bytes).toBe(0);
+    }
+  );
 
   it("reuses only unchanged Live levels while repainting exact column times and repaired colors", () => {
     const bands = [{ fCenter: 500 }, { fCenter: 1000 }];
