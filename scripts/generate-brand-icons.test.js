@@ -165,6 +165,14 @@ describe("PLVS brand icon pipeline", () => {
       expect((await sharp(trayDark).metadata()).width).toBe(32);
       expect((await sharp(trayLight).metadata()).width).toBe(32);
 
+      // Verify the macOS menu bar template: 22pt at 2x, mark 16pt tall with sharp edges
+      const trayMac = sharp(join(tempRoot, "src-tauri/icons/tray.png")).ensureAlpha();
+      const { data, info } = await trayMac.raw().toBuffer({ resolveWithObject: true });
+      expect([info.width, info.height]).toEqual([44, 44]);
+      const alpha = (x, y) => data[(y * info.width + x) * info.channels + 3];
+      expect([alpha(9, 30), alpha(10, 30), alpha(13, 30)]).toEqual([0, 255, 255]);
+      expect([alpha(12, 5), alpha(12, 6), alpha(12, 37), alpha(12, 38)]).toEqual([0, 255, 255, 0]);
+
       // Verify iOS 1024px icon is full-bleed opaque (corner alpha = 255)
       const iosCorner = await sharp(join(tempRoot, "src-tauri/icons/ios/AppIcon-512@2x.png"))
         .extract({ left: 0, top: 0, width: 1, height: 1 })

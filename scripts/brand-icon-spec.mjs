@@ -175,6 +175,26 @@ export function renderBareMarkSvg({ identity = "stable", mode = "color", size = 
 }
 
 /**
+ * Renders the macOS menu bar template for a 22pt status item at 2x: a 44px canvas with the mark
+ * 32px (16pt) tall. The mark's left, top and bottom edges land on even pixels, so they stay
+ * sharp on Retina and standard displays.
+ */
+export function renderMacTrayMarkSvg() {
+  const { yTop, yBot } = BRAND_ICON_SPEC.mark;
+  const [canvas, markHeight, left, top] = [44, 32, 10, 6];
+  const unitsPerPixel = (yBot - yTop) / markHeight;
+  const markLeft = Number(CANONICAL_MARK_PATH.match(/^M (\S+)/)[1]);
+  const viewBox = [markLeft - left * unitsPerPixel, yTop - top * unitsPerPixel];
+  const extent = canvas * unitsPerPixel;
+  return [
+    `<svg width="${canvas}" height="${canvas}" viewBox="${viewBox.join(" ")} ${extent} ${extent}" xmlns="http://www.w3.org/2000/svg">`,
+    `  <path fill="#000000" d="${CANONICAL_MARK_PATH}"/>`,
+    `</svg>`,
+    "",
+  ].join("\n");
+}
+
+/**
  * Renders a pure matte flat plated PLVS App Icon SVG (macOS Squircle, iOS opaque Full-Bleed, or Android Round).
  */
 export function renderPlatedIconSvg({

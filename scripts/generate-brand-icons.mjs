@@ -11,6 +11,7 @@ import {
   renderAndroidForegroundSvg,
   renderBareMarkSvg,
   renderLayeredForegroundSvg,
+  renderMacTrayMarkSvg,
   renderPlatedIconSvg,
 } from "./brand-icon-spec.mjs";
 
@@ -86,8 +87,8 @@ function writeFileEnsureDir(filePath, content) {
   writeFileSync(filePath, content);
 }
 
-async function svgToPngBuffer(svg, size) {
-  return sharp(Buffer.from(svg), { density: 384 })
+async function svgToPngBuffer(svg, size, density = 384) {
+  return sharp(Buffer.from(svg), { density })
     .resize(size, size, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
     .png({ compressionLevel: 9 })
     .toBuffer();
@@ -239,7 +240,8 @@ export async function generateBrandIcons({ rootDir = defaultRootDir, exportDir =
     buildIcoFromSvg(stableWinBareSvg),
     svgToPngBuffer(trayDarkSvg, 32),
     svgToPngBuffer(trayLightSvg, 32),
-    svgToPngBuffer(trayLightSvg, 44),
+    // 72 dpi draws the SVG at its own size; resampling would blur the aligned edges.
+    svgToPngBuffer(renderMacTrayMarkSvg(), 44, 72),
   ]);
 
   write(join(iconsDir, "icon.icns"), stableIcns);

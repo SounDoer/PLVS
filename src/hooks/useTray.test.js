@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import { readFileSync } from "node:fs";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { renderHook } from "@testing-library/react";
 import { act, useState } from "react";
@@ -231,6 +232,12 @@ describe("useTray", () => {
     renderHook(() => useTray(defaultProps));
     await act(async () => {});
     expect(useTaskbarColorScheme).toHaveBeenLastCalledWith(false);
+    // 32px theme icons are enlarged and blurred on Retina menu bars.
+    expect(resolveResource).toHaveBeenCalledWith("icons/tray.png");
+    for (const config of ["tauri.conf.json", "tauri.preview.conf.json"]) {
+      const { resources } = JSON.parse(readFileSync(`src-tauri/${config}`, "utf8")).bundle;
+      expect(resources["icons/tray.png"]).toBe("icons/tray.png");
+    }
   });
 
   // On macOS a plain setIcon drops the template flag, leaving a fixed white or black glyph that

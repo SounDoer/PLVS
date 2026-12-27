@@ -46,11 +46,13 @@ import {
 } from "../tray/trayWorkbenchProtocol.js";
 
 // The dark icon is a white glyph for a dark surface; the light icon is a black glyph.
+// macOS colors one template for every surface. It has the 44px a 22pt item needs on Retina.
 /**
  * @param {string} scheme
  */
 async function loadTrayIcon(scheme) {
-  const iconName = scheme === "light" ? "icons/tray-light.png" : "icons/tray-dark.png";
+  const schemeIcon = scheme === "light" ? "icons/tray-light.png" : "icons/tray-dark.png";
+  const iconName = isMacOS() ? "icons/tray.png" : schemeIcon;
   return Image.fromPath(await resolveResource(iconName));
 }
 
