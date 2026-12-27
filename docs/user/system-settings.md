@@ -63,8 +63,9 @@ when adjustment finishes.
 
 ## Web Display
 
-Web Display is available only in the dev app. Stable and Preview builds cannot share a browser link.
-In the dev app, open **Settings** in the Workbench you want to show and turn on **Web Display**.
+Web Display starts off each time you open a Workbench. To share its meters with a phone,
+tablet or computer, open **Settings** in that Workbench and turn on **Web Display**.
+PLVS serves the view directly to the browser. It does not stream audio or send the source file.
 Select the QR icon to scan the code or use the copy icon to share the browser link. Press Esc
 or click outside the code to hide it while sharing continues. Up to four browsers
 can watch at once. The computer and browser need a route to each other on a private IPv4 network.
@@ -110,13 +111,14 @@ as the connection recovers. Missing points still in the visible history fill in
 automatically. Other viewers keep receiving updates. A lost connection still requires
 a reconnect.
 
-If a viewer repeatedly reconnects, check the dev app log for **Web Display disconnect**.
+If a viewer cannot join, see [Web Display troubleshooting](troubleshooting.md#web-display).
+If a viewer repeatedly reconnects, check the PLVS log for **Web Display disconnect**.
 Each entry shows why the connection ended, how long it lasted and the slowest data
 write. **deferred_updates** counts updates the host postponed because the viewer's
 queue was full. The count alone cannot identify the cause of a delay.
 
-For a local performance test, launch the dev app with `PLVS_WEB_DISPLAY_STATS=1`
-before enabling sharing. Invited viewers send no performance reports by default.
+Stable and Preview never request browser performance reports. For a local performance
+test, launch the dev app with `PLVS_WEB_DISPLAY_STATS=1` before enabling sharing.
 With this option, each foreground viewer sends timing and count totals to the
 sharing Mac or PC every five seconds over the existing unencrypted connection.
 The dev log labels each connection by number. Reports exclude audio, meter

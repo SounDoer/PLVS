@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { readFileSync } from "node:fs";
+import process from "node:process";
 import { verifyPolicyPredecessor } from "./resolve-website-deployment.mjs";
 import { policySnapshot, readPrivacyPolicy, validatePrivacyReview } from "./privacy-review.mjs";
 
@@ -13,6 +14,9 @@ describe("Privacy Policy", () => {
   });
   it("protects the core privacy promises from accidental removal", () => {
     expect(html).toContain("never uploads audio samples, audio files, or measurement data");
+    expect(html).toContain("Web Display starts off.");
+    expect(html).toContain("The link and data travel unencrypted.");
+    expect(html).toContain("disconnects viewers and invalidates the link");
     expect(html).toContain("When automatic checking is enabled");
     expect(html).toContain("Subscriber records remain until you request deletion");
     expect(html).toContain("Diagnostics are off by default");

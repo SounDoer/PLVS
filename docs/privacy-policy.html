@@ -1,6 +1,6 @@
 <main>
   <p class="eyebrow">
-    Effective <time data-policy-effective-date datetime="2026-12-25">December 25, 2026</time>
+    Effective <time data-policy-effective-date datetime="2026-12-27">December 27, 2026</time>
   </p>
   <h1>Privacy Policy</h1>
   <p class="lede">
@@ -9,8 +9,9 @@
     The PLVS desktop app has no advertising, analytics, or default telemetry.
   </p>
   <p class="promise">
-    <strong>PLVS never uploads audio samples, audio files, or measurement data.</strong> Live
-    capture and file analysis run on your computer.
+    <strong>PLVS never uploads audio samples, audio files, or measurement data to our servers.</strong>
+    Live capture and file analysis run on your computer. You can choose to share measurements
+    with connected displays and apps as described below.
   </p>
 
   <section>
@@ -25,6 +26,31 @@
       the USB serial number locally to remember each display and its settings. It sends
       the selected view, labels and meter readings to the connected display over USB. The display
       can send touch controls back to PLVS.
+    </p>
+  </section>
+
+  <section>
+    <h2>Web Display</h2>
+    <p>
+      Web Display starts off. If you turn it on, your computer sends a read-only view directly to
+      browsers that join using the link. This includes all tabs in the shared Workbench, custom
+      titles, channel labels, meter readings, waveform summaries, charts and visible measurement
+      history. Even with History Length off, rolling charts can show up to one minute from before a
+      viewer joined. PLVS does not send a playable audio stream or the source audio file to the
+      browser.
+    </p>
+    <p>
+      Use a trusted private network. The link and data travel unencrypted. Anyone who can reach your
+      computer and has the link can view the Workbench and forward the link. Someone monitoring the
+      network could also see the link and data. Hiding the window leaves sharing on. Turning off Web
+      Display or quitting that Workbench disconnects viewers and invalidates the link. It cannot
+      erase browser history or saved copies.
+    </p>
+    <p>
+      PLVS logs connection duration, disconnect reasons and delivery counts and timing on your
+      computer. These entries exclude invitations, browser addresses and readings. Only the dev app
+      can request additional timing and count reports from viewers for local testing. Those reports
+      return to the sharing computer.
     </p>
   </section>
 

@@ -106,7 +106,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Auto Download Updates      | The Settings option that downloads and verifies an update in the background                         | 自动下载更新       |                             |
 | Ask to Send Crash Reports  | The option to ask for permission to send a saved report after a crash                               | 发送崩溃报告前询问 |                             |
 | MCP Setup                  | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                 | MCP 设置           | connector, plugin           |
-| Web Display                | The experimental read-only browser view of a Workbench served by the dev app                        | 网页显示屏         |                             |
+| Web Display                | An optional read-only browser view of a Workbench on a trusted local network                        | 网页显示屏         |                             |
 | Enlarge Panel              | Gives one panel the full Web Display viewport without changing the Workbench                        | 放大面板           |                             |
 | Restore Layout             | Returns a Web Display viewer to the shared layout after enlarging a panel                           | 恢复布局           |                             |
 | Show QR Code               | Opens the QR code for the current Web Display invitation                                            | 显示二维码         |                             |

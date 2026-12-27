@@ -1,7 +1,5 @@
 //! Read-only browser delivery of the active Workbench presentation.
 
-#![cfg_attr(not(feature = "dev-identity"), allow(dead_code))]
-
 pub mod server;
 pub mod websocket;
 
@@ -84,44 +82,42 @@ pub fn web_display_sharing(
   ) {
     return Err("Only Workbench Settings can manage Web Display.".into());
   }
-  if !cfg!(feature = "dev-identity") {
-    if action != "status" {
-      return Err("Web Display is unavailable in this build.".into());
-    }
-    return Ok(Sharing {
-      available: false,
-      running: false,
-      url: None,
-    });
-  }
-  let mut running = state
-    .running
-    .lock()
-    .map_err(|_| "Web Display unavailable")?;
-  match action.as_str() {
-    "status" => {}
-    "start" => {
-      if running.is_none() {
-        *running = Some(start(window.app_handle(), lan_address()?, true)?);
-      }
-    }
-    "stop" => {
-      if let Some(server) = running.take() {
-        server.stop();
-      }
-    }
-    _ => return Err("Unknown Web Display action.".into()),
-  }
-  let status = Sharing {
-    available: true,
-    running: running.is_some(),
-    url: running.as_ref().map(Server::invitation),
-  };
-  drop(running);
+  let status = state.share(&action, || start(window.app_handle(), lan_address()?, true))?;
   if action != "status" {
     let _ = window.emit("web-display-changed", ());
   }
   Ok(status)
+}
+
+impl WebDisplay {
+  // Opening Settings must not even probe the network. Resolve the LAN address
+  // only when the user starts a new share.
+  fn share(
+    &self,
+    action: &str,
+    open: impl FnOnce() -> Result<Server, String>,
+  ) -> Result<Sharing, String> {
+    let mut running = self.running.lock().map_err(|_| "Web Display unavailable")?;
+    match action {
+      "status" => {}
+      "start" => {
+        if running.is_none() {
+          *running = Some(open()?);
+        }
+      }
+      "stop" => {
+        if let Some(server) = running.take() {
+          server.stop();
+        }
+      }
+      _ => return Err("Unknown Web Display action.".into()),
+    }
+    Ok(Sharing {
+      available: true,
+      running: running.is_some(),
+      url: running.as_ref().map(Server::invitation),
+    })
+  }
 }
 
 fn start<R: Runtime>(
@@ -139,7 +135,8 @@ fn start<R: Runtime>(
       max_clients: MAX_PAGES,
       require_invite,
       #[cfg(any(test, feature = "dev-identity"))]
-      page_stats: !require_invite || std::env::var("PLVS_WEB_DISPLAY_STATS").as_deref() == Ok("1"),
+      page_stats: cfg!(feature = "dev-identity")
+        && (!require_invite || std::env::var("PLVS_WEB_DISPLAY_STATS").as_deref() == Ok("1")),
     },
     assets,
   )
@@ -184,4 +181,39 @@ fn asset_source<R: Runtime>(app: AppHandle<R>) -> AssetSource {
       mime_type: asset.mime_type,
     })
   })
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn all_identities_offer_sharing_without_listening_until_requested() {
+    let state = WebDisplay::default();
+    let unexpected = || panic!("unexpected listener start");
+    let off = state.share("status", unexpected).unwrap();
+    assert!(off.available && !off.running && off.url.is_none());
+    assert!(state.share("invalid", unexpected).is_err());
+    let on = state
+      .share("start", || {
+        Server::start(
+          ServerConfig {
+            bind: (Ipv4Addr::LOCALHOST, 0).into(),
+            max_clients: MAX_PAGES,
+            require_invite: true,
+            page_stats: false,
+          },
+          Arc::new(|_| None),
+        )
+        .map_err(|e| e.to_string())
+      })
+      .unwrap();
+    assert!(on.available && on.running);
+    assert!(on.url.as_ref().unwrap().contains('#'));
+    assert_eq!(state.share("status", unexpected).unwrap().url, on.url);
+    assert_eq!(state.share("start", unexpected).unwrap().url, on.url);
+    let stopped = state.share("stop", unexpected).unwrap();
+    assert!(stopped.available && !stopped.running && stopped.url.is_none());
+    assert!(!state.share("status", unexpected).unwrap().running);
+  }
 }

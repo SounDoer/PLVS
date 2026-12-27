@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-12-25",
-  "effectiveDate": "2026-12-25",
+  "reviewedOn": "2026-12-27",
+  "effectiveDate": "2026-12-27",
   "previousEffectiveDate": "2026-12-10",
   "dateDecision": "updated",
   "previousPolicy": {
     "commit": "2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8",
     "contentSha256": "bf32e8206064d86daf08567f998ef0b221923ec3a3b9bed9c19a3d53c71fbca9"
   },
-  "contentSha256": "7db4873d2f628c57079c9b061f5c4f2f36ab4842df50752d501dddee77936154",
-  "changeSummary": "Describe local Live history, USB display selection and readings, firmware requests, offline packages and optional diagnostics. Explain cleanup of historical logs, retired workspace journals and inactive desktop update packages.",
-  "dateRationale": "The first stable Hardware Display release extends existing update choices to firmware and changes local retention. December 25 is the proposed activation date for these changes. The December 24 development policy did not go live.",
-  "scope": "PLVS 0.30.0 candidate against the live December 10 policy at 2d651ac1. Includes local storage, USB, GitHub, feedback, crash reports and the dev-only Web Display boundary.",
+  "contentSha256": "9639dfc125fc4b7fa67120e683e4e59716f8d588b6d7dea157a6a61faeb648a6",
+  "changeSummary": "Describe local Live history, USB display selection and readings, firmware requests, offline packages and optional diagnostics. Explain cleanup of historical logs, retired workspace journals and inactive desktop update packages. Describe optional direct browser sharing, the visible history, unencrypted invitations, revocation and local connection logs.",
+  "dateRationale": "Optional Web Display extends measurement sharing to other devices over the LAN. December 27 is the proposed effective date for the first local Stable build with this capability. The December 25 candidate did not go live. The preceding published policy still has the December 10 effective date.",
+  "scope": "PLVS 0.30.0 local candidate against the live December 10 policy at 2d651ac1. Covers local storage, USB, GitHub, feedback, crash reports and user-initiated Web Display in all identities.",
   "evidence": [
     {
       "source": "src/hardwareDisplay/firmware/controller.js and src/components/UpdatePreferencesControls.jsx",
@@ -36,7 +36,7 @@
     {
       "source": "src-tauri/src/engine/history_file.rs, src/hardwareDisplay/hardwareDisplay.js and src-tauri/src/web_display/mod.rs",
       "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
-      "notes": "Live history uses a temporary file. PLVS remembers USB display identifiers locally and sends a selected view over USB. Only the dev identity can start Web Display."
+      "notes": "Live history uses a temporary file. PLVS remembers USB display identifiers locally and sends a selected view over USB. Web Display was restricted to Dev at this revision. See the later local review below."
     },
     {
       "source": "src-tauri/src/lib.rs, log_retention.rs, feedback_diagnostics/retention.rs and update_cache/retention.rs",
@@ -47,7 +47,17 @@
       "source": "https://plvs.soundoer.com/publication.json and PLVS-Website",
       "revision": "5051902378e5f41ffb8248ea471fd03fb924dd3b",
       "notes": "The public marker points to policy 2d651ac1. The desktop release adds no service backend or analytics change."
+    },
+    {
+      "source": "src-tauri/src/web_display/mod.rs",
+      "revision": "Git blob ad87054343e1ce22a0e05aac5cb017caad386041 on top of 8d0d2cac",
+      "notes": "All desktop identities start with no share. Only a Settings start binds the private IPv4 listener with invitations required. Dev keeps separate optional diagnostics. Stopping retires the listener and invitation."
+    },
+    {
+      "source": "src-tauri/src/web_display/server.rs, src/webDisplay/projectView.js, src/components/WebDisplaySharing.jsx and src/ipc/webDisplayConnection.js",
+      "revision": "8d0d2cacd4c8064279a483a639ea114e6d01b423",
+      "notes": "The guest receives shared tabs, labels, charts and measurement history directly, including rolling data with Snapshot history off. Link and data use unencrypted local connections. A viewer can forward the invitation. The desktop logs disconnect reasons and delivery statistics without measurement values or the link. Browser timing reports require the diagnostic hello flag. No forwarding to a PLVS service."
     }
   ],
-  "limitations": "Offline clients cannot learn of withdrawal until refresh. This review covers changed client requests and local retention. It does not independently audit unchanged provider or mailbox settings. Confirm the activation date if distribution moves."
+  "limitations": "Offline clients cannot learn of withdrawal until refresh. This review covers changed client requests and local retention. It does not independently audit unchanged provider or mailbox settings. Confirm the activation date if distribution moves. No public deployment or live service change was made. Viewer copies and forwarding are outside the host’s control."
 }

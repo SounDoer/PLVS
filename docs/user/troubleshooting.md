@@ -158,6 +158,20 @@ which step failed and retry when offered. If installation still fails or you
 use the Windows portable package, use **Download Manually** or get the matching
 package from [GitHub Releases](https://github.com/SounDoer/PLVS/releases).
 
+## <span id="web-display"></span> A browser can’t join Web Display
+
+Make sure the sharing Workbench is still open and **Settings → Web Display** is on.
+Use the full link copied from that Workbench, including everything after the `#`.
+Each time you restart sharing, copy the new link. Close unused viewer tabs if four
+browsers are already connected.
+
+Both devices must be able to reach each other on a trusted private IPv4 network.
+Some guest Wi-Fi networks isolate devices. Check local network access for PLVS
+and the browser. If the computer changed networks, stop sharing and start again.
+Do not forward the port to the internet. The connection is unencrypted.
+
+See [Web Display](system-settings.md#web-display) for what viewers can see.
+
 ## <span id="hardware-display"></span> A USB display won’t connect or update
 
 Use a USB data cable in the display’s HS port. Close serial monitors, open

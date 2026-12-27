@@ -285,7 +285,7 @@ The projection keeps all shared tabs. Selection and enlargement belong to each v
 Preset comparison and the Workbench cursor alone. The display data objects contain local
 functions and history indexes. They are not a network payload or an access control boundary.
 
-The dev-only Web Display listener serves a separate browser entry. All viewers follow the
+The opt-in Web Display listener serves a separate browser entry. All viewers follow the
 same prepared desktop view, so they reuse its reader, instrument trackers and Snapshot
 without registering new analysis demand. The browser never boots the desktop app or a
 persistence backend. The host projects open tabs and resolved presentation inputs in
@@ -425,10 +425,12 @@ name is echoed. No viewer operation is routed to a Workbench command. Stopping d
 listener, all clients and the invitation. HTTP and WebSocket traffic is unencrypted. The
 dev diagnostic port is loopback-only and has no invitation requirement.
 
-The desktop build clears `dist/`. Only the dev app's build hook appends
-`dist/web-display/`. Stable and Preview omit the guest page and compile
-without the native page report parser. The loopback test listener requests
-statistics. The invited listener requests them only with
+All desktop identities run `npm run build`. Vite clears `dist/` for the
+desktop first, then the separate browser build writes `dist/web-display/`.
+Opening Settings reads the current status without starting a listener.
+Stable and Preview compile without the diagnostic startup listener and
+the native page report parser. In the dev app, the loopback test listener
+requests statistics. The invited listener requests them only with
 `PLVS_WEB_DISPLAY_STATS=1` at host startup. Only an accepted socket with
 `pageStats: true` in its hello starts a sampler. Visibility changes discard
 partial intervals. A rejoin starts a fresh interval after the new hello.
@@ -446,7 +448,7 @@ callbacks following at least one committed React view separately. Neither
 confirms physical presentation. A gap crossing windows is counted on the
 next event. Interpret gaps in the context of Live, silence or Snapshot.
 
-For each admitted socket the dev log records one `Web Display disconnect` line.
+For each admitted socket the desktop log records one `Web Display disconnect` line.
 The first removal owns the reason so later shutdown errors cannot mask it.
 The writer reports socket lifetime, deferred update count, completed binary writes
 and longest binary write in milliseconds, including an interrupted attempt. These are host

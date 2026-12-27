@@ -27,6 +27,8 @@ audio**.
 - **Multichannel** from mono through 9.1.6
 - **Session history and snapshots**, plus **File Mode** for analysing local audio files
 - **Dock mode**, compact views, and custom themes
+- **[Web Display](docs/user/system-settings.md#web-display)** for up to four read-only
+  browsers on a trusted local network. Sharing starts off and the connection is unencrypted.
 - **[Hardware Display](docs/user/hardware-display.md)** for supported Guition USB screens
   running separately distributed PLVS Firmware
 - **Multiple workbenches** for metering several Sources side by side, sharing one Library

@@ -15,6 +15,9 @@ describes available sources, panels and platform support.
   requests are for update checks by default. Feedback diagnostics and crash reports are sent only
   after explicit user action, and their attachments never include audio samples. A chat app the
   user connects through Agent Control receives what its requests return, never audio samples.
+- Web Display lets a user share a read-only Workbench with browsers on a trusted private
+  network. Sharing is off on launch and ends with the Workbench. The link and measurements
+  travel unencrypted. Viewers cannot control the desktop or listen to the source audio.
 - Official builds are distributed through GitHub Releases. The app offers in-app update checks.
   See the [installation guide](user/getting-started.md) for platform availability and package details.
 

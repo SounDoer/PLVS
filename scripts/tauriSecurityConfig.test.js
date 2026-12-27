@@ -46,16 +46,15 @@ const defaultCapability = JSON.parse(
 );
 
 describe("Tauri security configuration", () => {
-  it("embeds the Web Display page and guest diagnostics only in the dev app", () => {
+  it("builds the Web Display guest after the desktop for every app identity", () => {
     const dev = JSON.parse(readFileSync("src-tauri/tauri.dev.conf.json", "utf8"));
     const { scripts } = JSON.parse(readFileSync("package.json", "utf8"));
-    for (const overlay of [{}, tauriPreviewConfig]) {
+    for (const overlay of [{}, tauriPreviewConfig, dev]) {
       const build = { ...tauriConfig.build, ...overlay.build };
       expect(build.beforeBuildCommand).toBe("npm run build");
     }
-    expect(scripts.build).toBe("vite build");
-    expect(dev.build.beforeBuildCommand).toBe("npm run build:dev");
-    expect(scripts["build:dev"]).toBe("npm run build && npm run build:web-display");
+    expect(scripts.build).toBe("vite build && npm run build:web-display");
+    expect(scripts["build:web-display"]).toBe("vite build --config vite.web-display.config.js");
   });
 
   it("keeps a production CSP enabled", () => {
