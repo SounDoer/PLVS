@@ -49,42 +49,54 @@ export const BRAND_ICON_SPEC = Object.freeze({
   }),
 });
 
-// True Apple HIG macOS Icon Grid continuous squircle (824/1024 = 80.5% plate: 12.5..115.5 on 128x128)
-function buildAppleSquirclePath(inset) {
-  const min = Number(inset.toFixed(2));
-  const max = Number((128 - inset).toFixed(2));
-  const size = max - min;
-  const c = Number((size * 0.292).toFixed(2));
-  const h1 = Number((size * 0.152).toFixed(2));
-  const h2 = Number((size * 0.082).toFixed(2));
-  const m = Number((size * 0.042).toFixed(2));
+// Apple macOS icon grid on the 128x128 canvas: 824/1024 plate with a 185.4/1024 corner radius.
+const PLATE_INSET = 12.5;
+const PLATE_CORNER_RADIUS = 23.175;
 
-  const a = Number((min + c).toFixed(2));
-  const b = Number((max - c).toFixed(2));
-  const p1 = Number((min + h1).toFixed(2));
-  const p2 = Number((max - h1).toFixed(2));
-  const q1 = Number((min + h2).toFixed(2));
-  const q2 = Number((max - h2).toFixed(2));
-  const d1 = Number((min + m).toFixed(2));
-  const d2 = Number((max - m).toFixed(2));
+// Apple's continuous corner in units of the corner radius, as [along, across] distances from the
+// corner's two edges. The second half of the corner mirrors the first.
+const CONTINUOUS_CORNER = Object.freeze([
+  [1.52866, 0],
+  [1.08849, 0],
+  [0.86841, 0],
+  [0.66993, 0.0655],
+  [0.63149, 0.07491],
+  [0.37282, 0.16906],
+  [0.16906, 0.37282],
+  [0.07491, 0.63149],
+  [0.0655, 0.66993],
+  [0, 0.86841],
+  [0, 1.08849],
+  [0, 1.52866],
+]);
 
-  return [
-    `M ${a} ${min} H ${b}`,
-    `C ${p2} ${min}, ${q2} ${min}, ${d2} ${d1}`,
-    `C ${max} ${q1}, ${max} ${p1}, ${max} ${a}`,
-    `V ${b}`,
-    `C ${max} ${p2}, ${max} ${q2}, ${d2} ${d2}`,
-    `C ${q2} ${max}, ${p2} ${max}, ${b} ${max}`,
-    `H ${a}`,
-    `C ${p1} ${max}, ${q1} ${max}, ${d1} ${d2}`,
-    `C ${min} ${q2}, ${min} ${p2}, ${min} ${b}`,
-    `V ${a}`,
-    `C ${min} ${p1}, ${min} ${q1}, ${d1} ${d1}`,
-    `C ${q1} ${min}, ${p1} ${min}, ${a} ${min} Z`,
-  ].join(" ");
+function buildAppleSquirclePath(inset, radius) {
+  const max = 128 - inset;
+  const near = (d) => round2(inset + d * radius);
+  const far = (d) => round2(max - d * radius);
+  // Clockwise from the top edge; each corner maps [along, across] onto its own two edges.
+  const corners = [
+    ([along, across]) => `${far(along)} ${near(across)}`,
+    ([along, across]) => `${far(across)} ${far(along)}`,
+    ([along, across]) => `${near(along)} ${far(across)}`,
+    ([along, across]) => `${near(across)} ${near(along)}`,
+  ];
+
+  const segments = corners.map((place) => {
+    const p = CONTINUOUS_CORNER.map(place);
+    return [
+      `${p[0]}`,
+      `C ${p[1]}, ${p[2]}, ${p[3]}`,
+      `L ${p[4]}`,
+      `C ${p[5]}, ${p[6]}, ${p[7]}`,
+      `L ${p[8]}`,
+      `C ${p[9]}, ${p[10]}, ${p[11]}`,
+    ].join(" ");
+  });
+  return `M ${segments.join(" L ")} Z`;
 }
 
-export const SQUIRCLE_PATH = buildAppleSquirclePath(12.5);
+export const SQUIRCLE_PATH = buildAppleSquirclePath(PLATE_INSET, PLATE_CORNER_RADIUS);
 
 function round2(n) {
   return Number(n.toFixed(2));

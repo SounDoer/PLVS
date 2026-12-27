@@ -11,6 +11,7 @@ import {
   inspectIcns,
   inspectIco,
   renderBareMarkSvg,
+  renderPlatedIconSvg,
 } from "./brand-icon-spec.mjs";
 import { generateBrandIcons } from "./generate-brand-icons.mjs";
 
@@ -23,6 +24,41 @@ describe("PLVS brand icon pipeline", () => {
     expect(svg).toContain(`fill="${BRAND_ICON_SPEC.palettes.stable.solidHex}"`);
     expect(svg).toContain(CANONICAL_MARK_PATH);
     expect(svg).not.toContain("url(#");
+  });
+
+  it("matches the macOS icon grid's plate size and corner rounding on every corner", async () => {
+    const { data, info } = await sharp(Buffer.from(renderPlatedIconSvg({ size: 1024 })))
+      .ensureAlpha()
+      .raw()
+      .toBuffer({ resolveWithObject: true });
+    expect(info.width).toBe(1024);
+    const opaque = (x, y) => data[(y * info.width + x) * info.channels + 3] > 200;
+    const firstOpaque = (at) => {
+      let i = 0;
+      while (i < 512 && !opaque(...at(i))) i += 1;
+      return i;
+    };
+
+    const edges = [
+      firstOpaque((i) => [i, 512]),
+      firstOpaque((i) => [1023 - i, 512]),
+      firstOpaque((i) => [512, i]),
+      firstOpaque((i) => [512, 1023 - i]),
+    ];
+    expect(edges).toEqual([100, 100, 100, 100]);
+
+    // A 185.4 px radius cuts about 54 px per axis off the plate's diagonal; a boxier plate
+    // looks out of place beside other Dock and app switcher icons.
+    const corners = [
+      firstOpaque((i) => [i, i]),
+      firstOpaque((i) => [1023 - i, i]),
+      firstOpaque((i) => [i, 1023 - i]),
+      firstOpaque((i) => [1023 - i, 1023 - i]),
+    ].map((i) => i - 100);
+    for (const cut of corners) {
+      expect(cut).toBeGreaterThanOrEqual(52);
+      expect(cut).toBeLessThanOrEqual(57);
+    }
   });
 
   it("encodes valid multi-frame ICO and macOS ICNS containers", async () => {
