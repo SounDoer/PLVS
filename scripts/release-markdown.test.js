@@ -1,5 +1,23 @@
 import { describe, expect, it } from "vitest";
-import { unwrapReleaseListProse } from "./release-markdown.mjs";
+import { updaterNotes, unwrapReleaseListProse } from "./release-markdown.mjs";
+
+it("rewrites titled and reference guide destinations without changing the link text or title", () => {
+  const tagged = "https://github.com/SounDoer/PLVS/blob/v0.30.0/docs/user/hardware-display.md";
+  const website = "https://plvs.soundoer.com/docs/#hardware-display";
+  const notes = (url) =>
+    [
+      "[Guide](" + url + ' "Installation")',
+      "[Guide][board]",
+      "",
+      "[board]: <" + url + "> 'Board guide'",
+      "[other]: " + url + "#update-plvs-firmware",
+      "[unrelated](" + tagged + "?plain=1)",
+      "Original URL " + tagged,
+    ].join("\n");
+  expect(updaterNotes(notes(tagged))).toBe(
+    notes(website).replace("#hardware-display#", "#hardware-display-")
+  );
+});
 
 describe("release list prose", () => {
   it("unwraps links and emphasis without joining separate items or headings", () => {

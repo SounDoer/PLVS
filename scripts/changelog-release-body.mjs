@@ -11,17 +11,13 @@
  */
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { updaterGuideUrl } from "../src/lib/updaterGuideUrl.js";
 import { releaseAssetNames } from "./release-assets.mjs";
-import { unwrapReleaseListProse } from "./release-markdown.mjs";
+import { updaterNotes, unwrapReleaseListProse } from "./release-markdown.mjs";
 
 const MAX_CUMULATIVE_SECTIONS = 20;
-
-function updaterNotes(markdown) {
-  return markdown.replace(/(?<=\]\()https:\/\/[^\s)]+(?=\))/g, updaterGuideUrl);
-}
 
 const tagArg = process.argv[2] ?? "";
 const outFile = process.argv[3] ?? "";
@@ -73,7 +69,7 @@ if (idx === -1) {
     "",
     `See [CHANGELOG.md](https://github.com/SounDoer/PLVS/blob/main/CHANGELOG.md) on \`main\` for the full history.`,
     "",
-    "_No dedicated section found for this tag in CHANGELOG.md — add \`## [${semver}]\` before tagging._",
+    "_No dedicated section found for this tag in CHANGELOG.md — add `## [${semver}]` before tagging._",
   ].join("\n");
 } else {
   const lineEnd = changelog.indexOf("\n", idx);

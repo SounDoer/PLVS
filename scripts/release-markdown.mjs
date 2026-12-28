@@ -1,3 +1,12 @@
+import { updaterGuideUrl } from "../src/lib/updaterGuideUrl.js";
+
+export function updaterNotes(markdown) {
+  // Keep titles and definition labels intact. Release notes are built before npm ci.
+  const destination =
+    /(\]\(\s*<?|^ {0,3}\[[^\]\r\n]+\]:[ \t]*(?:\r?\n[ \t]*)?<?)(https:\/\/[^\s)>]+)/gm;
+  return markdown.replace(destination, (_, prefix, href) => prefix + updaterGuideUrl(href));
+}
+
 /**
  * Unwrap source-formatted list prose for GitHub Releases, whose renderer displays
  * soft newlines. Keep this dependency-free: release validation runs before npm ci.
