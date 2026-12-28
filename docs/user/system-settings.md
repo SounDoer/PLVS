@@ -92,8 +92,9 @@ Choose **Follow Desktop** or a saved Preset in the app. Drag a divider, switch
 tabs or enlarge a panel locally. These changes leave the desktop layout, transport
 and saved Presets untouched. The Footer shows the connection before Source.
 Auto-hide Controls follows Desktop or the chosen Preset. Tap unused space to
-reveal the bars briefly. File Summary stays visible. Disconnect leaves the
-measurement running and keeps the pairing.
+reveal the bars briefly. As on Desktop, the toolbar overlays the top of File
+Summary without moving the plots. The full summary is visible again when
+the toolbar hides. Disconnect leaves the measurement running and keeps the pairing.
 
 Turning off **Remote Display** disconnects the app and keeps its pairing. To revoke
 access, choose **Forget Device** while sharing is on. Choose **Forget Mac** in the

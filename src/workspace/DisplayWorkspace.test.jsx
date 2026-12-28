@@ -306,7 +306,7 @@ it("applies the workspace History palette only to a Live Snapshot", () => {
   expect(panel.closest("[data-history]")).toBeNull();
 });
 
-it("keeps a passive summary above File history notices with both bars hidden", () => {
+it("keeps File Summary above history notices and reveals both bars at the shell edges", () => {
   const state = displayLayout(host, measure);
   const summary = (
     <DisplayFileSummary
@@ -318,12 +318,14 @@ it("keeps a passive summary above File history notices with both bars hidden", (
       }}
     />
   );
-  const view = (sourceMode) => (
+  const view = (sourceMode, reveal = false) => (
     <DisplayWorkspace
       {...data}
       state={state}
       historyData={{ ...data.historyData, sourceMode, fileHistoryStatus: "released" }}
       autoHideControls
+      header={reveal && <header>File</header>}
+      footer={reveal && <footer>USB</footer>}
       summary={summary}
     />
   );
@@ -335,6 +337,15 @@ it("keeps a passive summary above File history notices with both bars hidden", (
   expect(within(bar).getByRole("img", { name: "Layout Unknown" })).toBeTruthy();
   expect(ui.queryByRole("button")).toBeNull();
   expect(ui.getByRole("status").textContent).toContain("released");
+  rerender(view("file", true));
+  const header = ui.getByRole("banner");
+  const footer = ui.getByRole("contentinfo");
+  expect(header.parentElement === footer.parentElement).toBe(true);
+  expect(header.compareDocumentPosition(bar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  rerender(view("file"));
+  expect(ui.getByRole("region", { name: "File Summary" }) === bar).toBe(true);
+  expect(ui.queryByRole("banner")).toBeNull();
+  expect(ui.queryByRole("contentinfo")).toBeNull();
   rerender(view("live"));
   expect(ui.queryByLabelText("File Summary")).toBeNull();
 });

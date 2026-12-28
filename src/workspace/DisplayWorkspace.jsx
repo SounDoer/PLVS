@@ -91,8 +91,6 @@ export function DisplayWorkspace({
   autoHideControls = false,
   footer = null,
 }) {
-  const fileSummary = historyData.sourceMode === "file" && summary;
-  const overlayBelowSummary = !!fileSummary && autoHideControls;
   const history = {
     ...historyData,
     readOnly: true,
@@ -114,16 +112,9 @@ export function DisplayWorkspace({
       >
         <WorkspaceSurface historyState={history}>
           <div className={autoHideControls ? SHELL_INNER_FOCUS : SHELL_INNER}>
-            {!overlayBelowSummary && header}
-            {fileSummary ? (
-              <div className="relative shrink-0">
-                {summary}
-                {overlayBelowSummary && header ? (
-                  <div className="absolute top-full -inset-x-[var(--ui-space-1)] z-30">
-                    {header}
-                  </div>
-                ) : null}
-              </div>
+            {header}
+            {historyData.sourceMode === "file" && summary ? (
+              <div className="shrink-0">{summary}</div>
             ) : null}
             {history.sourceMode === "file" && history.fileHistoryStatus ? (
               <FileHistoryNotice pending={history.fileHistoryStatus === "preparing"} />
