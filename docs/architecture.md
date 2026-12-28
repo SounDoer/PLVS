@@ -132,6 +132,14 @@ focused workbench, where it uses the same source business action as a focused-wi
 Legacy Clear preference keys are read only to synthesize this object when the new preference is
 absent.
 
+Complete Setup v3 stores the shared `sourceMix` collection alongside Presets, Themes and Loudness
+Profiles in one Library transaction. The selected Source belongs to the importing Workspace.
+A v1 or v2 file omits Mixes by design, so its normalized form keeps the older version through
+validation and import. Only an explicit empty v3 list or Reset clears all Mixes. This distinction
+prevents older backups from erasing a collection they could never restore. Device availability
+does not determine backup validity. An explicit replacement in the Mix draft moves the channel
+overrides to a compatible source before the existing Save path publishes the change.
+
 Commands that affect the complete process set use disk-backed, instance-targeted mailboxes. Update,
 configuration replacement and full-app quit have a prepare phase in which every process checks its
 blocking editors, stops capture and flushes persistence. Only unanimous acknowledgements allow the

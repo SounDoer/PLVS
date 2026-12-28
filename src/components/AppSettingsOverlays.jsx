@@ -90,12 +90,14 @@ export function AppSettingsOverlays({
   const { setSettingsOpen } = settings;
   const closeSettingsForRestart = useCallback(() => setSettingsOpen(false), [setSettingsOpen]);
   const {
+    configurationReview,
+    decideConfigurationImport,
     configurationBusy,
     configurationStatus,
     exportConfiguration,
     importConfiguration,
     resetConfiguration,
-  } = useConfigurationProfileActions(closeSettingsForRestart);
+  } = useConfigurationProfileActions(closeSettingsForRestart, settings.settingsOpen);
   const localPack = usePackTransfer();
   const pack = packTransfer ?? localPack;
   const exportDockLibraryItemRef = dockPresentation?.exportDockLibraryItemRef;
@@ -484,6 +486,8 @@ export function AppSettingsOverlays({
       onExportTheme: (id) => pack.exportSelection("themes", [id]),
       themeControlsDisabled: editor.isEditing,
       onExportConfiguration: exportConfiguration,
+      configurationReview,
+      onDecideConfigurationImport: decideConfigurationImport,
       onImportConfiguration: importConfiguration,
       onResetConfiguration: resetConfiguration,
       configurationBusy: configurationBusy,
@@ -625,6 +629,7 @@ export function AppSettingsOverlays({
         },
         toggle: mixOwner.toggle,
         toggleInputChannel: mixOwner.toggleInputChannel,
+        replaceSource: mixOwner.replaceSource,
         toggleOutput: mixOwner.toggleOutput,
         setRoutes: mixOwner.setRoutes,
         setFormat: mixOwner.setFormat,

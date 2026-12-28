@@ -14,17 +14,18 @@ use crate::persistence::HARDWARE_DISPLAY_KEY;
 const STORE_FILE: &str = "plvs-settings.json";
 const PROFILE_APP: &str = "PLVS";
 const PROFILE_KIND: &str = "configuration-profile";
-const PROFILE_VERSION: i64 = 2;
+const PROFILE_VERSION: i64 = 3;
 const DEFAULT_CLEAR_SHORTCUT: &str = "CmdOrCtrl+3";
 const DEFAULT_TOGGLE_LIVE_CAPTURE_SHORTCUT: &str = "CmdOrCtrl+1";
 const DEFAULT_TOGGLE_LIVE_SNAPSHOT_SHORTCUT: &str = "CmdOrCtrl+2";
 const STARTER_ITEMS_SEEDED_KEY: &str = "starterItemsSeeded";
 
-const DOMAIN_KEYS: [&str; 4] = [
+const DOMAIN_KEYS: [&str; 5] = [
   "plvs:settings",
   "plvs:workspace",
   "plvs:presets",
   "plvs:themes",
+  "plvs:sourceMixes",
 ];
 
 const SIBLING_KEYS: [&str; 3] = ["windowBounds", "captureDeviceId", "keyboardShortcuts"];
@@ -189,13 +190,33 @@ pub fn normalize_profile_for_store(profile: Value) -> Map<String, Value> {
     "plvs:themes".into(),
     plain_object(obj.and_then(|o| o.get("themes")).cloned()),
   );
+  if let Some(mixes) = obj
+    .filter(|o| {
+      o.get("version")
+        .and_then(Value::as_i64)
+        .is_some_and(|version| version >= 3)
+    })
+    .and_then(|o| o.get("sourceMixes"))
+  {
+    out.insert("plvs:sourceMixes".into(), mixes.clone());
+  }
   out.insert(
     "windowBounds".into(),
     normalize_window_bounds(obj.and_then(|o| o.get("windowBounds"))),
   );
+  let selected = obj.and_then(|o| o.get("captureDeviceId"));
+  let selected_mix = selected.filter(|id| {
+    id.as_str().is_some_and(|s| s.starts_with("mix-"))
+      && out
+        .get("plvs:sourceMixes")
+        .and_then(|m| m["list"].as_array())
+        .is_some_and(|items| items.iter().any(|item| item.get("id") == Some(id)))
+  });
   out.insert(
     "captureDeviceId".into(),
-    normalize_capture_device_id(obj.and_then(|o| o.get("captureDeviceId"))),
+    selected_mix
+      .cloned()
+      .unwrap_or_else(|| normalize_capture_device_id(selected)),
   );
   out.insert(
     "keyboardShortcuts".into(),
@@ -220,6 +241,34 @@ fn validate_profile(profile: &Value) -> Result<(), String> {
   }
   if version > PROFILE_VERSION {
     return Err("This PLVS configuration file was made by a newer version.".into());
+  }
+  if version >= 3 {
+    let mixes = profile["sourceMixes"]["list"]
+      .as_array()
+      .ok_or("This configuration is missing the Mix library.")?;
+    let mut ids = std::collections::HashSet::new();
+    for mix in mixes {
+      let id = mix["id"].as_str().ok_or("Missing Mix ID.")?;
+      if !id.starts_with("mix-")
+        || !ids.insert(id)
+        || !mix["name"]
+          .as_str()
+          .is_some_and(|name| !name.trim().is_empty())
+        || !mix["members"].is_array()
+        || mix.get("inputs").is_some_and(|inputs| !inputs.is_array())
+        || mix
+          .get("output")
+          .is_some_and(|output| !output.is_null() && !output.is_object())
+      {
+        return Err("Invalid or duplicate Mix in this configuration.".into());
+      }
+    }
+    if profile["captureDeviceId"]
+      .as_str()
+      .is_some_and(|id| id.starts_with("mix-") && !ids.contains(id))
+    {
+      return Err("Selected Mix is missing from this configuration.".into());
+    }
   }
   if !profile["settings"].is_object()
     || !profile["workspace"].is_object()
@@ -267,6 +316,7 @@ fn profile_from_hydrated(mut hydrated: crate::persistence::HydratedWorkspace) ->
     "workspace": hydrated.workspace,
     "presets": hydrated.presets,
     "themes": hydrated.themes,
+    "sourceMixes": hydrated.source_mixes,
     "windowBounds": hydrated.window_bounds,
     "captureDeviceId": hydrated.capture_device_id,
     "keyboardShortcuts": normalize_keyboard_shortcuts(Some(&hydrated.global_preferences
@@ -421,7 +471,7 @@ fn apply_profile_to_session_before_commit(
   recover_configuration_import(session)?;
   let values = normalize_profile_for_store(profile);
   let settings = &values["plvs:settings"];
-  let collections = [
+  let mut collections = vec![
     (
       "preset",
       values["plvs:presets"]["list"]
@@ -438,6 +488,18 @@ fn apply_profile_to_session_before_commit(
         .unwrap_or_default(),
     ),
   ];
+  // Older backups never recorded Mixes. Only a new snapshot or Reset replaces them.
+  if reset {
+    collections.push(("sourceMix", Vec::new()));
+  } else if let Some(mixes) = values.get("plvs:sourceMixes") {
+    collections.push((
+      "sourceMix",
+      mixes["list"]
+        .as_array()
+        .ok_or("Invalid Mix library.")?
+        .clone(),
+    ));
+  }
   let mut preferences = BTreeMap::from([(
     "keyboardShortcuts",
     Some(
@@ -509,6 +571,7 @@ pub fn export_profile(app: AppHandle) -> Result<Value, String> {
     "workspace": store.get("plvs:workspace").unwrap_or(json!({})),
     "presets": store.get("plvs:presets").unwrap_or(json!({})),
     "themes": store.get("plvs:themes").unwrap_or(json!({})),
+    "sourceMixes": store.get("plvs:sourceMixes").unwrap_or(json!({"list": []})),
     "windowBounds": store.get("windowBounds").unwrap_or(Value::Null),
     "captureDeviceId": store.get("captureDeviceId").unwrap_or(json!("default")),
     "keyboardShortcuts": normalize_keyboard_shortcuts(Some(&Map::from_iter([
@@ -532,7 +595,9 @@ pub fn import_profile(app: AppHandle, profile: Value) -> Result<(), String> {
   let values = normalize_profile_for_store(profile);
 
   for key in DOMAIN_KEYS {
-    store.set(key, values.get(key).cloned().unwrap_or_else(|| json!({})));
+    if let Some(value) = values.get(key) {
+      store.set(key, value.clone());
+    }
   }
   for key in SIBLING_KEYS {
     if key == "windowBounds" && values.get(key) == Some(&Value::Null) {
@@ -762,6 +827,65 @@ mod tests {
 
     drop(session);
     let _ = std::fs::remove_dir_all(root);
+  }
+
+  #[test]
+  fn complete_setup_restores_mixes_and_legacy_import_preserves_them_until_reset() {
+    use crate::persistence::WorkspacePersistenceSession;
+    let directory = tempfile::tempdir().unwrap();
+    let open = || WorkspacePersistenceSession::open(directory.path(), "default").unwrap();
+    let session = open();
+    let id = "mix-10000000-0000-4000-8000-000000000000";
+    let input = "cap-0123456789abcdef0123456789abcdef";
+    let mix = json!({"id":id, "name":"Desk", "members":[], "inputs":[{"id":input,
+      "label":"Interface", "channels":[3]}], "routes":{(input):{"3":"off"}}});
+    let mut profile = json!({"app":"PLVS","kind":"configuration-profile","version":3,
+      "settings":{}, "workspace":{}, "presets":{"list":[]}, "themes":{"themes":{}},
+      "sourceMixes":{"list":[mix]}, "captureDeviceId":id});
+    validate_profile(&profile).unwrap();
+    apply_profile_to_session(&session, profile.clone()).unwrap();
+    drop(session);
+    let session = open();
+    let exported = profile_from_hydrated(session.hydrate().unwrap());
+    assert_eq!(exported["captureDeviceId"], id);
+    assert_eq!(exported["sourceMixes"], profile["sourceMixes"]);
+    profile["sourceMixes"]["list"] = json!([mix, mix]);
+    assert!(validate_profile(&profile).is_err());
+    profile.as_object_mut().unwrap().remove("sourceMixes");
+    assert!(validate_profile(&profile).is_err());
+    for version in [1, 2] {
+      profile["version"] = json!(version);
+      apply_profile_to_session(&session, profile.clone()).unwrap();
+      assert_eq!(
+        session.hydrate().unwrap().source_mixes,
+        exported["sourceMixes"]
+      );
+    }
+    let mut empty = exported.clone();
+    empty["version"] = json!(3);
+    empty["captureDeviceId"] = json!("default");
+    empty["sourceMixes"] = json!({"list":[]});
+    assert!(
+      apply_profile_to_session_before_commit(&session, empty.clone(), false, || Err(
+        "disk full".into()
+      ))
+      .is_err()
+    );
+    assert_eq!(
+      session.hydrate().unwrap().source_mixes,
+      exported["sourceMixes"]
+    );
+    apply_profile_to_session(&session, empty.clone()).unwrap();
+    assert_eq!(session.hydrate().unwrap().source_mixes, json!({"list":[]}));
+    empty["sourceMixes"] = exported["sourceMixes"].clone();
+    apply_profile_to_session(&session, empty).unwrap();
+    assert_eq!(
+      session.hydrate().unwrap().source_mixes,
+      exported["sourceMixes"]
+    );
+    reset_session(&session).unwrap();
+    drop(session);
+    assert_eq!(open().hydrate().unwrap().source_mixes, json!({"list":[]}));
   }
 
   #[test]
@@ -1075,7 +1199,7 @@ mod tests {
     assert!(validate_profile(&json!({
       "app": "PLVS",
       "kind": "configuration-profile",
-      "version": 3
+      "version": 4
     }))
     .is_err());
   }

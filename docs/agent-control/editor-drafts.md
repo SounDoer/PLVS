@@ -62,6 +62,9 @@ to discover source IDs.
 - `setApplication` takes `sourceId` and `enabled`.
 - `setInputChannels` takes `sourceId` and the complete list of zero-based `channels`. An empty
   list removes that input device.
+- `replaceSource` takes the unavailable `sourceId` and an available `replacementId` of the same kind.
+  It retains input channel numbers and remaps routing overrides, including `off`. Already selected
+  sources, inputs without all selected channels and outputs missing overridden roles are refused.
 - `setOutput` takes a mapped playback `sourceId` or `null` to remove it.
 - `setRoute` takes `sourceId`, `lane`, and one `destination`. The lane is a string containing
   a zero-based physical input channel index or a source speaker role. Choose a destination

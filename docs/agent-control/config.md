@@ -19,13 +19,14 @@ Without `--out`, the successful result contains:
   "configuration": {
     "app": "PLVS",
     "kind": "configuration-profile",
-    "version": 2
+    "version": 3,
+    "sourceMixes": { "list": [] }
   }
 }
 ```
 
 The shown configuration is abbreviated. It contains Settings, Workspace, Presets, custom Themes,
-window bounds, capture-device selection, and shortcut state according to the existing profile
+saved Mixes, window bounds, Source selection, and shortcut state according to the existing profile
 schema. It deliberately excludes `agentControlEnabled`, so importing a shared configuration cannot
 enable control on another machine.
 
@@ -49,9 +50,11 @@ Missing required sections or malformed collection containers return `invalidConf
 leave the existing configuration and Library intact.
 
 Dry-run performs validation and returns the normalized configuration without writing or
-relaunching. A successful real import replaces the same four domains and machine-specific siblings
-as Settings **Everything**, preserves the local `agentControlEnabled` permission, and returns
-`relaunch: true`.
+relaunching. The revision-guarded import command confirms replacement without a Settings dialog.
+Version 3 requires `sourceMixes.list` and replaces the shared Mix collection even when empty.
+A selected Mix must occur in that list. Versions 1 and 2 preserve local Mixes. Device and application
+identifiers, names and routing are part of the backup. A successful import preserves the local
+`agentControlEnabled` permission and returns `relaunch: true`.
 
 The frontend relaunches PLVS after Rust confirms response delivery. Windows confirms delivery
 after the CLI reads the named-pipe response. macOS and Linux use a CLI acknowledgement over the
@@ -65,5 +68,5 @@ notice offers **Restart PLVS** to finish with the saved configuration.
 `config reset --expected-revision <n> --json [--dry-run]` runs the Settings reset and restarts
 PLVS after the CLI receives the result. The command refuses a blocking editor before writing.
 Dry-run reports `wouldRelaunch: true` and leaves the data and process intact. A real reset clears
-the profile domains and resets first-run starter preferences while preserving the local Agent
+the profile domains including Mixes and resets first-run starter preferences while preserving the local Agent
 Control switch.

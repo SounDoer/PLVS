@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTransientStatus } from "./useTransientStatus.js";
 import { readProfileFile, writeProfileFile } from "../ipc/commands.js";
 import { isTauri } from "../ipc/env.js";
@@ -11,8 +11,37 @@ import {
   resetProfile,
   subscribeConfigurationRestart,
 } from "../persistence/profile.js";
+import { normalizeImportedProfile, ProfileValidationError } from "../persistence/profileShape.js";
 
-export function useConfigurationProfileActions(onRestartRequired = () => {}) {
+function counts(profile) {
+  return {
+    Presets: profile.presets.list.length,
+    Themes: Object.keys(profile.themes.themes).length,
+    "Loudness Profiles": profile.settings.loudnessProfiles?.profiles?.length ?? 0,
+    Mixes: profile.sourceMixes?.list.length ?? null,
+  };
+}
+
+function librarySignature(profile) {
+  return JSON.stringify([
+    profile.presets.list,
+    profile.themes,
+    profile.settings.loudnessProfiles?.profiles,
+    profile.sourceMixes,
+  ]);
+}
+
+export function useConfigurationProfileActions(onRestartRequired = () => {}, settingsOpen = true) {
+  const [configurationReview, setReview] = useState(null);
+  const pending = useRef(null);
+  const sequence = useRef(0);
+  if (!settingsOpen && configurationReview) setReview(null);
+  useEffect(() => {
+    if (!settingsOpen) {
+      sequence.current++;
+      pending.current = null;
+    }
+  }, [settingsOpen]);
   const [configurationBusy, setConfigurationBusy] = useState(false);
   const [configurationStatus, setConfigurationStatus] = useTransientStatus();
   const restartPending = useSyncExternalStore(
@@ -34,7 +63,7 @@ export function useConfigurationProfileActions(onRestartRequired = () => {}) {
   }, [onRestartRequired]);
 
   const exportConfiguration = useCallback(async () => {
-    if (operationActiveRef.current || configurationRestartPending()) return;
+    if (pending.current || operationActiveRef.current || configurationRestartPending()) return;
     operationActiveRef.current = true;
     setConfigurationBusy(true);
     setConfigurationStatus("");
@@ -69,7 +98,7 @@ export function useConfigurationProfileActions(onRestartRequired = () => {}) {
   }, [setConfigurationStatus]);
 
   const importConfiguration = useCallback(async () => {
-    if (operationActiveRef.current || configurationRestartPending()) return;
+    if (pending.current || operationActiveRef.current || configurationRestartPending()) return;
     operationActiveRef.current = true;
     setConfigurationStatus("");
     try {
@@ -77,6 +106,7 @@ export function useConfigurationProfileActions(onRestartRequired = () => {}) {
         setConfigurationStatus("Import is available in the desktop app");
         return;
       }
+      const id = ++sequence.current;
       const path = await pickConfigurationProfileFile();
       if (!path) {
         setConfigurationStatus("");
@@ -84,18 +114,50 @@ export function useConfigurationProfileActions(onRestartRequired = () => {}) {
       }
       setConfigurationBusy(true);
       const raw = await readProfileFile(path);
-      await importProfile(JSON.parse(raw));
-      await restart();
-    } catch (_) {
-      setConfigurationStatus("Import failed");
+      const profile = normalizeImportedProfile(JSON.parse(raw));
+      const current = await exportProfile();
+      if (sequence.current !== id || configurationRestartPending()) return;
+      // Keep the exact file reviewed in the owning window. Dock receives counts only.
+      pending.current = { id, profile, signature: librarySignature(current) };
+      setReview({ id, current: counts(current), backup: counts(profile) });
+    } catch (error) {
+      setConfigurationStatus(
+        error instanceof ProfileValidationError ? error.message : "Import failed"
+      );
     } finally {
       operationActiveRef.current = false;
       setConfigurationBusy(false);
     }
-  }, [restart, setConfigurationStatus]);
+  }, [setConfigurationStatus]);
+
+  const decideConfigurationImport = useCallback(
+    async (id, confirmed) => {
+      const review = pending.current;
+      if (!review || review.id !== id) return;
+      pending.current = null;
+      setReview(null);
+      if (confirmed !== true || operationActiveRef.current || configurationRestartPending()) return;
+      operationActiveRef.current = true;
+      setConfigurationBusy(true);
+      try {
+        if (librarySignature(await exportProfile()) !== review.signature) {
+          setConfigurationStatus("Library changed. Choose the file again.");
+          return;
+        }
+        await importProfile(review.profile);
+        await restart();
+      } catch (_) {
+        setConfigurationStatus("Import failed");
+      } finally {
+        operationActiveRef.current = false;
+        setConfigurationBusy(false);
+      }
+    },
+    [restart, setConfigurationStatus]
+  );
 
   const resetConfiguration = useCallback(async () => {
-    if (operationActiveRef.current || configurationRestartPending()) return;
+    if (pending.current || operationActiveRef.current || configurationRestartPending()) return;
     operationActiveRef.current = true;
     setConfigurationBusy(true);
     setConfigurationStatus("");
@@ -111,7 +173,9 @@ export function useConfigurationProfileActions(onRestartRequired = () => {}) {
   }, [restart, setConfigurationStatus]);
 
   return {
-    configurationBusy: configurationBusy || restartPending,
+    configurationBusy: configurationBusy || restartPending || !!configurationReview,
+    configurationReview,
+    decideConfigurationImport,
     configurationStatus,
     exportConfiguration,
     importConfiguration,

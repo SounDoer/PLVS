@@ -43,9 +43,21 @@ function deferred() {
   return { promise, resolve };
 }
 
+const legacy = {
+  app: "PLVS",
+  kind: "configuration-profile",
+  version: 2,
+  settings: {},
+  workspace: {},
+  presets: { list: [] },
+  themes: { themes: {} },
+};
+const current = { ...legacy, version: 3, sourceMixes: { list: [{ name: "Studio" }] } };
+
 describe("useConfigurationProfileActions", () => {
   beforeEach(() => {
     for (const mock of Object.values(mocks)) mock.mockReset?.();
+    mocks.exportProfile.mockResolvedValue(current);
     mocks.isTauri.mockReturnValue(false);
     mocks.configurationRestartPending.mockReturnValue(false);
   });
@@ -116,7 +128,7 @@ describe("useConfigurationProfileActions", () => {
   it("imports a selected desktop profile and reloads", async () => {
     mocks.isTauri.mockReturnValue(true);
     mocks.pickConfigurationProfileFile.mockResolvedValue("C:\\profile.plvsconfig");
-    mocks.readProfileFile.mockResolvedValue('{"app":"PLVS","kind":"configuration-profile"}');
+    mocks.readProfileFile.mockResolvedValue(JSON.stringify(legacy));
     mocks.importProfile.mockResolvedValue(undefined);
     const { result } = renderHook(() => useConfigurationProfileActions());
 
@@ -124,14 +136,76 @@ describe("useConfigurationProfileActions", () => {
       await result.current.importConfiguration();
     });
 
+    expect(result.current.configurationReview.current.Mixes).toBe(1);
+    expect(result.current.configurationReview.backup.Mixes).toBeNull();
+    expect(mocks.importProfile).not.toHaveBeenCalled();
+    const id = result.current.configurationReview.id;
+    await act(async () => {
+      await Promise.all([
+        result.current.decideConfigurationImport(id, true),
+        result.current.decideConfigurationImport(id, true),
+      ]);
+    });
     await waitFor(() => {
-      expect(mocks.importProfile).toHaveBeenCalledWith({
-        app: "PLVS",
-        kind: "configuration-profile",
-      });
+      expect(mocks.importProfile).toHaveBeenCalledOnce();
+      expect(mocks.importProfile).toHaveBeenCalledWith(expect.objectContaining({ version: 2 }));
       expect(mocks.reloadAfterProfileChange).toHaveBeenCalledTimes(1);
       expect(result.current.configurationBusy).toBe(false);
     });
+  });
+
+  it("imports the reviewed v3 file once even if the selected path later changes", async () => {
+    mocks.isTauri.mockReturnValue(true);
+    mocks.pickConfigurationProfileFile.mockResolvedValue("backup.plvsconfig");
+    mocks.readProfileFile.mockResolvedValue(
+      JSON.stringify({ ...current, sourceMixes: { list: [] } })
+    );
+    const { result } = renderHook(() => useConfigurationProfileActions());
+    await act(async () => result.current.importConfiguration());
+    const review = result.current.configurationReview;
+    expect(review.backup.Mixes).toBe(0);
+    mocks.readProfileFile.mockResolvedValue(JSON.stringify(legacy));
+    await act(async () => result.current.decideConfigurationImport(review.id, true));
+    expect(mocks.readProfileFile).toHaveBeenCalledOnce();
+    expect(mocks.importProfile).toHaveBeenCalledWith(
+      expect.objectContaining({ version: 3, sourceMixes: { list: [] } })
+    );
+    expect(mocks.reloadAfterProfileChange).toHaveBeenCalledOnce();
+  });
+
+  it("does not apply cancelled, stale, incomplete or superseded reviews", async () => {
+    mocks.isTauri.mockReturnValue(true);
+    mocks.pickConfigurationProfileFile.mockResolvedValue("backup.plvsconfig");
+    mocks.readProfileFile
+      .mockResolvedValueOnce(JSON.stringify({ ...legacy, version: 3 }))
+      .mockResolvedValue(JSON.stringify({ ...current, sourceMixes: { list: [] } }));
+    const { result, rerender } = renderHook(
+      (open) => useConfigurationProfileActions(undefined, open),
+      { initialProps: true }
+    );
+    const choose = () => act(async () => result.current.importConfiguration());
+    const decide = (id, yes) => act(async () => result.current.decideConfigurationImport(id, yes));
+    await choose();
+    expect(result.current.configurationReview).toBeNull();
+    await choose();
+    const first = result.current.configurationReview;
+    expect(first.backup.Mixes).toBe(0);
+    await decide(first.id, false);
+    expect(result.current.configurationReview).toBeNull();
+    await choose();
+    await decide(first.id, true);
+    mocks.exportProfile.mockResolvedValueOnce({
+      ...current,
+      sourceMixes: { list: [{ name: "New" }] },
+    });
+    await decide(result.current.configurationReview.id, true);
+    expect(result.current.configurationStatus).toContain("Library changed");
+    await choose();
+    const last = result.current.configurationReview;
+    rerender(false);
+    await decide(last.id, true);
+    expect(mocks.importProfile).not.toHaveBeenCalled();
+    expect(mocks.reloadAfterProfileChange).not.toHaveBeenCalled();
   });
 
   it("becomes busy only after the import dialog returns a file", async () => {
@@ -155,20 +229,26 @@ describe("useConfigurationProfileActions", () => {
     expect(result.current.configurationBusy).toBe(true);
 
     await act(async () => {
-      reader.resolve('{"app":"PLVS","kind":"configuration-profile"}');
+      reader.resolve(JSON.stringify(legacy));
       await operation;
     });
+    await act(async () =>
+      result.current.decideConfigurationImport(result.current.configurationReview.id, false)
+    );
     expect(result.current.configurationBusy).toBe(false);
   });
 
   it("reports a save failure without trying to restart", async () => {
     mocks.isTauri.mockReturnValue(true);
     mocks.pickConfigurationProfileFile.mockResolvedValue("C:/profile.plvsconfig");
-    mocks.readProfileFile.mockResolvedValue('{"app":"PLVS","kind":"configuration-profile"}');
+    mocks.readProfileFile.mockResolvedValue(JSON.stringify(legacy));
     mocks.importProfile.mockRejectedValue(new Error("disk full"));
     const { result } = renderHook(() => useConfigurationProfileActions());
 
     await act(async () => result.current.importConfiguration());
+    await act(async () =>
+      result.current.decideConfigurationImport(result.current.configurationReview.id, true)
+    );
 
     expect(result.current.configurationStatus).toBe("Import failed");
     expect(result.current.configurationBusy).toBe(false);
@@ -178,7 +258,7 @@ describe("useConfigurationProfileActions", () => {
   it("leaves Settings and preserves the saved state when restart fails", async () => {
     mocks.isTauri.mockReturnValue(true);
     mocks.pickConfigurationProfileFile.mockResolvedValue("C:/profile.plvsconfig");
-    mocks.readProfileFile.mockResolvedValue('{"app":"PLVS","kind":"configuration-profile"}');
+    mocks.readProfileFile.mockResolvedValue(JSON.stringify(legacy));
     mocks.importProfile.mockImplementationOnce(async () => {
       mocks.configurationRestartPending.mockReturnValue(true);
     });
@@ -189,6 +269,9 @@ describe("useConfigurationProfileActions", () => {
       const { result } = renderHook(() => useConfigurationProfileActions(onRestartRequired));
 
       await act(async () => result.current.importConfiguration());
+      await act(async () =>
+        result.current.decideConfigurationImport(result.current.configurationReview.id, true)
+      );
 
       expect(result.current.configurationStatus).toBe("");
       expect(result.current.configurationBusy).toBe(true);

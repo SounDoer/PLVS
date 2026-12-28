@@ -47,6 +47,29 @@ function props() {
 }
 
 describe("shared Settings content", () => {
+  it.each([SettingsSheetFrame, SettingsWindowFrame])(
+    "reviews the current Library before importing in %p",
+    (Frame) => {
+      const decide = vi.fn();
+      const values = { ...props(), Frame, onDecideConfigurationImport: decide };
+      const review = { id: 42, current: { Mixes: 2 }, backup: { Mixes: null } };
+      const { rerender } = render(<SettingsContent {...values} />);
+      rerender(<SettingsContent {...values} configurationReview={review} />);
+      expect(screen.getByText("Keep Current")).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+      expect(decide).toHaveBeenCalledWith(42, false);
+      rerender(
+        <SettingsContent
+          {...values}
+          configurationReview={{ ...review, id: 43, backup: { Mixes: 0 } }}
+        />
+      );
+      expect(screen.getByRole("cell", { name: "0" })).toBeTruthy();
+      expect(screen.getByText(/delete all saved Mixes/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: "Import and Restart" }));
+      expect(decide).toHaveBeenLastCalledWith(43, true);
+    }
+  );
   it.each([
     ["normal", SettingsSheetFrame],
     ["Dock", SettingsWindowFrame],

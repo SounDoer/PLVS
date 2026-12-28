@@ -1,3 +1,4 @@
+import { mixReplacementChoices } from "../lib/mixReplacement.js";
 import { floatingPosition } from "../lib/dragClamp.js";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, Pencil } from "lucide-react";
@@ -55,6 +56,37 @@ function MixGroup({ label, open, onToggle, count, unavailable = false, children 
   );
 }
 
+function MixReplacement({ source, choices, onReplace }) {
+  const dropdown = useDropdownNavigation(choices.length ? `mix-replace:${source.id}` : null, {
+    blockingEditorId: "sourceMix",
+  });
+  return (
+    <div className="px-2 pb-1 text-muted-foreground">
+      {choices.length ? (
+        <Select value="" onValueChange={onReplace} {...dropdown.rootProps}>
+          <SelectTrigger
+            aria-label={`replace ${source.label}`}
+            variant="inline"
+            className="max-w-full"
+            {...dropdown.triggerProps}
+          >
+            <SelectValue placeholder="Replace…" />
+          </SelectTrigger>
+          <SelectContent variant="inline" align="start">
+            {choices.map(({ id, label, reason }) => (
+              <SelectItem key={id} value={id} disabled={!!reason}>
+                {reason ? `${label} · ${reason}` : label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      ) : (
+        "No Replacement Available"
+      )}
+    </div>
+  );
+}
+
 function MixCheckRow({
   label,
   checked,
@@ -63,6 +95,7 @@ function MixCheckRow({
   tip = undefined,
   route = undefined,
   details = undefined,
+  replacement = undefined,
 }) {
   const { anchorRef, hoverProps, showTip, hideTip, tipNode } = useHoverTip({ tip, align: "start" });
   return (
@@ -82,6 +115,7 @@ function MixCheckRow({
         </label>
         {route}
       </div>
+      {replacement}
       {details}
     </div>
   );
@@ -142,6 +176,21 @@ export function SourceMixEditor({
   const outputAvailable = supportedOutputs.some(({ id }) => id === draft.output?.id);
   const outputChoices =
     draft.output && !outputAvailable ? [...supportedOutputs, draft.output] : supportedOutputs;
+  const replacement = (source) => {
+    const options = mixReplacementChoices(draft, source.id, { inputs, outputs, applications });
+    if (!options) return null;
+    return (
+      <MixReplacement
+        source={source}
+        choices={options}
+        onReplace={(id) => {
+          owner.replaceSource(source.id, id);
+          if (expandedDevice === source.id) setExpandedDevice(id);
+          if (routeId === source.id) setRouteId(id);
+        }}
+      />
+    );
+  };
   const state = mixEditorState(owner, applications, outputs, defaultOutputReference);
   const {
     routingDraft,
@@ -413,6 +462,9 @@ export function SourceMixEditor({
                 label={formatAudioDeviceLabel(device.label).full}
                 checked={device.id === draft.output?.id}
                 unavailable={!isMixOutputDevice(device)}
+                replacement={
+                  device.id === draft.output?.id && !outputAvailable ? replacement(device) : null
+                }
                 onChange={() => toggleOutput(device)}
                 {...routingControls(device.id)}
               />
@@ -434,8 +486,16 @@ export function SourceMixEditor({
                 open={expandedDevice === device.id}
                 onToggle={() => toggleDevice(device.id)}
                 count={selectedInputs.find(({ id }) => id === device.id)?.channels.length ?? 0}
-                unavailable={typeof device.channels !== "number"}
+                unavailable={
+                  typeof device.channels !== "number" ||
+                  selectedInputs.some(
+                    (input) =>
+                      input.id === device.id &&
+                      input.channels.some((channel) => channel >= device.channels)
+                  )
+                }
               >
+                {expandedDevice === device.id && replacement(device)}
                 {expandedDevice === device.id &&
                   channels.map((channel) => (
                     <MixCheckRow
@@ -469,6 +529,7 @@ export function SourceMixEditor({
                   checked={checked.has(member.id)}
                   onChange={() => toggle({ id: member.id, label })}
                   unavailable={!available.has(member.id)}
+                  replacement={!available.has(member.id) ? replacement(member) : null}
                   {...routingControls(member.id)}
                 />
               );

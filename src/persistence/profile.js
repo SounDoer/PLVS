@@ -12,6 +12,7 @@ import {
   pauseTransactionalPersistence,
   presetsStore,
   resetAll,
+  sourceMixesStore,
   settingsStore,
   themesStore,
   workspaceStore,
@@ -85,6 +86,7 @@ function browserRawProfile() {
   } catch (_) {}
   return {
     ...domains,
+    sourceMixes: { list: domains.sourceMixes.list ?? [] },
     windowBounds: null,
     captureDeviceId,
     keyboardShortcuts: DEFAULT_KEYBOARD_SHORTCUTS,
@@ -113,6 +115,7 @@ export async function importProfile(raw) {
   replaceStore(workspaceStore, profile.workspace);
   replaceStore(presetsStore, profile.presets);
   replaceStore(themesStore, profile.themes);
+  if (profile.sourceMixes) replaceStore(sourceMixesStore, profile.sourceMixes);
   try {
     localStorage.setItem(LEGACY_CAPTURE_DEVICE_LS_KEY, profile.captureDeviceId);
   } catch (_) {}

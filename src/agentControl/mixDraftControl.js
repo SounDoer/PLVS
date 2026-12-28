@@ -1,3 +1,4 @@
+import { replaceMixSource } from "../lib/mixReplacement.js";
 import { applicationSourceName } from "../lib/audioDeviceLabels.js";
 import { canSaveSourceMix, isMixOutputDevice } from "../lib/sourceMixes.js";
 import {
@@ -12,6 +13,7 @@ const id = { type: "string" };
 export const MIX_DRAFT_FIELDS = {
   setName: { name: { type: "string" } },
   setFormat: { format: { enum: MIX_FORMATS.map(({ id }) => id) } },
+  replaceSource: { sourceId: id, replacementId: id },
   setApplication: { sourceId: id, enabled: { type: "boolean" } },
   setInputChannels: {
     sourceId: id,
@@ -27,6 +29,7 @@ export const MIX_DRAFT_FIELDS = {
 
 export function mixDraftOperationTarget(operation) {
   switch (operation.op) {
+    case "replaceSource":
     case "setApplication":
     case "setInputChannels":
       return typeof operation.sourceId === "string"
@@ -70,6 +73,12 @@ export function applyMixDraftOperations(document, operations, inventory, issues)
         message: `Invalid Mix ${field}.`,
       });
     switch (op) {
+      case "replaceSource": {
+        const next = replaceMixSource(document, sourceId, operation.replacementId, inventory);
+        if (!next) reject("replacementId");
+        else Object.assign(document, next);
+        break;
+      }
       case "setName":
         if (typeof operation.name !== "string" || operation.name.length > 512) reject("name");
         else document.name = operation.name;

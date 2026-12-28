@@ -601,7 +601,10 @@ plvs-cli mix delete <mix-id> --expected-revision <n> --json [--dry-run]
 
 See [Mix Control](../agent-control/mixes.md) and [Mix drafts](../agent-control/editor-drafts.md#mix-drafts).
 
-Everything configuration export uses the same `.plvsconfig` document as Settings:
+**Complete Setup** exports the same `.plvsconfig` document as Settings. It includes saved Mixes
+and their device and application identifiers. Use `--dry-run` to review the normalized backup.
+The real command confirms replacement without a dialog. Version 3 replaces saved Mixes even when
+the list is empty. Older files leave saved Mixes in place. Reset clears them.
 
 ```powershell
 plvs-cli config export --json [--out <file>]

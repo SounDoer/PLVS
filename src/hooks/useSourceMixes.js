@@ -8,6 +8,7 @@ import {
   validMixRoles,
   withMixLaneDestination,
 } from "../lib/mixRouting.js";
+import { replaceMixSource } from "../lib/mixReplacement.js";
 import { isLinux } from "../lib/platform.js";
 import { useBlockingEditor } from "./BlockingEditorsContext.jsx";
 import { randomUuid } from "../lib/randomUuid.js";
@@ -18,6 +19,8 @@ export function useSourceMixes({
   onSelect,
   onError,
   applications = [],
+  inputs = [],
+  outputs = [],
 }) {
   const read = () => readSourceMixes(sourceMixesStore.read());
   const [list, setList] = useState(read);
@@ -243,6 +246,14 @@ export function useSourceMixes({
     toggleInputChannel,
     toggleOutput,
     setRoutes,
+    replaceSource: (sourceId, replacementId) =>
+      setDraft((current) => {
+        if (!current || writing.current) return current;
+        return (
+          replaceMixSource(current, sourceId, replacementId, { applications, inputs, outputs }) ??
+          current
+        );
+      }),
     replaceDraft: (document) =>
       setDraft((current) => (current && !writing.current ? { ...current, ...document } : current)),
     setFormat: (format) =>

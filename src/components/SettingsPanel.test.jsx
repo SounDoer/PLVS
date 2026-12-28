@@ -932,7 +932,7 @@ describe("SettingsPanel", () => {
     expect(onResetConfiguration).not.toHaveBeenCalled();
 
     // The two consequences a user would not otherwise expect.
-    const description = screen.getByText(/Every setting, preset, theme and loudness profile/);
+    const description = screen.getByText(/Every setting, preset, theme, loudness profile and Mix/);
     expect(description.textContent).toContain("erased");
     expect(description.textContent).toContain("restarts");
 

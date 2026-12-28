@@ -50,6 +50,8 @@ function mountEditor(
   function Harness() {
     const owner = useSourceMixes({
       supported: true,
+      inputs,
+      outputs,
       applications: availableApplications,
       onSelect,
       onError: vi.fn(),
@@ -66,7 +68,7 @@ function mountEditor(
         defaultOutputReference={defaultOutputReference}
       />
     ) : (
-      <button onClick={() => owner.open()}>Add Mix</button>
+      <button onClick={() => owner.open(owner.list[0])}>Add Mix</button>
     );
   }
   render(
@@ -81,6 +83,90 @@ function mountEditor(
   fireEvent.click(screen.getByRole("button", { name: "Add Mix" }));
   return { onSelect, scene: () => registry, ui: () => navigation, drafts: () => draftControl };
 }
+
+const missing = { id: "cap-" + "9".repeat(32), label: "Old Interface", channels: [0, 3] };
+const savedMix = {
+  id: "mix-10000000-0000-4000-8000-000000000000",
+  name: "Studio",
+  members: [],
+  inputs: [missing],
+  format: "5.1",
+  routes: { [missing.id]: { 0: "Ls", 3: "off" } },
+};
+
+it("replaces a missing input explicitly, keeps channel numbers and Off, and only writes on Save", async () => {
+  vi.mocked(sourceMixesStore.read).mockReturnValue({ list: [savedMix] });
+  const next = { id: "cap-" + "8".repeat(32), label: "Interface", channels: 4 };
+  const small = { id: "cap-" + "7".repeat(32), label: "Stereo", channels: 2 };
+  const { ui, drafts } = mountEditor(vi.fn(), [next, small]);
+  const { surfaceId } = ui().inspectUi().surfaces[0];
+  const before = drafts().inspect("mix", surfaceId);
+  const patch = (replacementId) =>
+    planEditorDraftPatch(
+      "mix",
+      before.document,
+      { operations: [{ op: "replaceSource", sourceId: missing.id, replacementId }] },
+      before.inventory
+    );
+  expect(patch(small.id).issues.length).toBeGreaterThan(0);
+  const valid = patch(next.id);
+  expect(valid.issues).toEqual([]);
+  const trigger = screen.getByRole("combobox", { name: "replace Old Interface" });
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  expect(
+    screen.getByRole("option", { name: "Stereo · Needs Channel 4" }).getAttribute("aria-disabled")
+  ).toBe("true");
+  fireEvent.click(screen.getByRole("option", { name: "Interface" }));
+  expect(drafts().inspect("mix", surfaceId).document).toEqual(valid.document);
+  expect(screen.getByRole("combobox", { name: "route for Channel 4" }).textContent).toBe("Off");
+  expect(sourceMixesStore.persist).not.toHaveBeenCalled();
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+  });
+  const saved = vi.mocked(sourceMixesStore.persist).mock.calls[0][0].list[0];
+  expect(saved.inputs).toEqual([{ ...next, channels: [0, 3] }]);
+  expect(saved.routes).toEqual({ [next.id]: { 0: "Ls", 3: "off" } });
+  expect(savedMix.routes[missing.id]).toEqual({ 0: "Ls", 3: "off" });
+});
+
+it("cancels replacement of an unavailable application without overwriting a selected member", () => {
+  const old = { id: "app-" + "a".repeat(32), label: "Old Player" };
+  vi.mocked(sourceMixesStore.read).mockReturnValue({
+    list: [{ ...savedMix, members: [old, applications[1]], routes: { [old.id]: { L: "R" } } }],
+  });
+  const { ui, drafts } = mountEditor();
+  const { surfaceId } = ui().inspectUi().surfaces[0];
+  const trigger = screen.getByRole("combobox", { name: "replace Old Player" });
+  fireEvent.keyDown(trigger, { key: "ArrowDown" });
+  expect(screen.queryByRole("option", { name: "DAW" })).toBeNull();
+  fireEvent.click(screen.getByRole("option", { name: "Player" }));
+  expect(drafts().inspect("mix", surfaceId).document.routes).toEqual({
+    [applications[0].id]: { L: "R" },
+  });
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(sourceMixesStore.persist).not.toHaveBeenCalled();
+});
+
+it("keeps output overrides on a compatible replacement", () => {
+  const old = { id: "lb-" + "a".repeat(32), label: "Old Speakers", roles: ["L", "R", "C"] };
+  const next = { id: "lb-" + "b".repeat(32), label: "Speakers", mixOutputRoles: ["L", "R", "C"] };
+  vi.mocked(sourceMixesStore.read).mockReturnValue({
+    list: [{ ...savedMix, output: old, routes: { [old.id]: { C: "off" } } }],
+  });
+  const narrow = { id: "lb-" + "c".repeat(32), label: "Headphones", mixStereoOutput: true };
+  const { ui, drafts } = mountEditor(vi.fn(), [], [next, narrow]);
+  const { surfaceId } = ui().inspectUi().surfaces[0];
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "replace Old Speakers" }), {
+    key: "ArrowDown",
+  });
+  expect(
+    screen.getByRole("option", { name: "Headphones · Missing C" }).getAttribute("aria-disabled")
+  ).toBe("true");
+  fireEvent.click(screen.getByRole("option", { name: "Speakers" }));
+  const { document } = drafts().inspect("mix", surfaceId);
+  expect(document.output.id).toBe(next.id);
+  expect(document.routes).toEqual({ [next.id]: { C: "off" } });
+});
 
 it("patches a complete named Mix with single destinations atomically and saves through the editor", async () => {
   const input = { id: `cap-${"3".repeat(32)}`, label: "Microphone", channels: 2 };

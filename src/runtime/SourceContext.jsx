@@ -156,6 +156,8 @@ export function SourceProvider({ children }) {
   );
 
   const sourceMixes = useSourceMixes({
+    inputs: audioInputs,
+    outputs: audioOutputs,
     applications: captureApplications,
     supported: isTauri() && (isWindows() || isMacOS() || isLinux()) && usesTransactionalPersistence,
     selectedId: captureDeviceId,

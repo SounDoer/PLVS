@@ -11,11 +11,13 @@ import {
   normalizeThemeEditorPos,
 } from "../settings/defaults.js";
 import { normalizeThemeDocument } from "../theme/migrations/migrateV1Theme.js";
+import { mixInputs, validMixRoles } from "../lib/mixRouting.js";
+import { isSourceMixId, readSourceMixes } from "../lib/sourceMixes.js";
 import { hasKnownModulesOnly } from "../workspace/panelInstances.js";
 
 export const PROFILE_APP = "PLVS";
 export const PROFILE_KIND = "configuration-profile";
-export const PROFILE_VERSION = 2;
+export const PROFILE_VERSION = 3;
 export const PROFILE_EXTENSION = "plvsconfig";
 
 export class ProfileValidationError extends Error {
@@ -153,19 +155,84 @@ function normalizeThemes(raw) {
   return { themes, order };
 }
 
-export function buildProfileSnapshot(raw = {}, { exportedAt = new Date().toISOString() } = {}) {
+// A disconnected source is valid. Reject damaged records before replacing any Library item.
+function configurationMixes(raw, importing) {
+  const invalid = () => new ProfileValidationError("This configuration contains an invalid Mix.");
+  if (!isPlainObject(raw) || !Array.isArray(raw.list)) throw invalid();
+  const ids = new Set();
+  for (const mix of raw.list) {
+    if (
+      !isPlainObject(mix) ||
+      !isSourceMixId(mix.id) ||
+      ids.has(mix.id) ||
+      !Array.isArray(mix.members) ||
+      !mix.members.every((item) => isPlainObject(item) && typeof item.id === "string") ||
+      !mixInputs(mix).every((item) => isPlainObject(item) && typeof item.id === "string") ||
+      (mix.output != null && (!isPlainObject(mix.output) || typeof mix.output.id !== "string")) ||
+      (mix.input != null && mix.inputs != null) ||
+      (mix.referenceRoles != null && !validMixRoles(mix.referenceRoles)) ||
+      (mix.output?.referenceRoles != null && !validMixRoles(mix.output.referenceRoles))
+    )
+      throw invalid();
+    ids.add(mix.id);
+    const apps = new Set(mix.members.map((member) => member.id));
+    if (
+      mix.applicationRoles != null &&
+      (!isPlainObject(mix.applicationRoles) ||
+        Object.entries(mix.applicationRoles).some(
+          ([id, roles]) => !apps.has(id) || !validMixRoles(roles)
+        ))
+    )
+      throw invalid();
+    if (mix.routes != null) {
+      if (!isPlainObject(mix.routes)) throw invalid();
+      for (const [id, lanes] of Object.entries(mix.routes)) {
+        const input = mixInputs(mix).find((item) => item.id === id);
+        if (
+          (!input && !apps.has(id) && mix.output?.id !== id) ||
+          !isPlainObject(lanes) ||
+          (importing && Object.values(lanes).some(Array.isArray)) ||
+          Object.keys(lanes).some((lane) =>
+            input
+              ? !Array.isArray(input.channels) ||
+                !input.channels.some((channel) => String(channel) === lane)
+              : !validMixRoles([lane])
+          )
+        )
+          throw invalid();
+      }
+    }
+  }
+  const list = readSourceMixes(raw);
+  if (list.length !== raw.list.length) throw invalid();
+  return { list };
+}
+
+export function buildProfileSnapshot(
+  raw = {},
+  { exportedAt = new Date().toISOString(), legacy = false, importing = false } = {}
+) {
+  // Keep legacy imports at v2 across Agent Control's validation and subsequent import.
+  // Absence means preserve the local collection. An explicit empty v3 list clears it.
+  const sourceMixes = legacy
+    ? undefined
+    : configurationMixes(raw.sourceMixes ?? { list: [] }, importing);
+  const selectedMix = sourceMixes?.list.some((mix) => mix.id === raw.captureDeviceId);
   const settings = normalizeSettings(raw.settings);
   return {
     app: PROFILE_APP,
     kind: PROFILE_KIND,
-    version: PROFILE_VERSION,
+    version: legacy ? 2 : PROFILE_VERSION,
+    ...(sourceMixes && { sourceMixes }),
     exportedAt,
     settings,
     workspace: clonePlainObject(raw.workspace),
     presets: normalizePresets(raw.presets, settings.loudnessProfiles),
     themes: normalizeThemes(raw.themes),
     windowBounds: normalizeWindowBounds(raw.windowBounds),
-    captureDeviceId: normalizeCaptureDeviceId(raw.captureDeviceId),
+    captureDeviceId: selectedMix
+      ? raw.captureDeviceId
+      : normalizeCaptureDeviceId(raw.captureDeviceId),
     keyboardShortcuts: normalizeKeyboardShortcuts(raw.keyboardShortcuts, {
       clearShortcut: raw.clearShortcut,
       clearGlobal: raw.clearGlobal,
@@ -187,6 +254,7 @@ export function normalizeImportedProfile(raw) {
     throw new ProfileValidationError("This PLVS configuration file was made by a newer version.");
   }
   if (
+    (raw.version >= 3 && !Array.isArray(raw.sourceMixes?.list)) ||
     !isPlainObject(raw.settings) ||
     !isPlainObject(raw.workspace) ||
     !Array.isArray(raw.presets?.list) ||
@@ -198,5 +266,14 @@ export function normalizeImportedProfile(raw) {
     );
   }
   const opts = typeof raw.exportedAt === "string" ? { exportedAt: raw.exportedAt } : undefined;
-  return buildProfileSnapshot(raw, opts);
+  const snapshot = buildProfileSnapshot(raw, { ...opts, legacy: raw.version < 3, importing: true });
+  if (
+    raw.version >= 3 &&
+    typeof raw.captureDeviceId === "string" &&
+    raw.captureDeviceId.startsWith("mix-") &&
+    snapshot.captureDeviceId !== raw.captureDeviceId
+  ) {
+    throw new ProfileValidationError("The selected Mix is missing from this configuration.");
+  }
+  return snapshot;
 }

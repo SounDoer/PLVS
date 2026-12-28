@@ -663,14 +663,24 @@ When several edits share a failed save, PLVS reports the failure for each pendin
 ## Import, export, and reset
 
 **Saved Items** exports selected Loudness Profiles, Presets, or Themes and imports any of their
-shared file types, choosing the right review from the file's document kind. **Complete Setup** uses
-one configuration file instead: importing it replaces your whole setup and restarts PLVS
-rather than merging. These operations move configuration only, never measurement data. With several
-workbenches open, PLVS first checks every workbench for an open draft, stops capture and saves before
-replacing shared data; the workbench where you chose Import receives the instance-owned fields.
-An incomplete configuration file is refused before any Workspace or Library data changes.
+shared file types, choosing the right review from the file's document kind.
+
+**Complete Setup** saves one `.plvsconfig` file with the current Workbench settings, Presets,
+custom Themes, Loudness Profiles and all saved [Mixes](signal-source.md#mixes). The file includes
+the selected Source, device and application names and identifiers, input channels, Mix Format and
+routing. Check these details before sharing a backup. Measurements and Live history stay out of the file.
+
+Choose **Import** to compare **Current** and **Backup** counts. **Cancel** leaves your setup
+unchanged. **Import and Restart** replaces the settings and saved items, including the shared Mix
+library even when the backup lists zero Mixes. Older backups (versions 1 and 2) never recorded Mixes.
+**Keep Current** means your saved Mixes will stay in the Library. Review the Source after import.
+PLVS keeps unavailable Mix members so you can reconnect or replace them.
+
+With several Workbenches open, PLVS checks each one for an open draft, stops capture and saves before
+replacing shared data. The Workbench where you chose Import receives the Workbench-specific fields.
+PLVS refuses incomplete configurations before changing any Workspace or Library data.
 When overwriting an export, PLVS replaces the existing file after the new contents are fully written.
-**Reset PLVS to Default** uses the same coordinated restart and restores a fresh installation.
+**Reset PLVS to Default** also clears saved Mixes and uses the same coordinated restart.
 The local Agent Control switch keeps its current setting.
 Complete Setup includes the workbench's last normal window placement, the placement stored in
 local Presets and your [keyboard shortcuts](#keyboard-shortcuts). Import restores the shortcuts

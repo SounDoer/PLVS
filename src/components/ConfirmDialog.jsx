@@ -22,7 +22,9 @@ import { useEditorDraftDecision } from "../agentControl/EditorDraftContext.jsx";
  *
  * @param {object} props
  * @param {boolean} props.open
- * @param {(open: boolean) => void} props.onOpenChange
+ * @param {(open: boolean) => void} [props.onOpenChange]
+ * @param {() => void} [props.onCancel]
+ * @param {import("react").ReactNode} [props.children]
  * @param {string} props.title
  * @param {string} props.description
  * @param {string} props.confirmLabel   text of the destructive button
@@ -33,6 +35,8 @@ import { useEditorDraftDecision } from "../agentControl/EditorDraftContext.jsx";
 export function ConfirmDialog({
   open,
   onOpenChange,
+  onCancel,
+  children,
   title,
   description,
   confirmLabel,
@@ -44,9 +48,9 @@ export function ConfirmDialog({
   const decisionLifetimeRef = useRef(0);
   if (open && !previousOpenRef.current) decisionLifetimeRef.current += 1;
   previousOpenRef.current = open;
-  const cancel = () => onOpenChange(false);
+  const cancel = () => (onCancel ? onCancel() : onOpenChange?.(false));
   const confirm = () => {
-    onOpenChange(false);
+    onOpenChange?.(false);
     return onConfirm();
   };
   const decisionSurfaceId = useUiSurface({
@@ -86,10 +90,21 @@ export function ConfirmDialog({
     onDiscard: confirm,
   });
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent role="alertdialog" size="sm" layer={LAYER_CONFIRMATION}>
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next) cancel();
+      }}
+    >
+      <DialogContent
+        role="alertdialog"
+        size="sm"
+        layer={LAYER_CONFIRMATION}
+        className={children ? "overflow-y-auto" : undefined}
+      >
         <DialogTitle>{title}</DialogTitle>
         <DialogDescription>{description}</DialogDescription>
+        {children}
         <DialogFooter className="mt-3">
           <Button variant="ghost" onClick={cancel}>
             {cancelLabel}

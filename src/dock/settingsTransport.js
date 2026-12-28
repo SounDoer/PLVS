@@ -32,6 +32,7 @@ export const SETTINGS_ACTIONS = Object.freeze({
     "onExportTheme",
     "onExportConfiguration",
     "onImportConfiguration",
+    "onDecideConfigurationImport",
     "onResetConfiguration",
     "onLibraryExport",
     "onSharedPackImport",
@@ -84,6 +85,7 @@ export const SETTINGS_ACTIONS = Object.freeze({
     "cancel",
     "saveMix",
     "toggle",
+    "replaceSource",
     "toggleInputChannel",
     "toggleOutput",
     "setRoutes",
@@ -221,7 +223,9 @@ const NO_ARGUMENT = new Set([
   "handleSubmit",
 ]);
 const TWO_ARGUMENTS = new Set([
+  "onDecideConfigurationImport",
   "onConfirm",
+  "replaceSource",
   "toggleInputChannel",
   "setRoutes",
   "setChannelLabelToken",

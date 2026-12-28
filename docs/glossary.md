@@ -52,7 +52,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Clear All Files            | Remove all File list entries and analysis results after confirmation                                | 清空文件列表       |                             |
 | Export Statistics          | Write selected successful File results and their Profile evaluations to one CSV                     | 导出统计数据       |                             |
 | Sources                    | The toolbar menu that chooses the Source, in the window and in the Dock                             | 信号源菜单         | Device                      |
-| Mix                        | A saved Source that combines selected applications or input channels into one stereo signal         | 混合信号源         |                             |
+| Mix                        | A saved Source that routes selected inputs and applications or a playback device for measurement    | 混合信号源         |                             |
 | Automatic                  | The Source that follows the default system output                                                   | 自动               |                             |
 | Live                       | Metering the current signal as it arrives                                                           | 实时               |                             |
 | Snapshot                   | Every meter frozen at one moment chosen from history; capture continues behind it                   | 快照               | inspect mode, freeze        |
@@ -95,6 +95,10 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Modified                   | Theme roles with a fixed color or an explicit reference                                             | 已修改             |                             |
 | Original                   | Theme as it was when the editor opened                                                              | 原始主题           |                             |
 | Visual Review              | Advisory checks for Theme readability and color separation                                          | 视觉检查           |                             |
+| Complete Setup             | Backup of the current Workbench configuration and shared Library                                    | 完整配置           |                             |
+| Import and Restart         | Applies the reviewed backup and restarts PLVS                                                       | 导入并重启         |                             |
+| Keep Current               | Keeps a collection that an older backup did not include                                             | 保留现有内容       |                             |
+| Replace…                   | Assigns an available source to an unavailable Mix member and keeps its routing                      | 替换…              |                             |
 | Saved Items                | Settings for exporting and importing Loudness Profiles, Presets and Themes                          | 已保存条目         | library                     |
 | Sharesets                  | The website where users share Themes, Presets and Loudness Profiles                                 | Sharesets          |                             |
 | Item                       | One Loudness Profile, Preset or Theme, saved locally or shared on Sharesets                         | 条目               | project                     |

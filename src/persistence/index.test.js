@@ -121,6 +121,7 @@ describe("persistence index", () => {
     presetsStore.patch({ list: [], activeId: null });
     themesStore.patch({ themes: {}, order: [] });
     expect(exportAll()).toEqual({
+      sourceMixes: {},
       settings: { referenceLufs: -23 },
       workspace: { visibleModules: ["levelMeter"], version: WORKSPACE_DOMAIN_VERSION },
       presets: { list: [], activeId: null, version: PRESETS_DOMAIN_VERSION },

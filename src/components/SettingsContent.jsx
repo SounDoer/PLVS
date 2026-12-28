@@ -737,6 +737,8 @@ export function visibleSettingsSection(scroller, nodes) {
  *   onExportTheme?: (...args: any[]) => any,
  *   themeControlsDisabled?: boolean,
  *   onExportConfiguration?: (...args: any[]) => any,
+ *   configurationReview?: {id:number,current:Record<string,number>,backup:Record<string,number|null>} | null,
+ *   onDecideConfigurationImport?: (id:number, confirmed:boolean)=>void,
  *   onImportConfiguration?: (...args: any[]) => any,
  *   onResetConfiguration?: (...args: any[]) => any,
  *   configurationBusy?: boolean,
@@ -824,6 +826,8 @@ export function SettingsContent({
   onExportTheme = () => {},
   themeControlsDisabled = false,
   onExportConfiguration = () => {},
+  configurationReview = null,
+  onDecideConfigurationImport = () => {},
   onImportConfiguration = () => {},
   onResetConfiguration = () => {},
   configurationBusy = false,
@@ -1131,7 +1135,47 @@ export function SettingsContent({
         }
       }}
       confirmation={
-        tourConfirm ? (
+        configurationReview ? (
+          <ConfirmDialog
+            open
+            title="Import Complete Setup?"
+            description="This will replace your current settings and saved items. PLVS will restart after importing."
+            confirmLabel="Import and Restart"
+            onCancel={() => onDecideConfigurationImport(configurationReview.id, false)}
+            onConfirm={() => onDecideConfigurationImport(configurationReview.id, true)}
+          >
+            <table className="w-full text-right text-[length:var(--ui-font-m)] tabular-nums">
+              <thead className="text-muted-foreground">
+                <tr>
+                  <th className="text-left font-medium">Library</th>
+                  <th className="font-medium">Current</th>
+                  <th className="font-medium">Backup</th>
+                </tr>
+              </thead>
+              <tbody>
+                {Object.entries(configurationReview.current).map(([label, count]) => (
+                  <tr key={label}>
+                    <th scope="row" className="text-left font-normal">
+                      {label}
+                    </th>
+                    <td>{count}</td>
+                    <td>{configurationReview.backup[label] ?? "Keep Current"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            {configurationReview.current.Mixes > 0 && configurationReview.backup.Mixes === 0 && (
+              <p className="text-[length:var(--ui-font-m)] text-destructive">
+                This backup contains zero Mixes. Importing will delete all saved Mixes.
+              </p>
+            )}
+            {configurationReview.backup.Mixes === null && (
+              <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
+                This older backup has no Mix data. Your saved Mixes will stay in the Library.
+              </p>
+            )}
+          </ConfirmDialog>
+        ) : tourConfirm ? (
           <ConfirmDialog
             open
             onOpenChange={setTourConfirm}
@@ -1162,7 +1206,7 @@ export function SettingsContent({
             open={resetConfirmOpen}
             onOpenChange={setResetConfirmOpen}
             title="Reset PLVS to Default?"
-            description="Every setting, preset, theme and loudness profile is erased and PLVS restarts. This cannot be undone."
+            description="Every setting, preset, theme, loudness profile and Mix is erased and PLVS restarts. This cannot be undone."
             confirmLabel="Reset PLVS"
             onConfirm={onResetConfiguration}
           />
@@ -1608,7 +1652,7 @@ export function SettingsContent({
             labelNode={
               <SettingsLabelWithTip
                 label="Complete Setup"
-                tip="One file containing all settings and saved items. Import replaces your current setup and restarts PLVS."
+                tip="Includes saved Mixes with device and application names and identifiers. Import replaces your current setup and restarts PLVS."
               />
             }
           >

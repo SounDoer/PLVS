@@ -179,6 +179,7 @@ export function exportAll() {
     workspace: workspaceStore.export(),
     presets: presetsStore.export(),
     themes: themesStore.export(),
+    sourceMixes: sourceMixesStore.export(),
   };
 }
 

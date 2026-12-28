@@ -3,6 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import { closeSync, openSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import process from "node:process";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createStereoFixtureWav } from "./theme-gallery-lib.mjs";
@@ -197,6 +198,9 @@ export async function runIsolatedAgentControl({
   }
 
   async function configurationRelaunch() {
+    invoke(["capabilities"]);
+    invoke(["inspect"]);
+    invoke(["ui", "inspect"]);
     const settings = () => invoke(["settings", "inspect"]);
     const revision = () => ["--expected-revision", String(settings().revision)];
     const dialogueEnabled = () => settings().settings.fileDialogueDetection;
@@ -209,6 +213,8 @@ export async function runIsolatedAgentControl({
     invoke(["config", "export", "--out", backup]);
     const exported = JSON.parse(await readFile(backup, "utf8"));
     assert.equal(exported.kind, "configuration-profile");
+    assert.equal(exported.version, 3);
+    assert.deepEqual(exported.sourceMixes, { list: [] });
     assert.equal(Object.hasOwn(exported.settings, "agentControlEnabled"), false);
 
     const resetPlan = invoke(["config", "reset", ...revision(), "--dry-run"]);
@@ -225,7 +231,41 @@ export async function runIsolatedAgentControl({
       return newInstance;
     };
 
+    // An unavailable device needs no physical capture rig. Use real import, restart,
+    // selection and export paths so a restored list alone cannot mask a lost Source.
+    const input = "cap-0123456789abcdef0123456789abcdef";
+    const mix = {
+      id: "mix-10000000-0000-4000-8000-000000000000",
+      name: "Desk",
+      members: [],
+      inputs: [{ id: input, label: "Old Interface", channels: [0, 3] }],
+      routes: { [input]: { 0: "R", 3: "off" } },
+      format: "stereo",
+      autoVersion: 1,
+    };
+    const withMix = join(profile, "with-mix.plvsconfig");
+    const fixture = { ...exported, captureDeviceId: mix.id, sourceMixes: { list: [mix] } };
+    await writeFile(withMix, JSON.stringify(fixture));
+    const plan = invoke(["config", "import", withMix, ...revision(), "--dry-run"]);
+    assert.deepEqual(plan.configuration.sourceMixes, fixture.sourceMixes);
+    const list = () => invoke(["mix", "list"]);
+    assert.deepEqual(list().mixes, []);
+    evidence.mixInstance = await change(["import", withMix]);
+    assert.equal(list().activeId, mix.id);
+    const restored = invoke(["config", "export"]).configuration;
+    assert.equal(restored.captureDeviceId, mix.id);
+    assert.deepEqual(restored.sourceMixes, fixture.sourceMixes);
+    evidence.steps.push(
+      "verify a selected Mix and offline channel routes survive restart and re-export"
+    );
+    const legacy = join(profile, "legacy.plvsconfig");
+    const { sourceMixes: _mixes, ...older } = exported;
+    await writeFile(legacy, JSON.stringify({ ...older, version: 2 }));
+    evidence.legacyInstance = await change(["import", legacy]);
+    assert.deepEqual(invoke(["config", "export"]).configuration.sourceMixes, fixture.sourceMixes);
+    evidence.steps.push("verify an older configuration preserves the shared Mix library");
     evidence.secondInstance = await change(["reset"]);
+    assert.deepEqual(list().mixes, []);
     assert.equal(dialogueEnabled(), initial);
     evidence.steps.push("verify reset relaunched with defaults and retained Agent Control access");
 

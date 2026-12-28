@@ -88,7 +88,9 @@ checked application, input channel, or mapped playback device. Use `group:output
 `output:<device-id>` to choose one whole device. A draft with both an output and applications
 disables Save. `format:<key>` sets the Mix format. Hyphens replace dots in choice IDs, for
 example `format:5-1`. The Follow Output choice includes the resolved format. For visual
-inspection, use the `mix-format:select` dropdown target. Selected rows expose
+inspection, use the `mix-format:select` dropdown target. An unavailable Mix member with replacement candidates
+exposes `mix-replace:<source-id>` when its row is expanded. Use the Mix draft operation
+`replaceSource` to choose the new member. Selected rows expose
 `mix-routing:<source-id>` dropdown targets, with a
 `:<lane>` suffix for an individual channel dropdown. Open or hide a multi-channel source's
 per-channel settings with `routing:<source-id>`. The open rows offer

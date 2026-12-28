@@ -11,6 +11,11 @@ describe("Settings presentation transport", () => {
     /** @type {any} */
     const event = { currentTarget: {} };
     event.currentTarget.event = event;
+    expect(settingsActionArguments("onDecideConfigurationImport", [42, false, event])).toEqual([
+      42,
+      false,
+    ]);
+    expect(settingsActionArguments("replaceSource", ["old", "new", event])).toEqual(["old", "new"]);
     expect(settingsActionArguments("onSave", [event])).toEqual([]);
     expect(settingsActionArguments("retryAutostart", [event])).toEqual([]);
     expect(settingsActionArguments("onExportConfiguration", [event])).toEqual([]);

@@ -92,6 +92,32 @@ describe("profile API", () => {
     vi.resetModules();
   });
 
+  it("preserves Mixes on legacy imports, replaces them on v3 import and clears them on reset", async () => {
+    const { importProfile, exportProfile, resetProfile } = await importProfileModule();
+    const mix = {
+      id: "mix-10000000-0000-4000-8000-000000000000",
+      name: "Desk",
+      members: [{ id: "app-" + "1".repeat(32), label: "Player" }],
+    };
+    const saved = {
+      ...LEGACY_CONFIGURATION,
+      version: 3,
+      sourceMixes: { list: [mix] },
+      captureDeviceId: mix.id,
+    };
+    await importProfile(saved);
+    expect(await exportProfile()).toMatchObject({
+      sourceMixes: saved.sourceMixes,
+      captureDeviceId: mix.id,
+    });
+    await importProfile(LEGACY_CONFIGURATION);
+    expect((await exportProfile()).sourceMixes).toEqual(saved.sourceMixes);
+    await importProfile({ ...saved, captureDeviceId: "default", sourceMixes: { list: [] } });
+    expect((await exportProfile()).sourceMixes.list).toEqual([]);
+    await importProfile(saved);
+    await resetProfile();
+    expect((await exportProfile()).sourceMixes.list).toEqual([]);
+  });
   it("exports a browser/dev profile from domain stores", async () => {
     const { settingsStore, workspaceStore, presetsStore, themesStore } = await import("./index.js");
     settingsStore.patch({ referenceLufs: -23 });
@@ -106,7 +132,8 @@ describe("profile API", () => {
     expect(profile).toMatchObject({
       app: "PLVS",
       kind: "configuration-profile",
-      version: 2,
+      version: 3,
+      sourceMixes: { list: [] },
       settings: { referenceLufs: -23 },
       workspace: { panelOrder: [] },
       presets: { list: [], activeId: null },

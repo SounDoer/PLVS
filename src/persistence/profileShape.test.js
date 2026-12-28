@@ -33,7 +33,7 @@ describe("profileShape", () => {
   it("defines the PLVS profile identity", () => {
     expect(PROFILE_APP).toBe("PLVS");
     expect(PROFILE_KIND).toBe("configuration-profile");
-    expect(PROFILE_VERSION).toBe(2);
+    expect(PROFILE_VERSION).toBe(3);
     expect(PROFILE_EXTENSION).toBe("plvsconfig");
   });
 
@@ -55,7 +55,8 @@ describe("profileShape", () => {
     expect(profile).toMatchObject({
       app: "PLVS",
       kind: "configuration-profile",
-      version: 2,
+      version: 3,
+      sourceMixes: { list: [] },
       exportedAt: "2026-06-27T00:00:00.000Z",
       settings: { referenceLufs: -23, surfaceOpacity: 100 },
       workspace: { visibleModules: ["levelMeter"] },
@@ -75,7 +76,8 @@ describe("profileShape", () => {
     expect(buildProfileSnapshot({}, { exportedAt: "now" })).toEqual({
       app: "PLVS",
       kind: "configuration-profile",
-      version: 2,
+      version: 3,
+      sourceMixes: { list: [] },
       exportedAt: "now",
       settings: {},
       workspace: {},
@@ -136,6 +138,85 @@ describe("profileShape", () => {
       accelerator: "CmdOrCtrl+Alt+K",
       global: true,
     });
+  });
+
+  it("keeps an unavailable Mix selected and distinguishes older backups from an empty Library", () => {
+    const id = "mix-10000000-0000-4000-8000-000000000000";
+    const input = "cap-" + "a".repeat(32);
+    const mix = {
+      id,
+      name: "Desk",
+      members: [],
+      inputs: [{ id: input, label: "Interface", channels: [0, 3] }],
+      format: "stereo",
+      routes: { [input]: { 0: "off", 3: "R" } },
+    };
+    const profile = buildProfileSnapshot({ sourceMixes: { list: [mix] }, captureDeviceId: id });
+    expect(normalizeImportedProfile(profile)).toMatchObject({
+      version: 3,
+      sourceMixes: { list: [mix] },
+      captureDeviceId: id,
+    });
+    const empty = buildProfileSnapshot();
+    expect(normalizeImportedProfile(empty).sourceMixes).toEqual({ list: [] });
+    for (const version of [1, 2]) {
+      const legacy = normalizeImportedProfile({ ...profile, version });
+      expect(normalizeImportedProfile(legacy)).not.toHaveProperty("sourceMixes");
+      expect(legacy.captureDeviceId).toBe("default");
+    }
+    for (const sourceMixes of [
+      null,
+      {},
+      { list: [] },
+      { list: [mix, mix] },
+      { list: [{ ...mix, members: [null] }] },
+      { list: [{ ...mix, routes: { [input]: { 3: [] } } }] },
+      { list: [{ ...mix, routes: { [input]: { 3: "unknown" } } }] },
+      { list: [{ ...mix, inputs: [] }] },
+    ]) {
+      expect(() => normalizeImportedProfile({ ...profile, sourceMixes })).toThrow(
+        ProfileValidationError
+      );
+    }
+  });
+
+  it("round-trips the complete ordered Library including application and output fallback roles", () => {
+    const app = "app-" + "a".repeat(32);
+    const output = "lb-" + "b".repeat(32);
+    const roles = ["L", "R"];
+    const list = [
+      {
+        id: "mix-10000000-0000-4000-8000-000000000001",
+        name: "Player",
+        members: [{ id: app, label: "Offline player" }],
+        applicationRoles: { [app]: roles },
+        routes: { [app]: { L: "R", R: "off" } },
+        format: "follow",
+        referenceRoles: roles,
+      },
+      {
+        id: "mix-10000000-0000-4000-8000-000000000002",
+        name: "Desk",
+        members: [],
+        output: { id: output, label: "Old output", roles, referenceRoles: roles },
+        format: "stereo",
+        routes: { [output]: { L: "R" } },
+      },
+    ];
+    const exported = buildProfileSnapshot({ sourceMixes: { list }, captureDeviceId: list[1].id });
+    expect(normalizeImportedProfile(JSON.parse(JSON.stringify(exported)))).toMatchObject({
+      sourceMixes: { list },
+      captureDeviceId: list[1].id,
+    });
+    expect(() => normalizeImportedProfile({ ...exported, captureDeviceId: "mix-invalid" })).toThrow(
+      ProfileValidationError
+    );
+    expect(() =>
+      normalizeImportedProfile({
+        ...exported,
+        sourceMixes: { list: [{ ...list[0], applicationRoles: { [app]: ["bad"] } }, list[1]] },
+      })
+    ).toThrow(ProfileValidationError);
   });
 
   it("normalizes imported interface size settings", () => {
