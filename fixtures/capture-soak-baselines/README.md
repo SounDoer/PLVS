@@ -64,6 +64,22 @@ chunks each. The signal, measurement contract and rig revisions are unchanged.
 | macOS    |                            0.0000004999 |             17.2 |           14.5 |
 | Windows  |                            0.0005347967 |             17.3 |           18.0 |
 
+## Two-hour capture
+
+The [December 27 run](https://github.com/SounDoer/PLVS/actions/runs/52107873875/attempts/1)
+on `3c16d9bc2d69267891f3843a7b659b27f385a923` provides the first two-hour reference for each
+rig. Each passed smoke and captured 7,200 seconds with 720 samples and zero dropped chunks.
+After warmup, LRA, Max M, Max S and Max True Peak stayed constant on all three rigs.
+
+| Platform | Integrated loudness spread (LU) | Initial RSS (MB) | Final RSS (MB) |
+| -------- | ------------------------------: | ---------------: | -------------: |
+| Linux    |                     0.000192491 |             54.9 |           55.4 |
+| macOS    |                     0.000003376 |             29.2 |           14.2 |
+| Windows  |                     0.000525914 |             26.3 |           23.8 |
+
+Each platform has one matching reference. More runs are needed to estimate normal variation.
+The four-hour recordings remain available for four-hour comparisons.
+
 ## Updating references
 
 Only promote a recording after review, through an ordinary repository change:

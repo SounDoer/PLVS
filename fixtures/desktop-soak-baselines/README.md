@@ -60,6 +60,29 @@ The comparison range includes earlier compatible runs. Use the December 19 serie
 when checking for regressions relative to the migration. Sampling ended at the retention
 boundary, so these recordings do not establish steady-state memory beyond four hours.
 
+## Two hours with ten minutes of history
+
+The [December 27 run](https://github.com/SounDoer/PLVS/actions/runs/52107956025/attempts/1)
+on `3c16d9bc2d69267891f3843a7b659b27f385a923` provides the first contract 2 references
+for Windows and Linux. Each platform recorded 3,601 samples and passed 119 stereo checks
+in one Live session with no UI frame or audio chunk drops. Only file length was occasionally
+unavailable, once on Windows and three times on Linux. All five checkpoints were available.
+
+| Platform       | Renderer at 1 h (MiB) | Renderer at 2 h (MiB) | Renderer peak (MiB) | Host at 2 h (MiB) | History file at 2 h (MiB) |
+| -------------- | --------------------: | --------------------: | ------------------: | ----------------: | ------------------------: |
+| Linux Xvfb     |                 492.1 |                 499.7 |               570.7 |             246.0 |                     154.8 |
+| Windows native |                 342.1 |                 356.3 |               540.1 |             106.2 |                     143.4 |
+
+Windows renderer RSS rose late in the second hour and fell again. Its ten-minute median
+was 443 MiB at minutes 100–110 and 369 MiB at minutes 110–120. Review the curve alongside
+the positive second-hour slope (+1.374 MiB/min). One run cannot establish a normal range.
+The history file measurements describe logical length, independent of cumulative writes.
+
+There is no two-hour macOS reference yet. The first attempt lost visible rendering after
+the window was covered. Attempts 2–4 stopped when the process sampler hit its output limit
+(`ENOBUFS`). The local follow-up changed display scale during sampling and lacks Actions
+provenance. None of these recordings are included.
+
 ## Promote a reviewed reference
 
 1. Download the platform artifact from a successful Desktop Soak run. Confirm its source commit,

@@ -540,6 +540,114 @@
         "seriesAvailable": false
       },
       "driverVersion": null
+    },
+    {
+      "sourceSha": "3c16d9bc2d69267891f3843a7b659b27f385a923",
+      "platform": "linux",
+      "runnerName": "plvs-rig-ubuntu-equb",
+      "rigRevision": "1",
+      "runId": "52107873875",
+      "runAttempt": "1",
+      "seconds": 7200,
+      "every": 10,
+      "startedAt": "2026-12-27T12:23:20.050Z",
+      "contract": {
+        "revision": "continuous-stereo-tone-v1",
+        "signal": {
+          "sampleRateHz": 48000,
+          "freqHz": 1000,
+          "peakLDb": -20,
+          "peakRDb": -26
+        },
+        "seconds": 7200,
+        "every": 10,
+        "warmupSeconds": 60,
+        "maximumWarmupSeconds": 120,
+        "driftLimitDb": 0.01,
+        "maximumToIntegratedDb": 0.05
+      },
+      "file": "2026-12-27/linux-ubuntu.jsonl.gz",
+      "sha256": "8dab3d6327e60328ce71f37009c6253ef9f15176d08efecf84dcf4abfed322f4",
+      "seriesSha256": "809c1a6a106de70b8374f25c3d4ef5b083af9a39f75f42f58e862b54060d5f59",
+      "originalSeriesSha256": "c0269451c903cce6a2819683c3f6ad1d032be04e501882be37b731b3a347d130",
+      "rssMb": {
+        "first": 54.9,
+        "last": 55.4,
+        "seriesAvailable": false
+      },
+      "driverVersion": null
+    },
+    {
+      "sourceSha": "3c16d9bc2d69267891f3843a7b659b27f385a923",
+      "platform": "macos",
+      "runnerName": "plvs-rig-mac-Xichen-Mac-Mini",
+      "rigRevision": "1",
+      "runId": "52107873875",
+      "runAttempt": "1",
+      "seconds": 7200,
+      "every": 10,
+      "startedAt": "2026-12-27T12:24:51.060Z",
+      "contract": {
+        "revision": "continuous-stereo-tone-v1",
+        "signal": {
+          "sampleRateHz": 48000,
+          "freqHz": 1000,
+          "peakLDb": -20,
+          "peakRDb": -26
+        },
+        "seconds": 7200,
+        "every": 10,
+        "warmupSeconds": 60,
+        "maximumWarmupSeconds": 120,
+        "driftLimitDb": 0.01,
+        "maximumToIntegratedDb": 0.05
+      },
+      "file": "2026-12-27/macos-mac-mini.jsonl.gz",
+      "sha256": "cda58ede0634242825c1235ba54927321afc0f9bb61c7e7e1ee679e3c4842c53",
+      "seriesSha256": "86364fc3e26faf66195d7b35430f598d7770cb6fe8a3af596c411499f4a306c3",
+      "originalSeriesSha256": "825de8a066aac608fec2b79131274a3630479541c7abad8c43f333671383b449",
+      "rssMb": {
+        "first": 29.2,
+        "last": 14.2,
+        "seriesAvailable": false
+      },
+      "driverVersion": null
+    },
+    {
+      "sourceSha": "3c16d9bc2d69267891f3843a7b659b27f385a923",
+      "platform": "windows",
+      "runnerName": "plvs-rig-windows-lgwin",
+      "rigRevision": "1",
+      "runId": "52107873875",
+      "runAttempt": "1",
+      "seconds": 7200,
+      "every": 10,
+      "startedAt": "2026-12-27T12:25:25.704Z",
+      "contract": {
+        "revision": "continuous-stereo-tone-v1",
+        "signal": {
+          "sampleRateHz": 48000,
+          "freqHz": 1000,
+          "peakLDb": -20,
+          "peakRDb": -26
+        },
+        "seconds": 7200,
+        "every": 10,
+        "warmupSeconds": 60,
+        "maximumWarmupSeconds": 120,
+        "driftLimitDb": 0.01,
+        "maximumToIntegratedDb": 0.05
+      },
+      "file": "2026-12-27/windows-lgwin.jsonl.gz",
+      "sha256": "622761668d22aae5d97bd3ff9b83506aea9384013f335940336a1b4a0a6dc0af",
+      "seriesSha256": "3545a6aed6344f87adf65b06b57591eef636433e3ef9a3eb2c9276b33dabe5ab",
+      "originalSeriesSha256": "058040669bb763d50faf9ceeee105c6bdb826476322d8aef086cffeeb2245ecf",
+      "rssMb": {
+        "first": 26.3,
+        "last": 23.8,
+        "seriesAvailable": false
+      },
+      "driverVersion": null
     }
   ]
 }
