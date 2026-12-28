@@ -61,7 +61,11 @@ it("defers Library updates, detaches on deletion and rejects stale writes after 
   chooseHardwarePreset("A", preset.id, library, []);
   const previous = readHardwareDisplay();
   const record = hardwareViewRecord(previous);
-  const updated = { ...preset, panelPresentation: { workspace: { hideAxesAndLabels: true } } };
+  const updated = {
+    ...preset,
+    focusView: { autoHideControls: true, borderless: true },
+    panelPresentation: { workspace: { hideAxesAndLabels: true } },
+  };
   const resolve = (blocked) => resolveHardwarePreset(record, [updated], [], blocked);
   expect(resolve(true).current).toEqual(record.current);
   rememberHardwarePreset(previous, resolve(false));
@@ -72,6 +76,9 @@ it("defers Library updates, detaches on deletion and rejects stale writes after 
   const detached = resolveHardwarePreset(hardwareViewRecord(applied), [], [], false);
   rememberHardwarePreset(applied, detached);
   expect(hardwarePresetValue(readHardwareDisplay())).toBe("detached");
+  const boot = normalizeHardwareDisplay(JSON.parse(JSON.stringify(readHardwareDisplay())));
+  expect(hardwareViewRecord(boot).current.autoHideControls).toBe(true);
+  expect(hardwareViewRecord(boot).current).not.toHaveProperty("focusView");
   expect(hardwareViewRecord(readHardwareDisplay()).current).toEqual(detached.current);
   chooseHardwarePreset("A", null, library, []);
   rememberHardwarePreset(previous, resolve(false));

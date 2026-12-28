@@ -7,6 +7,7 @@ import { openLiveReader } from "./liveReader.js";
 import { displayReaderInputs, fileDisplayInputs } from "./displayReaderInputs.js";
 import { readerSession, observation, selection } from "../testing/readerSession.js";
 import { resolveDisplayConfig } from "./displayConfig.js";
+import { displayFooter, displayTransport } from "./displayPresentation.js";
 import {
   displayPresetModified,
   displayReaderSettings,
@@ -111,6 +112,33 @@ it("resolves committed Profile changes and Off without importing a Desktop draft
   expect(displayPresetModified(next)).toBe(false);
 });
 
+it("inherits only Auto-hide Controls from the accepted view and retains it on deletion", () => {
+  const host = { ...desktop, autoHideControls: true };
+  const resolve = (view) =>
+    resolveDisplayConfig(displayReaderSettings(host, view, library.profiles), { channels: 2 });
+  expect(resolve(null).autoHideControls).toBe(true);
+  const original = selectDisplayPreset("a", library);
+  expect(resolve(original).autoHideControls).toBe(false);
+  const saved = {
+    ...library,
+    list: [{ ...preset, focusView: { autoHideControls: true, borderless: true } }],
+  };
+  const blocked = { ...saved, blockingEditors: ["theme"] };
+  expect(() => selectDisplayPreset("a", blocked)).toThrow(/editor/);
+  expect(reconcileDisplayPreset(original, blocked)).toBe(original);
+  const edited = reconcileDisplayPreset(original, saved);
+  expect(edited.current).not.toHaveProperty("focusView");
+  expect(edited.current).not.toHaveProperty("borderless");
+  expect(resolve(edited)).toMatchObject({ autoHideControls: true, presetId: "a" });
+  const detached = reconcileDisplayPreset(edited, { ...library, list: [] });
+  expect(resolve(detached)).toMatchObject({
+    autoHideControls: true,
+    followDesktop: false,
+    presetId: null,
+  });
+  expect(resolve(original).autoHideControls).toBe(false);
+});
+
 it("keeps the old baseline during edits, rechecks after unblock and supports explicit Reapply", () => {
   const a = selectDisplayPreset("a", library);
   const b = selectDisplayPreset("a", library);
@@ -137,6 +165,14 @@ it("ignores rename and desktop-only edits, and preserves a deleted selection as 
   const renamed = { ...preset, name: "Renamed", dock: null, windowBounds: null };
   expect(reconcileDisplayPreset(view, { ...library, list: [renamed] })).toBe(view);
   const detached = reconcileDisplayPreset(view, { ...library, list: [] });
+  const footer = (view) =>
+    displayFooter(displayReaderSettings(desktop, view, []), "Input", {
+      list: [renamed],
+      activeId: "a",
+      dirty: true,
+    });
+  expect(footer(view).activePresetName).toBe("Renamed");
+  expect(footer(detached).activePresetName).toBeNull();
   expect(detached).toEqual({ presetId: null, applied: null, current: view.current });
   expect(reconcileDisplayPreset(detached, library)).toBe(detached);
   expect(displayReaderSettings(desktop, detached, []).followDesktop).toBe(false);
@@ -151,10 +187,12 @@ it("shows one measurement in Desktop, a follower and an independent Preset with 
     ...desktop,
     docked: false,
     dockPanels: [],
-    profileDocument: { rules: rules(-15) },
+    profileDocument: { name: "Preview", rules: rules(-15) },
   };
   const view = selectDisplayPreset("a", library);
-  const independent = displayReaderSettings(host, view, [{ ...profile, rules: rules(-18) }]);
+  const independent = displayReaderSettings(host, view, [
+    { ...profile, name: "Music", rules: rules(-18) },
+  ]);
   const follow = displayReaderSettings(host, null, []);
   const open = (settings, desktopInstruments = null) =>
     openLiveReader({ attach: session.attach, settings, desktopInstruments, publish: vi.fn() });
@@ -169,6 +207,21 @@ it("shows one measurement in Desktop, a follower and an independent Preset with 
     session.record(observation(1), observation(2), observation(3), observation(4, 800));
     for (const client of session.clients) client.send(1, 4);
     const views = readers.map((reader) => reader.read());
+    const presets = {
+      list: [preset, { id: "desktop", name: "Nine" }],
+      activeId: "desktop",
+      dirty: true,
+    };
+    expect(
+      views.slice(1).map(({ display }) => displayFooter(display, "Output · Studio", presets))
+    ).toEqual([
+      {
+        sourceLabel: "Output · Studio",
+        loudnessProfileName: "Preview",
+        activePresetName: "Nine *",
+      },
+      { sourceLabel: "Output · Studio", loudnessProfileName: "Music", activePresetName: "Stereo" },
+    ]);
     expect(views.map(({ measurementTimeMs }) => measurementTimeMs)).toEqual([800, 800, 800]);
     expect(views.map(({ displayAudio }) => displayAudio.integrated)).toEqual([-16, -16, -16]);
     expect(
@@ -234,6 +287,21 @@ it.each([0, 400])(
       expect(presented().waveformHistoryIndex).toBe(local.getWaveformHistoryIndex());
       session.select(selection(1, 100));
       expect(reader.read().snapshot.readState).toBe("pending");
+      const pending = displayTransport(
+        {
+          ...presented(),
+          sourceMode: "live",
+          liveLifecycle: "stopped",
+          elapsedMs: 8000,
+          readState: reader.read().snapshot.readState,
+        },
+        true
+      );
+      expect(pending).toMatchObject({
+        busy: true,
+        state: { chromeState: "snapshot", actionKind: "returnToLive" },
+      });
+      expect(pending.timeMs).toBe(100);
       expect(presented().histSourceList).toEqual([]);
       expect(presented().loudnessDisplayIndex).toBeUndefined();
       session.select(selection(2));

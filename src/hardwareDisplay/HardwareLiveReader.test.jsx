@@ -9,6 +9,7 @@ import { reconcileLivePanels, resolveDisplayConfig } from "../runtime/displayCon
 import { selectDisplayPreset } from "../runtime/displayPreset.js";
 import { openLiveReader } from "../runtime/liveReader.js";
 import { displayReaderInputs } from "../runtime/displayReaderInputs.js";
+import { useDisplayLabels } from "../runtime/useDisplayLabels.js";
 import { useDisplayData } from "../workspace/useDisplayData.js";
 import { displayLayout } from "../workspace/displayLayout.js";
 import { projectConfig, projectView } from "../webDisplay/projectView.js";
@@ -91,6 +92,13 @@ vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
     liveLifecycle: host.stopped ? "stopped" : "running",
   }),
 }));
+const selectedFile = {
+  fileName: "Review.wav",
+  state: "complete",
+  path: "private path",
+  summary: { durationMs: 42000, integratedLufs: -15 },
+};
+const currentFileAnalysisSettings = () => ({});
 vi.mock("../runtime/SourceActionsContext.jsx", () => ({
   useSourceActions: () => ({
     onSourceTransportAction: host.transport,
@@ -98,7 +106,8 @@ vi.mock("../runtime/SourceActionsContext.jsx", () => ({
     canClear: true,
     measurementResetEpoch: 0,
     displayDialogueDetection: host.sourceMode !== "file",
-    fileSession: { fileName: "Review.wav", state: "complete" },
+    fileSession: selectedFile,
+    currentFileAnalysisSettings,
     fileImport: {},
   }),
 }));
@@ -213,6 +222,34 @@ it("feeds the real USB sender from a single Follow Desktop registration until di
   expect(host.device).toHaveBeenCalledWith("hardware_display_stop");
 });
 
+it("keeps whole-file labels stable across reader frames and off the legacy wire", async () => {
+  host.sourceMode = "file";
+  const display = {
+    followDesktop: true,
+    profileDocument: { name: "private profile" },
+    autoHideControls: true,
+  };
+  const presets = { activeId: "one", list: [{ id: "one", name: "private preset" }] };
+  const hook = renderHook(() => useDisplayLabels({ ...display }, presets, "private source", true));
+  const labels = hook.result.current;
+  expect(labels).toMatchObject({
+    autoHideControls: true,
+    footer: {
+      sourceLabel: "private source",
+      loudnessProfileName: "private profile",
+      activePresetName: "private preset",
+    },
+    summary: { fileName: "Review.wav", metadata: "00:00:42" },
+  });
+  hook.rerender();
+  expect(hook.result.current).toBe(labels);
+  render(<HardwareDisplayBridge sourceLabel="private source" presets={presets} showSummary />);
+  await hello();
+  await frame(1);
+  expect(latest("state").header.name).toBe("Review.wav");
+  expect(JSON.stringify(messages())).not.toMatch(/private|autoHideControls|"footer"|"summary"/);
+});
+
 it("joins the frozen cursor, follows File read-only, and returns to the same Live reader", async () => {
   const mount = render(<HardwareDisplayBridge />);
   native.record(observation(1, 100, -2), observation(2, 200), observation(4, 800));
@@ -220,6 +257,9 @@ it("joins the frozen cursor, follows File read-only, and returns to the same Liv
   await hello();
   expect(latest("state")).toMatchObject({ view: 1, snapshotMs: 100 });
   expect(latest("measure").peak).toEqual([-2, -2]);
+  await action(1, "liveStop");
+  expect(latest("actionResult").outcome).toBe(1);
+  expect(host.transport).not.toHaveBeenCalled();
   await action(1, "snapshotClear");
   expect(host.transport).toHaveBeenCalledWith("returnToLive");
   await act(async () => native.select(selection(2)));
@@ -232,7 +272,11 @@ it("joins the frozen cursor, follows File read-only, and returns to the same Liv
   expect(latest("measure").peak).toEqual([-42, -43]);
   expect(latest("measure")).toHaveProperty("dialogueOff", true);
   expect(latest("state").header).toMatchObject({ file: true, name: "Review.wav" });
-  await action(1, "liveClear");
+  for (const command of ["liveClear", "liveStart", "liveStop", "snapshotClear"]) {
+    await action(1, command);
+    expect(latest("actionResult").outcome).toBe(1);
+  }
+  expect(host.transport).toHaveBeenCalledTimes(1);
   expect(host.clear).not.toHaveBeenCalled();
   expect(latest("actionResult").outcome).toBe(1);
   host.sourceMode = "live";

@@ -21,6 +21,11 @@ You can minimize the Workbench. Closing it leaves the display waiting until
 you choose another running Workbench. See [System Settings](system-settings.md#hardware-display)
 for layout, Hold, Live and File behavior.
 
+In a Live Snapshot, use **Live** to return to the current reading. PLVS
+refuses late Start or Stop requests while you review a Snapshot. Wait for
+a start or stop to finish before using another control. In File mode, use
+Desktop to select files, move the cursor or clear results.
+
 ### Switch between displays
 
 Once you’ve selected each display in **Device**, you can swap them by USB.

@@ -1,4 +1,7 @@
 import { displayPeakControls } from "../lib/displayPeakControls.js";
+import { displayFileName } from "../lib/fileSummaryPresentation.js";
+import { useDisplayLabels } from "../runtime/useDisplayLabels.js";
+import { displayTransport } from "../runtime/displayPresentation.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
 import {
   createRowConfigRecovery,
@@ -172,8 +175,12 @@ function deviceTimeViewport(now, panelId, moduleId) {
  * to the display and runs its Header buttons through the same transport functions
  * as the desktop Header. Inert unless the Hardware Display setting is on.
  */
-export function HardwareDisplayBridge({ presets = undefined } = {}) {
-  const { running, sourceMode, liveLifecycle, preparingFileId } = useMeterRuntime();
+export function HardwareDisplayBridge({
+  presets = undefined,
+  sourceLabel = null,
+  showSummary = false,
+} = {}) {
+  const { running, sourceMode, liveLifecycle, preparingFileId, fileTaskBusy } = useMeterRuntime();
   const {
     onSourceTransportAction,
     clearAll,
@@ -207,6 +214,7 @@ export function HardwareDisplayBridge({ presets = undefined } = {}) {
     () => ({
       workspace: desktopWorkspace,
       profileDocument: desktopProfile,
+      autoHideControls: focusView?.autoHideControls === true,
       panelPresentation: normalizePanelPresentation(chromeView?.panelPresentation, focusView),
       historyRetentionSec: configuredHistorySec,
       channelLabelOverrides: overrides,
@@ -360,7 +368,8 @@ export function HardwareDisplayBridge({ presets = undefined } = {}) {
   const axes = !presentation.workspace.hideAxesAndLabels;
   const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;
   const importing = fileImport.importBusy;
-  const fileName = sourceMode === "file" ? fileSession?.fileName : null;
+  const labels = useDisplayLabels(view?.display, presets, sourceLabel, showSummary);
+  const fileName = sourceMode === "file" ? displayFileName(fileSession) : null;
   const header = useMemo(
     () =>
       buildDeviceHeader({
@@ -442,11 +451,28 @@ export function HardwareDisplayBridge({ presets = undefined } = {}) {
     sourceMode,
     liveLifecycle,
     snapshotActive,
-    snapshotMs: snapshotActive ? selectedSnapshotTimeMs : null,
     canClear,
     header,
+    labels,
+    transport: () =>
+      displayTransport(
+        {
+          sourceMode,
+          liveLifecycle,
+          canClear,
+          selectedOffset,
+          selectedSnapshotTimeMs,
+          targetTimestampMs,
+          elapsedMs: getElapsedMs(),
+          readState: view?.snapshot?.readState,
+          fileSession,
+          preparingFileId,
+          importing,
+          fileTaskBusy,
+        },
+        true
+      ),
     fileName,
-    getElapsedMs,
     onSourceTransportAction,
     clearAll,
   };
@@ -693,6 +719,7 @@ export function HardwareDisplayBridge({ presets = undefined } = {}) {
   const sendState = ({ resendFileNameImage = false } = {}) => {
     if (!live()) return;
     const now = latest.current;
+    const transport = now.transport();
     const imageState = fileNameImageRef.current;
     let header = now.header;
     if (imageState.maxWidth && now.fileName) {
@@ -723,8 +750,8 @@ export function HardwareDisplayBridge({ presets = undefined } = {}) {
       buildDeviceState({
         generation: now.generation,
         running: now.running,
-        elapsedMs: now.getElapsedMs(),
-        snapshotMs: now.snapshotMs,
+        elapsedMs: transport.elapsedMs,
+        snapshotMs: transport.snapshotMs,
         selectionPositions: deviceSelectionPositions(
           now,
           layoutPanelsRef.current,

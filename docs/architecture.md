@@ -974,7 +974,7 @@ asynchronous history reads hold delivery credit.
   Preset reconciliation remain with their existing owners.
 
 For an independent view, `src/runtime/displayPreset.js` projects a saved Library
-Preset onto a Workspace, panel presentation and committed Loudness Profile. A
+Preset onto a Workspace, panel presentation, Auto-hide Controls and a committed Loudness Profile. A
 null view follows Desktop. Deletion clears the association and keeps the current
 independent layout. Compare local edits against the previously applied version.
 Recheck the latest Library and guards after a blocking editor closes. The host
@@ -983,6 +983,21 @@ accepts it and the choice is still current. Window placement and Dock stay local
 to Desktop. `displayReaderInputs.js` uses the accepted layout and resolves stored
 channel requests against the selected Snapshot or File without changing Live
 demand or starting another File job.
+
+The accepted reader carries the Preset association and Auto-hide Controls.
+Follow Desktop uses the Workbench setting. An independent view keeps its last
+applied value after deletion. Older detached views default to visible controls.
+`runtime/useDisplayLabels.js` resolves the Footer and read-only File Summary
+separately from frame delivery. The Profile comes from the accepted view.
+The Preset name comes from the Library so a rename needs no analysis change.
+The source is the Workbench's audio source, independent of the connection path.
+
+`runtime/displayPresentation.js` derives the clock and permitted actions from
+the current mode and cursor. An adapter must supply Live authorization and
+recheck each request before calling the existing Workbench actions. File has
+no companion actions. The personal presentation stays on the host until the
+receiving transport supports it. The existing USB Header still uses its original
+fields. Web Display receives only the Workspace projection.
 
 An adapter can keep one `createDisplayHoldMemory()` per independent view and
 Workbench across attachment changes. Discard it when the view or Workbench is

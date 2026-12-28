@@ -11,6 +11,7 @@ import { hasKnownModulesOnly } from "../workspace/panelInstances.js";
 function project(preset, profiles) {
   return {
     workspace: presetWorkspaceView(preset),
+    autoHideControls: preset.focusView?.autoHideControls === true,
     panelPresentation: normalizePanelPresentation(
       { workspace: preset.panelPresentation?.workspace },
       preset.focusView
@@ -66,6 +67,8 @@ export function displayReaderSettings(desktop, view, profiles) {
   return {
     ...desktop,
     followDesktop: false,
+    presetId: view.presetId,
+    autoHideControls: view.current.autoHideControls === true,
     workspace,
     panelPresentation,
     docked: false,

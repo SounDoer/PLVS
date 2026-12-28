@@ -1,4 +1,6 @@
 import { HISTORY_COLOR_ALIASES } from "../../theme/themeFallbackCssV2.js";
+import { displayLiveControls } from "../../runtime/displayPresentation.js";
+import { displayFileName } from "../../lib/fileSummaryPresentation.js";
 import { historyTimestampAt } from "../../lib/historyTimestamps.js";
 import { resolveEffectiveChannelControls } from "../../analysis/effectiveChannels.js";
 /**
@@ -487,7 +489,7 @@ export function buildDeviceHeader({
     return header;
   }
 
-  const selected = fileSession?.fileName;
+  const selected = displayFileName(fileSession);
   if (selected) {
     const chars = Array.from(selected, (char) => (char < " " || char === "\u007f" ? " " : char));
     // The firmware also fits the name by pixel width. Keep this field within 224 UTF-8 bytes.
@@ -719,20 +721,21 @@ export function buildDeviceHistory({ generation, history, fromSequence }) {
  * @param {{ sourceMode: string, liveLifecycle: string, snapshotActive: boolean, canClear: boolean }} state
  * @returns {{ run: "startLive" | "stopLive" | "returnToLive" | "clear" } | { refuse: string }}
  */
-export function planDeviceAction(action, { sourceMode, liveLifecycle, snapshotActive, canClear }) {
-  if (sourceMode !== "live") return { refuse: "PLVS is showing a file" };
+export function planDeviceAction(action, state) {
+  if (state.sourceMode !== "live") return { refuse: "PLVS is showing a file" };
+  if (action === "liveClear" && !state.canClear) return { refuse: "Nothing to clear" };
+  const { primary, busy, canClear } = displayLiveControls(state, true);
+  if (busy) return { refuse: "PLVS is changing state" };
   if (action === "snapshotClear") {
-    return snapshotActive ? { run: "returnToLive" } : { refuse: "Already live" };
+    return primary === "returnToLive" ? { run: "returnToLive" } : { refuse: "Already live" };
   }
-  if (action === "liveClear") return canClear ? { run: "clear" } : { refuse: "Nothing to clear" };
-  if (liveLifecycle === "starting" || liveLifecycle === "stopping") {
-    return { refuse: "PLVS is changing state" };
-  }
+  if (action === "liveClear" && canClear) return { run: "clear" };
+  if (primary === "returnToLive") return { refuse: "PLVS is showing a Snapshot" };
   if (action === "liveStart") {
-    return liveLifecycle === "running" ? { refuse: "Already running" } : { run: "startLive" };
+    return primary === "startLive" ? { run: "startLive" } : { refuse: "Already running" };
   }
   if (action === "liveStop") {
-    return liveLifecycle === "running" ? { run: "stopLive" } : { refuse: "Not running" };
+    return primary === "stopLive" ? { run: "stopLive" } : { refuse: "Not running" };
   }
   return { refuse: "Unknown action" };
 }

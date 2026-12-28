@@ -67,7 +67,7 @@ export function SourceTransportCluster({
         ? RotateCw
         : chrome.Icon;
   const vertical = presentation === "dock";
-  const statusOnly = !vertical && sourceLocked && !onPrimaryAction;
+  const statusOnly = !vertical && sourceLocked && (!onPrimaryAction || !state.actionKind);
   const hours = /^(\d+):\d{2}:\d{2}$/.exec(state.statusLabel)?.[1];
   const hourDigits = Math.max(3, hours?.length ?? 0);
   const clockRef = useRef(null);

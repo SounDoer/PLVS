@@ -1,70 +1,39 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { CircleAlert, SlidersHorizontal } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.jsx";
 import { Button } from "./ui/button.jsx";
 import { FileAnalysisHistoryMenu } from "./FileAnalysisHistoryMenu.jsx";
 import { HoverTip } from "./HoverTip.jsx";
 import { FileDetailPopover } from "./FileDetailPopover.jsx";
-import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
 import { PanelSettingsHeader } from "./PanelSettingsHeader.jsx";
 import { SortableStatsList } from "./panel-settings/StatsSettings.jsx";
 import { useDropdownNavigation } from "../uiNavigation/useDropdownNavigation.js";
+import { formatContainer, formatTrackLabel } from "../lib/fileAnalysisDisplay.js";
 import {
-  formatChannelLayout,
-  formatContainer,
-  formatSampleRate,
-  formatSourceBitDepth,
-  formatTrackLabel,
-} from "../lib/fileAnalysisDisplay.js";
-import { SHELL_SURFACE_BASE } from "../lib/shellLayout.js";
+  describeFile,
+  warningDetails,
+  fileMetricReading,
+  metricNumber,
+} from "../lib/fileSummaryPresentation.js";
+import {
+  FileSummaryRow,
+  MetricColumn,
+  FittedMetrics,
+  METRIC_ANNOTATION,
+  NO_MEASUREMENT,
+} from "./FileSummaryRow.jsx";
 import { getSuccessfulFileSession } from "../lib/fileAnalysisSessionRegistry.js";
 import { buildFileAnalysisReport } from "../lib/fileAnalysisReport.js";
 import { FILE_METRICS, FILE_UNAVAILABLE_EXPLANATIONS } from "../lib/fileAnalysisMeasurements.js";
-import { fitFileMetrics, normalizeFileSummaryMetrics } from "../lib/fileSummaryPreferences.js";
-import { statDecimals, statReadingValue } from "../lib/statsCatalog.js";
+import { normalizeFileSummaryMetrics } from "../lib/fileSummaryPreferences.js";
 import { formatClock } from "../hooks/useSessionTimer.js";
 import { cn } from "../lib/utils.js";
 import { DIALOGUE_VAD_ENGINE_OPTIONS } from "../lib/dialogueVadEngines.js";
 
 const DEFAULT_METRICS = normalizeFileSummaryMetrics(null);
-const inlineGap = "gap-[var(--ui-space-2)]";
-const metricGap = "gap-[var(--ui-space-1)]";
 const icon = "size-[length:var(--ui-icon)] shrink-0";
 const detailButton =
   "flex shrink-0 items-center p-1 text-muted-foreground hover:bg-ui-hover hover:text-foreground";
-
-function describeFileLayout(track, summary) {
-  const reported = track?.channelLayout?.trim();
-  const source = reported && !/^(unknown|\d+ channels)$/i.test(reported) ? reported : null;
-  const count = summary?.channels ?? track?.channels;
-  const unknown = summary?.loudnessLayoutKnown === false;
-  const inferred =
-    summary?.loudnessLayoutKnown === true &&
-    !summary.channelRoles?.length &&
-    !track?.channelRoles?.length;
-  const compact = formatChannelLayout(count, unknown ? null : (summary?.loudnessLayout ?? source));
-  const layout = summary?.loudnessLayout
-    ? formatChannelLayout(count, summary.loudnessLayout)
-    : null;
-  return {
-    source: track ? (source ?? "Unspecified") : null,
-    calculation: unknown
-      ? "Unknown · Loudness uses channels 1–2"
-      : layout && inferred
-        ? `${layout} (Inferred)`
-        : layout,
-    compact: unknown
-      ? `${compact} (Layout Unknown)`
-      : compact && inferred && count >= 3
-        ? `${compact} (Inferred)`
-        : compact,
-    warning: unknown
-      ? "Channel Layout Unknown. Loudness uses channels 1–2 only. True Peak Max covers every channel."
-      : inferred && count >= 3
-        ? `Channel Layout Inferred. PLVS used ${layout} to calculate loudness based on the track’s ${count} channels.`
-        : null,
-  };
-}
 
 function FileInfo({ session, layout }) {
   const metadata = session.metadata ?? {};
@@ -106,54 +75,6 @@ function FileInfo({ session, layout }) {
       ))}
     </dl>
   );
-}
-
-function warningDetails(session, result, settings, activeTask, layoutWarning) {
-  const details = [];
-  if (session.state === "error")
-    details.push(
-      (session.error || "Analysis failed.") +
-        (result ? " The previous result is still displayed." : "")
-    );
-  const previous = result?.analysisSettings;
-  if (previous && settings) {
-    const detectorChanged =
-      previous.dialogue?.enabled !== settings.dialogue?.enabled ||
-      previous.dialogue?.engine !== settings.dialogue?.engine;
-    if (detectorChanged)
-      details.push(
-        "Dialogue Detection changed since this result. Reanalyze to use the current settings."
-      );
-    const needs = settings.requests;
-    const actual = previous.requests;
-    if (
-      needs &&
-      actual &&
-      ((needs.spatialFrequency && !actual.spatialFrequency) ||
-        (needs.spectralWaveform && !actual.spectralWaveform) ||
-        ["spectrum", "vectorscope", "stereoMap"].some((family) =>
-          (needs[family] ?? []).some(
-            ({ key }) => !(actual[family] ?? []).some((request) => request.key === key)
-          )
-        ))
-    ) {
-      details.push(
-        "A current view was not computed in this result. Reanalyze to create its browsing data."
-      );
-    }
-  }
-  if (layoutWarning) details.push(layoutWarning);
-  if (details.length && activeTask && result)
-    details.push("The previous successful result remains available while analysis runs.");
-  return details;
-}
-
-const NO_MEASUREMENT = "-";
-const METRIC_ANNOTATION = "text-[length:var(--ui-font-m)] text-muted-foreground";
-
-function metricNumber(metric, value) {
-  if (metric.id === "samplePeakMax") return value.toFixed(1);
-  return statReadingValue(metric.id, value).toFixed(statDecimals(metric.id));
 }
 
 function DetailReading({ value, unit }) {
@@ -324,27 +245,6 @@ function MetricDetail({ metric, report, onJump, historyReleased }) {
   );
 }
 
-function MetricColumn({ metric, report }) {
-  const value = report?.summary[metric.field];
-  const available = Number.isFinite(value);
-  return (
-    <span className="flex w-max min-w-max flex-col items-start -my-1 px-[var(--ui-space-1)] py-1 whitespace-nowrap">
-      <span className={METRIC_ANNOTATION}>{metric.label}</span>
-      <span className="text-[length:var(--ui-font-l)] leading-normal">
-        <span className="font-[family-name:var(--ui-font-mono)] font-semibold tabular-nums text-foreground">
-          {available ? metricNumber(metric, value) : NO_MEASUREMENT}
-        </span>
-        {available && (
-          <>
-            {" "}
-            <span className={METRIC_ANNOTATION}>{metric.unit}</span>
-          </>
-        )}
-      </span>
-    </span>
-  );
-}
-
 function MetricTrigger({ metric, report, inOverflow = false, onJumpToTime, historyReleased }) {
   const value = report?.summary[metric.field];
   const available = Number.isFinite(value);
@@ -369,7 +269,7 @@ function MetricTrigger({ metric, report, inOverflow = false, onJumpToTime, histo
             </span>
           </>
         ) : (
-          <MetricColumn metric={metric} report={report} />
+          <MetricColumn metric={metric} />
         )
       }
     >
@@ -392,90 +292,26 @@ function MetricTrigger({ metric, report, inOverflow = false, onJumpToTime, histo
 }
 
 function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyReleased }) {
-  const metrics = preferences.visible
-    .map((id) => FILE_METRICS.find((metric) => metric.id === id))
-    .filter(Boolean);
-  const area = useRef(null);
-  const sizing = useRef(null);
-  const overflowSizer = useRef(null);
-  const [visibleCount, setVisibleCount] = useState(metrics.length);
+  const metrics = useMemo(
+    () =>
+      preferences.visible
+        .map((id) => FILE_METRICS.find((metric) => metric.id === id))
+        .filter(Boolean)
+        .map((metric) => ({ ...metric, ...fileMetricReading(metric, report) })),
+    [preferences, report]
+  );
   const options = useDropdownNavigation("file-summary:metrics");
-  useLayoutEffect(() => {
-    if (typeof ResizeObserver === "undefined" || !area.current || !sizing.current) return;
-    const measure = () => {
-      const width = area.current.getBoundingClientRect().width;
-      const widths = Array.from(
-        sizing.current.children,
-        (child) => child.getBoundingClientRect().width
-      );
-      const gutter = parseFloat(getComputedStyle(sizing.current).columnGap) || 0;
-      setVisibleCount(
-        width >= sizing.current.getBoundingClientRect().width
-          ? widths.length
-          : fitFileMetrics(
-              width,
-              widths,
-              gutter,
-              overflowSizer.current.getBoundingClientRect().width
-            )
-      );
-    };
-    const observer = new ResizeObserver(measure);
-    observer.observe(area.current);
-    observer.observe(sizing.current);
-    measure();
-    return () => observer.disconnect();
-  }, [metrics.length, preferences, report]);
-  const visible = metrics.slice(0, visibleCount);
-  const hidden = metrics.slice(visibleCount);
-  const overflow = useDropdownNavigation(hidden.length ? "file-summary:overflow" : null);
   return (
     <div className="ml-auto flex min-w-0 items-center gap-[var(--ui-space-1)]">
-      <div ref={area} className="relative flex min-w-0 flex-auto justify-end">
-        {/* Reserve the natural width of all selected metrics before the filename grows. */}
-        <div aria-hidden="true" className="pointer-events-none invisible shrink-0">
-          <div ref={sizing} className={cn("flex w-max", metricGap)}>
-            {metrics.map((metric) => (
-              <MetricColumn key={metric.id} metric={metric} report={report} />
-            ))}
-          </div>
-          <span ref={overflowSizer} className="absolute w-[var(--ui-height-s)]" />
-        </div>
-        <div className={cn("absolute inset-0 flex items-center justify-end", metricGap)}>
-          {visible.map((metric) => (
-            <MetricTrigger key={metric.id} {...{ metric, report, onJumpToTime, historyReleased }} />
-          ))}
-          {hidden.length ? (
-            <Popover {...overflow.rootProps}>
-              <HoverTip tip="More Summary Metrics" side="top">
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="quiet"
-                    size="icon"
-                    {...overflow.triggerProps}
-                    aria-label={hidden.length + " more summary metrics"}
-                  >
-                    +{hidden.length}
-                  </Button>
-                </PopoverTrigger>
-              </HoverTip>
-              <PopoverContent
-                align="end"
-                data-ui-target="scroll:file-overflow"
-                className="grid w-max max-h-[var(--radix-popover-content-available-height)] grid-cols-[minmax(0,1fr)_max-content_max-content] gap-x-[var(--ui-space-2)] overflow-auto p-1"
-              >
-                {hidden.map((metric) => (
-                  <MetricTrigger
-                    key={metric.id}
-                    {...{ metric, report, onJumpToTime, historyReleased }}
-                    inOverflow
-                  />
-                ))}
-              </PopoverContent>
-            </Popover>
-          ) : null}
-        </div>
-      </div>
+      <FittedMetrics
+        metrics={metrics}
+        renderMetric={(metric) => (
+          <MetricTrigger key={metric.id} {...{ metric, report, onJumpToTime, historyReleased }} />
+        )}
+        renderOverflow={(hidden) => (
+          <MetricOverflow {...{ hidden, report, onJumpToTime, historyReleased }} />
+        )}
+      />
       <Popover {...options.rootProps}>
         <HoverTip
           tip={options.rootProps.open ? "" : "Summary Metrics"}
@@ -524,6 +360,39 @@ function SummaryMetrics({ preferences, onChange, report, onJumpToTime, historyRe
   );
 }
 
+function MetricOverflow({ hidden, report, onJumpToTime, historyReleased }) {
+  const overflow = useDropdownNavigation("file-summary:overflow");
+  return (
+    <Popover {...overflow.rootProps}>
+      <HoverTip tip="More Summary Metrics" side="top">
+        <PopoverTrigger asChild>
+          <Button
+            variant="quiet"
+            size="icon"
+            {...overflow.triggerProps}
+            aria-label={hidden.length + " more summary metrics"}
+          >
+            +{hidden.length}
+          </Button>
+        </PopoverTrigger>
+      </HoverTip>
+      <PopoverContent
+        align="end"
+        data-ui-target="scroll:file-overflow"
+        className="grid w-max max-h-[var(--radix-popover-content-available-height)] grid-cols-[minmax(0,1fr)_max-content_max-content] gap-x-[var(--ui-space-2)] overflow-auto p-1"
+      >
+        {hidden.map((metric) => (
+          <MetricTrigger
+            key={metric.id}
+            {...{ metric, report, onJumpToTime, historyReleased }}
+            inOverflow
+          />
+        ))}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export function FileAnalysisSummary({
   fileQueue = null,
   fileSession,
@@ -549,37 +418,20 @@ export function FileAnalysisSummary({
   const display = result ?? fileSession;
   const fileName = display?.fileName ?? "No File";
   const activeTask = Boolean(analyzingFileId && analyzingFileId === activeFileId);
-  const track = display?.metadata?.selectedTrack;
-  const summary = display?.summary;
-  const layout = describeFileLayout(track, summary);
-  const details = warningDetails(fileSession, result, currentSettings, activeTask, layout.warning);
-  const duration = summary?.durationMs ?? display?.metadata?.durationMs;
-  const metadata = [
-    layout.compact,
-    formatSampleRate(summary?.sampleRateHz ?? track?.sampleRateHz),
-    formatSourceBitDepth(track),
-    Number.isFinite(duration) ? formatClock(duration) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
+  const { layout, metadata } = describeFile(display);
+  const details = warningDetails(
+    fileSession,
+    result,
+    currentSettings,
+    activeTask,
+    layout.warning,
+    fileSession?.error
+  );
   return (
-    <section
-      aria-label="File Summary"
-      data-ui-target="file-summary:bar"
-      className={cn(
-        "flex w-full min-w-0 items-center bg-[color:var(--ui-surface-panel)] py-[var(--ui-space-1)] text-[length:var(--ui-font-m)]",
-        inlineGap,
-        SHELL_SURFACE_BASE
-      )}
-    >
-      <div
-        className={cn(
-          // Grows into width the metrics leave unused; never shrinks below the old fixed width.
-          "flex max-w-max min-w-[min(40%,var(--ui-width-s))] flex-[1_1_0px] items-center",
-          inlineGap
-        )}
-      >
+    <FileSummaryRow
+      fileName={fileName}
+      target="file-summary:bar"
+      history={
         <FileAnalysisHistoryMenu
           {...{
             fileQueue,
@@ -597,37 +449,35 @@ export function FileAnalysisSummary({
             onExportStatistics,
           }}
         />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <div className="flex min-h-[var(--ui-height-s)] min-w-0 items-center">
-            <MiddleTruncatedText text={fileName} className="font-semibold text-foreground" />
-            {details.length ? (
-              <FileDetailPopover
-                label="file analysis warning"
-                target="file-summary:warning"
-                className={cn(detailButton, "text-[color:var(--ui-feedback-warning)]")}
-                trigger={<CircleAlert className={icon} aria-hidden="true" />}
-              >
-                <ul className="grid gap-[var(--ui-space-1)]">
-                  {details.map((detail) => (
-                    <li key={detail}>{detail}</li>
-                  ))}
-                </ul>
-              </FileDetailPopover>
-            ) : null}
-          </div>
-          <div className="min-w-0 text-[length:var(--ui-font-s)] text-muted-foreground [contain:inline-size]">
-            <FileDetailPopover
-              label="file details"
-              target="file-summary:details"
-              align="start"
-              className="max-w-full justify-start bg-transparent text-left hover:bg-transparent"
-              trigger={<span className="truncate">{metadata || "No Media Metadata"}</span>}
-            >
-              <FileInfo session={display} layout={layout} />
-            </FileDetailPopover>
-          </div>
-        </div>
-      </div>
+      }
+      warning={
+        details.length ? (
+          <FileDetailPopover
+            label="file analysis warning"
+            target="file-summary:warning"
+            className={cn(detailButton, "text-[color:var(--ui-feedback-warning)]")}
+            trigger={<CircleAlert className={icon} aria-hidden="true" />}
+          >
+            <ul className="grid gap-[var(--ui-space-1)]">
+              {details.map((detail) => (
+                <li key={detail}>{detail}</li>
+              ))}
+            </ul>
+          </FileDetailPopover>
+        ) : null
+      }
+      metadata={
+        <FileDetailPopover
+          label="file details"
+          target="file-summary:details"
+          align="start"
+          className="max-w-full justify-start bg-transparent text-left hover:bg-transparent"
+          trigger={<span className="truncate">{metadata || "No Media Metadata"}</span>}
+        >
+          <FileInfo session={display} layout={layout} />
+        </FileDetailPopover>
+      }
+    >
       <SummaryMetrics
         preferences={summaryMetrics}
         onChange={onSummaryMetricsChange}
@@ -635,6 +485,6 @@ export function FileAnalysisSummary({
         onJumpToTime={onJumpToTime}
         historyReleased={fileSession?.historyReleased === true}
       />
-    </section>
+    </FileSummaryRow>
   );
 }

@@ -3,6 +3,8 @@ import { QuickTour } from "./onboarding/QuickTour.jsx";
 import { PanelDataProviders } from "./workspace/PanelDataProviders.jsx";
 import { usePanelRuntimeData } from "./workspace/usePanelRuntimeData.js";
 import { normalizePanelPresentation } from "./lib/panelPresentation.js";
+import { showFileSummary } from "./lib/fileSummaryPresentation.js";
+import { displayFooter } from "./runtime/displayPresentation.js";
 import { lazy, Suspense, useLayoutEffect, useMemo, useState } from "react";
 import { WorkspaceProvider, useWorkspaceStore } from "./workspace/WorkspaceContext.jsx";
 import { workspaceUsesDefaults } from "./workspace/constants.js";
@@ -305,8 +307,7 @@ function AppContent() {
   const { histSourceList, hasHistoryData, sourceTransportState } = useDisplaySummary();
   const totalSamples = histSourceList?.length ?? 0;
   const loudnessProfileStats = useLoudnessProfileStats();
-  const showFileAnalysisResult =
-    sourceMode === "file" && (fileSessions.length > 0 || fileQueue.items.length > 0);
+  const showFileAnalysisResult = showFileSummary(sourceMode, fileSessions, fileQueue);
   const {
     sourceChannels,
     setSourceChannelsExpanded,
@@ -324,8 +325,6 @@ function AppContent() {
     () => normalizePanelPresentation(chromeView?.panelPresentation, focusView),
     [chromeView?.panelPresentation, focusView]
   );
-  const activePreset = presets.list.find((preset) => preset.id === presets.activeId);
-  const activePresetName = activePreset ? `${activePreset.name}${presets.dirty ? " *" : ""}` : null;
   // History Length sizes only the Live rings. File analysis owns fixed display budgets and adapts
   // its native checkpoint cadence to the complete file duration; its summary remains full-rate and
   // authoritative for the whole file.
@@ -503,15 +502,11 @@ function AppContent() {
     onCopyReport: copyFileAnalysisReportMarkdown,
     onExportStatistics: onExportFileStatistics,
   };
-  const footer = {
-    sourceLabel: footerSourceLabel,
-    // The draft outranks the selection, so a profile being edited names the footer too. An
-    // unnamed new profile reads Untitled, matching normalizeRuleDocument's fallback.
-    loudnessProfileName: loudnessProfile.document
-      ? loudnessProfile.document.name || "Untitled"
-      : null,
-    activePresetName,
-  };
+  const footer = displayFooter(
+    { followDesktop: true, profileDocument: loudnessProfile.document, presetId: null },
+    footerSourceLabel,
+    presets
+  );
   const dockProps = docked
     ? {
         panels: dockLayout.panels,
@@ -580,7 +575,13 @@ function AppContent() {
           ) : null}
         </Suspense>
       )}
-      {hardwareDisplayAvailable() ? <HardwareDisplayBridge presets={presets} /> : null}
+      {hardwareDisplayAvailable() ? (
+        <HardwareDisplayBridge
+          presets={presets}
+          sourceLabel={footerSourceLabel}
+          showSummary={showFileAnalysisResult}
+        />
+      ) : null}
       <UpdateSurfaces currentVersion={APP_VERSION} />
       <QuickTour
         requestId={quickTourRequest}

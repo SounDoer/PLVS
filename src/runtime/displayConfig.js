@@ -108,6 +108,8 @@ export function resolveDisplayConfig(
     profileDocument = null,
     panelPresentation = undefined,
     followDesktop = false,
+    autoHideControls = false,
+    presetId = null,
   },
   format
 ) {
@@ -122,6 +124,8 @@ export function resolveDisplayConfig(
   return {
     ...live,
     followDesktop,
+    autoHideControls,
+    presetId,
     requestedWorkspace: workspace,
     panelPresentation,
     topology,

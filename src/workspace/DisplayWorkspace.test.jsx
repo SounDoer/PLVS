@@ -2,6 +2,7 @@
 import { act, fireEvent, render, within } from "@testing-library/react";
 import { it, expect, vi } from "vitest";
 import { ShellHeader, ShellFooter } from "../components/ShellBars.jsx";
+import { DisplayFileSummary } from "../components/FileSummaryRow.jsx";
 import { DisplayWorkspace } from "./DisplayWorkspace.jsx";
 import { displayLayout } from "./displayLayout.js";
 import { resolveInterfacePreferences, UI_PREFERENCES } from "../preferences/data.js";
@@ -305,6 +306,39 @@ it("applies the workspace History palette only to a Live Snapshot", () => {
   expect(panel.closest("[data-history]")).toBeNull();
 });
 
+it("keeps a passive summary above File history notices with both bars hidden", () => {
+  const state = displayLayout(host, measure);
+  const summary = (
+    <DisplayFileSummary
+      summary={{
+        fileName: "Final.wav",
+        metadata: "Stereo · 48 kHz",
+        warnings: ["Layout Unknown"],
+        metrics: [{ id: "integrated", label: "Integrated", value: "-19.0", unit: "LUFS" }],
+      }}
+    />
+  );
+  const view = (sourceMode) => (
+    <DisplayWorkspace
+      {...data}
+      state={state}
+      historyData={{ ...data.historyData, sourceMode, fileHistoryStatus: "released" }}
+      autoHideControls
+      summary={summary}
+    />
+  );
+  const { container, rerender } = render(view("file"));
+  const ui = within(container);
+  const bar = ui.getByRole("region", { name: "File Summary" });
+  expect(bar.textContent).toContain("Final.wav");
+  expect(bar.textContent).toContain("-19.0 LUFS");
+  expect(within(bar).getByRole("img", { name: "Layout Unknown" })).toBeTruthy();
+  expect(ui.queryByRole("button")).toBeNull();
+  expect(ui.getByRole("status").textContent).toContain("released");
+  rerender(view("live"));
+  expect(ui.queryByLabelText("File Summary")).toBeNull();
+});
+
 it("shows the shared bars only when supplied and keeps status-only displays free of desktop actions", () => {
   const state = displayLayout(host, measure);
   const transport = {
@@ -321,8 +355,8 @@ it("shows the shared bars only when supplied and keeps status-only displays free
     <DisplayWorkspace
       {...data}
       state={state}
-      header={<ShellHeader transport={transport} />}
-      footer={<ShellFooter compactLabels footer={footer} />}
+      header={<ShellHeader transport={{ ...transport, onPrimaryAction: vi.fn() }} />}
+      footer={<ShellFooter compactLabels connection={<span>USB</span>} footer={footer} />}
     />
   );
   const header = within(ui.getByRole("banner"));
@@ -330,6 +364,10 @@ it("shows the shared bars only when supplied and keeps status-only displays free
   expect(header.getByText("Live")).toBeTruthy();
   expect(header.queryByRole("button")).toBeNull();
   const info = within(ui.getByRole("contentinfo"));
+  expect(
+    info.getByText("USB").compareDocumentPosition(info.getByText("Source")) &
+      Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
   for (const text of Object.values(footer)) expect(info.getByText(text)).toBeTruthy();
   fireEvent.click(ui.getAllByLabelText("enlarge panel")[0]);
   expect(ui.getByLabelText("restore layout")).toBeTruthy();

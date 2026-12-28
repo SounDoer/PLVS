@@ -18,6 +18,7 @@ import { historyPage } from "./visibleHistory.js";
 import { createViewReceiver } from "./receiveView.js";
 import { encodePacket, decodePacket } from "./wire.js";
 import { createPublisher } from "./publisher.js";
+import { startDisplayPublisher } from "../ipc/webDisplayHost.js";
 
 function fixture(modules = ["loudness"], length = 1000) {
   const tabs = modules.map((_, i) => "tab" + i);
@@ -41,6 +42,10 @@ function fixture(modules = ["loudness"], length = 1000) {
     raw: "private",
   }));
   const data = {
+    footer: { sourceLabel: "private input", activePresetName: "private preset" },
+    summary: { fileName: "private.wav", metadata: "private track" },
+    transport: { state: { actionKind: "startLive" }, canClear: true },
+    remote: { request: "private control" },
     panelChromeData: { vectorscopePairOptions: ["private"], spectrumViewLegend: "private" },
     metricsData: {},
     profile: { name: "private", rules: [], referenceLufs: -23 },
@@ -318,6 +323,32 @@ it("clips block queries to the waveform viewport", () => {
   ).toEqual([1]);
 });
 afterEach(() => vi.useRealTimers());
+
+it("keeps personal shell data and requests out of guest baselines and updates", async () => {
+  vi.useFakeTimers();
+  const { data, state } = fixture(["stats"]);
+  data.historyData.sourceMode = "file";
+  const packets = [];
+  const guest = startDisplayPublisher(async (_, packet) => {
+    if (packet) packets.push(decodePacket(packet));
+    return [1];
+  });
+  try {
+    guest.update({ data, workspace: state, interfaceSize: "default", extent: null });
+    await vi.advanceTimersByTimeAsync(10);
+    expect(packets[0].config.state.panelOrder).toEqual(["tab0"]);
+    data.frameData.displayAudio.integrated = -18;
+    guest.update();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(packets.at(-1).config).toBeUndefined();
+    expect(packets.at(-1).frame.audio.integrated).toBe(-18);
+    expect(JSON.stringify(packets)).not.toMatch(
+      /private|startLive|canClear|actionKind|"remote"|"footer"|"summary"/
+    );
+  } finally {
+    guest.close();
+  }
+});
 it("initializes late arrivals separately, publishes silent Hold clears, stops work after disconnect", async () => {
   vi.useFakeTimers();
   const f = fixture(["levelMeter"]);

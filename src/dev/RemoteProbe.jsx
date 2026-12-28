@@ -42,18 +42,19 @@ export function Reader({
   send = publishRemoteProbe,
   personal = null,
 }) {
-  const { historyRetentionSec, channelLabelOverrides, resolvedThemeId, interfaceSize } =
+  const { historyRetentionSec, channelLabelOverrides, resolvedThemeId, interfaceSize, focusView } =
     useAppSettings();
+  const autoHideControls = !selected && focusView?.autoHideControls === true;
   const analysis = useAnalysisSession();
   const overrides = analysis.channelLayoutLocked ? undefined : channelLabelOverrides;
   const settings = useMemo(
     () =>
       displayReaderSettings(
-        { ...desktop, historyRetentionSec, channelLabelOverrides: overrides },
+        { ...desktop, autoHideControls, historyRetentionSec, channelLabelOverrides: overrides },
         selected,
         profiles
       ),
-    [desktop, selected, profiles, historyRetentionSec, overrides]
+    [desktop, selected, profiles, historyRetentionSec, overrides, autoHideControls]
   );
   const { view } = useDisplayReader(connection, settings, memory);
   const { sourceMode, running } = useMeterRuntime();

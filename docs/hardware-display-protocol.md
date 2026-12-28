@@ -807,8 +807,9 @@ offers Live to leave it. The File Header is read-only. Select files, manage anal
 change the selected position on the desktop.
 
 PLVS runs actions through the same transport functions as the desktop Header. Each button does
-only what it means in the current state and is otherwise refused with a reason: the desktop's
-start and stop share a toggle, and a late Start must never stop a running capture.
+only what it means in the current state. Refuse Start and Stop during a Snapshot,
+all requests during a Live transition and all four actions in File mode.
+A late Start must never stop a running capture.
 
 ActionResult: `0` request id, `1` outcome (0 done, 1 refused, 2 failed), `2` reason or `null`.
 The effect itself arrives as State. The display keeps one request pending, never resends it after

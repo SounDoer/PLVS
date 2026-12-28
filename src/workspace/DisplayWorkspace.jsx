@@ -3,7 +3,7 @@ import { createContext, memo, useContext, useState } from "react";
 import { PanelHeader, PanelExpandAction } from "./PanelHeader.jsx";
 import { PanelProfile } from "../hooks/PanelProfile.jsx";
 import { WorkspaceLayout, WorkspaceSurface, FileHistoryNotice } from "./WorkspaceSurface.jsx";
-import { SHELL_INNER } from "@/lib/shellLayout";
+import { SHELL_INNER, SHELL_INNER_FOCUS } from "@/lib/shellLayout";
 import { PanelDataProviders } from "./PanelDataProviders.jsx";
 import { PanelView, usePanelView } from "./PanelBody.jsx";
 
@@ -87,6 +87,8 @@ export function DisplayWorkspace({
   panelChromeData,
   Divider = undefined,
   header = null,
+  summary = null,
+  autoHideControls = false,
   footer = null,
 }) {
   const history = {
@@ -109,8 +111,11 @@ export function DisplayWorkspace({
         panelChromeData={panelChromeData}
       >
         <WorkspaceSurface historyState={history}>
-          <div className={SHELL_INNER}>
+          <div className={autoHideControls ? SHELL_INNER_FOCUS : SHELL_INNER}>
             {header}
+            {history.sourceMode === "file" && summary ? (
+              <div className="shrink-0">{summary}</div>
+            ) : null}
             {history.sourceMode === "file" && history.fileHistoryStatus ? (
               <FileHistoryNotice pending={history.fileHistoryStatus === "preparing"} />
             ) : (

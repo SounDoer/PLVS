@@ -3,6 +3,8 @@ import { hoverForTip } from "@/testing/dwell.js";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { FileAnalysisSummary } from "./FileAnalysisSummary.jsx";
+import { displayFileSummary, showFileSummary } from "../lib/fileSummaryPresentation.js";
+import { DisplayFileSummary } from "./FileSummaryRow.jsx";
 
 const fileSession = {
   id: "one",
@@ -54,6 +56,62 @@ const props = {
 };
 
 describe("File summary", () => {
+  it("shows the last successful result in display order without paths, error text or desktop actions", () => {
+    const session = {
+      ...fileSession,
+      fileName: "C:\\private\\final.wav",
+      state: "analyzing",
+      summary: null,
+      metadata: null,
+      attempt: { metadata: { durationMs: 999999 } },
+      successfulResult: { summary: fileSession.summary, metadata: fileSession.metadata },
+    };
+    const input = {
+      ...props,
+      fileSession: session,
+      analyzingFileId: session.id,
+      summaryMetrics: {
+        order: ["truePeak", "integrated", "momentaryMax"],
+        visible: ["momentaryMax", "integrated", "truePeak"],
+      },
+    };
+    const summary = displayFileSummary(input);
+    expect(summary.fileName).toBe("final.wav");
+    expect(summary.metadata).toBe("Stereo · 48 kHz · 32-bit Float · 00:03:00");
+    expect(summary.metrics.map(({ id, value }) => [id, value])).toEqual([
+      ["truePeak", "-1.0"],
+      ["integrated", "-16.2"],
+      ["momentaryMax", null],
+    ]);
+    const failed = displayFileSummary({
+      ...input,
+      analyzingFileId: null,
+      fileSession: {
+        ...session,
+        state: "error",
+        error: "C:/private/failed.wav",
+      },
+    });
+    expect(failed.warnings).toEqual(["Analysis failed. The previous result is still displayed."]);
+    expect(JSON.stringify(failed)).not.toMatch(
+      /private|mix|channelPeaks|attempt|onJump|history|report/i
+    );
+    render(<DisplayFileSummary summary={failed} />);
+    expect(screen.getByRole("region", { name: "File Summary" }).textContent).toContain(
+      "-16.2 LUFS"
+    );
+    expect(screen.queryByRole("button")).toBeNull();
+  });
+
+  it("reserves the row for a File queue before metadata or measurements exist", () => {
+    const queue = { items: [{ path: "private" }] };
+    expect(showFileSummary("live", [fileSession], queue)).toBe(false);
+    expect(showFileSummary("file", [], { items: [] })).toBe(false);
+    expect(showFileSummary("file", [], queue)).toBe(true);
+    const summary = displayFileSummary({ ...props, fileSession: null });
+    expect(summary).toMatchObject({ fileName: "No File", metadata: "", warnings: [] });
+    expect(summary.metrics.map((m) => m.value)).toEqual([null, null, null]);
+  });
   it("keeps authoritative readings in two lines and puts metadata details beside source specs", () => {
     render(<FileAnalysisSummary {...props} />);
     expect(screen.getByRole("button", { name: "files" })).toBeTruthy();

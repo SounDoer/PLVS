@@ -82,6 +82,7 @@ export function ShellHeader({
 
 export function ShellFooter({
   footer,
+  connection = null,
   autoHideControls = false,
   compactLabels = false,
   onPointerEnter = undefined,
@@ -98,6 +99,12 @@ export function ShellFooter({
       onPointerEnter={autoHideControls ? onPointerEnter : undefined}
       onPointerLeave={autoHideControls ? onPointerLeave : undefined}
     >
+      {connection ? (
+        <>
+          {connection}
+          <div className={divider} />
+        </>
+      ) : null}
       <span className={label}>Source</span>
       <TruncatingLabel className={FOOTER_VALUE} text={footer.sourceLabel} />
       {/* The reference is already shown on the chart. Use Loudness here to

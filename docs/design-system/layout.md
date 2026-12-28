@@ -37,7 +37,15 @@ Workspace bars. The caller supplies the available actions and values. A locked
 source without a primary action shows only the source and status. On small
 displays the footer can opt into compact labels below 32rem of available width.
 Keep Source, Loudness and Preset labels accessible when only their values fit.
-The read-only Web Display omits both bars.
+An optional connection indicator comes before Source. The read-only Web Display
+omits both bars and File Summary.
+
+Keep [File Summary](../../src/components/FileSummaryRow.jsx) in its own row
+above the Workspace, including during history restoration. Auto-hide Controls
+affects only the bars. A temporary reveal overlays the row without moving the
+plots. Fit whole metric columns in the selected order and truncate long file
+names in the middle. Desktop supplies file management, details and settings.
+The passive variant accepts only display text and formatted readings.
 
 [Shell layout](../../src/lib/shellLayout.js) keeps panels, bars and File Summary
 free of permanent outer borders and header underlines. Floating variants keep their
