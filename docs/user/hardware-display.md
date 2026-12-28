@@ -24,7 +24,8 @@ for layout, Hold, Live and File behavior.
 In a Live Snapshot, use **Live** to return to the current reading. PLVS
 refuses late Start or Stop requests while you review a Snapshot. Wait for
 a start or stop to finish before using another control. In File mode, use
-Desktop to select files, move the cursor or clear results.
+Desktop to select files, move the cursor or clear results. Switching to File
+blocks any Live Clear request that has yet to reach the Workbench.
 
 When both PLVS and the display support the new dashboard, the Footer shows
 the audio source, Loudness Profile and Preset. The read-only File Summary
@@ -32,7 +33,8 @@ keeps whole-file readings visible when you browse a position. Only complete
 metric columns that fit are shown. The filename uses the space left by those
 columns. Short Footer values leave room for longer names. Some multilingual
 names may shorten earlier because PLVS renders them before sending them.
-Check warnings and additional values on Desktop.
+The warning indicator accounts for views in the selected display Preset
+that the file analysis did not compute. Check additional values on Desktop.
 
 **Auto-hide Controls** follows Desktop or the selected Preset. Tap a passive panel, a gap
 between panels or the File Summary to reveal the bars for three seconds.

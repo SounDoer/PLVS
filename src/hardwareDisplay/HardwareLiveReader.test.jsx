@@ -87,6 +87,7 @@ vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
   useMeterRuntime: () => ({
     sourceMode: host.sourceMode,
+    liveClearTarget: () => ({ selection: { mode: host.sourceMode } }),
     liveIntakeRef: host.liveIntakeRef,
     running: !host.stopped,
     liveLifecycle: host.stopped ? "stopped" : "running",
@@ -94,6 +95,7 @@ vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
 }));
 const selectedFile = {
   fileName: "Review.wav",
+  analysisSettings: { requests: {} },
   state: "complete",
   path: "private path",
   summary: { durationMs: 42000, integratedLufs: -15 },
@@ -111,7 +113,9 @@ vi.mock("../runtime/SourceActionsContext.jsx", () => ({
     fileImport: {},
   }),
 }));
-vi.mock("../runtime/AnalysisSessionContext.jsx", () => ({ useAnalysisSession: () => ({}) }));
+vi.mock("../runtime/AnalysisSessionContext.jsx", () => ({
+  useAnalysisSession: () => ({ channelCount: 2, analysisRequests: host.requests }),
+}));
 vi.mock("../hooks/LoudnessProfileContext.jsx", () => ({
   useLoudnessProfile: () => ({ document: null, profiles: host.profiles }),
 }));
@@ -129,6 +133,7 @@ let native;
 let now;
 beforeEach(() => {
   vi.clearAllMocks();
+  host.requests = {};
   host.enabled = true;
   host.target = "main";
   host.devices = [];
@@ -177,6 +182,55 @@ async function frame(sequence, extra = {}) {
   now += 50;
   await act(async () => native.clients.at(-1).send(sequence, sequence, extra));
 }
+
+it("checks the accepted Preset against File coverage independently of Live and Desktop", () => {
+  host.sourceMode = "file";
+  host.requests = { spectrum: [{ key: "desktop" }] };
+  const independent = { followDesktop: false, requestedWorkspace: workspace };
+  const spectrum = {
+    ...independent,
+    requestedWorkspace: {
+      tree: { type: "leaf", tabs: ["spec"], activeTab: "spec" },
+      panelOrder: ["spec"],
+      panelsById: { spec: { moduleId: "spectrum" } },
+      panelControlsById: { spec: {} },
+    },
+  };
+  const { result, rerender } = renderHook(
+    (display) => useDisplayLabels(display, {}, "Output", true),
+    { initialProps: independent }
+  );
+  expect(result.current.summary.warnings).toEqual([]);
+  rerender(spectrum);
+  expect(result.current.summary.warnings[0]).toContain("not computed");
+  rerender(independent);
+  expect(result.current.summary.warnings).toEqual([]);
+  rerender({ ...independent, followDesktop: true });
+  expect(result.current.summary.warnings[0]).toContain("not computed");
+});
+
+it.each([true, false])(
+  "acknowledges a Live Clear only when the Workbench accepts it (%s)",
+  async (accepted) => {
+    render(<HardwareDisplayBridge />);
+    await hello();
+    await frame(1);
+    host.clear.mockResolvedValueOnce(accepted);
+    await action(1, "liveClear");
+    expect(host.clear).toHaveBeenCalledTimes(1);
+    expect(latest("actionResult").outcome).toBe(accepted ? 0 : 1);
+  }
+);
+
+it("rejects a late Live Clear after selecting File before the File render", async () => {
+  render(<HardwareDisplayBridge />);
+  await hello();
+  await frame(1);
+  host.sourceMode = "file";
+  await action(1, "liveClear");
+  expect(host.clear).not.toHaveBeenCalled();
+  expect(latest("actionResult").outcome).toBe(1);
+});
 
 it("feeds the real USB sender from a single Follow Desktop registration until disconnect", async () => {
   const mount = render(<HardwareDisplayBridge />);

@@ -181,7 +181,8 @@ export function HardwareDisplayBridge({
   sourceLabel = null,
   showSummary = false,
 } = {}) {
-  const { running, sourceMode, liveLifecycle, preparingFileId, fileTaskBusy } = useMeterRuntime();
+  const { running, sourceMode, liveLifecycle, preparingFileId, fileTaskBusy, liveClearTarget } =
+    useMeterRuntime();
   const {
     onSourceTransportAction,
     clearAll,
@@ -479,6 +480,7 @@ export function HardwareDisplayBridge({
       ),
     fileName,
     onSourceTransportAction,
+    liveClearTarget,
     clearAll,
   };
 
@@ -1021,8 +1023,13 @@ export function HardwareDisplayBridge({
       message = plan.refuse;
     } else {
       try {
-        if (plan.run === "clear") await now.clearAll();
-        else await now.onSourceTransportAction(plan.run);
+        if (plan.run === "clear") {
+          // Source selection can precede the File render. clearAll targets that selection.
+          if (now.liveClearTarget().selection.mode !== "live" || (await now.clearAll()) !== true) {
+            outcome = 1;
+            message = "Clear refused";
+          }
+        } else await now.onSourceTransportAction(plan.run);
       } catch (error) {
         outcome = 2;
         message = error instanceof Error ? error.message.slice(0, 40) : "Failed";
