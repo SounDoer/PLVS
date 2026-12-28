@@ -1,11 +1,12 @@
 import { Buffer } from "node:buffer";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { readFileSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
+import { readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import {
   authorize,
+  catalogPath,
   authorizeReaderCheck,
   publisher,
   github,
@@ -44,6 +45,33 @@ const event = {
 };
 
 describe("public firmware handoff", () => {
+  it("keeps model-specific notices together for each release, including current offers", () => {
+    const root = "firmware/notices";
+    const versions = readdirSync(root, { withFileTypes: true }).filter((entry) =>
+      entry.isDirectory()
+    );
+    const { payload } = JSON.parse(readFileSync(catalogPath, "utf8"));
+    for (const offer of Object.values(JSON.parse(payload).boards)) {
+      expect(versions.map((entry) => entry.name)).toContain(offer.version);
+    }
+    for (const { name } of versions) {
+      const dir = join(root, name);
+      const entries = readdirSync(dir, { withFileTypes: true });
+      for (const model of models) {
+        const file = model + ".txt";
+        expect(
+          entries.some((entry) => entry.name === file && entry.isFile()),
+          join(dir, file)
+        ).toBe(true);
+        const text = readFileSync(join(dir, file), "utf8");
+        expect(text.startsWith("PLVS Firmware third-party notices\n\n" + model + "\n\n")).toBe(
+          true
+        );
+        expect(text.endsWith("\nEnd PLVS Firmware third-party notices\n")).toBe(true);
+      }
+    }
+  });
+
   it("limits the reader check to a separate read-only workflow without release inputs", () => {
     const workflow = parse(readFileSync(".github/workflows/firmware-reader-check.yml", "utf8"));
     const release = parse(readFileSync(".github/workflows/firmware-release.yml", "utf8"));

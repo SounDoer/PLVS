@@ -34,6 +34,8 @@ function fixture() {
         ],
       },
       scripts: {
+        "check:firmware":
+          "node -e \"console.log('fixture-firmware');process.exit(Number(process.env.PLVS_FIRMWARE_EXIT)||0)\"",
         "check:contracts": 'node -e "process.exit(Number(process.env.PLVS_FIXTURE_EXIT))"',
         check:
           "node -e \"console.log('fixture-full-gate');process.exit(Number(process.env.PLVS_FIXTURE_EXIT)||0)\"",
@@ -96,6 +98,34 @@ it("blocks a real main push until the current range passes and invalidates a fai
   git("push", "origin", "refs/tags/fixture");
   expect(git("ls-remote", "origin", "refs/heads/main")).toContain(head);
 }, 60000);
+
+it("requires firmware verification before certifying a catalog push", () => {
+  const { cwd, git, write, input, head } = fixture();
+  mkdirSync(join(cwd, "firmware"));
+  write("firmware/catalog.json", "fixture");
+  git("add", ".");
+  git("commit", "-m", "catalog");
+  const update = input.replace(head, git("rev-parse", "HEAD"));
+  const check = (exit) =>
+    spawnSync(process.execPath, ["scripts/check-changes.mjs", "--run"], {
+      cwd,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PLVS_FIRMWARE_EXIT: String(exit),
+        PLVS_FIXTURE_EXIT: "0",
+        GITHUB_OUTPUT: "",
+      },
+    });
+  const failed = check(3);
+  expect(failed.stdout).toMatch(/^fixture-firmware\r?$/m);
+  expect(failed.status).toBe(3);
+  expect(() => verifyPush(cwd, update)).toThrow(/check:changes/);
+  const passed = check(0);
+  expect(passed.status, passed.stderr).toBe(0);
+  expect(passed.stdout).not.toContain("fixture-full-gate");
+  expect(() => verifyPush(cwd, update)).not.toThrow();
+}, 30000);
 
 it("binds a receipt to exact file contents, index, checkout and advertised remote commit", () => {
   const { cwd, input, write, git, base, head } = fixture();

@@ -4,8 +4,71 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { classifyPaths, inspectChanges } from "./check-changes.mjs";
+import { catalogPath, models } from "./firmware-publication.mjs";
 
 describe("change scope", () => {
+  const notices = models.map((model) => `firmware/notices/0.2.0/${model}.txt`);
+
+  it.each([catalogPath, ...notices])("verifies %s without building desktop artifacts", (path) => {
+    expect(classifyPaths([path])).toMatchObject({
+      scope: "contracts",
+      unknown: [],
+      lanes: {
+        contracts: true,
+        firmware: true,
+        frontend: false,
+        native: false,
+        package_windows: false,
+        package_macos: false,
+        package_linux: false,
+      },
+    });
+  });
+
+  it("keeps every other lane when firmware data accompanies desktop changes", () => {
+    for (const path of [
+      "src/App.jsx",
+      "src-tauri/src/lib.rs",
+      "src-tauri/tauri.macos.conf.json",
+      "package-lock.json",
+    ]) {
+      const { scope, lanes } = classifyPaths([path]);
+      expect(classifyPaths([catalogPath, ...notices, path])).toMatchObject({
+        scope,
+        lanes: { ...lanes, firmware: true },
+      });
+    }
+  });
+
+  it.each([
+    "firmware/firmware.pub",
+    "firmware/catalog.json.bak",
+    "firmware/notices/0.2.0/other.txt",
+    notices[0].replace("0.2.0", "0.2.0-beta"),
+    notices[0].replace("0.2.0", "00.2.0"),
+    "firmware/new-tool.js",
+    "unknown.bin",
+  ])("keeps the full desktop gate for %s alongside a catalog", (path) => {
+    expect(classifyPaths([catalogPath, path])).toMatchObject({
+      unknown: [path],
+      lanes: {
+        firmware: true,
+        frontend: true,
+        native: true,
+        package_windows: true,
+        package_macos: true,
+        package_linux: true,
+      },
+    });
+  });
+
+  it("leaves firmware documentation on the ordinary contracts gate", () => {
+    expect(classifyPaths(["firmware/README.md"])).toMatchObject({
+      scope: "contracts",
+      lanes: { firmware: false, native: false },
+    });
+  });
+
   it("separates contracts, frontend and native lanes", () => {
     expect(
       classifyPaths([

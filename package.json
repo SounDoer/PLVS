@@ -36,6 +36,7 @@
     "sharesets:source:check": "node scripts/validate-sharesets-source.mjs",
     "sharesets:update:check": "node scripts/sharesets-catalogue-update.mjs",
     "website:review": "node scripts/website-publication.mjs review",
+    "check:firmware": "cargo test --locked --manifest-path src-tauri/Cargo.toml -p plvs-firmware-verifier --all-features && cargo run --locked --manifest-path src-tauri/Cargo.toml -p plvs-firmware-verifier -- --catalog-only --public-key firmware/firmware.pub --catalog firmware/catalog.json",
     "check:changes": "node scripts/check-changes.mjs --run",
     "review:change": "node scripts/review/run.mjs",
     "check:contracts": "npm run version:check && npm run licenses:check && npm run sharesets:source:check && node scripts/privacy-review.mjs check && npm test && npm run test:mutations",

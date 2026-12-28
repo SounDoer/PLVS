@@ -31,6 +31,7 @@ describe("ordinary CI lanes", () => {
     expect(workflow.jobs.scope.outputs).toEqual({
       scope: "${{ steps.changes.outputs.scope }}",
       contracts: "${{ steps.changes.outputs.contracts }}",
+      firmware: "${{ steps.changes.outputs.firmware }}",
       frontend: "${{ steps.changes.outputs.frontend }}",
       native: "${{ steps.changes.outputs.native }}",
       package_windows: "${{ steps.changes.outputs.package_windows }}",
@@ -85,6 +86,19 @@ describe("ordinary CI lanes", () => {
     expect(step.if).toBeUndefined();
     expect(step["continue-on-error"]).toBeFalsy();
     expect(job["continue-on-error"]).toBeFalsy();
+  });
+
+  it("checks the signed feed on Linux independently of desktop builds", () => {
+    const job = workflow.jobs.contracts;
+    expect(job["runs-on"]).toMatch(/^ubuntu-/);
+    const step = job.steps.find((s) => s.run?.includes("npm run check:firmware"));
+    expect(step.if).toBe("needs.scope.outputs.firmware == 'true'");
+    expect(step["continue-on-error"]).toBeFalsy();
+    const command = JSON.parse(readFileSync("package.json", "utf8")).scripts["check:firmware"];
+    expect(command).toContain("-p plvs-firmware-verifier --all-features && cargo run --locked");
+    expect(command).toContain(
+      "--catalog-only --public-key firmware/firmware.pub --catalog firmware/catalog.json"
+    );
   });
 
   it("checks product publication inputs in the contracts lane", () => {

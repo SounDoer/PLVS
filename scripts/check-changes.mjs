@@ -99,6 +99,11 @@ function withoutAppVersion(file, contents) {
   return JSON.stringify(json);
 }
 
+// Only public release data is independent of the desktop build. The firmware
+// key is compiled into PLVS, and unfamiliar files must keep the full fallback.
+const noticePath =
+  /^firmware\/notices\/(?:0|[1-9]\d*)(?:\.(?:0|[1-9]\d*)){2}\/guition-(?:jc1060p470c|jc8012p4a1c)-i-w-y-lcd2\.txt$/;
+
 const contractRoots = [
   ".agents/",
   ".claude/",
@@ -121,12 +126,15 @@ const contractFiles = new Set([
   "CHANGELOG.md",
   "CLAUDE.md",
   "CONTRIBUTING.md",
+  "firmware/README.md",
   "LICENSE",
   "README.md",
   "THIRD-PARTY-NOTICES.md",
 ]);
 
 function laneForPath(path) {
+  if (path === "firmware/catalog.json" || noticePath.test(path))
+    return { frontend: false, native: false, known: true };
   if (classifierFiles.has(path) || sharedBuildInputs.has(path))
     return { frontend: true, native: true, known: true };
   if (path.startsWith("src-tauri/") || nativeFiles.has(path)) {
@@ -160,6 +168,7 @@ function packageLanesForPath(path) {
 }
 
 const fullLanes = {
+  firmware: true,
   contracts: true,
   frontend: true,
   native: true,
@@ -201,6 +210,14 @@ export function classifyPaths(paths, { versionOnlyFiles = new Set() } = {}) {
     unknown,
     lanes: {
       contracts: true,
+      firmware: files.some(
+        (file) =>
+          (file.startsWith("firmware/") && file !== "firmware/README.md") ||
+          classifierFiles.has(file) ||
+          file === ".github/workflows/ci.yml" ||
+          file === "package.json" ||
+          file.startsWith("src-tauri/firmware-verifier/")
+      ),
       frontend,
       native,
       package_windows: packageWindows,
@@ -324,6 +341,7 @@ function main(args) {
     appendFileSync(process.env.GITHUB_OUTPUT, `scope=${result.scope}\n`);
     for (const lane of [
       "contracts",
+      "firmware",
       "frontend",
       "native",
       "package_windows",
@@ -342,12 +360,16 @@ function main(args) {
           ? "check:frontend"
           : "check";
     // Only fixed script names enter cmd.exe; no revision or path is interpolated into a shell.
-    const child =
-      process.platform === "win32"
-        ? spawnSync("cmd.exe", ["/d", "/s", "/c", `npm run ${command}`], { stdio: "inherit" })
-        : spawnSync("npm", ["run", command], { stdio: "inherit" });
-    if (child.error) throw child.error;
-    process.exitCode = child.status ?? 1;
+    const commands = result.lanes.firmware ? ["check:firmware", command] : [command];
+    for (const script of commands) {
+      const child =
+        process.platform === "win32"
+          ? spawnSync("cmd.exe", ["/d", "/s", "/c", `npm run ${script}`], { stdio: "inherit" })
+          : spawnSync("npm", ["run", script], { stdio: "inherit" });
+      if (child.error) throw child.error;
+      process.exitCode = child.status ?? 1;
+      if (process.exitCode !== 0) break;
+    }
     if (before && process.exitCode === 0) {
       if (result.head && result.head !== before.head)
         throw new Error("Checkout changed before classification.");

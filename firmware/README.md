@@ -95,6 +95,21 @@ main before and after reading the selected archive into memory. It verifies
 the digest and rechecks that the artifact is still current. It cannot write a release or supply acceptance evidence.
 Keep the production scope variable separate and unchanged.
 
+### Checks on release data
+
+A change limited to the signed catalog or versioned notices for the two models
+runs the repository contracts and license checks without building desktop apps
+or installers. Both `npm run check:changes` and the Linux contracts job run
+`npm run check:firmware` to test the standalone verifier and authenticate the
+checked-out Stable catalog with the production firmware public key. The public
+notice checks cover model identity and completeness. The private build still
+checks the exact notice bytes against both image formats.
+
+The public key is a desktop build input. Changes to it or unknown firmware files
+still select full CI. Mixed pushes keep all checks required by the other files.
+This selection does not change the three-platform verification of signed
+firmware, the exact push CI requirement, or the live download checks below.
+
 ### Automatic publication after acceptance
 
 Hardware produces a private Actions artifact after checking the approved
