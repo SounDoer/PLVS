@@ -336,6 +336,28 @@ function main(args) {
     }
   }
   result ??= inspectChanges({ base, head, working });
+  // A removed version directory leaves no files for the notice-pair test.
+  // Compare endpoints so a later push can repair an earlier failed deletion.
+  if (result.base && result.lanes.firmware) {
+    const removed = execFileSync(
+      "git",
+      [
+        "diff",
+        "--no-renames",
+        "--name-only",
+        "--diff-filter=DT",
+        "-z",
+        result.base,
+        result.head,
+        "--",
+        "firmware/notices/",
+      ],
+      { encoding: "utf8" }
+    )
+      .split("\0")
+      .filter((path) => noticePath.test(path));
+    if (removed.length) throw new Error("Retain published firmware notices: " + removed.join(", "));
+  }
   console.log(JSON.stringify(result, null, 2));
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `scope=${result.scope}\n`);

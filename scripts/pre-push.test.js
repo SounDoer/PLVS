@@ -99,6 +99,36 @@ it("blocks a real main push until the current range passes and invalidates a fai
   expect(git("ls-remote", "origin", "refs/heads/main")).toContain(head);
 }, 60000);
 
+it("rejects a whole missing notice pair but allows a later push to restore it", () => {
+  const { cwd, git, write } = fixture();
+  const dir = "firmware/notices/0.2.0";
+  mkdirSync(join(cwd, dir), { recursive: true });
+  for (const model of ["jc1060p470c", "jc8012p4a1c"]) {
+    write(join(dir, "guition-" + model + "-i-w-y-lcd2.txt"), "notice");
+  }
+  git("add", ".");
+  git("commit", "-m", "published notices");
+  const base = git("rev-parse", "HEAD");
+  git("push", "origin", "main");
+  git("rm", "-r", dir);
+  git("commit", "-m", "accidental deletion");
+  const check = (...args) =>
+    spawnSync(process.execPath, ["scripts/check-changes.mjs", ...args], {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_OUTPUT: "", PLVS_FIXTURE_EXIT: "0" },
+    });
+  const range = ["--committed-only", "--base", base, "--head", "HEAD"];
+  for (const result of [check("--run"), check(...range)]) {
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("Retain published firmware notices");
+  }
+  git("restore", "--source", base, "--staged", "--worktree", dir);
+  git("commit", "-m", "restore both");
+  expect(check(...range).status).toBe(0);
+  expect(check("--run").status).toBe(0);
+}, 30000);
+
 it("requires firmware verification before certifying a catalog push", () => {
   const { cwd, git, write, input, head } = fixture();
   mkdirSync(join(cwd, "firmware"));

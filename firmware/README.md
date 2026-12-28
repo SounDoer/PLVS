@@ -102,7 +102,9 @@ runs the repository contracts and license checks without building desktop apps
 or installers. Both `npm run check:changes` and the Linux contracts job run
 `npm run check:firmware` to test the standalone verifier and authenticate the
 checked-out Stable catalog with the production firmware public key. The public
-notice checks cover model identity and completeness. The private build still
+notice checks cover model identity and completeness. Local and CI comparisons
+also reject removal of earlier notice files, even when a whole version directory
+disappears. The private build still
 checks the exact notice bytes against both image formats.
 
 The public key is a desktop build input. Changes to it or unknown firmware files
