@@ -619,6 +619,8 @@ export function SpectrogramPanel({ showAxes: axesOverride, className } = {}) {
 
           {/* Canvas chart */}
           <div
+            data-tour-target="history"
+            data-tour-panel="spectrogram"
             className="relative min-h-0 min-w-0"
             style={{ gridColumn: showAxes ? 2 : 1, gridRow: 1 }}
             ref={showAxes ? undefined : spectrogramYAxis.axisRef}

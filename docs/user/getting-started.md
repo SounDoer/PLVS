@@ -91,19 +91,29 @@ stable packages install side by side with Preview.
 
 ### Quick Tour
 
-After the first-launch preferences are settled, **Quick Tour** offers a short introduction
-to Start, Sources, Loudness Profile, Panels, Views, Presets, Panel Settings, Snapshot, and
-Clear, and Settings in ten steps. Choose **Start Tour** or **Not Now**. You can also close it at any time.
+After you confirm your first-launch preferences, choose **Start Tour** or **Not Now**.
+**Quick Tour** takes about a minute. You can close it at any time.
 
-The tour highlights real controls with a soft glow without blocking the rest of the interface. Every step has a
-**Next** button; starting capture, changing settings, and entering Snapshot are optional. Opening a
-menu or editor temporarily hides the tour. Once all menus and editors close, the same step returns
+The first five steps cover Start, Sources (including Mix and Channels), Loudness Profile,
+Snapshot, and the difference between pausing a measurement and clearing it. The next five
+show how to customize a panel, find its gesture reference, arrange panels and tabs, adjust
+Views, save a Preset, and find more options in Settings.
+
+The Snapshot step follows the visible Waveform, Loudness, or Spectrogram chart. In a Snapshot,
+it points to **Live** to return to the latest readings. If **History Length** is **Off**, it
+points to Settings instead. You can leave history off and continue the tour. Choosing a duration
+when history is off clears the current Live measurement.
+
+The tour highlights one control at a time without blocking the rest of the interface. Choose
+**Next** to advance and **Finish** on the last step. Starting capture, changing settings,
+and entering Snapshot are optional. Opening a menu or editor temporarily hides the tour.
+Once all menus and editors close, the same step returns
 automatically without moving keyboard focus. Switching from a menu into an editor keeps the tour hidden.
 Changes you make remain in place when you continue, finish, or close the tour.
 
-The pointers follow controls when panels or the window move. If an entry is hidden or its panel
+The highlight follows the control when panels or the window move. If an entry is hidden or its panel
 has been removed, the tour explains how to find it and still lets you continue. The tour covers
-the normal Live workspace; File mode and Dock pause it until you return. It never switches modes
+the normal Live workspace. File mode and Dock pause it until you return. It never switches modes
 or restores your layout for you.
 
 The invitation appears only for new installations, not on upgrade or in additional workbenches.

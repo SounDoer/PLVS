@@ -1,4 +1,4 @@
-import { isDockSupported, isWindows, isMacOS } from "./lib/platform.js";
+import { isDockSupported, isMacOS } from "./lib/platform.js";
 import { QuickTour } from "./onboarding/QuickTour.jsx";
 import { PanelDataProviders } from "./workspace/PanelDataProviders.jsx";
 import { usePanelRuntimeData } from "./workspace/usePanelRuntimeData.js";
@@ -590,10 +590,12 @@ function AppContent() {
         running={running}
         snapshot={selectedOffset >= 0}
         hasHistory={hasHistoryData}
+        historyOff={historyRetentionSec === 0}
         sourceMode={sourceMode}
         docked={docked}
         dockSupported={isTauri() && isDockSupported()}
-        applicationsSupported={isTauri() && (isWindows() || isMacOS())}
+        applicationsSupported={isTauri()}
+        mixesSupported={sourceMixes.supported}
         settingsOpen={settings.settingsOpen}
         updateSetupPending={updateSetupPending}
       />

@@ -83,6 +83,7 @@ export function PanelSettingsMenu({
           tip="Panel Settings"
           showTipOnFocus={false}
           data-tour-target="panel-settings"
+          data-tour-panel={props.activeTab}
           data-ui-part="settings"
           className={PANEL_HEADER_ACTION_BUTTON}
         >

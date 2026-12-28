@@ -5,8 +5,10 @@ const state = {
   running: false,
   snapshot: false,
   hasHistory: true,
+  historyOff: false,
   dockSupported: true,
   applicationsSupported: true,
+  mixesSupported: true,
 };
 
 describe("tour content follows observable state", () => {
@@ -15,13 +17,24 @@ describe("tour content follows observable state", () => {
     expect(tourStepContent(0, { ...state, running: true, snapshot: true }).body).toContain(
       "Return to Live"
     );
-    expect(tourStepContent(7, { ...state, snapshot: true })).toMatchObject({ target: "transport" });
-    expect(tourStepContent(7, state).target).toBe("history");
-    expect(tourStepContent(7, { ...state, hasHistory: false }).body).toContain("continue");
+    expect(tourStepContent(3, { ...state, snapshot: true })).toMatchObject({ target: "transport" });
+    expect(tourStepContent(3, state)).toMatchObject({
+      target: "history",
+      body: expect.stringContaining("stopped"),
+    });
+    expect(tourStepContent(3, { ...state, running: true }).body).toContain("Capture continues");
+    expect(tourStepContent(3, { ...state, hasHistory: false }).body).toContain("continue");
+    expect(tourStepContent(3, { ...state, historyOff: true, running: true })).toMatchObject({
+      target: "settings",
+      body: expect.stringContaining("clears"),
+    });
   });
 
   it("only describes platform-supported controls", () => {
-    expect(tourStepContent(4, { ...state, dockSupported: false }).body).not.toContain("Dock");
+    expect(tourStepContent(7, { ...state, dockSupported: false }).body).not.toContain("Dock");
+    expect(tourStepContent(7, state).body).toContain("Dock");
+    expect(tourStepContent(1, state).body).toMatch(/application.*Add Mix.*Channels/);
+    expect(tourStepContent(1, { ...state, mixesSupported: false }).body).not.toContain("Add Mix");
     expect(tourStepContent(1, { ...state, applicationsSupported: false }).body).not.toContain(
       "application"
     );

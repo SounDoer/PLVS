@@ -31,10 +31,12 @@ const BASE = {
   running: false,
   snapshot: false,
   hasHistory: false,
+  historyOff: false,
   sourceMode: "live",
   docked: false,
   dockSupported: true,
   applicationsSupported: true,
+  mixesSupported: true,
   settingsOpen: false,
   updateSetupPending: false,
 };
@@ -196,10 +198,12 @@ describe("Quick Tour", () => {
   });
 
   it("never automatically invites established or participant workbenches", () => {
-    settingsStore.patch({ quickTour: "dismissed" });
-    const view = mount();
-    expect(screen.queryByText("Start Tour")).toBeNull();
-    view.unmount();
+    for (const quickTour of ["dismissed", "started", "completed", undefined]) {
+      settingsStore.patch({ quickTour });
+      const view = mount();
+      expect(screen.queryByText("Start Tour")).toBeNull();
+      view.unmount();
+    }
     settingsStore.patch({ quickTour: "pending" });
     role.coordinator = false;
     mount();
@@ -236,21 +240,70 @@ describe("Quick Tour", () => {
     );
     expect(screen.getByText(/Metering is running/)).toBeTruthy();
     expect(screen.getByText("1 / 10")).toBeTruthy();
-    for (let step = 1; step < 8; step++) fireEvent.click(screen.getByText("Next"));
+    for (let step = 1; step < 4; step++) fireEvent.click(screen.getByText("Next"));
     view.rerender(
       <BlockingEditorsProvider>
         <QuickTour {...BASE} running snapshot />
       </BlockingEditorsProvider>
     );
     await sample();
-    expect(screen.getByText(/Click here to return to live/)).toBeTruthy();
+    expect(screen.getByText("Return to Live")).toBeTruthy();
+    expect(screen.getByText(/Click Live to return/)).toBeTruthy();
+    expect(document.querySelectorAll("[data-tour-highlight]")).toHaveLength(1);
     fireEvent.click(screen.getByLabelText("close quick tour"));
     await act(async () => {});
     expect(onStart).toHaveBeenCalledOnce();
   });
 
+  it("prefers visible history charts and points to Settings when recording is off", async () => {
+    const at = (left) => ({ left, top: 20, right: left + 30, bottom: 50, width: 30, height: 30 });
+    const spectrogram = target("history", at(100));
+    spectrogram.dataset.tourPanel = "spectrogram";
+    const loudness = target("history", at(200));
+    loudness.dataset.tourPanel = "loudness";
+    const waveform = target("history", at(300));
+    waveform.dataset.tourPanel = "waveform";
+    target("settings", at(400));
+    const view = mount({ hasHistory: true });
+    await start();
+    for (let step = 1; step < 4; step++) fireEvent.click(screen.getByText("Next"));
+    const highlight = () =>
+      [...document.querySelectorAll("[data-tour-highlight]")].map(
+        (node) => getComputedStyle(node).left
+      );
+    expect(highlight()).toEqual(["298px"]);
+    waveform.hidden = true;
+    await sample();
+    expect(highlight()).toEqual(["198px"]);
+    loudness.remove();
+    await sample();
+    expect(highlight()).toEqual(["98px"]);
+    spectrogram.remove();
+    await sample();
+    expect(screen.getByText(/Add a Waveform, Loudness, or Spectrogram panel/)).toBeTruthy();
+    view.rerender(
+      <BlockingEditorsProvider>
+        <QuickTour {...BASE} historyOff />
+      </BlockingEditorsProvider>
+    );
+    await sample();
+    expect(highlight()).toEqual(["398px"]);
+    expect(screen.getByText(/History Length is Off/)).toBeTruthy();
+    expect(screen.queryByText(/Add a Waveform/)).toBeNull();
+    expect(screen.getByText("Next").hasAttribute("disabled")).toBe(false);
+  });
+
   it("follows moved targets and chooses another panel when the target is removed", async () => {
+    const other = target("panel-settings", {
+      left: 100,
+      top: 20,
+      right: 130,
+      bottom: 50,
+      width: 30,
+      height: 30,
+    });
     const first = target("panel-settings");
+    first.dataset.tourPanel = "waveform";
     // Radix marks a visible trigger closed when its menu is closed; that does not hide the button.
     first.dataset.state = "closed";
     const second = target("panel-settings", {
@@ -261,9 +314,10 @@ describe("Quick Tour", () => {
       width: 30,
       height: 30,
     });
+    second.dataset.tourPanel = "loudness";
     mount();
     await start();
-    for (let step = 1; step < 7; step++) fireEvent.click(screen.getByText("Next"));
+    for (let step = 1; step < 6; step++) fireEvent.click(screen.getByText("Next"));
     await sample();
     expect(document.querySelector("[data-tour-highlight]").getAttribute("style")).toContain(
       "left: 18px"
@@ -289,6 +343,11 @@ describe("Quick Tour", () => {
       "left: 398px"
     );
     second.remove();
+    await sample();
+    expect(document.querySelector("[data-tour-highlight]").getAttribute("style")).toContain(
+      "left: 98px"
+    );
+    other.remove();
     await sample();
     expect(screen.getByText(/No panel settings control is visible/)).toBeTruthy();
     expect(screen.getByText("Next").hasAttribute("disabled")).toBe(false);
@@ -409,13 +468,13 @@ describe("Quick Tour", () => {
     settings.onclick = onSettings;
     mount();
     await start();
-    for (let step = 1; step < 9; step++) fireEvent.click(screen.getByText("Next"));
-    expect(screen.getByText("Clear Measurement")).toBeTruthy();
-    expect(screen.getByText("9 / 10")).toBeTruthy();
+    for (let step = 1; step < 5; step++) fireEvent.click(screen.getByText("Next"));
+    expect(screen.getByText("Pause or Start Fresh")).toBeTruthy();
+    expect(screen.getByText("5 / 10")).toBeTruthy();
     expect(screen.queryByText("Finish")).toBeNull();
     expect(document.querySelectorAll("[data-tour-highlight]")).toHaveLength(1);
-    fireEvent.click(screen.getByText("Next"));
-    expect(screen.getByText("Application Settings")).toBeTruthy();
+    for (let step = 5; step < 10; step++) fireEvent.click(screen.getByText("Next"));
+    expect(screen.getByText("Explore Settings")).toBeTruthy();
     expect(screen.getByText("10 / 10")).toBeTruthy();
     expect(screen.getByText("Finish")).toBeTruthy();
     expect(document.querySelectorAll("[data-tour-highlight]")).toHaveLength(1);

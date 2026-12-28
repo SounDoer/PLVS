@@ -51,18 +51,24 @@ function hasOpenSurface() {
 
 function readTarget(name, previous) {
   if (previous?.dataset.tourTarget === name && visible(previous)) return previous;
-  return (
-    [...document.querySelectorAll(`[data-tour-target="${name}"]`)].find((element) =>
-      visible(element)
-    ) ?? null
-  );
+  const candidates = [...document.querySelectorAll(`[data-tour-target="${name}"]`)];
+  // Prefer the same familiar panel for history and settings, regardless of layout order.
+  if (name === "history" || name === "panel-settings") {
+    for (const panel of ["waveform", "loudness", "spectrogram"]) {
+      const match = candidates.find(
+        (element) => element.getAttribute("data-tour-panel") === panel && visible(element)
+      );
+      if (match) return match;
+    }
+  }
+  return candidates.find((element) => visible(element)) ?? null;
 }
 
 /**
  * An optional non-modal guide. It observes the app; all actions remain on the real controls.
  * Deliberately internal UI: no capture/store shortcuts or authoring-editor semantics.
- * @param {{ requestId?: number, running: boolean, snapshot: boolean, hasHistory: boolean,
- * sourceMode: string, docked: boolean, dockSupported: boolean, applicationsSupported: boolean,
+ * @param {{ requestId?: number, running: boolean, snapshot: boolean, hasHistory: boolean, historyOff: boolean,
+ * sourceMode: string, docked: boolean, dockSupported: boolean, applicationsSupported: boolean, mixesSupported: boolean,
  * settingsOpen: boolean, updateSetupPending: boolean }} props
  */
 export function QuickTour({
@@ -70,10 +76,12 @@ export function QuickTour({
   running,
   snapshot,
   hasHistory,
+  historyOff,
   sourceMode,
   docked,
   dockSupported,
   applicationsSupported,
+  mixesSupported,
   settingsOpen,
   updateSetupPending,
 }) {
@@ -101,8 +109,10 @@ export function QuickTour({
     running,
     snapshot,
     hasHistory,
+    historyOff,
     dockSupported,
     applicationsSupported,
+    mixesSupported,
   });
   const supported = !docked && sourceMode === "live";
   const blocked = settingsOpen || activeBlockingEditors.length > 0;
@@ -339,12 +349,11 @@ export function QuickTour({
   const invitation = phase === "invitation";
   const missing = !invitation && !environment.rects.length;
   let fallback = "";
-  if (missing && step === 6)
+  if (missing && content.target === "panel-settings")
     fallback =
-      "No panel settings control is visible. Show panel headers in Views, or add a panel from Panels. You can continue now.";
-  else if (missing && step === 7 && !snapshot)
-    fallback =
-      "Add a Loudness or Waveform panel from Panels to try history selection. You can continue now.";
+      "No panel settings control is visible. Turn off Hide Panel Headers in Views or add a panel from Panels.";
+  else if (missing && content.target === "history")
+    fallback = "Add a Waveform, Loudness, or Spectrogram panel from Panels to explore history.";
   else if (missing)
     fallback =
       "This control is currently hidden. Reveal the toolbar to find it, or continue the tour.";
@@ -410,7 +419,9 @@ export function QuickTour({
           </IconAction>
         </div>
         <p id={bodyId} className="mt-2 text-muted-foreground">
-          {invitation ? "Start metering and discover the main controls in PLVS." : content.body}
+          {invitation
+            ? "Learn how to monitor audio, explore your history, and set up your workspace in about a minute. Try the controls as you go or just follow along."
+            : content.body}
         </p>
         {fallback ? <p className="mt-2 text-muted-foreground">{fallback}</p> : null}
         {error ? (

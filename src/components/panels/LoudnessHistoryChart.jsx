@@ -343,6 +343,7 @@ export function LoudnessHistoryChart({
       {/* Chart area */}
       <div
         data-tour-target="history"
+        data-tour-panel="loudness"
         data-ui-part="history"
         ref={(node) => {
           if (plotAreaRef) plotAreaRef.current = node;

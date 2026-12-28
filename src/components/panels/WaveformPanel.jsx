@@ -659,6 +659,7 @@ function WaveformPanelContent({
         ref={lanesRef}
         data-waveform-lanes
         data-tour-target="history"
+        data-tour-panel="waveform"
         data-ui-part="history"
         className={cn(
           "relative isolate flex min-h-0 min-w-0 flex-1 gap-0",

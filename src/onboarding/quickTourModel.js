@@ -2,78 +2,104 @@ export const QUICK_TOUR_STEPS = Object.freeze([
   {
     target: "transport",
     title: "Start Monitoring",
-    body: "Play some audio, then click Start to begin metering your selected source. Automatic uses your default system output.",
+    body: "Play some audio, then click Start to watch the meters respond. Automatic follows your default system output.",
   },
   {
     target: "sources",
     title: "Choose Your Source",
-    body: "Choose a system output, an input device, or a supported application. Automatic follows your default system output.",
+    body: "Monitor a system output, an input device, or a supported application.",
   },
   {
     target: "profile",
-    title: "Loudness Profile",
-    body: "Choose reference lines and warning thresholds for your session. Edit a profile to match your requirements.",
+    title: "Set Your Loudness Profile",
+    body: "A Loudness Profile sets the reference line and the rules that flag readings. PLVS Default is a starting point. Choose or edit a profile to match your delivery requirements.",
+  },
+  {
+    target: "history",
+    title: "Explore Your History",
+    body: "Click or drag on a history chart to inspect a moment across all meters.",
+  },
+  {
+    target: "clear",
+    title: "Pause or Start Fresh",
+    body: "Stop pauses measurement. Start normally resumes it if the source and format stay the same. Clear resets the readings and history for a fresh measurement.",
+  },
+  {
+    target: "panel-settings",
+    title: "Customize a Panel",
+    body: "Open Panel Settings to adjust analysis and display options. Hover over the ? button in a panel header to see its mouse and keyboard controls.",
   },
   {
     target: "modules",
-    title: "Manage Your Panels",
-    body: "Add, rename, or remove panels. Add multiple instances to view the same meter in different ways.",
+    title: "Arrange Your Workspace",
+    body: "Add, rename, or remove panels here. You can add the same meter twice. Drag a panel by its title to move it, or drop it on another title to create a tab.",
   },
   {
     target: "views",
     title: "Adjust Your View",
-    body: "Keep PLVS on top, simplify the interface, or adjust transparency.",
+    body: "Keep PLVS on top, hide controls or panel headers, and adjust window transparency.",
   },
   {
     target: "presets",
-    title: "Save Your Workspace",
-    body: "Save your layout and configuration as a Preset, then switch between setups for different tasks.",
-  },
-  {
-    target: "panel-settings",
-    title: "Panel Settings",
-    body: "Each panel has its own settings. Open this menu to adjust its analysis and display options.",
-  },
-  {
-    target: "history",
-    title: "Inspect a Moment",
-    body: "Click a history chart to inspect that moment across all meters. Live capture continues in the background.",
-  },
-  {
-    target: "clear",
-    title: "Clear Measurement",
-    body: "Clear resets the current measurement data so you can begin a fresh measurement. You don't need to clear anything to continue the tour.",
+    title: "Save a Preset",
+    body: "Enter a name and choose Add Preset to save your layout and settings. Switch between Presets for different tasks, such as mixing and mastering.",
   },
   {
     target: "settings",
-    title: "Application Settings",
-    body: "Open Settings for application preferences. Quick Tour is at the bottom if you'd like to view this guide again.",
+    title: "Explore Settings",
+    body: "Adjust History Length, manage Live Dialogue Detection, or connect another display. To replay this guide, choose Quick Tour at the bottom of Settings.",
   },
 ]);
 
 export function tourStepContent(
   step,
-  { running, snapshot, hasHistory, dockSupported, applicationsSupported }
+  {
+    running,
+    snapshot,
+    hasHistory,
+    historyOff,
+    dockSupported,
+    applicationsSupported,
+    mixesSupported,
+  }
 ) {
   const content = { ...QUICK_TOUR_STEPS[step] };
-  if (step === 0 && snapshot) {
-    content.body =
-      "You're viewing a Snapshot. Return to Live using this button to access Start or Stop.";
-  } else if (step === 0 && running) {
-    content.body = "Metering is running. You can stop it at any time using the same button.";
-  }
-  if (step === 1 && !applicationsSupported) {
-    content.body =
-      "Choose a system output or an input device. Automatic follows your default system output.";
-  }
-  if (step === 4 && dockSupported)
-    content.body += " Use Dock for a slim meter strip at the screen edge.";
-  if (step === 7 && snapshot) {
-    content.target = "transport";
-    content.body = "You're viewing a Snapshot. Click here to return to live readings.";
-  } else if (step === 7 && !hasHistory) {
-    content.body =
-      "After measurement history accumulates, click a history chart to inspect a moment across all meters. You can continue the tour now.";
+  switch (content.target) {
+    case "transport":
+      if (snapshot) {
+        content.body = "You're viewing a Snapshot. Return to Live to access Start or Stop.";
+      } else if (running) {
+        content.body =
+          "Metering is running. All panels follow the same source. Click Stop to pause measurement.";
+      }
+      break;
+    case "sources":
+      if (!applicationsSupported) content.body = "Monitor a system output or an input device.";
+      if (mixesSupported) content.body += " Use Add Mix to combine sources.";
+      content.body += " Expand Channels to check the channel layout.";
+      break;
+    case "history":
+      if (snapshot) {
+        content.target = "transport";
+        content.title = "Return to Live";
+        content.body =
+          "Drag along a history chart to explore your Snapshot. Click Live to return to the latest readings.";
+      } else if (historyOff) {
+        content.target = "settings";
+        content.body =
+          "History Length is Off. Choosing a duration in Settings clears the current Live measurement and lets you review future readings. You can continue without changing it.";
+      } else if (!hasHistory) {
+        content.body =
+          "Once readings appear, click or drag on a history chart to inspect a Snapshot across all meters. You can continue now.";
+      } else {
+        content.body += running
+          ? " Capture continues while you explore a Snapshot."
+          : " You can explore a Snapshot even while measurement is stopped.";
+      }
+      break;
+    case "views":
+      if (dockSupported) content.body += " Use Dock for a slim meter strip at the screen edge.";
+      break;
   }
   return content;
 }
