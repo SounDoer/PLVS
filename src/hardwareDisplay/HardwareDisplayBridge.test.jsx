@@ -5,6 +5,8 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { readerSession } from "../testing/readerSession.js";
 import { HardwareDisplayBridge } from "./HardwareDisplayBridge.jsx";
 
+const settings = vi.hoisted(() => ({ historyRetentionSec: 60, interfaceSize: "default" }));
+
 const link = vi.hoisted(() => ({
   attach: vi.fn(),
   start: vi.fn(async () => {}),
@@ -57,12 +59,13 @@ vi.mock("../hooks/LoudnessProfileContext.jsx", () => ({ useLoudnessProfile: () =
 vi.mock("../hooks/WindowChromeContext.jsx", () => ({ useWindowChrome: () => ({}) }));
 vi.mock("../runtime/AnalysisSessionContext.jsx", () => ({ useAnalysisSession: () => ({}) }));
 vi.mock("../settings/SettingsContext.jsx", () => ({
-  useAppSettings: () => ({ historyRetentionSec: 60 }),
+  useAppSettings: () => settings,
 }));
 vi.mock("../theme/useResolvedTheme.js", () => ({ useResolvedTheme: () => ({}) }));
 
 beforeEach(() => {
   vi.clearAllMocks();
+  settings.interfaceSize = "default";
   link.attach.mockImplementation(readerSession().attach);
 });
 
@@ -109,6 +112,29 @@ it("negotiates the dashboard only on the adopted connection", async () => {
     })
   );
 });
+
+it.each([
+  [false, [15, 15, 17, 18, 17, 24, 32]],
+  [true, [15, 15, 18, 18, 18, 24, 32]],
+])(
+  "sends an accepted Extra Large size tuple with dashboard support %s",
+  async (dashboard, sizes) => {
+    settings.interfaceSize = "extra-large";
+    const trial = pendingTrial({
+      ...(dashboard && { dashboard }),
+      sharedTypography: true,
+      interfaceSizing: true,
+      body: [1016, 540],
+      resolution: [1024, 600],
+      gap: 4,
+    });
+    await trial.confirm();
+    expect(link.send).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({ type: "config", interfaceSizes: sizes })
+    );
+  }
+);
 
 it("starts delivery after the current display trial succeeds", async () => {
   const trial = pendingTrial();

@@ -9,11 +9,18 @@ const LEGACY_SIZES = {
   large: [14, 14, 15, 16, 15, 21, 28],
   "extra-large": [16, 16, 17, 18, 17, 24, 32],
 };
-/** @returns {[number,number,number,number,number,number,number]} */
-export function deviceInterfaceSize(size, shared = false) {
-  if (!shared) return LEGACY_SIZES[normalizeInterfaceSize(size)];
+/**
+ * @param {string} size
+ * @param {import("../protocol/capabilities.js").DeviceDisplay} [display]
+ * @returns {[number,number,number,number,number,number,number]}
+ */
+export function deviceInterfaceSize(size, display) {
+  if (!display?.sharedTypography) return LEGACY_SIZES[normalizeInterfaceSize(size)];
   const { fontS, fontM, fontL, heightS } = interfaceScale(size);
-  return [fontS, fontS, fontM, fontM, fontM, fontL, heightS];
+  // Pre-dashboard firmware rejects the entire tuple, including the Header height,
+  // if either the control or metric annotation font exceeds 17 px.
+  const control = display.dashboard ? fontM : Math.min(fontM, 17);
+  return [fontS, fontS, control, fontM, control, fontL, heightS];
 }
 
 /**
@@ -26,7 +33,7 @@ export function deviceInterfaceSize(size, shared = false) {
  */
 export function displayWithInterfaceSize(display, size, dashboard = null) {
   if (!display.followsInterfaceSize) return display;
-  const [axis, , , , , , controlHeight] = deviceInterfaceSize(size, display.sharedTypography);
+  const [axis, , , , , , controlHeight] = deviceInterfaceSize(size, display);
   // Hello describes the legacy 48 px Header and gap. Recover the inset
   // canvas once, then reserve only the rows negotiated in this Config.
   let height = display.body.height - (controlHeight - 24);

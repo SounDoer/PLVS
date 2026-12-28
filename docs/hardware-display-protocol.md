@@ -272,7 +272,11 @@ legacy candidates. Without positions the display uses equal spacing.
 
 With Hello key 25 (`sharedTypography`, true) and key 22, PLVS maps the desktop Interface Size
 directly to [S, S, M, M, M, L, heightS]. For example, Default sends [11, 11, 14, 14, 14, 18, 26].
-This selects the same text sizes in display pixels, independent of the monitor's pixel ratio.
+These sizes are display pixels, independent of the monitor's pixel ratio.
+Without negotiated dashboard support (Hello key 33), cap Control and Metric Annotation
+at 17 px. Earlier firmware rejects the entire tuple if either exceeds 17 px, which also
+resets the Header height. Extra Large then uses [15, 15, 17, 18, 17, 24, 32]. Use
+the same Control size for the legacy filename mask.
 Older displays that only support key 22 use the legacy bitmap sizes in
 `src/hardwareDisplay/layout/interfaceSize.js`. Without key 22 the display uses its built-in sizes.
 

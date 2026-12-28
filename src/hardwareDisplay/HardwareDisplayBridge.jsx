@@ -595,7 +595,7 @@ export function HardwareDisplayBridge({
     const now = latest.current;
     configRevisionRef.current += 1;
     statsTouchRef.current.clear();
-    const sizes = deviceInterfaceSize(now.interfaceSize, helloDisplayRef.current.sharedTypography);
+    const sizes = deviceInterfaceSize(now.interfaceSize, helloDisplayRef.current);
     const rowsSpec = dashboardRows(now.interfaceSize, now.sourceMode === "file", now.labels);
     displayRef.current = displayWithAxes(
       displayWithInterfaceSize(helloDisplayRef.current, now.interfaceSize, rowsSpec),
@@ -747,7 +747,7 @@ export function HardwareDisplayBridge({
       };
     } else if (imageState.maxWidth && now.fileName) {
       const fontPx = displayRef.current.followsInterfaceSize
-        ? deviceInterfaceSize(now.interfaceSize, displayRef.current.sharedTypography)[2]
+        ? deviceInterfaceSize(now.interfaceSize, displayRef.current)[2]
         : 16;
       if (imageState.name !== now.fileName || imageState.fontPx !== fontPx) {
         imageState.name = now.fileName;

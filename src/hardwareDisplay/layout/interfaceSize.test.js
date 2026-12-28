@@ -121,9 +121,12 @@ describe("display Interface Size", () => {
         interfaceSizing: true,
         chartStart: true,
         sharedTypography: true,
+        dashboard: true,
+        gap: 4,
+        resolution: [1024, 600],
       });
       const { fontS: s, fontM: m, fontL: l, heightS: h, chartStart } = interfaceScale(size);
-      expect(deviceInterfaceSize(size, display.sharedTypography)).toEqual([s, s, m, m, m, l, h]);
+      expect(deviceInterfaceSize(size, display)).toEqual([s, s, m, m, m, l, h]);
       const scaled = displayWithInterfaceSize(display, size);
       expect(scaled.body.height).toBe(540 - (h - 24));
       expect(scaled.insets.chart[0]).toBe(chartStart);

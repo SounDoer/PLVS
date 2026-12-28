@@ -37,7 +37,9 @@ Check warnings and additional values on Desktop.
 **Auto-hide Controls** follows Desktop or the selected Preset. Tap a passive panel, a gap
 between panels or the File Summary to reveal the bars for three seconds.
 Tap again to dismiss them. The first tap only reveals controls. Older
-combinations keep the original Header and layout.
+combinations keep the original Header and layout. At **Extra Large**, PLVS
+uses slightly smaller text for controls and metric labels on older screens
+so the display can apply the selected size to the rest of the layout.
 
 ### Switch between displays
 
