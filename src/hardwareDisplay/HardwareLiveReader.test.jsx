@@ -26,6 +26,7 @@ const host = vi.hoisted(() => ({
   attach: vi.fn(),
   listen: vi.fn(),
   sourceMode: "live",
+  requests: {},
   enabled: true,
   target: "main",
   devices: [],
@@ -198,7 +199,7 @@ it("checks the accepted Preset against File coverage independently of Live and D
   };
   const { result, rerender } = renderHook(
     (display) => useDisplayLabels(display, {}, "Output", true),
-    { initialProps: independent }
+    { initialProps: /** @type {typeof independent | typeof spectrum} */ (independent) }
   );
   expect(result.current.summary.warnings).toEqual([]);
   rerender(spectrum);
