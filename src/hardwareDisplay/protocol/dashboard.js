@@ -1,13 +1,38 @@
 import { interfaceScale } from "../../preferences/interfaceScale.js";
 import { renderDeviceFileName } from "./fileNameImage.js";
 
-// Bound each display string in UTF-8 even when every code point needs four bytes.
-function shortText(value, limit = 55) {
+const utf8 = new TextEncoder();
+
+// Include the terminator in the device's 224-byte field. Let LVGL fit
+// native labels against actual column widths, even for long ASCII names.
+function shortText(value, bytes = 223, source = false) {
   const chars = Array.from(String(value ?? ""), (c) => (c < " " || c === "\u007f" ? " " : c));
-  const side = Math.floor((limit - 1) / 2);
-  return chars.length > limit
-    ? chars.slice(0, side).join("") + "…" + chars.slice(-side).join("")
-    : chars.join("");
+  const text = chars.join("");
+  if (utf8.encode(text).length <= bytes) return text;
+  // Keep enough tail for Desktop's seven stem characters and the extension.
+  const suffix = source ? "…" : "…" + chars.slice(-13).join("");
+  let remaining = bytes - utf8.encode(suffix).length;
+  let head = "";
+  for (const c of chars) {
+    remaining -= utf8.encode(c).length;
+    if (remaining < 0) break;
+    head += c;
+  }
+  return head + suffix;
+}
+
+// A multilingual mask cannot grow after transmission. Reserve a conservative
+// width for every requested column, including the gap before it. If the row
+// is dense, the device still guarantees the minimum name area before overflow.
+function fileMaskWidth(width, { fontM, fontL }, metrics, warning) {
+  const minimum = Math.min(Math.floor(width * 0.4), fontM * 24) - 12;
+  const meta = (text) => text.length * Math.ceil(fontM * 1.2);
+  const columns = metrics.reduce(
+    (used, [label, value, unit]) =>
+      used + 12 + Math.max(meta(label), value.length * fontL + 4 + meta(unit)),
+    0
+  );
+  return Math.min(460, Math.max(minimum, width - 16 - columns) - (warning ? 20 : 0));
 }
 
 export function dashboardRows(size, file, labels) {
@@ -38,8 +63,8 @@ export function dashboardDelivery(render = renderDeviceFileName) {
         file?.fileName,
       ];
       const labels = [
-        ...names.map((value) => shortText(value)),
-        shortText(file?.metadata, 63),
+        ...names.map((value, i) => shortText(value, 223, i === 0)),
+        shortText(file?.metadata, 255),
         !!file?.warnings.length,
         file?.metrics
           .slice(0, 10)
@@ -49,23 +74,25 @@ export function dashboardDelivery(render = renderDeviceFileName) {
             value == null ? "" : (unit ?? ""),
           ]) ?? [],
       ];
-      const key = JSON.stringify([size, names, labels]);
+      const width = display.body.width;
+      const key = JSON.stringify([size, width, names, labels]);
       if (cached?.key !== key) {
-        const { fontS, fontM } = interfaceScale(size);
-        const width = display.body.width;
+        const scale = interfaceScale(size);
+        const fields = names.slice(0, 3).filter(Boolean).length;
         const masks = names.map((name, index) => {
           if (!name) return null;
-          // Native text grows into space unused by the selected metrics.
-          if (index === 3 && /^[ -~]+$/.test(name) && name.length <= 55) return null;
-          if (index === 3)
-            return render(
-              name,
-              Math.min(460, Math.min(Math.floor(width * 0.4), fontM * 24) - 32),
-              fontM
-            );
+          if (index === 3) {
+            if (/^[ -~]+$/.test(name)) return null;
+            return render(name, fileMaskWidth(width, scale, labels[6], labels[5]), scale.fontM);
+          }
           // Use the device's Inter subset for Latin labels.
           if (!/[^\x20-\x7e\u00a0-\u00ff\u2013\u2014\u2026\u2212]/u.test(name)) return null;
-          return render(name, Math.min(460, Math.floor((width - 16) / 3) - 96), fontS, 400);
+          return render(
+            name,
+            Math.min(460, Math.floor((width - 16) / fields) - 96),
+            scale.fontS,
+            400
+          );
         });
         cached = {
           key,

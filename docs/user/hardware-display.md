@@ -29,7 +29,10 @@ Desktop to select files, move the cursor or clear results.
 When both PLVS and the display support the new dashboard, the Footer shows
 the audio source, Loudness Profile and Preset. The read-only File Summary
 keeps whole-file readings visible when you browse a position. Only complete
-metric columns that fit are shown. Check warnings and additional values on Desktop.
+metric columns that fit are shown. The filename uses the space left by those
+columns. Short Footer values leave room for longer names. Some multilingual
+names may shorten earlier because PLVS renders them before sending them.
+Check warnings and additional values on Desktop.
 
 **Auto-hide Controls** follows Desktop or the selected Preset. Tap a passive panel, a gap
 between panels or the File Summary to reveal the bars for three seconds.
