@@ -3219,7 +3219,7 @@ None.
 
 ## `settings.update`
 
-Update public settings.
+Update public settings. In MCP use plvs_change_risky when authorizing a measurement restart, except for dry runs.
 
 - CLI path: `settings update`
 - Execution: `runningApp`; operation: `mutation`

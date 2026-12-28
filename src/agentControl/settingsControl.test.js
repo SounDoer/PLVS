@@ -446,8 +446,9 @@ describe("Settings Control", () => {
         sourceMode: "file",
         hasCompletedFileAnalysis: true,
       });
-      expect(file.effects).toEqual([]);
-      expect(file.warnings).toEqual([]);
+      expect(file.effects).toEqual(["measurementRestart"]);
+      expect(file.confirmation).toEqual({ requiredFlag: "allowMeasurementRestart" });
+      expect(file.warnings).toEqual([{ code: "liveResetOnReturn" }]);
     }
     expect(
       planSettingsUpdate(current, { liveDialogueDetection: "off" }, context).issues[0].code
@@ -491,10 +492,23 @@ describe("Settings Control", () => {
     expect(
       planSettingsUpdate(before, patch, context, { allowMeasurementRestart: true }).confirmation
     ).toBeNull();
-    expect(planSettingsUpdate(before, patch, { ...context, sourceMode: "file" }).effects).toEqual(
-      []
-    );
+    const file = planSettingsUpdate(before, patch, { ...context, sourceMode: "file" });
+    expect(file.effects).toEqual(["measurementRestart"]);
+    expect(file.warnings).toContainEqual({ code: "liveResetOnReturn" });
+    expect(file.confirmation).toEqual({ requiredFlag: "allowMeasurementRestart" });
     expect(planSettingsUpdate(before, { historyRetentionSec: from }, context).effects).toEqual([]);
+  });
+
+  it("requires consent for a deferred detector change only when Live detection is enabled", () => {
+    const file = { ...context, sourceMode: "file" };
+    const patch = { dialogueVadEngine: "silero" };
+    const plan = planSettingsUpdate(current, patch, file);
+    expect(plan.confirmation).toEqual({ requiredFlag: "allowMeasurementRestart" });
+    expect(plan.warnings).toContainEqual({ code: "liveResetOnReturn" });
+    expect(
+      planSettingsUpdate({ ...current, liveDialogueDetection: false }, patch, file).effects
+    ).toEqual([]);
+    expect(planSettingsUpdate(plan.settings, patch, file).effects).toEqual([]);
   });
 
   it("changes timed History Length choices without restarting measurement", () => {

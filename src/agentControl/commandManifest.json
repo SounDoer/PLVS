@@ -6057,7 +6057,7 @@
       "family": "settings",
       "path": ["settings", "update"],
       "usage": "plvs-cli settings update <file|-> --json --expected-revision <n> [--allow-measurement-restart] [--dry-run]",
-      "summary": "Update public settings.",
+      "summary": "Update public settings. In MCP use plvs_change_risky when authorizing a measurement restart, except for dry runs.",
       "execution": "runningApp",
       "operation": "mutation",
       "wireMethod": "settings.update",

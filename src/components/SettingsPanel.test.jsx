@@ -1348,6 +1348,26 @@ describe("SettingsPanel", () => {
     expect(setHistoryRetentionSec).toHaveBeenCalledWith(seconds);
   });
 
+  it("protects existing Live data before changing History Length to Off", () => {
+    const setHistoryRetentionSec = vi.fn();
+    render(
+      <SettingsPanel
+        {...BASE_PROPS}
+        {...HISTORY_PROPS}
+        hasLiveMeasurement
+        historyRetentionSec={600}
+        setHistoryRetentionSec={setHistoryRetentionSec}
+      />
+    );
+    for (const choice of ["Cancel", "Continue"]) {
+      fireEvent.click(screen.getByLabelText("History Length"));
+      fireEvent.click(screen.getByRole("option", { name: "Off" }));
+      expect(setHistoryRetentionSec).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole("button", { name: choice }));
+    }
+    expect(setHistoryRetentionSec).toHaveBeenCalledExactlyOnceWith("0");
+  });
+
   const DIALOGUE_PROPS = {
     dialogueVadEngine: "firered",
     setDialogueVadEngine: vi.fn(),

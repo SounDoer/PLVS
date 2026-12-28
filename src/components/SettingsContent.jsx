@@ -20,6 +20,7 @@ import {
   configuredShortcutConflict,
 } from "@/data/keyboardShortcutActions.js";
 import {
+  crossesHistoryOff,
   INTERFACE_SIZE_OPTIONS,
   DEFAULT_HISTORY_RETENTION_SEC,
   HISTORY_RETENTION_OPTIONS_SEC,
@@ -710,6 +711,7 @@ export function visibleSettingsSection(scroller, nodes) {
  *   retryAutostart?: () => void,
  *   closeAction?: string,
  *   setCloseAction?: (...args: any[]) => any,
+ *   hasLiveMeasurement?: boolean,
  *   historyRetentionSec?: number,
  *   setHistoryRetentionSec?: (...args: any[]) => any,
  *   liveDialogueDetection?: boolean,
@@ -794,6 +796,7 @@ export function SettingsContent({
   retryAutostart = null,
   closeAction = "ask",
   setCloseAction = () => {},
+  hasLiveMeasurement = false,
   historyRetentionSec = DEFAULT_HISTORY_RETENTION_SEC,
   setHistoryRetentionSec = () => {},
   liveDialogueDetection = true,
@@ -842,6 +845,16 @@ export function SettingsContent({
   // Reset wipes every library and relaunches, so it gets a modal that can say so. Per-setting
   // resets use the compact inline confirmation shared with the rest of the app.
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [pendingReset, setPendingReset] = useState(null);
+  const changeMeasurement = (resets, label, commit) => {
+    if (!resets || !hasLiveMeasurement) return commit();
+    setPendingReset({ label, commit });
+  };
+  useEffect(() => {
+    if (!settingsOpen) {
+      setPendingReset(null);
+    }
+  }, [settingsOpen]);
   const closingIntentRef = useRef(false);
   const sectionNodesRef = useRef(new Map());
   const pendingSectionRef = useRef(null);
@@ -1112,14 +1125,27 @@ export function SettingsContent({
         }
       }}
       confirmation={
-        <ConfirmDialog
-          open={resetConfirmOpen}
-          onOpenChange={setResetConfirmOpen}
-          title="Reset PLVS to Default?"
-          description="Every setting, preset, theme and loudness profile is erased and PLVS restarts. This cannot be undone."
-          confirmLabel="Reset PLVS"
-          onConfirm={onResetConfiguration}
-        />
+        pendingReset ? (
+          <ConfirmDialog
+            open
+            onOpenChange={(open) => {
+              if (!open) setPendingReset(null);
+            }}
+            title="Clear Live Measurement?"
+            description={`Changing ${pendingReset.label} will clear the current Live measurement and history, including when you return from File mode.`}
+            confirmLabel="Continue"
+            onConfirm={pendingReset.commit}
+          />
+        ) : (
+          <ConfirmDialog
+            open={resetConfirmOpen}
+            onOpenChange={setResetConfirmOpen}
+            title="Reset PLVS to Default?"
+            description="Every setting, preset, theme and loudness profile is erased and PLVS restarts. This cannot be undone."
+            confirmLabel="Reset PLVS"
+            onConfirm={onResetConfiguration}
+          />
+        )
       }
     >
       <SettingsBody>
@@ -1359,7 +1385,13 @@ export function SettingsContent({
           >
             <Select
               value={String(historyRetentionSec)}
-              onValueChange={setHistoryRetentionSec}
+              onValueChange={(value) =>
+                changeMeasurement(
+                  crossesHistoryOff(historyRetentionSec, Number(value)),
+                  "History Length",
+                  () => setHistoryRetentionSec(value)
+                )
+              }
               {...historyDropdown.rootProps}
             >
               <SelectTrigger
@@ -1390,7 +1422,11 @@ export function SettingsContent({
               aria-label="live dialogue detection"
               data-ui-target="setting:analysis.liveDialogueDetection"
               checked={liveDialogueDetection}
-              onCheckedChange={setLiveDialogueDetection}
+              onCheckedChange={(value) =>
+                changeMeasurement(value !== liveDialogueDetection, "Live Dialogue Detection", () =>
+                  setLiveDialogueDetection(value)
+                )
+              }
             />
           </SettingsRow>
           <SettingsRow
@@ -1403,7 +1439,13 @@ export function SettingsContent({
           >
             <Select
               value={dialogueVadEngine}
-              onValueChange={setDialogueVadEngine}
+              onValueChange={(value) =>
+                changeMeasurement(
+                  liveDialogueDetection && value !== dialogueVadEngine,
+                  "Dialogue Detector",
+                  () => setDialogueVadEngine(value)
+                )
+              }
               {...dialogueDropdown.rootProps}
             >
               <div

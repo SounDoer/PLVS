@@ -314,14 +314,14 @@ Defaults to Downloads and never overwrites an existing file. For a recording, us
       ToolKind::Change,
       "Make an ordinary change in PLVS by command ID: panels, axes, settings, view, theme and \
 loudness profile selection and editing, presets, Dock, devices, transport, windows, UI \
-navigation. Requires params.expectedRevision; many accept params.dryRun.",
+navigation. For settings.update with allowMeasurementRestart=true use plvs_change_risky except for dry runs. Requires params.expectedRevision; many accept params.dryRun.",
       command_input_schema("Ordinary mutation or action command ID from plvs_describe."),
     ),
     tool(
       ToolKind::ChangeRisky,
       "Make a change that cannot be undone inside PLVS or that ends the connection: deleting or \
 importing library items, overwriting a preset, resetting or importing the configuration, \
-resetting layouts or held readings, clearing measurements or File results, discarding an editor \
+authorizing settings.update with allowMeasurementRestart=true, resetting layouts or held readings, clearing measurements or File results, discarding an editor \
 draft, answering a dialog, installing an update, quitting. Tell the user what will happen first.",
       command_input_schema("Risky mutation or action command ID from plvs_describe."),
     ),
@@ -564,6 +564,17 @@ still in progress if this keeps happening."
   } })
 }
 
+// Consent to a Live reset must not inherit a host's ordinary settings permission.
+fn request_route(entry: &CommandEntry, params: &Value) -> Route {
+  if entry.id == "settings.update"
+    && params["allowMeasurementRestart"] == true
+    && params["dryRun"] != true
+  {
+    return Route::Tool(ToolKind::ChangeRisky);
+  }
+  route(entry)
+}
+
 async fn run_command(
   kind: ToolKind,
   arguments: &JsonObject,
@@ -581,17 +592,17 @@ async fn run_command(
       "Use plvs_export to save results to a file. Run this command without saveTo.",
     );
   }
-  match route(entry) {
+  let mut params = match params_arg(arguments) {
+    Ok(params) => params,
+    Err(error) => return usage_error(error),
+  };
+  match request_route(entry, &params) {
     Route::Tool(owner) if owner == kind => {}
     Route::Tool(owner) | Route::Served(owner) => {
       return usage_error(format!("`{id}` belongs to {}.", owner.name()));
     }
     Route::Excluded(_) => return usage_error(format!("`{id}` is not available through MCP.")),
   }
-  let mut params = match params_arg(arguments) {
-    Ok(params) => params,
-    Err(error) => return usage_error(error),
-  };
   let home = match files::home_dir() {
     Ok(home) => home,
     Err(error) => return usage_error(error),
@@ -855,6 +866,26 @@ mod tests {
 
   fn entry(id: &str) -> &'static CommandEntry {
     find_command(id).expect("manifest entry")
+  }
+
+  #[test]
+  fn approved_settings_resets_require_risky_permission() {
+    let settings = entry("settings.update");
+    assert_eq!(
+      request_route(settings, &json!({"allowMeasurementRestart": true})),
+      Route::Tool(ToolKind::ChangeRisky)
+    );
+    assert_eq!(
+      request_route(
+        settings,
+        &json!({"allowMeasurementRestart": true, "dryRun": true})
+      ),
+      Route::Tool(ToolKind::Change)
+    );
+    assert_eq!(
+      request_route(settings, &json!({})),
+      Route::Tool(ToolKind::Change)
+    );
   }
 
   #[test]

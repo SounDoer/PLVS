@@ -620,6 +620,10 @@ minute of rolling data. You can zoom in. Trying to open a Snapshot from a chart 
 show the message there instead. Enabling history starts recording from that moment.
 You cannot review the interval when recording was off.
 
+With existing Live readings, PLVS asks before changing History Length to or from Off,
+toggling Live Dialogue Detection, or changing the detector while Live detection is enabled.
+This includes changes made while viewing File results. Cancel keeps the current setting.
+
 **Switching to or from Off clears the Live measurement and exits Live Snapshot.** The clock,
 cumulative readings and charts start together from zero. Capture continues if running and stays
 stopped otherwise. In File Mode, the file and its selection stay intact. PLVS clears Live when

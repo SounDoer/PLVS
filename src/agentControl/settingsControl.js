@@ -885,12 +885,9 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
 
   const effects = [];
   if (
-    (context.sourceMode === "live" &&
-      (changed.includes("settings.liveDialogueDetection") ||
-        crossesHistoryOff(current.historyRetentionSec, settings.historyRetentionSec))) ||
-    (changed.includes("settings.dialogueVadEngine") &&
-      context.sourceMode !== "file" &&
-      (context.dialogueDetectionActive || context.dialogueDetectionRequested))
+    changed.includes("settings.liveDialogueDetection") ||
+    crossesHistoryOff(current.historyRetentionSec, settings.historyRetentionSec) ||
+    (changed.includes("settings.dialogueVadEngine") && settings.liveDialogueDetection !== false)
   ) {
     effects.push("measurementRestart");
   }
@@ -906,6 +903,9 @@ export function planSettingsUpdate(current, patch, context, options = {}) {
       ? { requiredFlag: "allowMeasurementRestart" }
       : null;
   const warnings = [];
+  if (context.sourceMode === "file" && effects.includes("measurementRestart")) {
+    warnings.push({ code: "liveResetOnReturn" });
+  }
   if (settings.historyRetentionSec < current.historyRetentionSec) {
     warnings.push({
       code: "historyRetentionReduced",

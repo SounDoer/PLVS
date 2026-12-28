@@ -5,7 +5,7 @@ import { usePanelRuntimeData } from "./workspace/usePanelRuntimeData.js";
 import { normalizePanelPresentation } from "./lib/panelPresentation.js";
 import { showFileSummary } from "./lib/fileSummaryPresentation.js";
 import { displayFooter } from "./runtime/displayPresentation.js";
-import { lazy, Suspense, useLayoutEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useSyncExternalStore, useLayoutEffect, useMemo, useState } from "react";
 import { WorkspaceProvider, useWorkspaceStore } from "./workspace/WorkspaceContext.jsx";
 import { workspaceUsesDefaults } from "./workspace/constants.js";
 import {
@@ -139,6 +139,9 @@ function RuntimePanelDataProvider({ panelPresentation, fileHistoryStatus, childr
 function AppContent() {
   const [quickTourRequest, setQuickTourRequest] = useState(0);
   const meterRuntime = useMeterRuntime();
+  const hasLiveMeasurement = useSyncExternalStore(meterRuntime.subscribeLiveMeasurement, () =>
+    Boolean(meterRuntime.getLiveMeasurement()?.record)
+  );
   const { notice, selectedOffset, selectSnapshot } = useMeterDisplayState();
   const { state: workspaceState, setAxisViewport, setPanelControlsForPanel } = useWorkspaceStore();
   const {
@@ -662,6 +665,7 @@ function AppContent() {
                 exportDockLibraryItemRef,
               }}
               settings={settings}
+              hasLiveMeasurement={hasLiveMeasurement}
               onHistoryRetentionChange={changeHistoryRetention}
               onLiveDialogueDetectionChange={changeLiveDialogueDetection}
               onDialogueVadEngineChange={changeDialogueVadEngine}

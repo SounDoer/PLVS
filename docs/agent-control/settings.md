@@ -160,7 +160,7 @@ Zero means Off. Live charts retain a one-minute display window. New Live Snapsho
 return `historyUnavailable` until recording resumes and measurements are available. Numeric
 strings and values outside the enum are rejected.
 
-In Live, switching to or from zero requires `--allow-measurement-restart` and reports
+In Live or File, switching to or from zero requires `--allow-measurement-restart` and reports
 `measurementRestart`. Clear exits Snapshot and resets elapsed time and cumulative readings
 without stopping capture. In File mode, the Live reset is deferred until returning to Live.
 File results and selections are unaffected. Switching between positive durations preserves
@@ -181,12 +181,15 @@ runtime `dialogueDetection.requested`, `active`, and effective `engine`.
 Changing `liveDialogueDetection` resets the whole Live measurement. Changing
 `dialogueVadEngine` does the same only when Live detection is enabled. While File is displayed,
 any required Live reset is deferred until the return to Live. The Live switch never invalidates
-a File result. During Live, a patch that needs a reset follows the confirmation contract below.
+a File result. In both modes a patch that needs a reset follows the confirmation contract below.
+In File, `liveResetOnReturn` warns about the deferred reset. MCP routes a non-dry-run
+`settings.update` that sets `allowMeasurementRestart` to true through `plvs_change_risky`.
+Dry runs and ordinary changes use `plvs_change`.
 The new detector and the reset take effect together at the Live engine's measurement boundary.
 A real mutation in that state requires `--allow-measurement-restart`; without it the side-effect-free
 command fails with `confirmationRequired`. Dry-run needs no flag and reports both
 `effects: ["measurementRestart"]` and the required flag. A successful confirmed result reports the
-same effect and waits for backend synchronization, restart, and Settings persistence. A no-op needs
+same effect and waits for Settings persistence and either the Live reset or its deferred registration. A no-op needs
 no confirmation. The field is not captured by Presets and is unaffected by draft editors.
 
 ## File Dialogue Detection

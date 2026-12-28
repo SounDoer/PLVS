@@ -629,15 +629,18 @@ Automatic semantics, dry-run, persistence/restart settlement, and copyable workf
 
 ### History Length
 
-Set `historyRetentionSec` in a Settings update. In Live, switching between Off (`0`) and a
-positive duration requires `--allow-measurement-restart`. This clears Live and exits Snapshot.
+Set `historyRetentionSec` in a Settings update. In Live or File, switching between Off (`0`) and a
+positive duration requires `--allow-measurement-restart`. This clears Live and exits Snapshot, deferred until return in File mode.
 Switching between positive durations preserves both. See [History length](../agent-control/settings.md#history-length).
 
 ### Live Dialogue Detection
 
 Use the boolean `liveDialogueDetection` in a Settings update to enable or disable Live detection.
-It defaults to on. In Live, changing it requires `--allow-measurement-restart` and starts a
-fresh measurement. The File toolbar setting is independent.
+It defaults to on. In either mode, changing it requires `--allow-measurement-restart` and starts a
+fresh Live measurement. The File toolbar setting is independent. A change to the detector
+while Live detection is on requires the same flag. In File, dry-run warns with
+`liveResetOnReturn`. In MCP, use `plvs_change_risky` for a settings change with
+`allowMeasurementRestart: true` and `plvs_change` for its dry run.
 
 ### File analysis automation
 
