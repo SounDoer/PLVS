@@ -7,6 +7,7 @@ import {
   configurationRestartPending,
   exportProfile,
   importProfile,
+  readProfileForReview,
   reloadAfterProfileChange,
   resetProfile,
   subscribeConfigurationRestart,
@@ -115,10 +116,10 @@ export function useConfigurationProfileActions(onRestartRequired = () => {}, set
       setConfigurationBusy(true);
       const raw = await readProfileFile(path);
       const profile = normalizeImportedProfile(JSON.parse(raw));
-      const current = await exportProfile();
+      const { profile: current, libraryRevisions } = await readProfileForReview();
       if (sequence.current !== id || configurationRestartPending()) return;
       // Keep the exact file reviewed in the owning window. Dock receives counts only.
-      pending.current = { id, profile, signature: librarySignature(current) };
+      pending.current = { id, profile, libraryRevisions, signature: librarySignature(current) };
       setReview({ id, current: counts(current), backup: counts(profile) });
     } catch (error) {
       setConfigurationStatus(
@@ -144,10 +145,14 @@ export function useConfigurationProfileActions(onRestartRequired = () => {}, set
           setConfigurationStatus("Library changed. Choose the file again.");
           return;
         }
-        await importProfile(review.profile);
+        await importProfile(review.profile, review.libraryRevisions);
         await restart();
-      } catch (_) {
-        setConfigurationStatus("Import failed");
+      } catch (error) {
+        setConfigurationStatus(
+          error === "configurationLibraryChanged"
+            ? "Library changed. Choose the file again."
+            : "Import failed"
+        );
       } finally {
         operationActiveRef.current = false;
         setConfigurationBusy(false);

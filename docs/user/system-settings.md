@@ -677,15 +677,19 @@ library even when the backup lists zero Mixes. Older backups (versions 1 and 2) 
 PLVS keeps unavailable Mix members so you can reconnect or replace them.
 
 With several Workbenches open, PLVS checks each one for an open draft, stops capture and saves before
-replacing shared data. The Workbench where you chose Import receives the Workbench-specific fields.
+replacing shared data. If a saved item changes after you open the review, PLVS cancels the import.
+Choose the file again to review the updated Library. The Workbench where you chose Import receives
+the Workbench-specific fields.
 PLVS refuses incomplete configurations before changing any Workspace or Library data.
 When overwriting an export, PLVS replaces the existing file after the new contents are fully written.
 **Reset PLVS to Default** also clears saved Mixes and uses the same coordinated restart.
 The local Agent Control switch keeps its current setting.
 Complete Setup includes the workbench's last normal window placement, the placement stored in
 local Presets and your [keyboard shortcuts](#keyboard-shortcuts). Import restores the shortcuts
-recorded in the file, even if an older export saved different defaults. To use today's defaults,
-select **Reset** beside each shortcut.
+recorded in the file, even if an older export saved different defaults. If a legacy Clear shortcut
+uses the default key for Start / Stop or Live / Snapshot, Clear keeps that key and the conflicting
+action starts unassigned. To restore today's defaults, reset Clear first to free the key, then
+reset the unassigned action.
 
 For a one-item file, use **Export** on the saved Loudness Profile, Preset, or custom Theme itself.
 In Dock, export individual Presets and Loudness Profiles from their toolbar menus. Both menus also

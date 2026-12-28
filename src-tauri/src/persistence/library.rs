@@ -45,6 +45,12 @@ pub struct LibraryCollection {
   pub items: Vec<LibraryItem>,
 }
 
+#[derive(Debug, Deserialize)]
+pub struct ConfigurationRevisions {
+  collections: BTreeMap<String, i64>,
+  items: BTreeMap<String, BTreeMap<String, i64>>,
+}
+
 #[derive(Debug)]
 pub enum LibraryError {
   Conflict(String),
@@ -105,6 +111,22 @@ impl LibraryRepository {
     Ok(item)
   }
 
+  fn matches_review(
+    transaction: &Transaction<'_>,
+    kind: &str,
+    revision: i64,
+    items: &BTreeMap<String, i64>,
+  ) -> Result<bool, LibraryError> {
+    if Self::read_collection_revision(transaction, kind)? != revision {
+      return Ok(false);
+    }
+    let current = Self::list_items(transaction, kind)?
+      .into_iter()
+      .map(|item| (item.id, item.revision))
+      .collect::<BTreeMap<_, _>>();
+    Ok(&current == items)
+  }
+
   pub fn append_collections(
     &self,
     additions: &BTreeMap<String, Vec<Value>>,
@@ -126,13 +148,12 @@ impl LibraryRepository {
       .map_err(map_sqlite_error)?;
     for (kind, expected) in expected_revisions {
       validate_key(kind, "Library kind")?;
-      let current_items = Self::list_items(&transaction, kind)?
-        .into_iter()
-        .map(|item| (item.id, item.revision))
-        .collect::<BTreeMap<_, _>>();
-      if Self::read_collection_revision(&transaction, kind)? != *expected
-        || current_items != expected_item_revisions[kind]
-      {
+      if !Self::matches_review(
+        &transaction,
+        kind,
+        *expected,
+        &expected_item_revisions[kind],
+      )? {
         return Err(LibraryError::Conflict(format!(
           "The {kind} Library changed while reviewing the import."
         )));
@@ -649,6 +670,7 @@ impl LibraryRepository {
     workspace_id: &str,
     import_id: &str,
     collections: &[(&str, Vec<Value>)],
+    expected: Option<&ConfigurationRevisions>,
     preferences: &BTreeMap<&str, Option<Value>>,
     save_workspace: impl FnOnce() -> Result<(), String>,
   ) -> Result<(), LibraryError> {
@@ -656,6 +678,21 @@ impl LibraryRepository {
     let transaction = connection
       .transaction_with_behavior(TransactionBehavior::Immediate)
       .map_err(map_sqlite_error)?;
+    // Peers may have flushed edits during global preparation. Check every affected
+    // collection under the same writer lock as the replacement and Workspace save.
+    if let Some(review) = expected {
+      for &(kind, _) in collections {
+        let (Some(revision), Some(items)) = (review.collections.get(kind), review.items.get(kind))
+        else {
+          return Err(LibraryError::Storage(format!(
+            "Missing {kind} Library review."
+          )));
+        };
+        if !Self::matches_review(&transaction, kind, *revision, items)? {
+          return Err(LibraryError::Conflict("configurationLibraryChanged".into()));
+        }
+      }
+    }
     for (kind, documents) in collections {
       Self::replace_collection_in(&transaction, kind, documents, None)?;
     }

@@ -218,8 +218,12 @@ describe("profile API", () => {
   });
 
   it("uses Rust commands under Tauri", async () => {
+    const revisions = { collections: { preset: 1 }, items: { preset: { a: 1 } } };
     const commandMocks = {
-      exportProfileCommand: vi.fn(async () => ({ settings: { referenceLufs: -20 } })),
+      exportProfileCommand: vi.fn(async () => ({
+        settings: { referenceLufs: -20 },
+        libraryRevisions: revisions,
+      })),
       importProfileCommand: vi.fn(async () => {}),
       resetProfileCommand: vi.fn(async () => {}),
     };
@@ -233,9 +237,43 @@ describe("profile API", () => {
 
     expect(commandMocks.exportProfileCommand).toHaveBeenCalled();
     expect(commandMocks.importProfileCommand).toHaveBeenCalledWith(
-      expect.objectContaining({ app: "PLVS", kind: "configuration-profile" })
+      expect.objectContaining({ app: "PLVS", kind: "configuration-profile" }),
+      revisions
     );
     expect(commandMocks.resetProfileCommand).toHaveBeenCalled();
+  });
+
+  it("aborts when preparation flushes a peer save after the Library review", async () => {
+    const operation = { id: "import", issued: [] };
+    let current = { collections: { preset: 0 }, items: { preset: {} } };
+    const abortGlobalOperation = vi.fn();
+    const commandMocks = {
+      exportProfileCommand: vi.fn(async () => ({
+        ...LEGACY_CONFIGURATION,
+        libraryRevisions: current,
+      })),
+      prepareGlobalOperation: vi.fn(async () => {
+        current = { collections: { preset: 1 }, items: { preset: { peer: 1 } } };
+        return operation;
+      }),
+      abortGlobalOperation,
+      importProfileCommand: vi.fn(async (_, expected) => {
+        if (expected.collections.preset !== current.collections.preset)
+          return Promise.reject("configurationLibraryChanged");
+      }),
+    };
+    const { readProfileForReview, exportProfile, importProfile, configurationRestartPending } =
+      await importProfileModule({ tauri: true, commandMocks });
+    const { libraryRevisions: reviewed } = await readProfileForReview();
+    expect(await exportProfile()).not.toHaveProperty("libraryRevisions");
+    await expect(importProfile(LEGACY_CONFIGURATION, reviewed)).rejects.toBe(
+      "configurationLibraryChanged"
+    );
+    expect(abortGlobalOperation).toHaveBeenCalledWith(operation);
+    expect(configurationRestartPending()).toBe(false);
+    const retry = await readProfileForReview();
+    await importProfile(LEGACY_CONFIGURATION, retry.libraryRevisions);
+    expect(configurationRestartPending()).toBe(true);
   });
 
   it("flushes frontend plugin-store writes before Tauri export reads the store file", async () => {

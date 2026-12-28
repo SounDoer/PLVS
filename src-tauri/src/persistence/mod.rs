@@ -15,7 +15,8 @@ pub use hydration::{hydrate_workspace, HydratedWorkspace};
 pub use library::run_library_test_host;
 pub(crate) use library::HARDWARE_DISPLAY_KEY;
 pub use library::{
-  GlobalPreference, LibraryCollection, LibraryError, LibraryItem, LibraryRepository,
+  ConfigurationRevisions, GlobalPreference, LibraryCollection, LibraryError, LibraryItem,
+  LibraryRepository,
 };
 pub use migration::{
   migrate_legacy_store, plan_legacy_store, LegacyLibrarySeed, LegacyMigrationOutcome,

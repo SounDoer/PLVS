@@ -79,6 +79,19 @@ describe("normalizeKeyboardShortcuts", () => {
     });
   });
 
+  it.each([
+    ["CmdOrCtrl+1", "toggleLiveCapture"],
+    ["CmdOrCtrl+2", "toggleLiveSnapshot"],
+  ])("keeps legacy global Clear on %s and leaves %s unassigned", (clearShortcut, displaced) => {
+    const shortcuts = normalizeKeyboardShortcuts(undefined, { clearShortcut, clearGlobal: true });
+    expect(shortcuts).toEqual({
+      ...DEFAULT_KEYBOARD_SHORTCUTS,
+      [displaced]: { accelerator: null, global: false },
+      clear: { accelerator: clearShortcut, global: true },
+    });
+    expect(normalizeKeyboardShortcuts(shortcuts)).toEqual(shortcuts);
+  });
+
   it("replaces a duplicate configured accelerator with that action's default", () => {
     expect(
       normalizeKeyboardShortcuts({

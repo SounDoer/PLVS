@@ -6,6 +6,7 @@ import { useConfigurationProfileActions } from "./useConfigurationProfileActions
 const mocks = vi.hoisted(() => ({
   isTauri: vi.fn(() => false),
   exportProfile: vi.fn(),
+  readProfileForReview: vi.fn(),
   importProfile: vi.fn(),
   resetProfile: vi.fn(),
   reloadAfterProfileChange: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("../persistence/profile.js", () => ({
   configurationRestartPending: mocks.configurationRestartPending,
   subscribeConfigurationRestart: () => () => {},
   exportProfile: mocks.exportProfile,
+  readProfileForReview: mocks.readProfileForReview,
   importProfile: mocks.importProfile,
   reloadAfterProfileChange: mocks.reloadAfterProfileChange,
   resetProfile: mocks.resetProfile,
@@ -52,12 +54,14 @@ const legacy = {
   presets: { list: [] },
   themes: { themes: {} },
 };
+const revisions = { collections: { sourceMix: 2 }, items: { sourceMix: { studio: 1 } } };
 const current = { ...legacy, version: 3, sourceMixes: { list: [{ name: "Studio" }] } };
 
 describe("useConfigurationProfileActions", () => {
   beforeEach(() => {
     for (const mock of Object.values(mocks)) mock.mockReset?.();
     mocks.exportProfile.mockResolvedValue(current);
+    mocks.readProfileForReview.mockResolvedValue({ profile: current, libraryRevisions: revisions });
     mocks.isTauri.mockReturnValue(false);
     mocks.configurationRestartPending.mockReturnValue(false);
   });
@@ -148,7 +152,10 @@ describe("useConfigurationProfileActions", () => {
     });
     await waitFor(() => {
       expect(mocks.importProfile).toHaveBeenCalledOnce();
-      expect(mocks.importProfile).toHaveBeenCalledWith(expect.objectContaining({ version: 2 }));
+      expect(mocks.importProfile).toHaveBeenCalledWith(
+        expect.objectContaining({ version: 2 }),
+        revisions
+      );
       expect(mocks.reloadAfterProfileChange).toHaveBeenCalledTimes(1);
       expect(result.current.configurationBusy).toBe(false);
     });
@@ -168,7 +175,8 @@ describe("useConfigurationProfileActions", () => {
     await act(async () => result.current.decideConfigurationImport(review.id, true));
     expect(mocks.readProfileFile).toHaveBeenCalledOnce();
     expect(mocks.importProfile).toHaveBeenCalledWith(
-      expect.objectContaining({ version: 3, sourceMixes: { list: [] } })
+      expect.objectContaining({ version: 3, sourceMixes: { list: [] } }),
+      revisions
     );
     expect(mocks.reloadAfterProfileChange).toHaveBeenCalledOnce();
   });
@@ -236,6 +244,23 @@ describe("useConfigurationProfileActions", () => {
       result.current.decideConfigurationImport(result.current.configurationReview.id, false)
     );
     expect(result.current.configurationBusy).toBe(false);
+  });
+
+  it("requires a fresh review when the native transaction detects a late peer save", async () => {
+    mocks.isTauri.mockReturnValue(true);
+    mocks.pickConfigurationProfileFile.mockResolvedValue("backup.plvsconfig");
+    mocks.readProfileFile.mockResolvedValue(JSON.stringify(legacy));
+    mocks.importProfile.mockRejectedValueOnce("configurationLibraryChanged");
+    const { result } = renderHook(() => useConfigurationProfileActions());
+    await act(async () => result.current.importConfiguration());
+    const id = result.current.configurationReview.id;
+    await act(async () => result.current.decideConfigurationImport(id, true));
+    expect(result.current.configurationStatus).toContain("Library changed");
+    expect(result.current.configurationReview).toBeNull();
+    expect(result.current.configurationBusy).toBe(false);
+    await act(async () => result.current.decideConfigurationImport(id, true));
+    expect(mocks.importProfile).toHaveBeenCalledOnce();
+    expect(mocks.reloadAfterProfileChange).not.toHaveBeenCalled();
   });
 
   it("reports a save failure without trying to restart", async () => {

@@ -8,7 +8,7 @@ use serde_json::{json, Map, Value};
 use tauri::{AppHandle, Manager};
 use tauri_plugin_store::StoreExt;
 
-use crate::persistence::HARDWARE_DISPLAY_KEY;
+use crate::persistence::{ConfigurationRevisions, HARDWARE_DISPLAY_KEY};
 
 /// Store used by the legacy fallback when transactional Workspace persistence is unavailable.
 const STORE_FILE: &str = "plvs-settings.json";
@@ -57,7 +57,13 @@ fn normalize_keyboard_shortcuts(obj: Option<&Map<String, Value>>) -> Value {
     .expect("shortcut defaults are an object");
   let mut normalized = Map::new();
   let mut used = std::collections::HashSet::new();
-  for action_id in ["toggleLiveCapture", "toggleLiveSnapshot", "clear"] {
+  // A legacy Clear binding predates both Live defaults and owns its key.
+  let order = if configured.is_none() {
+    ["clear", "toggleLiveCapture", "toggleLiveSnapshot"]
+  } else {
+    ["toggleLiveCapture", "toggleLiveSnapshot", "clear"]
+  };
+  for action_id in order {
     let fallback = defaults[action_id].as_object().unwrap();
     let action = configured
       .and_then(|shortcuts| shortcuts.get(action_id))
@@ -312,6 +318,10 @@ fn profile_from_hydrated(mut hydrated: crate::persistence::HydratedWorkspace) ->
     settings.remove(HARDWARE_DISPLAY_KEY);
   }
   json!({
+    "libraryRevisions": {
+      "collections": hydrated.library_collection_revisions,
+      "items": hydrated.library_item_revisions,
+    },
     "settings": hydrated.settings,
     "workspace": hydrated.workspace,
     "presets": hydrated.presets,
@@ -465,9 +475,11 @@ pub(crate) fn recover_configuration_import(
 fn apply_profile_to_session_before_commit(
   session: &crate::persistence::WorkspacePersistenceSession,
   profile: Value,
-  reset: bool,
+  expected: Option<&ConfigurationRevisions>,
   after_workspace_save: impl FnOnce() -> Result<(), String>,
 ) -> Result<(), String> {
+  // Only Reset is unconditional. Imports carry the snapshot from the review.
+  let reset = expected.is_none();
   recover_configuration_import(session)?;
   let values = normalize_profile_for_store(profile);
   let settings = &values["plvs:settings"];
@@ -523,13 +535,14 @@ fn apply_profile_to_session_before_commit(
   }
 
   let import = crate::runtime_identity::RuntimeIdentity::new_for_workspace(session.workspace_id())?;
-  write_profile_import_journal(session, import.instance_id())?;
   let result = session.library().commit_configuration(
     session.workspace_id(),
     import.instance_id(),
     &collections,
+    expected,
     &preferences,
     || {
+      write_profile_import_journal(session, import.instance_id())?;
       session.save_configuration_workspace(&values)?;
       after_workspace_save()
     },
@@ -550,11 +563,25 @@ fn apply_profile_to_session_before_commit(
   }
 }
 
+#[cfg(test)]
+fn reviewed_revisions(
+  session: &crate::persistence::WorkspacePersistenceSession,
+) -> ConfigurationRevisions {
+  let snapshot = profile_from_hydrated(session.hydrate().unwrap());
+  serde_json::from_value(snapshot["libraryRevisions"].clone()).unwrap()
+}
+
+#[cfg(test)]
 fn apply_profile_to_session(
   session: &crate::persistence::WorkspacePersistenceSession,
   profile: Value,
 ) -> Result<(), String> {
-  apply_profile_to_session_before_commit(session, profile, false, || Ok(()))
+  apply_profile_to_session_before_commit(
+    session,
+    profile,
+    Some(&reviewed_revisions(session)),
+    || Ok(()),
+  )
 }
 
 #[tauri::command]
@@ -583,11 +610,18 @@ pub fn export_profile(app: AppHandle) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub fn import_profile(app: AppHandle, profile: Value) -> Result<(), String> {
+pub fn import_profile(
+  app: AppHandle,
+  profile: Value,
+  expected_library: Option<ConfigurationRevisions>,
+) -> Result<(), String> {
   validate_profile(&profile)?;
   let runtime = app.state::<crate::persistence::commands::PersistenceRuntime>();
   if runtime.is_installed() {
-    return runtime.with_session_raw(|session| apply_profile_to_session(session, profile));
+    let expected = expected_library.ok_or("Missing Library review for configuration import.")?;
+    return runtime.with_session_raw(|session| {
+      apply_profile_to_session_before_commit(session, profile, Some(&expected), || Ok(()))
+    });
   }
   let store = app
     .store(STORE_FILE)
@@ -615,7 +649,7 @@ fn reset_session(session: &crate::persistence::WorkspacePersistenceSession) -> R
   apply_profile_to_session_before_commit(
     session,
     json!({ "app": PROFILE_APP, "kind": PROFILE_KIND, "version": PROFILE_VERSION }),
-    true,
+    None,
     || Ok(()),
   )
 }
@@ -759,6 +793,35 @@ mod tests {
   }
 
   #[test]
+  fn legacy_clear_keeps_its_global_binding_on_export() {
+    for (key, displaced) in [
+      ("CmdOrCtrl+1", "toggleLiveCapture"),
+      ("CmdOrCtrl+2", "toggleLiveSnapshot"),
+    ] {
+      let directory = tempfile::tempdir().unwrap();
+      let session =
+        crate::persistence::WorkspacePersistenceSession::open(directory.path(), "default").unwrap();
+      session
+        .library()
+        .set_global_preference("clearShortcut", 0, &json!(key))
+        .unwrap();
+      session
+        .library()
+        .set_global_preference("clearGlobal", 0, &json!(true))
+        .unwrap();
+      let mut expected = default_keyboard_shortcuts();
+      expected["clear"] = json!({"accelerator": key, "global": true});
+      expected[displaced] = json!({"accelerator": null, "global": false});
+      let exported = profile_from_hydrated(session.hydrate().unwrap());
+      assert_eq!(exported["keyboardShortcuts"], expected);
+      assert_eq!(
+        normalize_profile_for_store(exported)["keyboardShortcuts"],
+        expected
+      );
+    }
+  }
+
+  #[test]
   fn export_and_reset_use_the_same_shortcuts_as_a_fresh_workspace() {
     let directory = tempfile::tempdir().unwrap();
     let session =
@@ -865,12 +928,13 @@ mod tests {
     empty["version"] = json!(3);
     empty["captureDeviceId"] = json!("default");
     empty["sourceMixes"] = json!({"list":[]});
-    assert!(
-      apply_profile_to_session_before_commit(&session, empty.clone(), false, || Err(
-        "disk full".into()
-      ))
-      .is_err()
-    );
+    assert!(apply_profile_to_session_before_commit(
+      &session,
+      empty.clone(),
+      Some(&reviewed_revisions(&session)),
+      || Err("disk full".into())
+    )
+    .is_err());
     assert_eq!(
       session.hydrate().unwrap().source_mixes,
       exported["sourceMixes"]
@@ -1006,6 +1070,63 @@ mod tests {
   }
 
   #[test]
+  fn configuration_import_preserves_peer_saves_after_review_across_restart() {
+    use crate::persistence::WorkspacePersistenceSession;
+    let directory = tempfile::tempdir().unwrap();
+    let open = |id| WorkspacePersistenceSession::open(directory.path(), id).unwrap();
+    let session = open("default");
+    let peer = open("secondary");
+    let profile = json!({
+      "version": 3, "settings": {"referenceLufs": -18},
+      "presets": {"list": [{"id":"new"}]}, "sourceMixes": {"list":[]}
+    });
+    let reviewed = reviewed_revisions(&session);
+    peer
+      .library()
+      .create("sourceMix", "peer", &json!({"id":"peer"}))
+      .unwrap();
+    let saved = session.hydrate().unwrap();
+    let error =
+      apply_profile_to_session_before_commit(&session, profile.clone(), Some(&reviewed), || {
+        panic!("stale import wrote Workspace")
+      })
+      .unwrap_err();
+    assert_eq!(error, "configurationLibraryChanged");
+    assert!(!profile_import_journal_path(&session).exists());
+    drop(session);
+    let reopened = open("default");
+    assert_eq!(reopened.hydrate().unwrap(), saved);
+    let reviewed = reviewed_revisions(&reopened);
+    peer
+      .library()
+      .update(
+        "sourceMix",
+        "peer",
+        1,
+        &json!({"id":"peer","name":"Renamed"}),
+      )
+      .unwrap();
+    let edited = reopened.hydrate().unwrap();
+    assert_eq!(
+      apply_profile_to_session_before_commit(
+        &reopened,
+        profile.clone(),
+        Some(&reviewed),
+        || Ok(())
+      )
+      .unwrap_err(),
+      "configurationLibraryChanged"
+    );
+    assert_eq!(reopened.hydrate().unwrap(), edited);
+    apply_profile_to_session(&reopened, profile).unwrap();
+    drop(reopened);
+    let restored = open("default").hydrate().unwrap();
+    assert_eq!(restored.presets["list"][0]["id"], "new");
+    assert_eq!(restored.settings["referenceLufs"], -18);
+    assert_eq!(restored.source_mixes["list"], json!([]));
+  }
+
+  #[test]
   fn transactional_profile_rolls_back_every_domain_after_a_mid_import_failure() {
     let root = std::env::temp_dir().join(format!(
       "plvs-transactional-profile-rollback-{}",
@@ -1035,7 +1156,7 @@ mod tests {
         "themes": { "themes": { "new": { "id": "new", "name": "New" } }, "order": ["new"] },
         "captureDeviceId": "out:2"
       }),
-      false,
+      Some(&reviewed_revisions(&session)),
       || Err("injected import failure".to_string()),
     )
     .unwrap_err();
@@ -1062,7 +1183,7 @@ mod tests {
           "settings": { "referenceLufs": -18, "askToSendCrashReports": true },
           "presets": { "list": [{ "id": "partial", "name": "Partial" }] },
         }),
-        false,
+        Some(&reviewed_revisions(&session)),
         || std::process::exit(INTERRUPTED),
       )
       .unwrap();
@@ -1130,7 +1251,7 @@ mod tests {
     apply_profile_to_session_before_commit(
       &session,
       json!({ "settings": { "referenceLufs": -18 } }),
-      false,
+      Some(&reviewed_revisions(&session)),
       || {
         journal = fs::read(&path).unwrap();
         Ok(())

@@ -98,16 +98,26 @@ function replaceStore(store, value) {
   store.patch(value);
 }
 
-export async function exportProfile() {
+export async function readProfileForReview() {
   await flushPersistence();
   const raw = isTauri() ? await exportProfileCommand() : browserRawProfile();
-  return buildProfileSnapshot(raw);
+  // Local revisions travel only between this window and its native session.
+  return { profile: buildProfileSnapshot(raw), libraryRevisions: raw?.libraryRevisions ?? null };
 }
 
-export async function importProfile(raw) {
+export async function exportProfile() {
+  return (await readProfileForReview()).profile;
+}
+
+export async function importProfile(raw, expectedLibrary = undefined) {
   const profile = normalizeImportedProfile(raw);
   if (isTauri()) {
-    await saveDesktopProfile(() => importProfileCommand(profile));
+    // Agent Control imports directly, without the Settings review dialog.
+    const revisions =
+      expectedLibrary === undefined
+        ? (await readProfileForReview()).libraryRevisions
+        : expectedLibrary;
+    await saveDesktopProfile(() => importProfileCommand(profile, revisions));
     return profile;
   }
 

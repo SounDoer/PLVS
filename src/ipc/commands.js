@@ -405,8 +405,8 @@ export function exportProfileCommand() {
   return invoke("export_profile");
 }
 
-export function importProfileCommand(profile) {
-  return invoke("import_profile", { profile });
+export function importProfileCommand(profile, expectedLibrary) {
+  return invoke("import_profile", { profile, expectedLibrary });
 }
 
 export function resetProfileCommand() {

@@ -56,7 +56,8 @@ function normalizedBinding(value, fallback) {
  */
 /** @returns {KeyboardShortcuts} */
 export function normalizeKeyboardShortcuts(value, legacy = {}) {
-  const source = isObject(value)
+  const configured = isObject(value);
+  const source = configured
     ? value
     : {
         clear: {
@@ -67,7 +68,11 @@ export function normalizeKeyboardShortcuts(value, legacy = {}) {
   /** @type {KeyboardShortcuts} */
   const normalized = {};
   const used = new Set();
-  for (const { id } of KEYBOARD_SHORTCUT_ACTIONS) {
+  // A legacy Clear binding owns its key before the two newer defaults are filled.
+  const order = configured
+    ? KEYBOARD_SHORTCUT_ACTION_IDS
+    : ["clear", ...KEYBOARD_SHORTCUT_ACTION_IDS.filter((id) => id !== "clear")];
+  for (const id of order) {
     let binding = normalizedBinding(source[id], DEFAULT_KEYBOARD_SHORTCUTS[id]);
     if (binding.accelerator !== null && used.has(binding.accelerator)) {
       const fallback = DEFAULT_KEYBOARD_SHORTCUTS[id];
