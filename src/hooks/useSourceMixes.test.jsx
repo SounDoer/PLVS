@@ -160,6 +160,33 @@ it("prefers the latest observed layout over older persisted roles during an unus
   rerender({ apps: [{ id: wide, captureRoles: [] }] });
   expect(result.current.routingApplications[0].captureRoles).toEqual(["L", "R"]);
 });
+it("uses the live inventory for replacement even when the open Mix retains earlier roles", () => {
+  const candidate = `app-${"c".repeat(32)}`;
+  const valid = { id: candidate, label: "New Player", captureRoles: ["L", "R"] };
+  store.persist.mockClear();
+  const saved = { ...mix, routes: { [wide]: { L: "off" } } };
+  store.read.mockReturnValue({ list: [saved] });
+  const { result, rerender } = mount([{ id: wide, captureRoles: roles }, valid]);
+  act(() => result.current.open(saved));
+  const original = result.current.draft;
+  act(() => result.current.replaceSource(wide, candidate));
+  expect(result.current.draft).toBe(original);
+  rerender({
+    apps: [
+      { id: wide, captureRoles: [] },
+      { ...valid, captureRoles: [] },
+    ],
+  });
+  expect(result.current.routingApplications[0].captureRoles).toEqual(roles);
+  act(() => result.current.replaceSource(wide, candidate));
+  expect(result.current.draft).toBe(original);
+  rerender({ apps: [{ id: wide, captureRoles: [] }, valid] });
+  act(() => result.current.replaceSource(wide, candidate));
+  expect(result.current.draft.routes).toEqual({ [candidate]: { L: "off" } });
+  expect(result.current.draft.members.map(({ id }) => id)).toEqual([candidate, stereo]);
+  expect(saved.routes).toEqual({ [wide]: { L: "off" } });
+  expect(store.persist).not.toHaveBeenCalled();
+});
 it("restores saved roles for an unusable App on a fresh owner", () => {
   const { result } = mount([{ id: wide, captureRoles: [] }]);
   expect(result.current.routingApplications[0].captureRoles).toEqual([]);
