@@ -186,7 +186,20 @@ it("keeps the verified range for a full fallback after a Git diff error", () => 
   const before = beginCheck(cwd);
   git("config", "diff.algorithm", "invalid");
   const result = inspectChanges({ base, cwd });
+  // The broken Git config also prevents git status, so isolate classification
+  // from the pre-push checkout check and use CI's explicit commit range.
+  const run = spawnSync(
+    process.execPath,
+    ["scripts/check-changes.mjs", "--run", "--base", base, "--head", head, "--committed-only"],
+    {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_OUTPUT: "", PLVS_FIRMWARE_EXIT: "0", PLVS_FIXTURE_EXIT: "0" },
+    }
+  );
   git("config", "--unset", "diff.algorithm");
+  expect(run.status, run.stderr).toBe(0);
+  expect(run.stdout).toContain("fixture-full-gate");
   expect(result).toMatchObject({
     base,
     head,

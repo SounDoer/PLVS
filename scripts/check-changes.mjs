@@ -339,24 +339,20 @@ function main(args) {
   // A removed version directory leaves no files for the notice-pair test.
   // Compare endpoints so a later push can repair an earlier failed deletion.
   if (result.base && result.lanes.firmware) {
-    const removed = execFileSync(
-      "git",
-      [
-        "diff",
-        "--no-renames",
-        "--name-only",
-        "--diff-filter=DT",
-        "-z",
-        result.base,
-        result.head,
-        "--",
-        "firmware/notices/",
-      ],
-      { encoding: "utf8" }
-    )
-      .split("\0")
-      .filter((path) => noticePath.test(path));
-    if (removed.length) throw new Error("Retain published firmware notices: " + removed.join(", "));
+    // Read trees directly, including when a diff failure selected the full gate.
+    const notices = (revision) =>
+      new Set(
+        execFileSync("git", ["ls-tree", "-rz", revision, "--", "firmware/notices/"], {
+          encoding: "utf8",
+        })
+          .split("\0")
+          .filter((entry) => entry.startsWith("100")) // Regular files only, never symlinks.
+          .map((entry) => entry.slice(entry.indexOf("\t") + 1))
+          .filter((path) => noticePath.test(path))
+      );
+    const removed = notices(result.base).difference(notices(result.head));
+    if (removed.size)
+      throw new Error("Retain published firmware notices: " + [...removed].join(", "));
   }
   console.log(JSON.stringify(result, null, 2));
   if (process.env.GITHUB_OUTPUT) {
