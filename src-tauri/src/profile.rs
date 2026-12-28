@@ -15,9 +15,9 @@ const STORE_FILE: &str = "plvs-settings.json";
 const PROFILE_APP: &str = "PLVS";
 const PROFILE_KIND: &str = "configuration-profile";
 const PROFILE_VERSION: i64 = 2;
-const DEFAULT_CLEAR_SHORTCUT: &str = "CmdOrCtrl+K";
-const DEFAULT_TOGGLE_LIVE_CAPTURE_SHORTCUT: &str = "CmdOrCtrl+Shift+Space";
-const DEFAULT_TOGGLE_LIVE_SNAPSHOT_SHORTCUT: &str = "CmdOrCtrl+Shift+L";
+const DEFAULT_CLEAR_SHORTCUT: &str = "CmdOrCtrl+3";
+const DEFAULT_TOGGLE_LIVE_CAPTURE_SHORTCUT: &str = "CmdOrCtrl+1";
+const DEFAULT_TOGGLE_LIVE_SNAPSHOT_SHORTCUT: &str = "CmdOrCtrl+2";
 const STARTER_ITEMS_SEEDED_KEY: &str = "starterItemsSeeded";
 
 const DOMAIN_KEYS: [&str; 4] = [
@@ -691,6 +691,31 @@ mod tests {
       values["keyboardShortcuts"]["clear"],
       json!({ "accelerator": "CmdOrCtrl+L", "global": true })
     );
+  }
+
+  #[test]
+  fn export_and_reset_use_the_same_shortcuts_as_a_fresh_workspace() {
+    let directory = tempfile::tempdir().unwrap();
+    let session =
+      crate::persistence::WorkspacePersistenceSession::open(directory.path(), "default").unwrap();
+    let shortcuts =
+      || profile_from_hydrated(session.hydrate().unwrap())["keyboardShortcuts"].clone();
+    let expected = json!({
+      "toggleLiveCapture": { "accelerator": "CmdOrCtrl+1", "global": false },
+      "toggleLiveSnapshot": { "accelerator": "CmdOrCtrl+2", "global": false },
+      "clear": { "accelerator": "CmdOrCtrl+3", "global": false }
+    });
+    assert_eq!(shortcuts(), expected);
+
+    let previous = json!({
+      "toggleLiveCapture": { "accelerator": "CmdOrCtrl+Shift+Space", "global": false },
+      "toggleLiveSnapshot": { "accelerator": "CmdOrCtrl+Shift+L", "global": false },
+      "clear": { "accelerator": "CmdOrCtrl+K", "global": false }
+    });
+    apply_profile_to_session(&session, json!({ "keyboardShortcuts": previous })).unwrap();
+    assert_eq!(shortcuts(), previous);
+    reset_session(&session).unwrap();
+    assert_eq!(shortcuts(), expected);
   }
 
   #[test]

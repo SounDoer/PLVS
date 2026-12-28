@@ -672,8 +672,10 @@ An incomplete configuration file is refused before any Workspace or Library data
 When overwriting an export, PLVS replaces the existing file after the new contents are fully written.
 **Reset PLVS to Default** uses the same coordinated restart and restores a fresh installation.
 The local Agent Control switch keeps its current setting.
-Complete Setup includes the workbench's last normal window placement and the placement stored in
-local Presets.
+Complete Setup includes the workbench's last normal window placement, the placement stored in
+local Presets and your [keyboard shortcuts](#keyboard-shortcuts). Import restores the shortcuts
+recorded in the file, even if an older export saved different defaults. To use today's defaults,
+select **Reset** beside each shortcut.
 
 For a one-item file, use **Export** on the saved Loudness Profile, Preset, or custom Theme itself.
 In Dock, export individual Presets and Loudness Profiles from their toolbar menus. Both menus also
