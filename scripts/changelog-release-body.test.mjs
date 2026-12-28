@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -17,6 +17,29 @@ function run(version, outFile, ...args) {
 }
 
 describe("changelog-release-body", () => {
+  it("uses links older apps can open while keeping the tagged guide on GitHub", () => {
+    const dir = mkdtempSync(join(tmpdir(), "updater-links-"));
+    const outFile = join(dir, "notes.md");
+    try {
+      run("v0.30.0", outFile);
+      expect(readFileSync(outFile, "utf8")).toContain(
+        "(https://github.com/SounDoer/PLVS/blob/v0.30.0/docs/user/hardware-display.md)"
+      );
+      for (const mode of ["--changelog-only", "--changelog-cumulative"]) {
+        run("v0.30.0", outFile, mode);
+        const notes = readFileSync(outFile, "utf8");
+        expect(notes).toContain("(https://plvs.soundoer.com/docs/#hardware-display)");
+        if (mode === "--changelog-cumulative") {
+          expect(notes).toContain(
+            "(https://plvs.soundoer.com/docs/#agent-control-use-the-command-line)"
+          );
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("unwraps GitHub release prose while preserving updater Markdown", () => {
     const dir = mkdtempSync(join(tmpdir(), "release-wrap-"));
     const outFile = join(dir, "notes.md");

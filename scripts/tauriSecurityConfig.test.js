@@ -78,7 +78,7 @@ describe("Tauri security configuration", () => {
     );
   });
 
-  it("allows opening PLVS release links in the system browser", () => {
+  it("allows opening PLVS releases and guide links from update notes in the system browser", () => {
     const opener = defaultCapability.permissions.find(
       (permission) => permission?.identifier === "opener:allow-open-url"
     );
@@ -86,6 +86,7 @@ describe("Tauri security configuration", () => {
       expect.arrayContaining([
         { url: "https://github.com/SounDoer/PLVS/releases" },
         { url: "https://github.com/SounDoer/PLVS/releases/*" },
+        { url: "https://plvs.soundoer.com/docs/*" },
       ])
     );
   });

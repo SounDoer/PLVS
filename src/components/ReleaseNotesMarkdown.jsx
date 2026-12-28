@@ -1,6 +1,7 @@
 import { createElement, useMemo } from "react";
 import { Marked } from "marked";
 
+import { updaterGuideUrl } from "../lib/updaterGuideUrl.js";
 import { useHoverTip } from "./HoverTip.jsx";
 
 function ReleaseNoteImage({ src, alt, description }) {
@@ -81,7 +82,8 @@ export function ReleaseNotesMarkdown({ notes, openExternalUrl }) {
       }
       const children = Array.from(node.childNodes, renderNode);
       if (tag === "a") {
-        const href = safeMarkdownUrl(attr("href"));
+        const url = safeMarkdownUrl(attr("href"));
+        const href = url && updaterGuideUrl(url);
         return (
           <a
             key={key}

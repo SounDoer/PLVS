@@ -76,18 +76,37 @@ describe("UpdateDialog", () => {
     expect(screen.getByRole("button", { name: "Skip This Time" })).toBeTruthy();
   });
 
-  it("opens Markdown links through the external URL handler", async () => {
+  it.each([
+    ["Full notes", "https://example.com/release", "https://example.com/release"],
+    [
+      "Web Display",
+      "https://github.com/SounDoer/PLVS/blob/v0.30.0/docs/user/system-settings.md#web-display",
+      "https://plvs.soundoer.com/docs/#system-settings-web-display",
+    ],
+    [
+      "board and installation guide",
+      "https://github.com/SounDoer/PLVS/blob/v0.30.0/docs/user/hardware-display.md",
+      "https://plvs.soundoer.com/docs/#hardware-display",
+    ],
+    [
+      "Web Display troubleshooting",
+      "https://github.com/SounDoer/PLVS/blob/v0.30.0/docs/user/troubleshooting.md#web-display",
+      "https://plvs.soundoer.com/docs/troubleshooting/#web-display",
+    ],
+  ])("opens the %s link through the external URL handler", async (label, href, expected) => {
     const openExternalUrl = vi.fn();
     render(
       <UpdateDialog
         {...BASE_PROPS}
-        releaseNotes="[Full notes](https://example.com/release)"
+        releaseNotes={`**[${label}](${href})**`}
         openExternalUrl={openExternalUrl}
       />
     );
 
-    fireEvent.click(await screen.findByRole("link", { name: "Full notes" }));
-    expect(openExternalUrl).toHaveBeenCalledWith("https://example.com/release");
+    const link = await screen.findByRole("link", { name: label });
+    expect(link.getAttribute("href")).toBe(expected);
+    fireEvent.click(link);
+    expect(openExternalUrl).toHaveBeenCalledWith(expected);
   });
 
   it("preserves release-note formatting, reference links, and entity decoding", async () => {

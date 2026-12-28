@@ -13,10 +13,15 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { updaterGuideUrl } from "../src/lib/updaterGuideUrl.js";
 import { releaseAssetNames } from "./release-assets.mjs";
 import { unwrapReleaseListProse } from "./release-markdown.mjs";
 
 const MAX_CUMULATIVE_SECTIONS = 20;
+
+function updaterNotes(markdown) {
+  return markdown.replace(/(?<=\]\()https:\/\/[^\s)]+(?=\))/g, updaterGuideUrl);
+}
 
 const tagArg = process.argv[2] ?? "";
 const outFile = process.argv[3] ?? "";
@@ -52,7 +57,7 @@ if (cumulative) {
     sectionOffsets.length > MAX_CUMULATIVE_SECTIONS
       ? from.slice(0, sectionOffsets[MAX_CUMULATIVE_SECTIONS]).trim()
       : from.trim();
-  writeFileSync(outFile, `${cumulativeBody}\n`, "utf8");
+  writeFileSync(outFile, `${updaterNotes(cumulativeBody)}\n`, "utf8");
   process.exit(0);
 }
 
@@ -118,5 +123,7 @@ const installSection = [
   "",
 ].join("\n");
 
-const output = changelogOnly ? `${body}\n` : `${unwrapReleaseListProse(body)}\n${installSection}\n`;
+const output = changelogOnly
+  ? `${updaterNotes(body)}\n`
+  : `${unwrapReleaseListProse(body)}\n${installSection}\n`;
 writeFileSync(outFile, output, "utf8");

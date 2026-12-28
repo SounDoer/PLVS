@@ -367,7 +367,9 @@ background download progress, a ready package, or a failed download. Expand **Do
 A failed replacement download does not erase an older verified ready package. Update details use **What’s New in vX.Y.Z** for a
 single release and **What’s New Since vX.Y.Z** for notes covering multiple releases since the
 installed version. The title and actions appear while the release notes load. If formatting is
-unavailable, the notes are shown as plain text.
+unavailable, the notes are shown as plain text. User guide links in **What’s New** open the
+current guide in your browser. For the guide that matches a particular release, follow the
+links on its GitHub Releases page.
 **Auto Check for Updates** and **Auto Download Updates** also apply to
 [firmware for a connected Hardware Display](hardware-display.md#update-plvs-firmware).
 Hover over **Auto Check for Updates** to see what PLVS checks.
