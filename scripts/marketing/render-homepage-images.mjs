@@ -9,8 +9,9 @@ import { createServer } from "node:http";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { extname, join, relative, resolve } from "node:path";
-import { chromium } from "playwright";
+import process from "node:process";
 import sharp from "sharp";
+import { openPreviewBrowser } from "./preview-browser.mjs";
 import { websiteCheckout } from "./website-checkout.mjs";
 import { build } from "vite";
 import { DEFAULT_PRESET } from "../../src/lib/defaultPreset.js";
@@ -23,6 +24,7 @@ import { buildPack } from "../../src/transfer/packShape.js";
 import { buildSharesetsPreviewPlan } from "../../src/transfer/sharesetsPreview.js";
 import {
   finalFrameStatuses,
+  homepageCanvasProblems,
   homepageRecipeProblems,
   imageWorkspace,
   portableDockPanels,
@@ -236,14 +238,10 @@ async function main() {
       },
     });
     server = await startStaticServer(site);
-    browser = await chromium.launch({ headless: true });
+    const preview = await openPreviewBrowser(recipe.deviceScaleFactor);
+    browser = preview.browser;
     report.chromium = browser.version();
-    const context = await browser.newContext({
-      locale: "en-US",
-      colorScheme: "dark",
-      deviceScaleFactor: recipe.deviceScaleFactor,
-      reducedMotion: "reduce",
-    });
+    const { context } = preview;
     for (const image of images) {
       const { plan, assetId, profile } = await planFor(recipe, image, fixtures);
       const fullShell = image.scene === "workspace-shell" || image.shell === true;
@@ -277,6 +275,28 @@ async function main() {
         (request) => window.__PLVS_HOMEPAGE_PREVIEW__.render(request),
         { plan, assetId, scene, overlay, interfaceSize: image.interfaceSize ?? "default" }
       );
+      const traces = await page.evaluate(() =>
+        Array.from(
+          document.querySelectorAll(
+            '[data-stereo-map-plot] canvas, [data-vectorscope-polar="polarLevel"] canvas'
+          ),
+          (canvas) => {
+            const box = canvas.getBoundingClientRect();
+            return {
+              panel: canvas.closest("[data-stereo-map-plot]") ? "stereo-map" : "vectorscope",
+              cssWidth: box.width,
+              cssHeight: box.height,
+              width: canvas.width,
+              height: canvas.height,
+              lineWidth: canvas.getContext("2d").lineWidth,
+              cssLineWidth: Number(
+                getComputedStyle(canvas).getPropertyValue("--ui-chart-trace-width")
+              ),
+            };
+          }
+        )
+      );
+      errors.push(...homepageCanvasProblems(recipe, image, traces));
       const options = { type: "png", animations: "disabled", caret: "hide" };
       if (image.crop.type === "rows") {
         options.clip = {
@@ -317,6 +337,7 @@ async function main() {
         sizeMatches: note === null,
         sha256: createHash("sha256").update(raw).digest("hex"),
         settlement,
+        traces,
         errors,
       });
       console.log(

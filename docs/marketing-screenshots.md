@@ -6,8 +6,8 @@ The PLVS render and preparation tools use the sibling PLVS-Website checkout. Set
 
 The homepage images that show PLVS are rendered, not captured: the app's own React panels, fed by
 committed fixtures that the production meter pipeline measured offline, drawn in headless
-Chromium. The same command reproduces the same pixels on any supported machine; no audio device,
-display scaling or idle machine is involved. The homepage hero is
+Chromium. The renderer fixes the browser scale independently of the host display.
+Use the Chromium version recorded in the render report for pixel comparisons. The homepage hero is
 `website/assets/landing-hero.webp`. It shows the PLVS Default Preset with the 7.1.4 Full Band Crescendo
 mix at 75 seconds. The Live time axes show the preceding minute, with 0s on the right. Spatial Scope
 uses the measured per-channel frequency bands from the same analysis as the meters.
@@ -80,6 +80,7 @@ ignored `artifacts/marketing/`.
 ## Render and review
 
 ```sh
+npx playwright install chromium --only-shell
 node scripts/marketing/render-homepage-images.mjs
 ```
 
@@ -90,6 +91,12 @@ Stereo Map, whose readings exist only for that frame), and the hero's required S
 fixture. It then renders every image at device scale 1.25 and writes the PNGs, `report.json` and
 `comparison.html` into a new `artifacts/marketing/homepage-render-*` directory. `--only a,b`
 renders a subset for iteration; a publishable run renders them all.
+
+Keep the Chromium process scale and Playwright page scale equal. With page emulation alone,
+Chromium can report 1× canvas dimensions while PLVS draws a 1.25× pen. The resulting
+PNG has the expected dimensions but thicker traces. The render report records the Stereo
+Map and polar Vectorscope canvas sizes and pens. Rendering and publication both check
+these against the recipe scale. Sharesets uses the same browser setup at 1×.
 
 Open `comparison.html`: each rendered image sits beside the published one. Review composition and
 readability. A rendered run is deterministic, so an unexpected difference after a code change is a

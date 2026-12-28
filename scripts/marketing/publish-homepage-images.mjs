@@ -8,9 +8,10 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import process from "node:process";
 import sharp from "sharp";
 import { websiteCheckout } from "./website-checkout.mjs";
-import { publicationTarget } from "./homepage-render-lib.mjs";
+import { homepageCanvasProblems, publicationTarget } from "./homepage-render-lib.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..", "..");
 const WEBSITE = await websiteCheckout(ROOT);
@@ -38,9 +39,15 @@ const recipe = JSON.parse(recipeBytes.toString("utf8"));
 const problems = [];
 if (!report.worktreeClean) problems.push("the run was rendered from a worktree with changes");
 if (report.recipeSha256 !== sha256(recipeBytes)) problems.push("the recipe changed since the run");
-const names = new Set(report.images.map(({ name }) => name));
 for (const image of recipe.images) {
-  if (!names.has(image.name)) problems.push(`the run has no ${image.name}`);
+  const entry = report.images.find(({ name }) => name === image.name);
+  if (!entry) {
+    problems.push(`the run has no ${image.name}`);
+    continue;
+  }
+  for (const problem of homepageCanvasProblems(recipe, image, entry.traces)) {
+    problems.push(`${image.name}: ${problem}`);
+  }
 }
 const entries = [];
 for (const entry of report.images) {

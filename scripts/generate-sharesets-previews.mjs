@@ -4,8 +4,9 @@ import { createServer } from "node:http";
 import { mkdtemp, lstat, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, relative, resolve } from "node:path";
+import process from "node:process";
 import { pathToFileURL } from "node:url";
-import { chromium } from "playwright";
+import { openPreviewBrowser } from "./marketing/preview-browser.mjs";
 import sharp from "sharp";
 import { DEFAULT_PRESET, DEFAULT_PRESET_ID } from "../src/lib/defaultPreset.js";
 import { DEFAULT_LOUDNESS_PROFILE } from "../src/lib/loudnessProfileCatalog.js";
@@ -45,8 +46,8 @@ async function readCanonicalArtifact(path) {
   let text;
   try {
     text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch (_) {
-    throw new Error("Sharesets artifacts must be valid UTF-8 text.");
+  } catch (cause) {
+    throw new Error("Sharesets artifacts must be valid UTF-8 text.", { cause });
   }
   const validation = await validateSharesetsArtifactText(text, { fileName: basename(path) });
   return { rawPack: JSON.parse(text), validation };
@@ -96,8 +97,8 @@ export async function prepareSharesetsPreviewOutput(artifactPath, outputDirector
   let parentInfo;
   try {
     parentInfo = await stat(parent);
-  } catch (_) {
-    throw new Error("The preview output parent directory must already exist.");
+  } catch (cause) {
+    throw new Error("The preview output parent directory must already exist.", { cause });
   }
   if (!parentInfo.isDirectory()) throw new Error("The preview output parent must be a directory.");
   if ((await lstat(parent)).isSymbolicLink()) {
@@ -168,13 +169,9 @@ export async function createSharesetsPreviewBrowserRuntime() {
       },
     });
     server = await startStaticServer(site);
-    browser = await chromium.launch({ headless: true });
-    const context = await browser.newContext({
-      locale: "en-US",
-      colorScheme: "dark",
-      deviceScaleFactor: 1,
-      reducedMotion: "reduce",
-    });
+    const preview = await openPreviewBrowser(1);
+    browser = preview.browser;
+    const { context } = preview;
     return {
       async capture({ plan, asset, path }) {
         const viewport = asset.viewport;

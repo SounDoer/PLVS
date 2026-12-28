@@ -9,6 +9,34 @@ export const CROPS = new Set(["viewport", "rows", "panel", "rect"]);
 export const OVERLAYS = new Set(["loudness-profile-editor"]);
 export const INTERFACE_SIZES = new Set(["small", "default", "large"]);
 
+// These two traces use uncapped 2D canvases. Waveform intentionally caps its time axis.
+export function homepageCanvasProblems(recipe, image, traces = []) {
+  const problems = [];
+  const scale = recipe.deviceScaleFactor;
+  const modules = imageModuleIds(recipe, image);
+  for (const panel of ["stereo-map", "vectorscope"]) {
+    if (modules.includes(panel) && !traces.some((trace) => trace.panel === panel)) {
+      problems.push(`Missing ${panel} trace`);
+    }
+  }
+  for (const { panel, cssWidth, cssHeight, width, height, lineWidth, cssLineWidth } of traces) {
+    // Device-pixel snapping rounds the two edges separately, costing at most one pixel.
+    if (
+      !(width > 0 && height > 0) ||
+      !(Math.abs(width - cssWidth * scale) <= 1 && Math.abs(height - cssHeight * scale) <= 1)
+    ) {
+      problems.push(
+        `${panel} canvas is ${width} × ${height} for ${cssWidth} × ${cssHeight} CSS px at ${scale}×`
+      );
+    }
+    // Canvas stores the pen as a float. Allow 0.001 device px of rounding.
+    if (!(cssLineWidth > 0 && Math.abs(lineWidth - cssLineWidth * scale) < 0.001)) {
+      problems.push(`${panel} pen is ${lineWidth} px, expected ${cssLineWidth * scale} px`);
+    }
+  }
+  return problems;
+}
+
 // Panels whose readings exist only for a fixture's final frame. A Snapshot anywhere else would
 // show them with values from another moment, so such scenes must stay at offset 0.
 export const FINAL_FRAME_MODULE_IDS = new Set([

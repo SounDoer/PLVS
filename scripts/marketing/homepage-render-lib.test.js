@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_LOUDNESS_PROFILE } from "../../src/lib/loudnessProfileCatalog.js";
 import {
   finalFrameStatuses,
+  homepageCanvasProblems,
   homepageRecipeProblems,
   imageModuleIds,
   portableDockPanels,
@@ -90,6 +91,49 @@ describe("homepage image recipe", () => {
     expect(imageModuleIds(recipe, byName["landing-dock-custom"])).toContain("vectorscope");
     expect(imageModuleIds(recipe, byName["landing-hero"])).toContain("stats");
     expect(imageModuleIds(recipe, byName["landing-dock"]).length).toBeGreaterThan(4);
+  });
+});
+
+describe("homepage canvas resolution", () => {
+  const hero = recipe.images.find(({ name }) => name === "landing-hero");
+  const stereo = {
+    panel: "stereo-map",
+    cssWidth: 756.34,
+    cssHeight: 125.1,
+    width: 946,
+    height: 157,
+    cssLineWidth: 1.5,
+    lineWidth: 1.875,
+  };
+  const polar = {
+    panel: "vectorscope",
+    cssWidth: 211.5,
+    cssHeight: 107.75,
+    width: 264,
+    height: 135,
+    cssLineWidth: 1.5,
+    lineWidth: 1.875,
+  };
+
+  it("accepts independently snapped edges and rejects a 1× canvas stretched to 1.25×", () => {
+    expect(homepageCanvasProblems(recipe, hero, [stereo, polar])).toEqual([]);
+    expect(
+      homepageCanvasProblems(recipe, hero, [
+        { ...stereo, width: 756, height: 125 },
+        { ...polar, width: 212, height: 107 },
+      ])
+    ).toEqual([
+      expect.stringMatching(/stereo-map canvas/),
+      expect.stringMatching(/vectorscope canvas/),
+    ]);
+  });
+
+  it("rejects missing traces and a doubly scaled pen even when the PNG size is correct", () => {
+    const dock = recipe.images.find(({ name }) => name === "landing-dock-custom");
+    expect(homepageCanvasProblems(recipe, dock)).toEqual(["Missing vectorscope trace"]);
+    expect(homepageCanvasProblems(recipe, dock, [{ ...polar, lineWidth: 2.34375 }])).toEqual([
+      expect.stringMatching(/vectorscope pen/),
+    ]);
   });
 });
 
