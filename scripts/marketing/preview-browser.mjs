@@ -5,7 +5,8 @@ import { chromium } from "playwright";
 export async function openPreviewBrowser(deviceScaleFactor) {
   const browser = await chromium.launch({
     headless: true,
-    args: [`--force-device-scale-factor=${deviceScaleFactor}`],
+    // LCD text bakes the host's subpixel layout into otherwise neutral labels.
+    args: [`--force-device-scale-factor=${deviceScaleFactor}`, "--disable-lcd-text"],
   });
   try {
     const context = await browser.newContext({
