@@ -658,8 +658,6 @@ function WaveformPanelContent({
       <div
         ref={lanesRef}
         data-waveform-lanes
-        data-tour-target="history"
-        data-tour-panel="waveform"
         data-ui-part="history"
         className={cn(
           "relative isolate flex min-h-0 min-w-0 flex-1 gap-0",
@@ -769,6 +767,8 @@ function WaveformPanelContent({
         <div
           className="absolute inset-0 z-30"
           data-waveform-interaction-overlay
+          data-tour-target="history"
+          data-tour-panel="waveform"
           style={{
             ...plotInsets,
             cursor: historyChartInteractive

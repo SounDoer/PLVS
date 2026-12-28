@@ -742,6 +742,12 @@ describe("WaveformPanel", () => {
       span = 144;
       act(() => resizeLanes());
       expect(visible()).toHaveLength(vertical ? 12 : 6);
+      const targets = container.querySelectorAll(
+        '[data-tour-target="history"][data-tour-panel="waveform"]'
+      );
+      expect(targets).toHaveLength(1);
+      expect(targets[0]).toBe(container.querySelector("[data-waveform-interaction-overlay]"));
+      expect(targets[0].querySelector("[data-waveform-label-rail]")).toBeNull();
       if (vertical) {
         const clipped = [...visible()].find((label) => label.textContent === "LFE");
         expect(clipped).toBeDefined();

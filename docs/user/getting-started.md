@@ -99,10 +99,11 @@ Snapshot, and the difference between pausing a measurement and clearing it. The 
 show how to customize a panel, find its gesture reference, arrange panels and tabs, adjust
 Views, save a Preset, and find more options in Settings.
 
-The Snapshot step follows the visible Waveform, Loudness, or Spectrogram chart. In a Snapshot,
-it points to **Live** to return to the latest readings. If **History Length** is **Off**, it
-points to Settings instead. You can leave history off and continue the tour. Choosing a duration
-when history is off clears the current Live measurement.
+The Snapshot step follows the visible Waveform, Loudness, or Spectrogram chart. In Waveform,
+click or drag within the highlighted plot. Dragging the amplitude labels adjusts the scale.
+In a Snapshot, the tour points to **Live** to return to the latest readings.
+If **History Length** is **Off**, it points to Settings instead. You can leave history off and
+continue the tour. Choosing a duration when history is off clears the current Live measurement.
 
 The tour highlights one control at a time without blocking the rest of the interface. Choose
 **Next** to advance and **Finish** on the last step. Starting capture, changing settings,
