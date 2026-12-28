@@ -711,6 +711,8 @@ export function visibleSettingsSection(scroller, nodes) {
  *   retryAutostart?: () => void,
  *   closeAction?: string,
  *   setCloseAction?: (...args: any[]) => any,
+ *   tourMode?: string,
+ *   tourInterruptsFile?: boolean,
  *   hasLiveMeasurement?: boolean,
  *   historyRetentionSec?: number,
  *   setHistoryRetentionSec?: (...args: any[]) => any,
@@ -796,6 +798,8 @@ export function SettingsContent({
   retryAutostart = null,
   closeAction = "ask",
   setCloseAction = () => {},
+  tourMode = "live",
+  tourInterruptsFile = false,
   hasLiveMeasurement = false,
   historyRetentionSec = DEFAULT_HISTORY_RETENTION_SEC,
   setHistoryRetentionSec = () => {},
@@ -845,6 +849,7 @@ export function SettingsContent({
   // Reset wipes every library and relaunches, so it gets a modal that can say so. Per-setting
   // resets use the compact inline confirmation shared with the rest of the app.
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const [tourConfirm, setTourConfirm] = useState(false);
   const [pendingReset, setPendingReset] = useState(null);
   const changeMeasurement = (resets, label, commit) => {
     if (!resets || !hasLiveMeasurement) return commit();
@@ -853,6 +858,7 @@ export function SettingsContent({
   useEffect(() => {
     if (!settingsOpen) {
       setPendingReset(null);
+      setTourConfirm(false);
     }
   }, [settingsOpen]);
   const closingIntentRef = useRef(false);
@@ -1125,7 +1131,22 @@ export function SettingsContent({
         }
       }}
       confirmation={
-        pendingReset ? (
+        tourConfirm ? (
+          <ConfirmDialog
+            open
+            onOpenChange={setTourConfirm}
+            title={tourMode === "dock" ? "Exit Dock Mode?" : "Switch to Live Mode?"}
+            description={
+              tourMode === "dock"
+                ? "Quick Tour opens in the normal window. Your measurement will continue."
+                : tourInterruptsFile
+                  ? "Quick Tour requires Live mode. Switching will interrupt file analysis. Completed results will be kept."
+                  : "Quick Tour requires Live mode. Completed file analysis results will be kept."
+            }
+            confirmLabel={tourMode === "dock" ? "Exit Dock" : "Switch to Live"}
+            onConfirm={onOpenQuickTour}
+          />
+        ) : pendingReset ? (
           <ConfirmDialog
             open
             onOpenChange={(open) => {
@@ -1703,7 +1724,10 @@ export function SettingsContent({
             <div data-settings-footer-links className="flex flex-col gap-1">
               <div className="settings-footer-link-row">
                 {onOpenQuickTour ? (
-                  <LinkButton className={FOOTER_LINK_CLASS} onClick={onOpenQuickTour}>
+                  <LinkButton
+                    className={FOOTER_LINK_CLASS}
+                    onClick={() => (tourMode === "live" ? onOpenQuickTour() : setTourConfirm(true))}
+                  >
                     Quick Tour
                   </LinkButton>
                 ) : null}

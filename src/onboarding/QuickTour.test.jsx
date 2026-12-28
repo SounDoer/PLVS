@@ -191,6 +191,13 @@ describe("Quick Tour", () => {
     expect(settingsStore.read().quickTour).toBe("started");
     await expect(step("back")).rejects.toMatchObject({ reason: "uiActionUnavailable" });
     await expect(step("next")).resolves.toMatchObject({ surface: { target: { step: 2 } } });
+    const menu = target("test-menu");
+    menu.setAttribute("role", "menu");
+    await expect(step("next")).rejects.toMatchObject({ reason: "uiConflict" });
+    await expect(step("back")).rejects.toMatchObject({ reason: "uiConflict" });
+    menu.remove();
+    await settle();
+    expect(screen.getByText("2 / 10")).toBeTruthy();
     await expect(step("back")).resolves.toMatchObject({ surface: { target: { step: 1 } } });
     for (let index = 1; index < 10; index++) await step("next");
     await expect(step("next")).resolves.toMatchObject({ surface: null });

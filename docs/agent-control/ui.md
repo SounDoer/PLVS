@@ -265,7 +265,9 @@ invitation, or the Settings footer's Quick Tour link when no tour is on screen; 
 `surfaceUnavailable` outside the normal Live window and `uiConflict` while Settings or a blocking
 editor is open. `next` is Next, or Finish on the last step, which records the tour as completed and
 removes the surface. `back` is Back and is `uiActionUnavailable` on the first step. Each settles on
-the tour's next state. There is no command to jump to a step or to show the card by itself.
+the tour's next state. While paused, Next, Back and Finish fail before changing the step.
+Return to the normal Live window and dismiss any covering surface before navigating.
+There is no command to jump to a step or to show the card by itself.
 
 ## Scrolling and revealing controls
 

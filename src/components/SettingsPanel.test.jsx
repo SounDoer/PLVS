@@ -1367,6 +1367,28 @@ describe("SettingsPanel", () => {
     }
     expect(setHistoryRetentionSec).toHaveBeenCalledExactlyOnceWith("0");
   });
+  it.each([
+    ["file", "Switch to Live"],
+    ["dock", "Exit Dock"],
+  ])("asks before leaving %s for Quick Tour", (tourMode, confirm) => {
+    const open = vi.fn();
+    render(
+      <SettingsPanel
+        {...BASE_PROPS}
+        appVersion="1.0"
+        tourMode={tourMode}
+        tourInterruptsFile
+        onOpenQuickTour={open}
+      />
+    );
+    for (const action of ["Cancel", confirm]) {
+      fireEvent.click(screen.getByText("Quick Tour"));
+      expect(open).not.toHaveBeenCalled();
+      if (tourMode === "file") expect(screen.getByText(/interrupt file analysis/)).toBeTruthy();
+      fireEvent.click(screen.getByRole("button", { name: action }));
+    }
+    expect(open).toHaveBeenCalledOnce();
+  });
 
   const DIALOGUE_PROPS = {
     dialogueVadEngine: "firered",

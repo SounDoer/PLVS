@@ -119,7 +119,10 @@ or restores your layout for you.
 The invitation appears only for new installations, not on upgrade or in additional workbenches.
 Your choice is stored locally for the application identity, with no tour telemetry. To view it
 again, open **Settings** and choose **Quick Tour** beside **Docs** and **Feedback** at the bottom.
-Reopening starts from the first step while keeping your measurement and settings.
+Reopening starts from the first step. In File or Dock mode, confirm the switch to the
+normal Live window first. Switching to Live interrupts ongoing file analysis and keeps
+completed results. Cancel leaves Settings open. If you switch modes during a tour or
+open a menu or editor, the tour pauses and resumes at the same step when you return.
 
 ### Initial Workspace and Welcome Preferences
 

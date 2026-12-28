@@ -665,6 +665,10 @@ function AppContent() {
                 exportDockLibraryItemRef,
               }}
               settings={settings}
+              tourMode={docked ? "dock" : sourceMode}
+              tourInterruptsFile={Boolean(
+                meterRuntime.fileTaskBusy || fileQueue.active || fileImport?.importBusy
+              )}
               hasLiveMeasurement={hasLiveMeasurement}
               onHistoryRetentionChange={changeHistoryRetention}
               onLiveDialogueDetectionChange={changeLiveDialogueDetection}
@@ -680,6 +684,7 @@ function AppContent() {
               onAgentControlEnabledChange={setAgentControlEnabled}
               onOpenQuickTour={async () => {
                 if (docked && !(await exitDockRestoringAttributes()).ok) return;
+                if (sourceMode === "file") onSourceModeChange("live");
                 setSettingsOpen(false);
                 setQuickTourRequest((value) => value + 1);
               }}

@@ -31,7 +31,7 @@ Switching between Dock and the normal window preserves the open editor, unsaved 
 Preview. Clicking another application leaves authoring open; Close or Escape uses the
 current surface's normal close or cancel rules, including unsaved-draft confirmation. Updates and
 import review use their existing accessories, temporarily hiding Settings until the flow finishes.
-**Quick Tour** returns to the normal window before starting.
+**Quick Tour** asks before returning to the normal window.
 
 ## Control feedback
 

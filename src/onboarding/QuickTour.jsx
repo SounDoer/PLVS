@@ -284,6 +284,14 @@ export function QuickTour({
   }
 
   // Agent Control presses the tour's own buttons; it never jumps to a step or shows the card itself.
+  const obstructed =
+    blocked || environment.obstructed || (phase !== "inactive" && hasOpenSurface());
+  function assertVisibleStep() {
+    if (!supported) throw createUiNavigationError("surfaceUnavailable", { kind: "quickTour" });
+    if (obstructed || hasOpenSurface())
+      throw createUiNavigationError("uiConflict", { kind: "quickTour" });
+  }
+
   useUiNavigationTarget("quickTour", {
     start: () => {
       if (!supported) throw createUiNavigationError("surfaceUnavailable", { kind: "quickTour" });
@@ -303,6 +311,7 @@ export function QuickTour({
       return { phase: "tour", step: 1 };
     },
     next: () => {
+      assertVisibleStep();
       if (phase !== "active") {
         throw createUiNavigationError("uiActionUnavailable", { kind: "quickTour", action: "next" });
       }
@@ -312,6 +321,7 @@ export function QuickTour({
       return finishing ? null : { phase: "tour", step: step + 2 };
     },
     back: () => {
+      assertVisibleStep();
       if (phase !== "active" || step === 0) {
         throw createUiNavigationError("uiActionUnavailable", { kind: "quickTour", action: "back" });
       }
@@ -342,7 +352,6 @@ export function QuickTour({
   });
 
   if (phase === "inactive" || phase === "waiting" || !supported) return null;
-  const obstructed = blocked || environment.obstructed || hasOpenSurface();
   // Return automatically to this same step once the user's menu/editor interaction has settled.
   if (obstructed || (phase === "invitation" && (!supported || updateSetupPending))) return null;
 
