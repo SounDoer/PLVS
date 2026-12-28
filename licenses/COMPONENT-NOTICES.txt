@@ -42060,9 +42060,9 @@ SOFTWARE.
 
 
 ========================================================================
-rust:libc@0.2.191
+rust:libc@0.2.192
 Declared license: MIT OR Apache-2.0
-Source: https://crates.io/api/v1/crates/libc/0.2.191/download
+Source: https://crates.io/api/v1/crates/libc/0.2.192/download
 
 --- LICENSE-APACHE ---
                               Apache License
@@ -46496,9 +46496,9 @@ Permission is granted to anyone to use this software for any purpose, including 
 
 
 ========================================================================
-rust:mio@1.2.2
+rust:mio@1.2.6
 Declared license: MIT
-Source: https://crates.io/api/v1/crates/mio/1.2.2/download
+Source: https://crates.io/api/v1/crates/mio/1.2.6/download
 
 --- LICENSE ---
 Copyright (c) 2014 Carl Lerche and other MIO contributors
@@ -81553,9 +81553,9 @@ SOFTWARE.
 
 
 ========================================================================
-rust:tokio@1.54.2
+rust:tokio@1.55.0
 Declared license: MIT
-Source: https://crates.io/api/v1/crates/tokio/1.54.2/download
+Source: https://crates.io/api/v1/crates/tokio/1.55.0/download
 
 --- LICENSE ---
 MIT License
