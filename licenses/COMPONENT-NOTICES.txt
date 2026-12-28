@@ -43594,9 +43594,9 @@ SOFTWARE.
 
 
 ========================================================================
-rust:libsqlite3-sys@0.40.0
+rust:libsqlite3-sys@0.41.0
 Declared license: MIT
-Source: https://crates.io/api/v1/crates/libsqlite3-sys/0.40.0/download
+Source: https://crates.io/api/v1/crates/libsqlite3-sys/0.41.0/download
 
 --- LICENSE ---
 Copyright (c) 2014 The rusqlite developers
@@ -63904,9 +63904,9 @@ You may choose either license, at your option.
 
 
 ========================================================================
-rust:rusqlite@0.43.0
+rust:rusqlite@0.44.0
 Declared license: MIT
-Source: https://crates.io/api/v1/crates/rusqlite/0.43.0/download
+Source: https://crates.io/api/v1/crates/rusqlite/0.44.0/download
 
 --- LICENSE ---
 Copyright (c) 2014 The rusqlite developers
@@ -72138,9 +72138,9 @@ SOFTWARE.
 
 
 ========================================================================
-rust:sqlite-wasm-rs@0.6.3
+rust:sqlite-wasm-rs@0.7.1
 Declared license: MIT
-Source: https://crates.io/api/v1/crates/sqlite-wasm-rs/0.6.3/download
+Source: https://crates.io/api/v1/crates/sqlite-wasm-rs/0.7.1/download
 
 --- LICENSE ---
 MIT License
