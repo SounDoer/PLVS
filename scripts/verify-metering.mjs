@@ -65,6 +65,13 @@ async function main() {
       baseline: { type: "string" },
     },
   });
+  const run = await verifyMetering({ suite, directory, baseline });
+  if (run.status !== "pass") process.exitCode = 1;
+}
+
+export const caseSetVersions = { core: 3, official: 2, timing: 1, analysis: 2, display: 1 };
+
+export async function verifyMetering({ suite, directory, baseline }) {
   const analysis =
     suite === "analysis" ? (await import("./metering/analysis.mjs")).createAnalysis() : null;
   const display =
@@ -85,7 +92,7 @@ async function main() {
   const revision = output("git", "rev-parse", "HEAD");
   const run = {
     schemaVersion: 1,
-    caseSetVersion: { core: 3, analysis: 2, official: 2 }[suite] ?? 1,
+    caseSetVersion: caseSetVersions[suite],
     suite,
     revision,
     dirty: Boolean(output("git", "status", "--porcelain")),
@@ -145,12 +152,18 @@ async function main() {
     `${run.status.toUpperCase()} ${suite} · ${run.totals.pass} passed, ${run.totals.fail} failed, ${run.totals.blocked} blocked, ${run.totals["observed only"]} observed only`
   );
   console.log(join(dir, "report.md"));
-  if (run.status !== "pass") process.exitCode = 1;
+  if (run.status !== "pass") {
+    const row = run.rows.find((item) => ["fail", "blocked"].includes(item.status));
+    if (row)
+      console.error(row.id, row.reason ?? row.checks.find((check) => check.status === "fail"));
+  }
+  return run;
 }
 
-try {
-  await main();
-} catch (error) {
-  console.error(error.message);
-  process.exitCode = 1;
-}
+if (import.meta.main)
+  try {
+    await main();
+  } catch (error) {
+    console.error(error.message);
+    process.exitCode = 1;
+  }

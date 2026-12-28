@@ -45,6 +45,31 @@ describe("self-hosted runners on a public repository", () => {
     }
   });
 
+  it("requires three trusted metering runs and uploads only their public projections", () => {
+    const text = workflows["metering-acceptance.yml"];
+    const { jobs, on } = parse(text);
+    expect(Object.keys(on)).toEqual(["workflow_dispatch", "workflow_call"]);
+    expect(jobs.measure.strategy.matrix.include).toEqual(
+      ["windows", "macos", "linux"].map((platform) => ({
+        platform,
+        labels: ["self-hosted", "plvs-rig", platform],
+      }))
+    );
+    expect(jobs.measure.strategy["fail-fast"]).toBe(false);
+    expect(text).toContain('git merge-base --is-ancestor "$COMMIT_SHA" refs/remotes/origin/main');
+    expect(text).toContain(BUILD_HARNESS);
+    expect(text).not.toMatch(/continue-on-error|^\s*if:/m);
+    expect(jobs.measure.steps.at(-1).with.path).toBe(
+      "artifacts/metering-acceptance/${{ matrix.platform }}.json"
+    );
+    expect(text).toContain('PLVS_REFERENCE_FFMPEG=$(cygpath -aw "$binary")');
+    expect(text.indexOf("export PLVS_REFERENCE_FFMPEG")).toBeLessThan(
+      text.indexOf("node scripts/metering-acceptance.mjs run")
+    );
+    expect(jobs.collect.needs).toBe("measure");
+    expect(jobs.collect.steps.at(-1).with.name).toBe("metering-report");
+  });
+
   it("runs leased capture smoke on all three home platforms with the release harness build", () => {
     const capture = workflows["capture-acceptance.yml"];
     for (const platform of ["windows", "macos", "linux"]) {

@@ -402,6 +402,49 @@ jobs:
     with:
       commit_sha: ${{ inputs.commit_sha }}
 
+  metering-acceptance:
+    needs: validate
+    uses: ./.github/workflows/metering-acceptance.yml
+    with:
+      commit_sha: ${{ inputs.commit_sha }}
+
+  verify-metering-site:
+    needs: metering-acceptance
+    runs-on: ubuntu-24.04
+    outputs:
+      digest: ${{ steps.verify.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - id: reviewed
+        run: |
+          site_sha=$(jq -er '.websiteSourceSha | select(test("^[0-9a-f]{40}$"))' docs/release-content-review.json)
+          echo "sha=$site_sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          repository: SounDoer/PLVS-Website
+          ref: ${{ steps.reviewed.outputs.sha }}
+          path: artifacts/site-source
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: metering-report
+          path: artifacts/report
+      - id: verify
+        env:
+          RELEASE_SHA: ${{ inputs.commit_sha }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          rendered=$(node artifacts/site-source/scripts/build-accuracy.mjs artifacts/report/metering.json "$VERSION" "$RELEASE_SHA")
+          test "$rendered" = "$RELEASE_SHA"
+          echo "digest=$(sha256sum artifacts/report/metering.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
   prepare-draft:
     needs:
       [
@@ -409,14 +452,18 @@ jobs:
         build-macos,
         build-linux,
         capture-acceptance,
+        metering-acceptance,
+        verify-metering-site,
         release-package-smoke,
         update-acceptance,
       ]
     runs-on: ubuntu-24.04
+    outputs:
+      metering_digest: ${{ needs.verify-metering-site.outputs.digest }}
     permissions:
       contents: write
     env:
-      GH_TOKEN: ${{ github.token }}
+      METERING_DIGEST: ${{ needs.verify-metering-site.outputs.digest }}
       RELEASE_SHA: ${{ inputs.commit_sha }}
       TAG: v${{ inputs.version }}
       VERSION: ${{ inputs.version }}
@@ -426,6 +473,13 @@ jobs:
         with:
           ref: ${{ inputs.commit_sha }}
           persist-credentials: false
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: bash scripts/setup-ci-npm.sh
+      - run: npm ci --ignore-scripts
 
       - name: Download Windows candidate
         uses: actions/download-artifact@v8
@@ -445,12 +499,19 @@ jobs:
           name: release-candidate-linux
           path: candidates/linux
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: metering-report
+          path: candidates/metering
+
       - name: Assemble and validate the complete release
         run: |
           mkdir release-assets
           cp candidates/windows/release-assets/* release-assets/
           cp candidates/macos/release-assets/* release-assets/
           cp candidates/linux/release-assets/* release-assets/
+          cp candidates/metering/metering.json release-assets/
+          echo "$METERING_DIGEST  release-assets/metering.json" | sha256sum -c -
           node scripts/changelog-release-body.mjs "$TAG" release-notes.md
           node scripts/changelog-release-body.mjs "$TAG" updater-notes.md --changelog-cumulative
           node scripts/build-updater-manifest.mjs \
@@ -460,9 +521,11 @@ jobs:
             candidates/windows/updater-windows.json \
             candidates/macos/updater-macos.json \
             candidates/linux/updater-linux.json
-          node scripts/validate-release-bundle.mjs "$VERSION" release-assets
+          node scripts/validate-release-bundle.mjs "$VERSION" release-assets "$RELEASE_SHA"
 
       - name: Create complete draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$TAG" release-assets/* \
             --repo "$GITHUB_REPOSITORY" \
@@ -472,6 +535,8 @@ jobs:
             --notes-file release-notes.md
 
       - name: Verify the draft before approval
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
           if [[ "$draft" != "true" ]]; then
@@ -539,6 +604,13 @@ jobs:
             echo "Draft ${TAG} moved away from the tested commit" >&2
             exit 1
           fi
+
+      - name: Verify the approved metering attachment
+        env:
+          METERING_DIGEST: ${{ needs.prepare-draft.outputs.metering_digest }}
+        run: |
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern metering.json
+          echo "$METERING_DIGEST  metering.json" | sha256sum -c -
 
       - name: Publish the immutable release
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

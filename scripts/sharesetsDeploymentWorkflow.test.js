@@ -49,6 +49,23 @@ describe("Sharesets content deployment", () => {
     expect(workflow).toContain("actions/deploy-pages@v5");
   });
 
+  it("requires the immutable report again when only website content changes", () => {
+    const download = workflow.indexOf('gh release download "$tag"');
+    const build = workflow.indexOf("npm run build -- ../site-inputs");
+    const verify = workflow.indexOf("cmp artifacts/metering.json _site/accuracy/readings.json");
+    expect(download).toBeGreaterThan(0);
+    expect(workflow).toContain("PLVS_METERING_REPORT=artifacts/metering.json");
+    expect(build).toBeGreaterThan(download);
+    expect(verify).toBeGreaterThan(build);
+    const upload = workflow.indexOf("actions/upload-pages-artifact");
+    for (const directory of ["", "macos/", "linux/"]) {
+      const check = workflow.indexOf(`test -s _site/accuracy/${directory}index.html`);
+      expect(check).toBeGreaterThan(verify);
+      expect(check).toBeLessThan(upload);
+    }
+    expect(workflow).not.toContain("_site/accuracy/report/");
+  });
+
   it("uses the same complete-site builder as local development", () => {
     expect(workflow).toContain("npm run build -- ../site-inputs ../../_site");
     expect(workflow).not.toContain("cp -r site-source/website _site");

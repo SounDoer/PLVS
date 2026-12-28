@@ -1,6 +1,35 @@
 # Metering reports
 
-Run these developer checks from a prepared PLVS checkout. No desktop window or capture device is needed. Test inputs and observations stay local. The Rust observation writer is compiled only for tests. The commands use the same verified FFmpeg sidecar setup as other repository checks.
+Run these developer checks from a prepared PLVS checkout. No desktop window or capture device is needed. Publisher inputs and raw developer reports stay local. The Rust observation writer is compiled only for tests. The commands use the same verified FFmpeg sidecar setup as other repository checks.
+
+## Automated acceptance
+
+The Linux native CI job runs core, analysis and display on generated samples. Stable releases
+also require [Metering Acceptance](../../.github/workflows/metering-acceptance.yml) for the
+release commit on Windows x64, Apple Silicon macOS and Linux x64. A standalone dispatch on
+`main` accepts one full commit SHA reachable from `main`. It exercises the same suites and
+produces a review artifact. A release always runs its own checks.
+
+Provision each `plvs-rig` runner under the account that runs the service.
+
+1. Install the [four publisher inputs](../visual-and-capture-validation.md#file-layouts-and-official-audio-references)
+   under `~/.plvs/test-media` or set `PLVS_METERING_MEDIA` to their root outside the checkout.
+   Keep the relative paths and hashes in [cases.mjs](../../scripts/metering/cases.mjs). Obtain
+   permitted copies on each machine and retain the publisher credits. Never upload the audio.
+2. Provide a full FFmpeg with `ebur128` on the service PATH or set `PLVS_REFERENCE_FFMPEG` to
+   its executable. Check `ffmpeg -hide_banner -filters` under that account. Restart the service
+   after changing its environment. The bundled decoder cannot serve as this reference.
+3. Dispatch the workflow after runner changes. It builds the harness, measures core, official,
+   timing, analysis and display, then requires both named Rust reference tests. A missing input,
+   wrong hash, partial timeline, unavailable reference or failing check stops acceptance.
+   Use the failing case, measured value and limits in the log to rerun the relevant command below.
+   Use the raw local reports for compatible baseline comparisons.
+
+The hosted collector rechecks the three projections against the candidate's rules and matches the
+version, SHA, workflow run and platform. Only passing public fields go into `metering.json`.
+Eight observation-only inputs and the separate FFmpeg reference tests do not increase the
+comparison count. A rule change also requires review of the website methodology. Capture
+acceptance, long-run drift and speech detection remain separate.
 
 ## Generated signals
 
@@ -22,7 +51,7 @@ The first tone has sampled extrema and an integer number of cycles in the RMS wi
 
 Measure the channels supplied to the meter. One Mono channel contributes its weighted energy once. This keeps Live, File sessions and internal summaries consistent regardless of the file's channel mask. Loudness weights do not scale peak measurements. The legacy L/R peak fields still mirror Mono. Mix routing and playback compensation are upstream of this rule.
 
-Run `npm run verify:loudness-reference` with a full FFmpeg. The independent Mono reference is `ebur128=dualmono=0`. The `dualmono=1` control reads about 3.01 LU higher when the same blocks survive gating. Near the absolute gate the selected blocks can change, so remeasure the source instead of applying a fixed correction to old results.
+Run `npm run verify:loudness-reference` with a full FFmpeg. On Windows first set `$env:PLVS_REFERENCE_FFMPEG = (Get-Command ffmpeg.exe).Source` in PowerShell. Cargo can prepend the bundled decoder to PATH. The independent Mono reference is `ebur128=dualmono=0`. The `dualmono=1` control reads about 3.01 LU higher when the same blocks survive gating. Near the absolute gate the selected blocks can change, so remeasure the source instead of applying a fixed correction to old results.
 
 ## Analysis signals
 

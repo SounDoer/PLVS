@@ -1,0 +1,144 @@
+name: Metering Acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Full commit SHA to verify
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      commit_sha:
+        description: Full commit SHA to verify
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# A called workflow sees its caller's github.workflow, so a standalone dispatch for the release SHA
+# cannot take the group of, and so cancel, the release's pending call.
+concurrency:
+  group: metering-acceptance-${{ github.workflow }}-${{ inputs.commit_sha }}
+  cancel-in-progress: false
+
+jobs:
+  measure:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows
+            labels: [self-hosted, plvs-rig, windows]
+          - platform: macos
+            labels: [self-hosted, plvs-rig, macos]
+          - platform: linux
+            labels: [self-hosted, plvs-rig, linux]
+    runs-on: ${{ matrix.labels }}
+    timeout-minutes: 120
+    # A Windows desktop's PATH usually finds WSL's C:\Windows\System32\bash.exe first, and the
+    # runner cannot take a quoted shell path, so a Windows runner starts with Git Bash first on
+    # its own PATH.
+    defaults:
+      run:
+        shell: bash
+    env:
+      COMMIT_SHA: ${{ inputs.commit_sha }}
+      COREPACK_ENABLE_AUTO_PIN: 0
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - name: Validate the commit
+        run: |
+          if [[ ! "$COMMIT_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "commit_sha must be a full lowercase commit SHA" >&2
+            exit 1
+          fi
+
+      - name: Checkout the exact commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      # A dispatch accepts any SHA in the repository network, including fork pull request commits.
+      # Nothing from the checkout may run on these machines unless main contains it.
+      - name: Require the commit on main
+        run: |
+          test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
+          if ! git merge-base --is-ancestor "$COMMIT_SHA" refs/remotes/origin/main; then
+            echo "commit_sha is not reachable from main" >&2
+            exit 1
+          fi
+
+      - name: Setup Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Set up npm
+        shell: bash
+        run: if [[ -f scripts/setup-ci-npm.sh ]]; then bash scripts/setup-ci-npm.sh; fi
+
+      - name: Rust toolchain
+        run: rustup toolchain install --no-self-update
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Fetch FFmpeg sidecars
+        run: npm run ffmpeg:fetch
+
+      - name: Build the capture harness
+        run: cargo build --manifest-path src-tauri/Cargo.toml --profile harness --bin plvs --features capture-harness
+
+      - name: Check all suites and independent FFmpeg readings
+        # Cargo prepends its build directories to PATH on Windows. Pin the
+        # independent executable before the bundled decoder can shadow it.
+        run: |
+          if [[ -z "${PLVS_REFERENCE_FFMPEG:-}" ]]; then
+            if [[ "$RUNNER_OS" == "Windows" ]]; then
+              binary=$(command -v ffmpeg.exe)
+              PLVS_REFERENCE_FFMPEG=$(cygpath -aw "$binary")
+            else
+              PLVS_REFERENCE_FFMPEG=$(command -v ffmpeg)
+            fi
+            export PLVS_REFERENCE_FFMPEG
+          fi
+          node scripts/metering-acceptance.mjs run
+      - uses: actions/upload-artifact@v7
+        with:
+          name: metering-platform-${{ matrix.platform }}
+          path: artifacts/metering-acceptance/${{ matrix.platform }}.json
+          if-no-files-found: error
+          overwrite: true
+
+  collect:
+    needs: measure
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      COMMIT_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit_sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: bash scripts/setup-ci-npm.sh
+      - run: npm ci --ignore-scripts
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: metering-platform-*
+          path: artifacts/metering-acceptance
+      - run: node scripts/metering-acceptance.mjs collect
+      - uses: actions/upload-artifact@v7
+        with:
+          name: metering-report
+          path: artifacts/metering-acceptance/metering.json
+          if-no-files-found: error
+          overwrite: true

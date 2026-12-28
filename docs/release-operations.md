@@ -43,6 +43,16 @@ This gate ensures review decisions are present and current; it cannot prove pros
 that someone actually inspected an image. It does not replace the privacy review below, real-device
 smoke tests, or verification that the subsequent website deployment succeeded.
 
+## Metering acceptance
+
+Every stable release requires [three complete metering runs](testing/metering.md#automated-acceptance)
+on the same commit, independently of capture and package acceptance. Prepare all three runners
+before dispatch. The reviewed PLVS-Website revision must be able to render the public report.
+The release checks this on a read-only runner before creating the draft and verifies the report
+digest again after approval. Inspect `metering.json` alongside the installer and updater assets.
+After deployment compare `/accuracy/readings.json` with the immutable release attachment and
+check the version, dates and all three reports. A publication retry uses the original attachment.
+
 ## Packaged update acceptance
 
 Packaged update acceptance builds two real versions from one clean commit under an isolated test

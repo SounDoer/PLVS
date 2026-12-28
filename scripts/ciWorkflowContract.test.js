@@ -70,6 +70,10 @@ describe("ordinary CI lanes", () => {
       expect(native.indexOf("cargo test --workspace"), name).toBeGreaterThan(fetch);
       expect(workflow.jobs[name].if).toBe("needs.scope.outputs.native == 'true'");
     }
+    const signals = commands(workflow.jobs.rust);
+    expect(signals).toContain("npm run verify:metering\n");
+    for (const suite of ["analysis", "display"])
+      expect(signals).toContain("npm run verify:metering -- --suite " + suite);
     expect(workflow.jobs["package-check"].uses).toBe("./.github/workflows/package-check.yml");
     expect(workflow.jobs["package-check"].with).toEqual({
       windows: "${{ needs.scope.outputs.package_windows == 'true' }}",

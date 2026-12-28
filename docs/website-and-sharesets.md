@@ -85,6 +85,17 @@ The product checkout supplies the guide and the validation and compatibility cod
 checkouts default to that same revision. The export validates the Catalogue, projects the data
 needed for presentation, copies the original published download and preview bytes, and checks
 the privacy body against its review record. The manifest records the three source commits.
+For products with the metering gate, production downloads `metering.json` from the selected
+stable tag on every build, including website-only and Sharesets deployments. For local release
+review, set `PLVS_METERING_REPORT` to the path of that attachment or the matching standalone
+workflow artifact before export. The product validator rechecks every comparison and the exact
+commit and version. The exporter adds `metering` to the manifest and preserves the public bytes.
+Production compares the built `/accuracy/readings.json` with the attachment before uploading
+and checks the live download against the same bytes after deployment. A failed live check
+flags the deployment for investigation. It does not roll back the site or desktop release.
+A local build without a report or a release predating the gate can show the dated historical
+Windows evidence. Never assign it the current download version.
+
 In the website checkout, run `npm ci`, then `npm run check -- <export-directory>`.
 
 The production workflow in PLVS uses the separate renderer and owns the shared Pages lock,

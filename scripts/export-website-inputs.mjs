@@ -1,3 +1,4 @@
+import process from "node:process";
 import { execFileSync } from "node:child_process";
 import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -135,6 +136,7 @@ export async function exportWebsiteInputs({
   policyRoot,
   contentRoot,
   outputDirectory,
+  meteringPath,
 }) {
   const product = resolve(productRoot);
   const policy = resolve(policyRoot ?? product);
@@ -163,11 +165,21 @@ export async function exportWebsiteInputs({
   });
   await cp(join(product, "docs/user"), join(output, "guide"), { recursive: true });
   await writeFile(join(output, "policy.html"), policyBody, "utf8");
+  const releaseAssets = releaseAssetNames(productVersion);
+  if (meteringPath) {
+    const { validateMetering } = await importProduct(product, "scripts/metering/public.mjs");
+    const data = await readFile(meteringPath, "utf8");
+    validateMetering(JSON.parse(data), productVersion, productSha);
+    await writeFile(join(output, releaseAssets.metering), data, { flag: "wx" });
+  } else {
+    delete releaseAssets.metering;
+  }
   const manifest = {
+    ...(meteringPath ? { metering: releaseAssets.metering } : {}),
     ...catalogue,
     productSha,
     productVersion,
-    releaseAssets: releaseAssetNames(productVersion),
+    releaseAssets,
     policySha,
     policyFingerprint: record.contentSha256,
     policyEffectiveDate: record.effectiveDate,
@@ -197,7 +209,13 @@ if (import.meta.main) {
     }
     console.log(
       JSON.stringify(
-        await exportWebsiteInputs({ productRoot, outputDirectory, contentRoot, policyRoot }),
+        await exportWebsiteInputs({
+          productRoot,
+          outputDirectory,
+          contentRoot,
+          policyRoot,
+          meteringPath: process.env.PLVS_METERING_REPORT,
+        }),
         null,
         2
       )

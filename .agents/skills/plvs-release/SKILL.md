@@ -643,12 +643,15 @@ for it as well.
 ### Draft Assembly and Publication
 
 1. Windows, macOS, and Linux build and smoke-test their final packages exactly once.
+   Check [metering prerequisites](../../../docs/testing/metering.md#automated-acceptance) on
+   each rig before dispatch. All three metering jobs must pass on the release SHA. The reviewed
+   website must render the resulting report before draft assembly.
 2. Each platform uploads the tested files as a short-lived Actions artifact;
    each also uploads its signed updater descriptor. Build jobs have read-only
    repository access.
 3. `prepare-draft` downloads all three candidates, generates release notes and
    `latest.json`, and runs `scripts/validate-release-bundle.mjs`.
-4. The validator requires exactly the six public assets below, verifies that
+4. The validator requires exactly the seven public assets below, verifies that
    none is empty, and checks updater versions, platforms, URLs, and signatures.
    `latest.json` must list exactly `windows-x86_64`, `darwin-aarch64`, and
    `linux-x86_64-deb`.
@@ -657,7 +660,7 @@ for it as well.
    the uploaded asset inventory with the local set. GitHub does not create the
    Git tag until the Draft is published.
 6. `publish-release` rechecks that `origin/main` has not moved and that the
-   Release is still a Draft targeting the tested SHA, then
+   Release is still a Draft targeting the tested SHA, verifies the metering digest, then
    publishes it once. This is the only irreversible step. The repository's
    immutable-release policy locks the tag and assets at this point.
 7. The workflow requires the published Release's API `immutable` field to be
@@ -683,12 +686,13 @@ below is a reading aid.
 | macOS updater payload | `PLVS.app.tar.gz`              |
 | Linux Debian package  | `PLVS_X.Y.Z_amd64.deb`         |
 | Updater manifest      | `latest.json`                  |
+| Metering report       | `metering.json`                |
 
 The portable entry is a ZIP staged by `release.yml`, not a bare exe: it holds
 `plvs.exe`, `plvs-cli.exe`, `ffmpeg.exe` and `ffprobe.exe`, which is why the
 release notes tell users to keep the extracted files together.
 
-The Draft cannot publish unless all six assets are present and valid. This
+The Draft cannot publish unless all seven assets are present and valid. This
 prevents a platform failure or updater-manifest failure from leaving a partial
 public Release.
 
@@ -868,21 +872,21 @@ File-mode decoding uses bundled FFmpeg `ffmpeg`/`ffprobe` sidecars. They are **n
 
 ## Quick Reference
 
-| Command                                                | Purpose                                 |
-| ------------------------------------------------------ | --------------------------------------- |
-| `npm run version:check`                                | Verify version consistency              |
-| `node scripts/bump-version.mjs X.Y.Z`                  | Bump version                            |
-| `node scripts/check-release-state.mjs`                 | Fast release-state checklist            |
-| `npm run release:preflight`                            | Complete local pre-dispatch gate        |
-| `npm run release:dispatch`                             | Wait for CI, check runners, dispatch    |
-| `node scripts/validate-release-bundle.mjs X.Y.Z <dir>` | Verify the complete public asset set    |
-| `npm run smoke:file-analysis`                          | Real FFmpeg sidecar file-analysis smoke |
-| `npm run lint`                                         | Run linting                             |
-| `npm test`                                             | Run tests                               |
-| `npm run build`                                        | Build frontend                          |
-| `npm run check`                                        | Full check (lint + test + build + rust) |
-| `npm run desktop:stable-nsis`                          | Build Windows installer                 |
-| `npm run desktop:stable-dmg`                           | Build macOS DMG                         |
-| `npm run desktop:stable-deb`                           | Build Linux Debian package              |
-| `npm run desktop:verify-stable-nsis`                   | Smoke-test Windows installer            |
-| `npm run desktop:verify-stable-dmg`                    | Smoke-test macOS DMG                    |
+| Command                                                      | Purpose                                 |
+| ------------------------------------------------------------ | --------------------------------------- |
+| `npm run version:check`                                      | Verify version consistency              |
+| `node scripts/bump-version.mjs X.Y.Z`                        | Bump version                            |
+| `node scripts/check-release-state.mjs`                       | Fast release-state checklist            |
+| `npm run release:preflight`                                  | Complete local pre-dispatch gate        |
+| `npm run release:dispatch`                                   | Wait for CI, check runners, dispatch    |
+| `node scripts/validate-release-bundle.mjs X.Y.Z <dir> <sha>` | Verify the complete public asset set    |
+| `npm run smoke:file-analysis`                                | Real FFmpeg sidecar file-analysis smoke |
+| `npm run lint`                                               | Run linting                             |
+| `npm test`                                                   | Run tests                               |
+| `npm run build`                                              | Build frontend                          |
+| `npm run check`                                              | Full check (lint + test + build + rust) |
+| `npm run desktop:stable-nsis`                                | Build Windows installer                 |
+| `npm run desktop:stable-dmg`                                 | Build macOS DMG                         |
+| `npm run desktop:stable-deb`                                 | Build Linux Debian package              |
+| `npm run desktop:verify-stable-nsis`                         | Smoke-test Windows installer            |
+| `npm run desktop:verify-stable-dmg`                          | Smoke-test macOS DMG                    |

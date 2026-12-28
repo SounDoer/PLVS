@@ -137,7 +137,12 @@ function laneForPath(path) {
     return { frontend: false, native: false, known: true };
   if (classifierFiles.has(path) || sharedBuildInputs.has(path))
     return { frontend: true, native: true, known: true };
-  if (path.startsWith("src-tauri/") || nativeFiles.has(path)) {
+  if (
+    path.startsWith("src-tauri/") ||
+    path.startsWith("scripts/metering/") ||
+    ["scripts/verify-metering.mjs", "scripts/metering-acceptance.mjs"].includes(path) ||
+    nativeFiles.has(path)
+  ) {
     return { frontend: false, native: true, known: true };
   }
   if (path.startsWith("shared/")) return { frontend: true, native: true, known: true };

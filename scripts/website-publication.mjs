@@ -1,10 +1,18 @@
 import { WEBSITE_URL } from "./website-location.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFileSync } from "node:fs";
+import process from "node:process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const shaPattern = /^[0-9a-f]{40}$/;
+export async function verifyPublishedMetering(attachment, fetchLive) {
+  const response = await fetchLive("accuracy/readings.json");
+  if (!response.ok || !attachment.equals(new Uint8Array(await response.arrayBuffer()))) {
+    throw new Error("Live measurement data does not match the release attachment");
+  }
+}
+
 export function validateWebsiteMarker(marker, repository) {
   if (
     marker?.schemaVersion !== 1 ||

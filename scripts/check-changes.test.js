@@ -69,6 +69,15 @@ describe("change scope", () => {
     });
   });
 
+  it("runs native signal checks for metering harness and rule changes", () => {
+    for (const path of [
+      "scripts/verify-metering.mjs",
+      "scripts/metering-acceptance.mjs",
+      "scripts/metering/cases.mjs",
+    ])
+      expect(classifyPaths([path]).lanes.native).toBe(true);
+  });
+
   it("separates contracts, frontend and native lanes", () => {
     expect(
       classifyPaths([

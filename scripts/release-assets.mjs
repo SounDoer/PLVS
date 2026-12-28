@@ -12,6 +12,7 @@ export function releaseAssetNames(version) {
     macosDmg: `PLVS-v${version}-aarch64.dmg`,
     macosUpdater: "PLVS.app.tar.gz",
     linuxDeb: `PLVS_${version}_amd64.deb`,
+    metering: "metering.json",
     updaterManifest: "latest.json",
   };
 }

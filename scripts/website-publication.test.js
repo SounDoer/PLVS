@@ -1,8 +1,10 @@
+import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 import {
   requireSuccessfulCI,
   resolveWebsiteBaseline,
   validateWebsiteMarker,
+  verifyPublishedMetering,
 } from "./website-publication.mjs";
 import { selectPolicyRef, verifyProductRelease } from "./resolve-website-deployment.mjs";
 import { releaseAssetNames } from "./release-assets.mjs";
@@ -15,6 +17,23 @@ const marker = {
   contentSha: "b".repeat(40),
 };
 describe("website publication identity and gate", () => {
+  it("requires the live download to match the exact release attachment", async () => {
+    const attachment = Buffer.from('{"version":"1.2.3"}\n');
+    await verifyPublishedMetering(attachment, async (path) => {
+      expect(path).toBe("accuracy/readings.json");
+      return new Response(attachment);
+    });
+    for (const response of [
+      new Response('{"version":"1.2.2"}\n'),
+      new Response(attachment.toString().trim()),
+      new Response(null, { status: 404 }),
+    ]) {
+      await expect(verifyPublishedMetering(attachment, async () => response)).rejects.toThrow(
+        /measurement data/
+      );
+    }
+  });
+
   it("allows evidence-based bootstrap only for a missing marker, never to override live or broken state", async () => {
     const live = { status: 200, json: async () => marker };
     await expect(resolveWebsiteBaseline(live, marker.repository)).resolves.toBe(sha);

@@ -13,6 +13,8 @@ const DRAFT_GATES = [
   "build-macos",
   "build-linux",
   "capture-acceptance",
+  "metering-acceptance",
+  "verify-metering-site",
   "release-package-smoke",
   "update-acceptance",
 ];
@@ -50,6 +52,24 @@ const macosDmgSmoke = readFileSync(join(cwd(), "scripts", "verify-macos-dmg.sh")
 const macosSigningSetup = readFileSync(join(cwd(), "scripts", "prepare-macos-signing.sh"), "utf8");
 const macosDmgNotarization = readFileSync(join(cwd(), "scripts", "notarize-macos-dmg.sh"), "utf8");
 const bumpVersionScript = readFileSync(join(cwd(), "scripts", "bump-version.mjs"), "utf8");
+
+describe("Mandatory release metering", () => {
+  it("binds the report to this release and rechecks the attachment after approval", () => {
+    expect(releaseJobs["metering-acceptance"]).toEqual({
+      needs: "validate",
+      uses: "./.github/workflows/metering-acceptance.yml",
+      with: { commit_sha: "${{ inputs.commit_sha }}" },
+    });
+    expect(releaseJobs["verify-metering-site"].needs).toBe("metering-acceptance");
+    expect(releaseWorkflow).toContain(
+      'build-accuracy.mjs artifacts/report/metering.json "$VERSION" "$RELEASE_SHA"'
+    );
+    expect(releaseWorkflow).toContain(
+      'echo "$METERING_DIGEST  release-assets/metering.json" | sha256sum -c -'
+    );
+    expect(releaseWorkflow).toContain('echo "$METERING_DIGEST  metering.json" | sha256sum -c -');
+  });
+});
 
 describe("CLI packaging", () => {
   it("stages the dev identity for local desktop commands", () => {

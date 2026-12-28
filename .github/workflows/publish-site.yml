@@ -90,10 +90,25 @@ jobs:
       - name: Validate immutable Sharesets history
         run: |
           (cd artifacts/product-source && node scripts/sharesets-catalogue-update.mjs ../published-content-source/sharesets/catalogue ../content-source/sharesets/catalogue)
+      - name: Fetch the selected product's immutable metering attachment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if test -f artifacts/product-source/scripts/metering/public.mjs; then
+            tag="v$(node -p "require('./artifacts/product-source/package.json').version")"
+            gh release download "$tag" --repo "$GITHUB_REPOSITORY" --pattern metering.json --dir artifacts
+            echo "PLVS_METERING_REPORT=artifacts/metering.json" >> "$GITHUB_ENV"
+          fi
       - name: Export reviewed inputs and build the site
         run: |
           node scripts/export-website-inputs.mjs artifacts/product-source artifacts/site-inputs artifacts/content-source artifacts/policy-source
           (cd artifacts/site-source && npm run build -- ../site-inputs ../../_site)
+          if test -f artifacts/product-source/scripts/metering/public.mjs; then
+            cmp artifacts/metering.json _site/accuracy/readings.json
+            test -s _site/accuracy/index.html
+            test -s _site/accuracy/macos/index.html
+            test -s _site/accuracy/linux/index.html
+          fi
           node --input-type=module <<'NODE'
           import { readFileSync } from "node:fs";
           import { WEBSITE_URL } from "./scripts/website-location.mjs";

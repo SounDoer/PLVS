@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 
-function compare(rule, observed) {
+export function compare(rule, observed) {
   const finite = Number.isFinite(observed);
   const ranged = rule.min !== undefined;
   const pass = ranged

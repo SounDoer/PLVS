@@ -224,6 +224,13 @@ jobs:
       - name: Fetch FFmpeg sidecar binaries
         run: node scripts/fetch-ffmpeg-sidecar.mjs
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: bash scripts/setup-ci-npm.sh
+      - run: npm ci --ignore-scripts
+
       - name: Format (rustfmt)
         working-directory: src-tauri
         run: cargo fmt --all -- --check
@@ -235,6 +242,12 @@ jobs:
       - name: Test
         working-directory: src-tauri
         run: cargo test --workspace
+
+      - name: Verify generated metering signals
+        run: |
+          npm run verify:metering
+          npm run verify:metering -- --suite analysis
+          npm run verify:metering -- --suite display
 
   rust-windows:
     needs: [scope, licenses]
