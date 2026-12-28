@@ -1,9 +1,7 @@
 #import <AppKit/AppKit.h>
 
-// Whether another app's ordinary window lies over this one, or this one is on another Space.
-// Reads window order and bounds only, which need no Screen Recording permission. Menus, panels
-// and floating windows sit on other layers and do not count: raising PLVS would not clear them.
-// Callers run this on the main thread.
+// Whether another app covers this window, or it is on another Space. Read window metadata
+// on the main thread without requesting Screen Recording permission.
 bool plvs_macos_window_is_covered(void *raw, double min_overlap) {
   NSWindow *window = (__bridge NSWindow *)raw;
   CFArrayRef raw_list = CGWindowListCopyWindowInfo(
@@ -17,13 +15,15 @@ bool plvs_macos_window_is_covered(void *raw, double min_overlap) {
     return [entry[(id)kCGWindowNumber] integerValue] == window.windowNumber;
   }];
   if (own == NSNotFound) return true;
+  // Raising PLVS can clear a peer on its current layer, including when both are pinned.
+  NSInteger layer = [list[own][(id)kCGWindowLayer] integerValue];
   CGRect bounds = CGRectZero;
   CGRectMakeWithDictionaryRepresentation(
       (__bridge CFDictionaryRef)list[own][(id)kCGWindowBounds], &bounds);
   pid_t process = NSProcessInfo.processInfo.processIdentifier;
   for (NSUInteger i = 0; i < own; i++) {
     NSDictionary *entry = list[i];
-    if ([entry[(id)kCGWindowLayer] integerValue] != kCGNormalWindowLevel) continue;
+    if ([entry[(id)kCGWindowLayer] integerValue] != layer) continue;
     if ([entry[(id)kCGWindowOwnerPID] intValue] == process) continue;
     if ([entry[(id)kCGWindowAlpha] doubleValue] <= 0) continue;
     CGRect other = CGRectZero;

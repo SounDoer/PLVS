@@ -250,14 +250,21 @@ fn visible_bounds(window_rect: RECT, frame_bounds: Option<RECT>) -> RECT {
 }
 
 #[derive(Clone, Copy)]
-struct StackedWindow {
+pub(super) struct StackedWindow {
   hwnd: isize,
-  rect: RECT,
+  pub(super) rect: RECT,
   topmost: bool,
   /// PLVS's own windows, click-through overlays and Shell's taskbars, which say
   /// nothing about what the user is looking at.
   ignored: bool,
   desktop: bool,
+}
+
+impl StackedWindow {
+  /// Raising a window can only move it ahead of peers in its own topmost band.
+  pub(super) fn can_cover(self, other: Self) -> bool {
+    !self.ignored && !self.desktop && self.topmost == other.topmost
+  }
 }
 
 /// How far down the z-order to look for a full-screen window.
@@ -460,7 +467,7 @@ unsafe fn followed_window_keeps_full_screen(report: FullScreenReport) -> bool {
   )
 }
 
-unsafe fn stacked_window(hwnd: HWND, process: u32) -> Option<StackedWindow> {
+pub(super) unsafe fn stacked_window(hwnd: HWND, process: u32) -> Option<StackedWindow> {
   if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) != 0 {
     return None;
   }
@@ -1655,6 +1662,32 @@ mod tests {
       ignored: false,
       desktop: false,
     }
+  }
+
+  #[test]
+  fn tray_click_can_raise_a_pinned_window_past_a_pinned_peer() {
+    let ordinary = window(200, 100, 600, 400);
+    let pinned = StackedWindow {
+      topmost: true,
+      ..ordinary
+    };
+    let plvs = StackedWindow {
+      ignored: true,
+      ..window(0, 0, 800, 600)
+    };
+    let pinned_plvs = StackedWindow {
+      topmost: true,
+      ..plvs
+    };
+    let taskbar = StackedWindow {
+      ignored: true,
+      ..pinned
+    };
+    assert!(ordinary.can_cover(plvs));
+    assert!(pinned.can_cover(pinned_plvs));
+    assert!(!pinned.can_cover(plvs));
+    assert!(!ordinary.can_cover(pinned_plvs));
+    assert!(!taskbar.can_cover(pinned_plvs));
   }
 
   #[test]

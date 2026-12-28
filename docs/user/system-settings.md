@@ -296,6 +296,8 @@ open can resume even if another workbench has already closed.
 
 PLVS also keeps one system Tray. On Windows and macOS, left-clicking its icon shows the main
 window, brings it forward when another app's window covers it, or hides it when nothing does.
+With **Always on Top** enabled, a click also brings PLVS in front of another pinned window
+on the same level. A click cannot raise an ordinary window above a pinned one.
 Right-clicking opens the menu. On Linux, the desktop's AppIndicator host
 opens the native menu and controls submenu placement, appearance and dismissal. Source groups
 open as submenus in the native menu. The menu includes
