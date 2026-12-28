@@ -18,7 +18,7 @@ import {
   compileMixRouting,
   mixInputs,
   resolveMixFormat,
-  validMixRoles,
+  applicationCaptureAvailable,
 } from "../lib/mixRouting.js";
 import { canSaveSourceMix, isSourceMixId, sourceMixName } from "../lib/sourceMixes.js";
 import { usesTransactionalPersistence } from "../persistence/index.js";
@@ -309,12 +309,7 @@ export function SourceProvider({ children }) {
     /^app-[0-9a-f]{32}$/.test(captureRuntimeDeviceId) &&
     !captureApplications.some(
       (application) =>
-        application.id === captureRuntimeDeviceId &&
-        !(
-          isLinux() &&
-          application.captureRoles !== undefined &&
-          !validMixRoles(application.captureRoles)
-        )
+        application.id === captureRuntimeDeviceId && applicationCaptureAvailable(application)
     );
 
   const selectedSource = useMemo(() => {

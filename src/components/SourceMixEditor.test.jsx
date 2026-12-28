@@ -5,7 +5,7 @@ import { BlockingEditorsProvider, useBlockingEditors } from "../hooks/BlockingEd
 import { useSourceMixes } from "../hooks/useSourceMixes.js";
 import { UiNavigationProvider, useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
 import { SCENE_OPERATIONS } from "../lib/sceneOperations.js";
-import { isWindows } from "../lib/platform.js";
+import { isLinux, isWindows } from "../lib/platform.js";
 import { sourceMixesStore } from "../persistence/index.js";
 import { SourceMixEditor } from "./SourceMixEditor.jsx";
 import {
@@ -17,6 +17,7 @@ import { planEditorDraftPatch } from "../agentControl/editorDraftControl.js";
 vi.mock("../lib/platform.js", async (importOriginal) => ({
   ...(await importOriginal()),
   isWindows: vi.fn(),
+  isLinux: vi.fn(),
 }));
 
 vi.mock("../persistence/index.js", () => ({
@@ -31,6 +32,7 @@ const applications = [
 beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(isWindows).mockReturnValue(false);
+  vi.mocked(isLinux).mockReturnValue(false);
   vi.mocked(sourceMixesStore.read).mockReturnValue({ list: [] });
   vi.mocked(sourceMixesStore.persist).mockResolvedValue(undefined);
 });
@@ -144,6 +146,44 @@ it("cancels replacement of an unavailable application without overwriting a sele
     [applications[0].id]: { L: "R" },
   });
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  expect(sourceMixesStore.persist).not.toHaveBeenCalled();
+});
+
+it("excludes invalid Linux application layouts from both replacement paths", () => {
+  vi.mocked(isLinux).mockReturnValue(true);
+  const old = { id: "app-" + "a".repeat(32), label: "Old Player" };
+  const invalid = [
+    { ...applications[0], captureRoles: [] },
+    { ...applications[1], captureRoles: ["L", "L"] },
+  ];
+  const next = { id: "app-" + "b".repeat(32), label: "Next", captureRoles: ["L", "R"] };
+  const routes = { [old.id]: { L: "off" } };
+  vi.mocked(sourceMixesStore.read).mockReturnValue({
+    list: [{ ...savedMix, members: [old], routes }],
+  });
+  const { ui, drafts } = mountEditor(vi.fn(), [], [], undefined, [...invalid, next]);
+  const { surfaceId } = ui().inspectUi().surfaces[0];
+  const before = drafts().inspect("mix", surfaceId);
+  const patch = (replacementId) =>
+    planEditorDraftPatch(
+      "mix",
+      before.document,
+      {
+        operations: [{ op: "replaceSource", sourceId: old.id, replacementId }],
+      },
+      before.inventory
+    );
+  fireEvent.keyDown(screen.getByRole("combobox", { name: "replace Old Player" }), {
+    key: "ArrowDown",
+  });
+  for (const app of invalid) {
+    expect(screen.queryByRole("option", { name: app.label })).toBeNull();
+    expect(patch(app.id).issues.length).toBeGreaterThan(0);
+  }
+  expect(drafts().inspect("mix", surfaceId).document.routes).toEqual(routes);
+  fireEvent.click(screen.getByRole("option", { name: "Next" }));
+  expect(drafts().inspect("mix", surfaceId).document.routes).toEqual({ [next.id]: { L: "off" } });
+  expect(patch(next.id).issues).toEqual([]);
   expect(sourceMixesStore.persist).not.toHaveBeenCalled();
 });
 

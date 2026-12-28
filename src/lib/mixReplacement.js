@@ -1,5 +1,5 @@
 import { applicationSourceName } from "./audioDeviceLabels.js";
-import { mixInputs } from "./mixRouting.js";
+import { applicationCaptureAvailable, mixInputs } from "./mixRouting.js";
 import { isMixInputId, isMixOutputDevice, mixInputAvailable } from "./sourceMixes.js";
 
 // null means the source is healthy or no longer selected. Only offer explicit,
@@ -41,8 +41,9 @@ export function mixReplacementChoices(draft, sourceId, { inputs, outputs, applic
     });
   }
   const members = new Set(draft.members.map((member) => member.id));
-  if (!members.has(sourceId) || applications.some((app) => app.id === sourceId)) return null;
-  return applications
+  const available = applications.filter(applicationCaptureAvailable);
+  if (!members.has(sourceId) || available.some((app) => app.id === sourceId)) return null;
+  return available
     .filter((app) => !members.has(app.id))
     .map((app) => ({ id: app.id, label: applicationSourceName(app), reason: null }));
 }

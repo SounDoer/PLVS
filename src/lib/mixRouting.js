@@ -122,14 +122,17 @@ export function autoMixRoute(role, roles, named = true) {
   }
 }
 
+export function applicationCaptureAvailable(application) {
+  return (
+    !isLinux() ||
+    isWindows() ||
+    application?.captureRoles === undefined ||
+    validMixRoles(application.captureRoles)
+  );
+}
+
 export function mixApplicationCaptureRoles(defaultReference, application = undefined) {
-  if (
-    isLinux() &&
-    !isWindows() &&
-    application?.captureRoles !== undefined &&
-    !validMixRoles(application.captureRoles)
-  )
-    return [];
+  if (!applicationCaptureAvailable(application)) return [];
   if (validMixRoles(application?.captureRoles)) return application.captureRoles;
   return applicationCaptureRolesForCount(isWindows() ? defaultReference?.channelCount : 2);
 }

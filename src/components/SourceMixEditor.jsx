@@ -9,7 +9,12 @@ import {
   formatAudioDeviceLabel,
 } from "../lib/audioDeviceLabels.js";
 import { isMixInputId, isMixOutputDevice, sourceMixName } from "../lib/sourceMixes.js";
-import { MIX_FORMATS, mixInputs, mixRoutingSources } from "../lib/mixRouting.js";
+import {
+  applicationCaptureAvailable,
+  MIX_FORMATS,
+  mixInputs,
+  mixRoutingSources,
+} from "../lib/mixRouting.js";
 import {
   MixSourceRouting,
   MixRouteSelect,
@@ -155,9 +160,13 @@ export function SourceMixEditor({
   const drag = useFloatingPanelDrag(ref, setPosition);
   useLayoutEffect(() => ref.current?.focus(), []);
 
-  const available = new Set(applications.map(({ id }) => id));
+  const availableApplications = applications.filter(applicationCaptureAvailable);
+  const available = new Set(availableApplications.map(({ id }) => id));
   const checked = new Set(draft.members.map(({ id }) => id));
-  const choices = [...applications, ...draft.members.filter(({ id }) => !available.has(id))];
+  const choices = [
+    ...availableApplications,
+    ...draft.members.filter(({ id }) => !available.has(id)),
+  ];
   const inputDevices = inputs.filter(({ id, channels }) => isMixInputId(id) && channels > 0);
   const inputChoices = [
     ...inputDevices,

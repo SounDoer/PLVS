@@ -203,7 +203,8 @@ measurement clears that indication.
 Hover over or focus a Mix row to reveal its Edit and Delete controls.
 To reconnect a missing device or application, edit the Mix and choose **Replace…** under the
 unavailable source. Expand the device first for an Input. Choose an unused source of the same
-kind. PLVS keeps the selected channel numbers and routing overrides, including **Off**.
+kind. On Linux, applications reporting an invalid channel layout cannot replace a Mix member.
+PLVS keeps the selected channel numbers and routing overrides, including **Off**.
 For example, if channel 4 goes to Ls, its replacement must provide channel 4. To use a smaller
 device, first deselect the missing channels or return unavailable output overrides to Auto.
 **Save** updates the shared Mix. **Cancel** leaves the saved Mix untouched.
