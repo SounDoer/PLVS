@@ -91,8 +91,9 @@ const FIRST_RUN_PANEL_CONTROLS = {
   levelMeter: { levelMeterTpMaxMarker: true, levelMeterYMaxDb: 0 },
   loudness: { loudnessYMinDb: -48, loudnessYMaxDb: -6 },
   stats: { statsVisibleIds: [...STATS_CANONICAL_ORDER] },
-  vectorscope: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "hold" },
+  vectorscope: { vectorscopeMode: "polarLevel", vectorscopePolarLevelMaxHold: "decay" },
   spectrum: { spectrumView: "ms", spectrumMaxHold: "decay", spectrumYMinDb: -84 },
+  "stereo-map": { stereoMapMaxHold: "decay" },
   waveform: { waveformFrequencyColor: true, waveformCentroid: true },
   "spatial-scope": { spatialScopeFrequencyBands: true, spatialScopeEnergyCenters: true },
 };

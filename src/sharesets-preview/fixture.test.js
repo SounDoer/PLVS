@@ -172,7 +172,7 @@ describe("Sharesets Vectorscope preview data", () => {
 
     expect(controls.vectorscope).toMatchObject({
       vectorscopeMode: "polarLevel",
-      vectorscopePolarLevelMaxHold: "hold",
+      vectorscopePolarLevelMaxHold: "decay",
     });
     expect(controls.spectrum.spectrumMaxHold).toBe("decay");
     expect(spectrum.peakDb).toHaveLength(spectrum.smoothDb.length);
@@ -183,7 +183,7 @@ describe("Sharesets Vectorscope preview data", () => {
     expect(values.frameData.displayAudio.tpMax).toBe(
       SHARESETS_PREVIEW_STEREO_V1.measurementFrame.loudness.truePeakDbtp
     );
-    expect(controls["stereo-map"].stereoMapMaxHold).toBe("off");
+    expect(controls["stereo-map"].stereoMapMaxHold).toBe("decay");
   });
 
   it.each([SHARESETS_PREVIEW_STEREO_V1, SHARESETS_PREVIEW_MULTICHANNEL_V1])(

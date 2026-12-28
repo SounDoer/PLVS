@@ -2,8 +2,9 @@
 
 The PLVS Default Preset uses a compact left column sized for stereo monitoring, with Level Meter
 above Spatial Scope in an even split. Spatial Scope starts with Energy Centers and Frequency Bands
-enabled. Waveform and Loudness sit side by side at the top of the wider middle column. Arrange
-panels into the layout your session needs.
+enabled. Waveform and Loudness sit side by side at the top of the wider middle column.
+Spectrum, Stereo Map and Vectorscope (Polar Level) start with **Max Hold** set to **Decay**.
+Arrange panels into the layout your session needs.
 
 ## Multiple workbenches
 

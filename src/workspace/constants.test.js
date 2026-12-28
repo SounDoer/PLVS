@@ -145,7 +145,7 @@ describe("first-run workspace", () => {
     expect(controls.stats.statsVisibleIds).toEqual(STATS_CANONICAL_ORDER);
     expect(controls.vectorscope).toMatchObject({
       vectorscopeMode: "polarLevel",
-      vectorscopePolarLevelMaxHold: "hold",
+      vectorscopePolarLevelMaxHold: "decay",
     });
     expect(controls.spectrum).toMatchObject({
       spectrumView: "ms",
@@ -158,10 +158,12 @@ describe("first-run workspace", () => {
     });
     const untouched = normalizePanelControls(DEFAULT_PANEL_CONTROLS);
     expect(controls.spectrogram).toEqual(untouched);
-    expect(controls["stereo-map"]).toEqual(untouched);
+    expect(controls["stereo-map"]).toEqual({ ...untouched, stereoMapMaxHold: "decay" });
     // A panel added later starts from these, not from the first-run values.
     expect(DEFAULT_PANEL_CONTROLS).toMatchObject({
       levelMeterTpMaxMarker: false,
+      vectorscopePolarLevelMaxHold: "off",
+      stereoMapMaxHold: "off",
       spectrumView: "combined",
       spectrumMaxHold: "off",
       waveformFrequencyColor: false,
