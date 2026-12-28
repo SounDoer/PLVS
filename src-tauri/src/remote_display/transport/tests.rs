@@ -19,6 +19,10 @@ fn status(host: &Shared) -> super::super::Status {
 }
 
 async fn connect(host: &Arc<Shared>, key: u8, invite: &str) -> Client {
+  connect_via(host, key, invite, None).await
+}
+
+async fn connect_via(host: &Arc<Shared>, key: u8, invite: &str, device: Option<Device>) -> Client {
   let mut roots = rustls::RootCertStore::empty();
   roots
     .add(CertificateDer::from(
@@ -33,7 +37,7 @@ async fn connect(host: &Arc<Shared>, key: u8, invite: &str) -> Client {
       .with_root_certificates(roots)
       .with_no_client_auth();
   let (a, b) = duplex(64000);
-  tokio::spawn(serve(host.clone(), b, None));
+  tokio::spawn(serve(host.clone(), b, device));
   let mut client = TlsConnector::from(Arc::new(cfg))
     .connect(ServerName::try_from("plvs.local").unwrap(), a)
     .await
@@ -57,6 +61,20 @@ async fn packet(client: &mut Client) -> Value {
   .await
   .unwrap()
 }
+async fn pending_live(host: &Shared) -> Value {
+  timeout(Duration::from_secs(2), async {
+    loop {
+      let next = json!(status(host).controls);
+      if !next["pending"].is_null() {
+        return next["pending"].clone();
+      }
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .unwrap()
+}
+
 fn invite(host: &Shared) -> String {
   host.status("invite", None).unwrap().invitation.unwrap()["invite"]
     .as_str()
@@ -282,17 +300,7 @@ async fn live_commands_require_the_correct_session_client_revision_and_baseline_
   reports.push_str(&format!("{}\n", json!({"live":last})));
   client.write_all(reports.as_bytes()).await.unwrap();
   client.flush().await.unwrap();
-  let request = timeout(Duration::from_secs(2), async {
-    loop {
-      let next = json!(status(&host).controls);
-      if !next["pending"].is_null() {
-        return next["pending"].clone();
-      }
-      tokio::task::yield_now().await;
-    }
-  })
-  .await
-  .unwrap();
+  let request = pending_live(&host).await;
   assert_eq!(request["action"], "stopLive");
   let token = request["token"].as_str();
   host.status("claimLive", token).unwrap();
@@ -301,6 +309,83 @@ async fn live_commands_require_the_correct_session_client_revision_and_baseline_
   let mut invalid = live;
   invalid["action"] = json!("chooseFile");
   assert!(serde_json::from_value::<super::super::live::Command>(invalid).is_err());
+}
+
+#[tokio::test]
+async fn reconnecting_on_either_path_requires_a_new_baseline_and_drops_pending_live_actions() {
+  let (_dir, host) = fixture();
+  let mut enrollment = connect(&host, 4, &invite(&host)).await;
+  assert_eq!(packet(&mut enrollment).await["confirm"], true);
+  enrollment
+    .write_all(b"{\"confirm\":true}\nPLVS-USB-DISPLAY/1\n")
+    .await
+    .unwrap();
+  enrollment.flush().await.unwrap();
+  assert_eq!(packet(&mut enrollment).await["personal"], true);
+  drop(enrollment);
+
+  let mut retired: Option<(Value, String)> = None;
+  for (index, path) in ["USB", "Wi-Fi", "USB"].into_iter().enumerate() {
+    timeout(Duration::from_secs(2), async {
+      while status(&host).path.is_some() {
+        tokio::task::yield_now().await;
+      }
+    })
+    .await
+    .unwrap();
+    assert!(status(&host).paired);
+    let device = (path == "USB").then(cable::simulated);
+    let mut client = connect_via(&host, 4, "", device).await;
+    let hello = packet(&mut client).await;
+    assert_eq!(hello["session"], host.session);
+    assert_eq!(status(&host).path, Some(path));
+    let id = hello["revision"].as_u64().unwrap();
+    let current = status(&host);
+    let revision = current.revision;
+    let controls = json!(current.controls);
+    assert!(controls["pending"].is_null() && controls["result"].is_null());
+    let ticket = &controls["ticket"];
+    let command = |action| {
+      json!({"live": {
+        "client": id, "session": host.session, "revision": revision,
+        "scope": nonce(), "ticket": ticket, "action": action
+      }})
+    };
+    client.write_all(b"PLVS-USB-DISPLAY/1\n").await.unwrap();
+    client.flush().await.unwrap();
+    let baseline = json!({"config":{},"frame":{},"dashboard":{"ticket":ticket}});
+    host
+      .publish(&revision, &[id], Some(baseline.to_string()))
+      .unwrap();
+    assert_eq!(packet(&mut client).await, baseline);
+
+    // The first Clear has the right credentials but precedes the receipt.
+    let mut reports = format!("{}\n{{\"count\":1}}\n", command("clear"));
+    if let Some((old, token)) = retired.take() {
+      assert_ne!(&old["live"]["ticket"], ticket);
+      assert!(host.status("claimLive", Some(&token)).is_err());
+      reports.push_str(&format!("{old}\n"));
+    }
+    let start = command("startLive");
+    reports.push_str(&format!("{start}\n{start}\n"));
+    client.write_all(reports.as_bytes()).await.unwrap();
+    client.flush().await.unwrap();
+    let pending = pending_live(&host).await;
+    assert_eq!(pending["action"], "startLive");
+    assert_eq!(pending["scope"], start["live"]["scope"]);
+    let token = pending["token"].as_str().unwrap().to_owned();
+    if index == 2 {
+      host.status("claimLive", Some(&token)).unwrap();
+      let done = host.status("liveAccepted", Some(&token)).unwrap();
+      assert_eq!(
+        json!(done.controls)["result"],
+        json!({"ticket":ticket,"accepted":true})
+      );
+    } else {
+      retired = Some((start, token));
+    }
+  }
+  assert!(retired.is_none());
 }
 
 #[tokio::test]
