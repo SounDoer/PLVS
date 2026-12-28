@@ -1,6 +1,16 @@
 import { expect, it } from "vitest";
 import { displayFooter, displayTransport } from "./displayPresentation.js";
 
+it("hides the Live input for File readers and restores it on return", () => {
+  for (const followDesktop of [true, false]) {
+    const reader = { followDesktop, profileDocument: { name: "Mix" } };
+    expect(displayFooter({ ...reader, sourceMode: "file" }, "Output · Speakers", {})).toMatchObject(
+      { sourceLabel: "", loudnessProfileName: "Mix" }
+    );
+    expect(displayFooter(reader, "Output · Speakers", {}).sourceLabel).toBe("Output · Speakers");
+  }
+});
+
 const live = {
   sourceMode: "live",
   liveLifecycle: "running",

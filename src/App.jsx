@@ -508,7 +508,7 @@ function AppContent() {
     onExportStatistics: onExportFileStatistics,
   };
   const footer = displayFooter(
-    { followDesktop: true, profileDocument: loudnessProfile.document, presetId: null },
+    { followDesktop: true, sourceMode, profileDocument: loudnessProfile.document, presetId: null },
     footerSourceLabel,
     presets
   );

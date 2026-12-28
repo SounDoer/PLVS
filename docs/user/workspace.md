@@ -110,7 +110,7 @@ The top toolbar groups current measurement warnings, operation errors and update
 status entry. It names the highest-priority condition and shows a count when several are active.
 Hover for a short explanation; click for the full list, including affected readings and available
 actions. Click outside or press Escape to close the list. Resolved conditions disappear; the list
-is not a notification history. The footer keeps Source, Loudness and Preset information.
+is not a notification history. The footer shows Source in Live, plus the active Loudness Profile and Preset in either mode.
 **Stop** pauses a Live measurement and **Start** continues it. Integrated loudness, Loudness Range,
 the maxima and the dialogue readouts keep accumulating, so a break, or a visit to File Mode, does
 not cost the time already measured. Momentary and Short-term readings begin again from the new

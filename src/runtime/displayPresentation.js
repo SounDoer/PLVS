@@ -3,14 +3,14 @@ import { deriveSourceTransportState } from "../lib/sourceTransportState.js";
 // The accepted reader owns the Profile and association. Resolve names against
 // the Library separately so a rename never reconfigures analysis or resets Hold.
 export function displayFooter(
-  { followDesktop, profileDocument = null, presetId = null },
+  { followDesktop, profileDocument = null, presetId = null, sourceMode = "live" },
   sourceLabel,
   presets
 ) {
   const id = followDesktop ? presets?.activeId : presetId;
   const preset = id ? presets?.list?.find((item) => item.id === id) : null;
   return {
-    sourceLabel: sourceLabel || "Not connected",
+    sourceLabel: sourceMode === "file" ? "" : sourceLabel || "Not connected",
     loudnessProfileName: profileDocument ? profileDocument.name || "Untitled" : null,
     activePresetName: preset ? preset.name + (followDesktop && presets.dirty ? " *" : "") : null,
   };

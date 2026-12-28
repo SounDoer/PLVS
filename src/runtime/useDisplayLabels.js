@@ -23,12 +23,12 @@ export function useDisplayLabels(display, presets, sourceLabel, showSummary) {
   const { list, activeId, dirty } = presets ?? {};
   const footer = useMemo(
     () =>
-      displayFooter({ followDesktop, profileDocument, presetId }, sourceLabel, {
+      displayFooter({ followDesktop, profileDocument, presetId, sourceMode }, sourceLabel, {
         list,
         activeId,
         dirty,
       }),
-    [followDesktop, profileDocument, presetId, sourceLabel, list, activeId, dirty]
+    [sourceMode, followDesktop, profileDocument, presetId, sourceLabel, list, activeId, dirty]
   );
   const needsSummary = !!display && sourceMode === "file" && showSummary;
   // The reader's requests describe Live. Resolve the accepted Preset against

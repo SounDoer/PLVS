@@ -290,7 +290,7 @@ it("keeps whole-file labels stable across reader frames and off the legacy wire"
   expect(labels).toMatchObject({
     autoHideControls: true,
     footer: {
-      sourceLabel: "private source",
+      sourceLabel: "",
       loudnessProfileName: "private profile",
       activePresetName: "private preset",
     },
@@ -346,7 +346,7 @@ it.each([false, true])(
     if (dashboard) {
       const { rows, labels } = latest("config").dashboard;
       expect(rows.slice(0, 3)).toEqual([2, 34, 56]);
-      expect(labels.slice(0, 5)).toEqual(["Output · USB", "", "", "Review.wav", "00:00:42"]);
+      expect(labels.slice(0, 5)).toEqual(["", "", "", "Review.wav", "00:00:42"]);
       expect(latest("state").header).toMatchObject({
         file: true,
         name: "",
@@ -368,7 +368,10 @@ it.each([false, true])(
     await act(async () =>
       mount.rerender(<HardwareDisplayBridge sourceLabel="Output · USB" showSummary />)
     );
-    if (dashboard) expect(latest("config").dashboard.rows.slice(0, 3)).toEqual([0, 34, 0]);
+    if (dashboard) {
+      expect(latest("config").dashboard.rows.slice(0, 3)).toEqual([0, 34, 0]);
+      expect(latest("config").dashboard.labels[0]).toBe("Output · USB");
+    }
     expect(latest("measure").peak).toEqual([-15, -16]);
     expect(latest("measure")).not.toHaveProperty("dialogueOff");
     expect(host.attach).toHaveBeenCalledTimes(1);

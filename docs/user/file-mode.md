@@ -207,6 +207,9 @@ and creates a new entry when the source changed. Failed or cancelled restoration
 
 ## Reports
 
+The File footer omits the Live source, including when browsing a Snapshot. Switching back
+to Live restores the source label. This also applies to screens following File mode.
+
 Exported report filenames start with `plvs-report-` followed by the audio filename stem.
 When analysis completes, the file's row in the **Files** menu can export a report: **Export Markdown**,
 **Export JSON**, or **Copy as Markdown**. Reports include the channel layout and the verdicts of the

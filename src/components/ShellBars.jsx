@@ -88,6 +88,9 @@ export function ShellFooter({
   onPointerEnter = undefined,
   onPointerLeave = undefined,
 }) {
+  const showSource = Boolean(footer.sourceLabel);
+  if (!connection && !showSource && !footer.loudnessProfileName && !footer.activePresetName)
+    return null;
   const label = cn(FOOTER_LABEL, compactLabels && "@max-[32rem]:sr-only");
   const divider = cn(FOOTER_DIVIDER, compactLabels && "@max-[32rem]:mx-0");
   return (
@@ -99,26 +102,26 @@ export function ShellFooter({
       onPointerEnter={autoHideControls ? onPointerEnter : undefined}
       onPointerLeave={autoHideControls ? onPointerLeave : undefined}
     >
-      {connection ? (
+      {connection}
+      {showSource && (
         <>
-          {connection}
-          <div className={divider} />
+          {connection && <div className={divider} />}
+          <span className={label}>Source</span>
+          <TruncatingLabel className={FOOTER_VALUE} text={footer.sourceLabel} />
         </>
-      ) : null}
-      <span className={label}>Source</span>
-      <TruncatingLabel className={FOOTER_VALUE} text={footer.sourceLabel} />
+      )}
       {/* The reference is already shown on the chart. Use Loudness here to
           distinguish the measurement regime from a Configuration Profile. */}
       {footer.loudnessProfileName ? (
         <>
-          <div className={divider} />
+          {(connection || showSource) && <div className={divider} />}
           <span className={label}>Loudness</span>
           <MiddleTruncatedText className={FOOTER_VALUE} text={footer.loudnessProfileName} />
         </>
       ) : null}
       {footer.activePresetName ? (
         <>
-          <div className={divider} />
+          {(connection || showSource || footer.loudnessProfileName) && <div className={divider} />}
           <span className={label}>Preset</span>
           <MiddleTruncatedText className={FOOTER_VALUE} text={footer.activePresetName} />
         </>
