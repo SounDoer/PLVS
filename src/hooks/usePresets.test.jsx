@@ -43,6 +43,7 @@ vi.mock("../ipc/events.js", () => ({
 
 import { useState } from "react";
 import { usePresets } from "./usePresets.js";
+import { planPresetApplyResources } from "../agentControl/presetScene.js";
 import { useViewSettings } from "./useViewSettings.js";
 import { useWindowPinnedSetting } from "./useWindowPinnedSetting.js";
 import { invoke } from "@tauri-apps/api/core";
@@ -1090,6 +1091,7 @@ describe("usePresets", () => {
       list: [],
       activeId: null,
       appliedPreset: null,
+      appliedPresetSource: null,
       version: 1,
     });
   });
@@ -1933,6 +1935,48 @@ describe("usePresets modified state", () => {
     expect(result.current.presets.activeId).toBeNull();
     expect(presetsStore.read().appliedPreset).toBeNull();
   });
+
+  it.each(["apply", "associate"])(
+    "keeps a missing monitor fallback clean but guards a later Library edit after %s",
+    async (operation) => {
+      const dock = { enabled: true, edge: "top", monitor: "external", height: 96 };
+      const first = renderPresetHook({ dock });
+      await act(async () => {
+        await first.result.current.presets.save("Desk");
+      });
+      const saved = first.result.current.presets.list[0];
+      const { preset } = planPresetApplyResources(saved, {
+        dockSupported: true,
+        monitors: [{ id: "laptop" }],
+      });
+      expect(preset.dock.monitor).toBe("laptop");
+      await act(async () => {
+        const presets = first.result.current.presets;
+        if (operation === "apply")
+          await presets.applySnapshot(saved.id, { presetOverride: preset });
+        else presets.activateSnapshot(saved.id, preset);
+      });
+      first.unmount();
+      const { result } = renderPresetHook({ dock: { ...dock, monitor: "laptop" } });
+      expect(presetsStore.read().list[0].dock.monitor).toBe("external");
+      expect(result.current.presets.dirty).toBe(false);
+      expect(result.current.presets.conflictToken).toBeNull();
+
+      // A peer can save the exact scene we are seeing. It is still a Library change.
+      act(() => presetsStore.patch({ list: [preset] }));
+      expect(result.current.presets.conflictToken).toBeTruthy();
+      await expect(result.current.presets.update(saved.id)).rejects.toMatchObject({
+        reason: "presetChanged",
+      });
+      await act(async () => {
+        result.current.presets.activateSnapshot(saved.id, preset);
+      });
+      await act(async () => {
+        await result.current.presets.update(saved.id);
+      });
+      expect(result.current.presets.conflictToken).toBeNull();
+    }
+  );
 
   it("uses the previous Workspace baseline after a Library change while closed", async () => {
     const first = renderWiredPresets();

@@ -43,8 +43,8 @@ export function normalizePresets(raw) {
   return { list, activeId };
 }
 
-// The Library list is shared. This one comparison baseline is part of the
-// Workspace, so a saved update received while closed can be reconciled at boot.
+// Local edits compare against the effective scene. Peer edits compare against
+// the Library version we applied, even if a resource fallback changed the scene.
 function readSelection() {
   const raw = presetsStore.read();
   const normalized = normalizePresets(raw);
@@ -53,7 +53,9 @@ function readSelection() {
     saved && raw.appliedPreset?.id === saved.id && hasKnownModulesOnly(raw.appliedPreset)
       ? raw.appliedPreset
       : saved;
-  return { ...normalized, applied, saved };
+  const source =
+    applied && raw.appliedPresetSource?.id === applied.id ? raw.appliedPresetSource : applied;
+  return { ...normalized, applied, source, saved };
 }
 
 function matchesSettings(a, b) {
@@ -245,7 +247,7 @@ export function usePresets({
     []
   );
 
-  const write = useCallback((next, applied = null) => {
+  const write = useCallback((next, applied = null, source = null) => {
     if (Object.hasOwn(next, "activeId")) {
       const list = next.list ?? presetsStore.read().list ?? [];
       const saved = list.find((p) => p.id === next.activeId);
@@ -253,6 +255,7 @@ export function usePresets({
         ...next,
         activeId: saved?.id ?? null,
         appliedPreset: saved ? (applied ?? saved) : null,
+        appliedPresetSource: saved && source && !matchesSettings(source, applied) ? source : null,
       };
     }
     presetsStore.patch(next);
@@ -376,7 +379,7 @@ export function usePresets({
     return snapshot;
   }, [scene, assertCaptureCurrent]);
 
-  const { applied: activePreset, saved } = presets;
+  const { applied: activePreset, source, saved } = presets;
   useEffect(() => {
     const raw = presetsStore.read();
     if (
@@ -385,9 +388,9 @@ export function usePresets({
       activePreset &&
       raw.appliedPreset?.id !== raw.activeId
     ) {
-      presetsStore.patch({ appliedPreset: activePreset });
+      presetsStore.patch({ appliedPreset: activePreset, appliedPresetSource: null });
     } else if (raw.activeId && !presets.activeId && !raw.list?.some((p) => p.id === raw.activeId)) {
-      presetsStore.patch({ activeId: null, appliedPreset: null });
+      presetsStore.patch({ activeId: null, appliedPreset: null, appliedPresetSource: null });
     }
   }, [activePreset, presets.activeId]);
   const [resolvedWindow, setResolvedWindow] = useState(null);
@@ -504,7 +507,7 @@ export function usePresets({
           dockUnavailableReason
         );
       }
-      return { preset, presetDock };
+      return { preset, presetDock, savedPreset };
     },
     [assertCanApplySnapshot, dockPresetUnavailableReason]
   );
@@ -520,7 +523,7 @@ export function usePresets({
   }, [scene, blockingEditors.length]);
 
   const applyPreparedSnapshot = useCallback(
-    async (id, { preset, presetDock }, applyWorkspace, stillCurrent) => {
+    async (id, { preset, presetDock, savedPreset }, applyWorkspace, stillCurrent) => {
       const prior = scene.dock;
       const placement = { start: windowBounds, expected: null, local: null };
       if (stillCurrent && isTauri()) moving.current = placement;
@@ -685,7 +688,7 @@ export function usePresets({
       }
       // Like the strip's layout, a preset that does not dock leaves the Dock's look alone.
       if (presetDock.enabled) setDockSurfaceOpacity(presetDock.surfaceOpacity);
-      write({ activeId: id }, preset);
+      write({ activeId: id }, preset, savedPreset);
       return true;
     },
     [
@@ -749,16 +752,17 @@ export function usePresets({
   // A Library refresh never drives native window operations. Only an explicit
   // reload of a changed Preset needs to race another save or local edits.
   const conflictToken = useMemo(
-    () => (saved && !matchesSettings(activePreset, saved) ? randomUuid() : null),
-    [activePreset, saved]
+    () => (saved && !matchesSettings(source, saved) ? randomUuid() : null),
+    [source, saved]
   );
 
   const activateSnapshot = useCallback(
-    (id) => {
+    (id, presetOverride = null) => {
       assertCanApplySnapshot();
       const current = normalizePresets(presetsStore.read());
-      if (!current.list.some((preset) => preset.id === id)) return false;
-      write({ activeId: id });
+      const savedPreset = current.list.find((preset) => preset.id === id);
+      if (!savedPreset) return false;
+      write({ activeId: id }, presetOverride ?? savedPreset, savedPreset);
       return true;
     },
     [assertCanApplySnapshot, write]

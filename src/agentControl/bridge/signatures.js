@@ -57,6 +57,7 @@ export function presetStateSignature(presets) {
     list: Array.isArray(presets?.list) ? presets.list : [],
     activeId: typeof presets?.activeId === "string" ? presets.activeId : null,
     dirty: presets?.dirty === true,
+    conflict: Boolean(presets?.conflictToken),
   });
 }
 

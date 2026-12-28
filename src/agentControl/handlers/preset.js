@@ -250,9 +250,11 @@ async function apply(ctx) {
     ...scenePlan,
     warnings: [...resources.warnings, ...scenePlan.warnings],
   };
+  // A newer Library version can resolve to the same scene on this machine.
+  const refreshSelection = state.activeId === target.id && Boolean(presets.conflictToken);
   const result = {
     dryRun: request.params.dryRun === true,
-    changed: planned.changed.length > 0,
+    changed: refreshSelection || planned.changed.length > 0,
     state: {
       preset: planned.preset,
       presets: planned.presetState,
@@ -260,11 +262,12 @@ async function apply(ctx) {
     revision: clock.current(),
     warnings: planned.warnings,
   };
-  if (request.params.dryRun === true || planned.changed.length === 0) {
+  if (result.dryRun || !result.changed) {
     return { requestId, result };
   }
 
-  const presetStateChanged = planned.changed.some((path) => path.startsWith("presets."));
+  const presetStateChanged =
+    refreshSelection || planned.changed.some((path) => path.startsWith("presets."));
   const presetCommitted = presetStateChanged
     ? settlement.arm("presets", { signature: presetLibrarySignature(planned.presets) })
     : null;
@@ -288,7 +291,7 @@ async function apply(ctx) {
         awaitFailureCommit: true,
       });
       if (!applied) throw new Error("Preset target disappeared before application.");
-    } else if (!presets.activateSnapshot(request.params.presetId)) {
+    } else if (!presets.activateSnapshot(target.id, resources.preset)) {
       throw new Error("Preset target disappeared before activation.");
     }
   } catch (error) {

@@ -457,7 +457,7 @@ describe("useAgentControlBridge", () => {
     }
   );
 
-  it("applies a matching Preset by associating it without replacing the Workspace", async () => {
+  it.each([null, "preset-1"])("refreshes a matching Preset from %s only once", async (activeId) => {
     const flush = vi.fn(async () => {});
     const snapshot = { tree: { type: "leaf", tabs: [] }, windowPinned: true };
     mount({
@@ -465,7 +465,8 @@ describe("useAgentControlBridge", () => {
       capturePresetSnapshot: vi.fn(async () => snapshot),
       presets: {
         list: [{ id: "preset-1", name: "Mix", ...snapshot }],
-        activeId: null,
+        activeId,
+        conflictToken: activeId ? "changed" : null,
         dirty: false,
       },
     });
@@ -492,6 +493,11 @@ describe("useAgentControlBridge", () => {
       },
       revision: 1,
     });
+    expect(flush).toHaveBeenCalledTimes(1);
+    const repeat = await send(
+      request("preset.apply", { presetId: "preset-1", expectedRevision: 1 }, "repeat-apply")
+    );
+    expect(repeat.result).toMatchObject({ changed: false, revision: 1 });
     expect(flush).toHaveBeenCalledTimes(1);
   });
 

@@ -458,7 +458,12 @@ function Harness({
       return updated;
     },
     activateSnapshot: (id) => {
-      setPresetState((current) => ({ ...current, activeId: id, dirty: false }));
+      setPresetState((current) => ({
+        ...current,
+        activeId: id,
+        dirty: false,
+        conflictToken: null,
+      }));
       return true;
     },
     applySnapshot: async (id, { presetOverride = null } = {}) => {

@@ -71,6 +71,8 @@ return to the same settings.
 Workbench windows share the Preset list. When another Workbench updates the selected
 Preset, the Presets menu flags the change. Your layout, Dock and Loudness Profile keep
 their current settings, even after a restart. Select the Preset again to apply the saved version.
+If PLVS uses another monitor because the saved one is unavailable, the Preset in the
+Library stays unchanged. That fallback alone does not trigger an update warning.
 If you choose **Update Preset** while a newer version exists, **Reload** applies that version,
 **Save as Copy** prepares a new name for **Add Preset**, and **Overwrite** replaces the
 saved version with your current settings. You can also cancel.

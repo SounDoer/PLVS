@@ -228,6 +228,10 @@ preflight but does not claim that future operating-system calls are guaranteed t
 
 ## Unavailable saved resources
 
+The Workbench compares local edits against the effective scene and checks for Library
+changes against the saved Preset at the time of application. A resource fallback alone
+does not cause `presetChanged`, including after restart.
+
 Preset Apply distinguishes a resource that has a safe fallback from a current-mode conflict:
 
 - A deleted Loudness Profile resolves to Off and produces `loudnessProfileUnavailable`.
@@ -267,6 +271,8 @@ identical snapshot while already active and clean, or applying a scene that is a
 clean succeeds with `changed: false`. A no-op increments no revision, performs no persistence, and
 does not repeat window or Dock operations.
 
+Reapplying a newer Library version that resolves to the same scene updates the association
+and clears the conflict without repeating window or Dock operations.
 Matching scene content with a different `activeId` changes only Presets state. Matching scene
 content with `dirty: true` clears dirty and changes only Presets state. `save` always creates a new
 identity and `delete` always removes one; neither has a successful no-op form. A missing delete
