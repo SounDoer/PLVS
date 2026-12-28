@@ -1,7 +1,52 @@
 /** @vitest-environment jsdom */
-import { render, screen, waitFor } from "@testing-library/react";
-import { expect, it } from "vitest";
-import { PanelNotice } from "./PanelNotice.jsx";
+import { act, render, screen, waitFor } from "@testing-library/react";
+import { expect, it, vi } from "vitest";
+import { PanelNotice, PanelTooSmall } from "./PanelNotice.jsx";
+
+it("keeps the size notice below the header and hides incomplete words or lines", () => {
+  let resize;
+  let width = 65,
+    height = 60;
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      constructor(callback) {
+        resize = callback;
+      }
+      observe() {}
+      disconnect() {}
+    }
+  );
+  const rect = vi
+    .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+    .mockImplementation(function () {
+      return this.getAttribute("role") === "status"
+        ? new DOMRect(0, 0, 65, 60)
+        : new DOMRect(0, 0, width, height);
+    });
+  try {
+    render(
+      <div data-ui-panel="stats">
+        <header>Stats</header>
+        <div data-testid="content">
+          <PanelTooSmall />
+        </div>
+      </div>
+    );
+    expect(screen.getByTestId("content").contains(screen.getByRole("status"))).toBe(true);
+    for ([width, height] of [
+      [64, 60],
+      [65, 59],
+      [66, 65],
+    ]) {
+      act(() => resize());
+      expect(Boolean(screen.queryByRole("status"))).toBe(width >= 65 && height >= 60);
+    }
+  } finally {
+    rect.mockRestore();
+    vi.unstubAllGlobals();
+  }
+});
 
 it.each([
   ["workspace", { "data-ui-panel": "spectrum" }, true],

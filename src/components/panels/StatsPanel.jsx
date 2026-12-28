@@ -1,4 +1,4 @@
-import { PanelNotice } from "./PanelNotice.jsx";
+import { PanelTooSmall } from "./PanelNotice.jsx";
 import { cn } from "@/lib/utils";
 import { memo, useLayoutEffect, useRef, useState } from "react";
 import { StatsOff } from "../StatsOff.jsx";
@@ -278,7 +278,7 @@ export function StatsPanel() {
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden py-[var(--ui-space-1)] px-[calc(var(--ui-space-2)-var(--ui-space-1))]">
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-0">
-        <PanelNotice>{showTooSmall ? "Panel Too Small" : ""}</PanelNotice>
+        {showTooSmall && <PanelTooSmall />}
         <div
           ref={listRef}
           data-ui-target={panelId ? `scroll:stats:${panelId}` : undefined}

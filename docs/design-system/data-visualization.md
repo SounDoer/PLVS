@@ -38,7 +38,8 @@ presentation locally until it fits again. Preserve the saved Views choice and th
   until the units fit again. Metrics without units still fit names individually
   when the list has no unit column to begin with.
   Preserve the number column and vertical scrolling. Show Panel Too Small when
-  even a minimum identifying label and number cannot fit. Off uses M like units,
+  even a minimum identifying label and number cannot fit. Centre the complete message in
+  the content area and hide it if a word or line would be clipped. Off uses M like units,
   including in Dock Stats.
 
 - [Dock Stats](../../src/dock/modules/DockStats.jsx) uses compact labels and omits

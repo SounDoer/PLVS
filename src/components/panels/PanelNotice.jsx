@@ -1,6 +1,40 @@
-import { memo, useCallback, useState } from "react";
+import { memo, useCallback, useState, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { HISTORY_OFF_MESSAGE } from "../../lib/panelEmptyMessages.js";
+
+// Measure whole words at the actual UI scale. Hidden text stays in layout
+// so resizing the panel or changing the font can make the notice fit again.
+export function PanelTooSmall() {
+  const text = useRef(null);
+  const [fits, setFits] = useState(false);
+  useLayoutEffect(() => {
+    const label = text.current;
+    const area = label.parentElement;
+    const measure = () => {
+      const box = area.getBoundingClientRect();
+      const size = label.getBoundingClientRect();
+      setFits(size.width <= box.width && size.height <= box.height);
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(area);
+    observer.observe(label);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className="pointer-events-none absolute inset-0 grid place-items-center overflow-hidden text-center">
+      <span
+        ref={text}
+        role="status"
+        className="min-w-min text-balance text-[color:var(--ui-text-annotation)] text-[length:var(--ui-font-m)] font-normal leading-normal"
+        style={{ visibility: fits ? "visible" : "hidden" }}
+      >
+        Panel Too Small
+      </span>
+    </div>
+  );
+}
 
 // Use the entire panel as the containing block, including any header. Standalone
 // charts without a workspace or Dock wrapper keep their own bounds.
