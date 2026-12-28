@@ -163,10 +163,20 @@ function profileSection(profile, summary) {
         profile.rules.filter((rule) => rule.metricId === metricId)
       ),
       status === "notEvaluated" ? MISSING : metricValue(metricId, summary),
-      RESULT_LABELS[status] ?? status,
+      profile.excludedMetrics?.includes(metricId)
+        ? "Not Applicable"
+        : (RESULT_LABELS[status] ?? status),
     ];
   });
   lines.push(...table(["Metric", "Rule", "Measured", "Result"], rows));
+  if (profile.excludedMetrics?.length) {
+    lines.push("", "Not Applicable rules are excluded from the whole-file verdict.");
+    if (profile.excludedMetrics.some((id) => id === "momentary" || id === "shortTerm")) {
+      lines.push(
+        "Momentary and Short-term describe individual moments. Use Momentary Max and Short-term Max to check the whole file."
+      );
+    }
+  }
   return lines;
 }
 
@@ -202,6 +212,7 @@ export function renderFileAnalysisReportMarkdown(report) {
   const hasTrack = track != null && Object.values(track).some((value) => value != null);
   const profile = report.loudnessProfile;
   const counts = profile?.counts ?? {};
+  const excluded = profile?.excludedMetrics?.length ?? 0;
 
   const lines = [
     "# PLVS Loudness Report",
@@ -221,7 +232,7 @@ export function renderFileAnalysisReportMarkdown(report) {
     item("Overall", RESULT_LABELS[profile?.overall ?? "notEvaluated"]),
     item(
       "Metric Counts",
-      `${counts.ok ?? 0} OK · ${counts.warn ?? 0} Warn · ${counts.fail ?? 0} Fail · ${counts.notEvaluated ?? 0} Not Evaluated`
+      `${counts.ok ?? 0} OK · ${counts.warn ?? 0} Warn · ${counts.fail ?? 0} Fail · ${(counts.notEvaluated ?? 0) - excluded} Not Evaluated${excluded ? ` · ${excluded} Not Applicable` : ""}`
     ),
     "",
     "## File",
@@ -309,7 +320,26 @@ export function renderFileAnalysisReportMarkdown(report) {
     item("Multichannel Fusion", plainText(dialogue.multichannelFusion))
   );
   const layout = loudnessLayout(summary);
-  if (layout != null) lines.push(item("Loudness Layout", plainText(layout)));
+  const origin = report.analysis?.layoutSource;
+  if (origin) {
+    const sourceLayout = track?.channelLayout?.trim();
+    lines.push(
+      item(
+        "Source Layout",
+        sourceLayout && !/^(unknown|\d+ channels)$/i.test(sourceLayout)
+          ? plainText(sourceLayout)
+          : "Unspecified"
+      ),
+      item("Calculation Layout", plainText(layout ?? "Unknown")),
+      item("Layout Source", origin[0].toUpperCase() + origin.slice(1))
+    );
+    if (origin === "inferred")
+      lines.push(
+        "",
+        "Channel layout was inferred from the channel count. Verify the channel order before relying on loudness results.",
+        ""
+      );
+  } else if (layout != null) lines.push(item("Loudness Layout", plainText(layout)));
   if (report.analysis?.channelRoles?.length)
     lines.push(item("Channel Roles", plainText(report.analysis.channelRoles.join(", "))));
   if (dialogue.error)

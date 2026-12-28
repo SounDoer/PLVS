@@ -63,6 +63,7 @@ const PROFILE_HEADERS = [
   "profile_rules_json",
   "profile_metric_verdicts_json",
   ...METRIC_HEADERS.map((header) => "profile_" + header + "_verdict"),
+  "layout_source",
 ];
 const CHANNEL_FIELDS = [
   "label",
@@ -183,6 +184,7 @@ function buildRow(report, entryId, maxChannels) {
     JSON.stringify(rules),
     JSON.stringify(verdicts),
     ...FILE_METRICS.map(({ id }) => profile.byMetric[id] ?? "notApplicable"),
+    analysis.layoutSource,
   ];
 }
 

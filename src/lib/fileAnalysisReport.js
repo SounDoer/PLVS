@@ -76,6 +76,7 @@ function buildLoudnessProfileBlock(profile, summary) {
       referenceLufs: null,
       rules: [],
       byMetric: {},
+      excludedMetrics: [],
       overall: "notEvaluated",
       counts: { ok: 0, warn: 0, fail: 0, notEvaluated: 0 },
     };
@@ -95,15 +96,20 @@ function buildLoudnessProfileBlock(profile, summary) {
     byMetric[metricId] = status === "pending" ? "notEvaluated" : status;
     counts[byMetric[metricId]] += 1;
   }
-  const overall = !rules.length
-    ? "notEvaluated"
-    : counts.fail
-      ? "fail"
-      : counts.warn
-        ? "warn"
-        : counts.notEvaluated
-          ? "notFullyEvaluated"
-          : "ok";
+  // Keep v3 per-metric results and counts readable by older clients. A rule
+  // outside the whole-file scope must not mask a missing applicable reading.
+  const metrics = Object.keys(byMetric);
+  const excludedMetrics = metrics.filter((id) => !Object.hasOwn(REPORT_PROFILE_METRIC_FIELDS, id));
+  const overall =
+    metrics.length === excludedMetrics.length
+      ? "notEvaluated"
+      : counts.fail
+        ? "fail"
+        : counts.warn
+          ? "warn"
+          : counts.notEvaluated > excludedMetrics.length
+            ? "notFullyEvaluated"
+            : "ok";
   return {
     mode: profile.mode === "preview" ? "preview" : "saved",
     id: profile.id ?? null,
@@ -111,6 +117,7 @@ function buildLoudnessProfileBlock(profile, summary) {
     referenceLufs: finiteOrNull(profile.document.referenceLufs),
     rules,
     byMetric,
+    excludedMetrics,
     counts,
     overall,
   };
@@ -131,7 +138,15 @@ export function buildFileAnalysisReport(fileSession, options = {}) {
   const dialogueMeasured =
     dialogueEnabled && !dialogueError && Number.isFinite(summary.dialogueIntegrated);
   const channelCount = finiteOrNull(summary.channelCount ?? summary.channels);
-  const roles = fileSession.analysisSettings?.channelRolesByCount?.[channelCount] ?? null;
+  const manual = fileSession.analysisSettings?.channelRolesByCount?.[channelCount];
+  const roles = manual?.length === channelCount ? manual : null;
+  const layoutSource = !summary.loudnessLayoutKnown
+    ? "unknown"
+    : roles
+      ? "custom"
+      : summary.channelRoles?.length || selectedTrack.channelRoles?.length
+        ? "declared"
+        : "inferred";
   const channelLabels = fileChannelLabels(summary, roles);
   const ldr =
     dialogueMeasured && Number.isFinite(summary.integratedLufs)
@@ -233,6 +248,7 @@ export function buildFileAnalysisReport(fileSession, options = {}) {
         ? new Date(fileSession.analyzedAt).toISOString()
         : (options.analyzedAt ?? null),
       decodedFrames: finiteOrNull(fileSession.decodedFrames),
+      layoutSource,
       channelRoles: roles ?? (summary.loudnessLayoutKnown ? channelLabels : null),
       requests: fileSession.analysisSettings?.requests ?? null,
       dialogue: {

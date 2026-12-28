@@ -36,7 +36,7 @@ describe("fileAnalysisReport", () => {
     ],
     [
       [{ metricId: "psr", op: "<", value: 8, severity: "warn" }],
-      "notFullyEvaluated",
+      "notEvaluated",
       { ok: 0, warn: 0, fail: 0, notEvaluated: 1 },
     ],
     [
@@ -62,6 +62,31 @@ describe("fileAnalysisReport", () => {
     expect(report.loudnessProfile).toMatchObject({ overall, counts });
   });
 
+  it("excludes moment rules but retains unavailable whole-file checks", () => {
+    const report = (id) =>
+      buildFileAnalysisReport(
+        { ...COMPLETE_SESSION, summary: { ...COMPLETE_SESSION.summary, mMaxLufs: null } },
+        {
+          loudnessProfile: {
+            ...BROADCAST,
+            document: {
+              ...BROADCAST.document,
+              rules: ["momentary", "shortTerm", id].map((metricId) => ({
+                metricId,
+                op: ">",
+                value: -6,
+                severity: "warn",
+              })),
+            },
+          },
+        }
+      ).loudnessProfile;
+    expect(report("integrated")).toMatchObject({
+      overall: "ok",
+      excludedMetrics: ["momentary", "shortTerm"],
+    });
+    expect(report("momentaryMax").overall).toBe("notFullyEvaluated");
+  });
   it("exports actual duration and content identity without private paths", () => {
     const result = buildFileAnalysisReport({
       ...COMPLETE_SESSION,
@@ -235,6 +260,7 @@ describe("fileAnalysisReport", () => {
       name: null,
       rules: [],
       byMetric: {},
+      excludedMetrics: [],
       referenceLufs: null,
       overall: "notEvaluated",
       counts: { ok: 0, warn: 0, fail: 0, notEvaluated: 0 },
@@ -258,6 +284,7 @@ describe("fileAnalysisReport", () => {
         { metricId: "psr", op: "<", value: 8, severity: "warn" },
       ],
       byMetric: { integrated: "ok", truePeak: "fail", psr: "notEvaluated" },
+      excludedMetrics: ["psr"],
       referenceLufs: -23,
       overall: "fail",
       counts: { ok: 1, warn: 0, fail: 1, notEvaluated: 1 },
@@ -385,6 +412,7 @@ describe("fileAnalysisReport", () => {
         channelRoles: ["L", "R", "C", "Cs", "Ls", "Rs"],
       },
     };
+    expect(buildFileAnalysisReport(session).analysis.layoutSource).toBe("declared");
     const labels = (report) => report.summary.channelPeaks.map((peak) => peak.label);
     expect(
       labels(buildFileAnalysisReport(session, { exportedAt: "2026-07-06T12:30:00.000Z" }))
@@ -396,6 +424,7 @@ describe("fileAnalysisReport", () => {
         channelRolesByCount: { 6: ["L", "R", "C", "LFE", "Ls", "Rs"] },
       },
     };
+    expect(buildFileAnalysisReport(manual).analysis.layoutSource).toBe("custom");
     expect(
       labels(buildFileAnalysisReport(manual, { exportedAt: "2026-07-06T12:30:00.000Z" }))
     ).toEqual(["L", "R", "C", "LFE", "Ls", "Rs"]);

@@ -241,8 +241,15 @@ The report's `loudnessProfile` block records the Loudness Profile in force at ex
 `byMetric` gives each judged metric `ok`, `warn`, `fail`, or `notEvaluated`. Only whole-file
 readings are judged; a rule on a momentary or derived metric, or on a reading the file does not
 have, is `notEvaluated`. `counts` counts configured metrics once at their worst verdict, and
-`overall` is `notEvaluated` when off/empty; otherwise `fail`, `warn`, `notFullyEvaluated` or `ok`
-in precedence order.
+`excludedMetrics` identifies the subset of `notEvaluated` metrics outside whole-file scope.
+These remain in the version 3 counts for compatibility. Markdown lists them as Not Applicable.
+Only applicable metrics contribute to `overall`, in precedence order `fail`, `warn`,
+`notFullyEvaluated` for missing readings, then `ok`. With none applicable the result is
+`notEvaluated`.
+
+`analysis.layoutSource` and the Statistics CSV field `layout_source` distinguish
+`declared`, `inferred`, `custom` and `unknown`. The source track and the calculated
+layout remain separate. An inferred mapping requires verification of the channel order.
 
 **Export Statistics…** uses the GUI File Statistics picker and native save dialog. For automation,
 `transport file export-statistics <file|-> --out <file> --json` takes a JSON object with a nonempty

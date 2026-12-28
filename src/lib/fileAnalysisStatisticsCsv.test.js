@@ -55,6 +55,16 @@ function records(csv) {
 }
 
 describe("File statistics CSV", () => {
+  it("distinguishes a calculated layout from a declared layout", () => {
+    const entry = REPORT(6);
+    const summary = { ...entry.summary, loudnessLayoutKnown: true, loudnessLayout: "5.1" };
+    const [row] = records(buildFileAnalysisStatisticsCsv([{ ...entry, summary }]));
+    expect(row).toMatchObject({
+      layout_source: "inferred",
+      calculation_layout: "5.1",
+      source_layout: "",
+    });
+  });
   it("identifies the completed result through reanalysis and history restoration", () => {
     const fixture = REPORT(2, "mix");
     const id = "mix";

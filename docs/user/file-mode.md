@@ -219,7 +219,15 @@ Markdown has five chapters: **Summary**, **File**, **Measurements**, **Loudness 
 **Analysis Details**. Reports always include the whole track's measurements, independent of the
 visible summary. They evaluate the Loudness Profile active at export, including an unsaved preview,
 and count each configured metric once at its worst verdict. Fail takes precedence over Warn, then
-Not Fully Evaluated, then OK. An off or empty Profile is Not Evaluated.
+Not Fully Evaluated, then OK. The verdict ignores rules that do not apply to a whole file.
+For example, Momentary and Short-term describe individual moments. Use Momentary Max
+and Short-term Max for whole-file limits. Markdown marks excluded rules **Not Applicable**.
+Missing readings for applicable rules still count as **Not Evaluated**. If the Profile is off
+or has no applicable rules, the overall result is **Not Evaluated**.
+
+Compare **Source Layout** with **Calculation Layout**. **Layout Source** identifies a
+declared mapping, an inference from channel count, a custom mapping or an unknown layout.
+For inferred layouts, verify the channel order before relying on the result.
 
 JSON report schema version 3 removes `source.path`. Use `source.fileName`, `source.version` and
 the selected track to identify the result. `source.durationMs` describes decoded audio;

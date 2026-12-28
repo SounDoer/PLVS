@@ -121,7 +121,7 @@ describe("renderFileAnalysisReportMarkdown", () => {
     expect(table.slice(2).map(cells)).toEqual([
       ["Integrated", "fail if > -22.5 or < -23.5 LUFS", "-23.1 LUFS", "OK"],
       ["True Peak Max", "fail if > -2.0 dBTP", "-1.0 dBTP", "Fail"],
-      ["Short-term Dynamics", "warn if < 8.0 dB", "—", "Not Evaluated"],
+      ["Short-term Dynamics", "warn if < 8.0 dB", "—", "Not Applicable"],
     ]);
     expect(new Set(table.map((line) => line.length)).size).toBe(1);
   });
@@ -182,7 +182,9 @@ describe("renderFileAnalysisReportMarkdown", () => {
       summary: { ...SESSION.summary, loudnessLayout: "unknown", loudnessLayoutKnown: false },
     }).split("\n");
 
-    expect(lines).toContain("- Loudness Layout: Unknown layout — loudness uses channels 1–2 only");
+    expect(lines).toContain(
+      "- Calculation Layout: Unknown layout — loudness uses channels 1–2 only"
+    );
   });
 
   it("names a known loudness layout", () => {
@@ -191,7 +193,9 @@ describe("renderFileAnalysisReportMarkdown", () => {
       summary: { ...SESSION.summary, loudnessLayout: "7.1", loudnessLayoutKnown: true },
     }).split("\n");
 
-    expect(lines).toContain("- Loudness Layout: 7.1");
+    expect(lines).toContain("- Calculation Layout: 7.1");
+    expect(lines).toContain("- Layout Source: Inferred");
+    expect(lines.join(" ")).toContain("Verify the channel order");
   });
 
   it("omits the loudness layout line when absent", () => {
