@@ -12,6 +12,7 @@ import { useWorkspaceStore } from "../workspace/WorkspaceContext.jsx";
 import { DockStrip } from "../dock/DockStrip.jsx";
 import { RecordingIndicator } from "./RecordingIndicator.jsx";
 import { Button } from "./ui/button.jsx";
+import { cn } from "@/lib/utils";
 import {
   SHELL_BOTTOM_REVEAL_HOT_ZONE,
   SHELL_INNER,
@@ -61,6 +62,7 @@ export function AppShell({
 }) {
   const autoHideControls = focusView.autoHideControls;
   const controlsVisible = !autoHideControls || focusControlsVisible;
+  const showSummary = showFileAnalysisResult && fileSummaryProps != null;
   const { moveTab, addPanelAt } = useWorkspaceStore();
   const onDrop = useCallback(
     (payload, drop) =>
@@ -92,7 +94,10 @@ export function AppShell({
               >
                 {autoHideControls ? (
                   <div
-                    className={SHELL_TOP_REVEAL_HOT_ZONE}
+                    className={cn(
+                      SHELL_TOP_REVEAL_HOT_ZONE,
+                      showSummary && "max-h-[var(--ui-space-1)]"
+                    )}
                     onPointerEnter={shellHandlers.showFocusControls}
                     onPointerLeave={shellHandlers.hideFocusControlsLater}
                     onPointerDown={(event) => {
@@ -105,19 +110,9 @@ export function AppShell({
                 ) : null}
                 {controlsVisible ? <AppHeader {...headerProps} /> : null}
 
-                {showFileAnalysisResult ? (
-                  <div
-                    className={
-                      autoHideControls
-                        ? "absolute left-[var(--ui-space-1)] right-[var(--ui-space-1)] top-[calc(var(--ui-space-1)+2.75rem)] z-30"
-                        : "shrink-0"
-                    }
-                    onPointerEnter={autoHideControls ? shellHandlers.showFocusControls : undefined}
-                    onPointerLeave={
-                      autoHideControls ? shellHandlers.hideFocusControlsLater : undefined
-                    }
-                  >
-                    {fileSummaryProps ? <FileAnalysisSummary {...fileSummaryProps} /> : null}
+                {showSummary ? (
+                  <div className="shrink-0">
+                    <FileAnalysisSummary {...fileSummaryProps} />
                   </div>
                 ) : null}
 

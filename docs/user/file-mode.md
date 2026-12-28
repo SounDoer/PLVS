@@ -92,6 +92,9 @@ readings show **Off** in Stats for that result, even if you enable detection for
 
 ## File Summary
 
+With **Auto-hide Controls** on, File Summary keeps its own row above the panels.
+Move the pointer to the top edge to reveal the toolbar.
+
 Open **Files** at the left of the summary bar to switch files, analyze again, export a report, or remove an entry. An
 analysis on a different file stays in the background; its progress and cancellation are on that
 file's row. During reanalysis, the previous result remains visible and you can keep inspecting a

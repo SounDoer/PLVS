@@ -5,8 +5,10 @@ import { useEffect } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("../runtime/MeterRuntimeEngines.jsx", () => ({ MeterRuntimeEngines: () => null }));
-vi.mock("./AppHeader.jsx", () => ({ AppHeader: () => null }));
-vi.mock("./FileAnalysisSummary.jsx", () => ({ FileAnalysisSummary: () => null }));
+vi.mock("./AppHeader.jsx", () => ({ AppHeader: () => <header /> }));
+vi.mock("./FileAnalysisSummary.jsx", () => ({
+  FileAnalysisSummary: () => <section aria-label="File Summary" />,
+}));
 vi.mock("./FileDropOverlay.jsx", () => ({ FileDropOverlay: () => null }));
 vi.mock("../workspace/SplitLayout.jsx", () => ({ SplitLayout: () => null }));
 vi.mock("../workspace/DragContext.jsx", () => ({
@@ -62,6 +64,27 @@ it("dismisses a popover before the auto-hidden toolbar has appeared and keeps dr
   fireEvent.pointerDown(container.querySelector(".cursor-move"), { button: 0 });
   expect(screen.queryByText("File details")).toBeNull();
   expect(handleWindowDrag).toHaveBeenCalledOnce();
+});
+
+it("keeps File Summary available without revealing the auto-hidden toolbar on hover", () => {
+  const showFocusControls = vi.fn();
+  const props = {
+    ...baseProps,
+    historyState: { sourceMode: "file", selectedOffset: -1 },
+    showFileAnalysisResult: true,
+    focusView: { ...baseProps.focusView, autoHideControls: true },
+    shellHandlers: { ...baseProps.shellHandlers, showFocusControls },
+    footer: baseFooter,
+  };
+  const { rerender } = render(<AppShell {...props} focusControlsVisible={false} />);
+  const summary = screen.getByRole("region", { name: "File Summary" });
+  expect(screen.queryByRole("banner")).toBeNull();
+  fireEvent.pointerOver(summary);
+  expect(showFocusControls).not.toHaveBeenCalled();
+
+  rerender(<AppShell {...props} focusControlsVisible />);
+  expect(screen.getByRole("banner")).toBeTruthy();
+  expect(screen.getByRole("region", { name: "File Summary" })).toBe(summary);
 });
 
 describe("AppShell footer", () => {

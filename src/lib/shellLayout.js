@@ -8,8 +8,7 @@ export const SHELL_PAGE = "flex h-[100dvh] min-h-0 w-full flex-col overflow-hidd
 export const SHELL_INNER =
   "flex min-h-0 w-full flex-1 select-none flex-col gap-[var(--ui-space-1)] p-[var(--ui-space-1)]";
 
-export const SHELL_INNER_FOCUS =
-  "relative flex min-h-0 w-full flex-1 select-none flex-col p-[var(--ui-space-1)]";
+export const SHELL_INNER_FOCUS = `relative ${SHELL_INNER}`;
 
 export const SHELL_SURFACE_BASE = "rounded-md px-[var(--ui-space-2)]";
 
