@@ -20,6 +20,7 @@ import {
 import {
   attachToMainWebView,
   macWebContentPids,
+  readDesktopProcessList,
   readProcessTree,
   wait,
 } from "./webview-observability.mjs";
@@ -80,10 +81,7 @@ function assertMacPerformanceIsolation(executable) {
       "the macOS console is locked; unlock it before desktop performance acceptance"
     );
   }
-  const list = spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" });
-  if (list.status !== 0)
-    throw new Error(list.stderr?.trim() || "could not inspect macOS processes");
-  const conflicts = conflictingMacDevPids(list.stdout, executable);
+  const conflicts = conflictingMacDevPids(readDesktopProcessList("pid=,command="), executable);
   if (conflicts.length > 0) {
     throw new Error(
       `another PLVS Dev process is running (${conflicts.join(", ")}); close it before desktop performance acceptance`
@@ -235,11 +233,8 @@ function assertLinuxPerformanceIsolation(executable) {
       "the Linux session is locked; unlock it before desktop performance acceptance"
     );
   }
-  const list = spawnSync("ps", ["-axo", "pid=,command="], { encoding: "utf8" });
-  if (list.status !== 0)
-    throw new Error(list.stderr?.trim() || "could not inspect Linux processes");
   const exact = resolve(executable);
-  const conflicts = String(list.stdout)
+  const conflicts = readDesktopProcessList("pid=,command=")
     .split(/\r?\n/)
     .map((line) => line.trim().match(/^(\d+)\s+(.+)$/))
     .filter((match) => match && (match[2] === exact || match[2].startsWith(`${exact} `)))

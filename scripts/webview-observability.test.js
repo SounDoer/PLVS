@@ -1,5 +1,6 @@
 import { Buffer } from "node:buffer";
 import { spawnSync } from "node:child_process";
+import process from "node:process";
 import { describe, expect, it, vi } from "vitest";
 
 import {
@@ -134,6 +135,31 @@ describe("verifyBackpressurePhases", () => {
 });
 
 describe("desktop process sampling", () => {
+  it.each(["darwin", "linux"])(
+    "keeps the host and renderer at the end of a large %s process list",
+    async (platform) => {
+      const renderer = platform === "darwin" ? "com.apple.WebKit.WebContent" : "WebKitWebProcess";
+      const child = await vi.importActual("node:child_process");
+      vi.mocked(spawnSync).mockImplementationOnce((command, args, options) => {
+        expect(command).toBe("ps");
+        const column = platform === "darwin" ? "comm=" : "command=";
+        expect(args).toEqual(["-axo", `pid=,ppid=,rss=,time=,${column}`]);
+        // Exercise the real pipe limit without depending on the test machine's process list.
+        const script = `
+          process.stdout.write("900 1 1024 00:01 /other/worker\\n".repeat(40_000));
+          console.log("100 1 2048 00:02 /app/plvs");
+          console.log("101 100 4096 00:03 /app/${renderer}");
+        `;
+        return child.spawnSync(process.execPath, ["-e", script], options);
+      });
+      const rows = await readProcessTree(100, platform, { macRendererPid: 101 });
+      expect(rows).toMatchObject([
+        { pid: 100, kind: "host", workingSetMb: 2 },
+        { pid: 101, kind: "renderer", workingSetMb: 4 },
+      ]);
+    }
+  );
+
   it.each([
     { status: 1, signal: null, code: null },
     { status: null, signal: "SIGKILL", code: null },

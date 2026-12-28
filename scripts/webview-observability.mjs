@@ -321,11 +321,12 @@ export function selectMacPlvsProcesses(rows, appPid, readOpenFiles, rendererPid)
   }));
 }
 
-function readDesktopProcessRows() {
-  const { status, signal, error, stdout, stderr } = spawnSync("ps", [
-    "-axo",
-    "pid=,ppid=,rss=,time=,command=",
-  ]);
+export function readDesktopProcessList(fields) {
+  // Full process listings can exceed Node's 1 MiB default during a build.
+  // Keep a finite limit and reject partial output even if ps exited successfully.
+  const { status, signal, error, stdout, stderr } = spawnSync("ps", ["-axo", fields], {
+    maxBuffer: 16 * 1024 * 1024,
+  });
   if (error || status !== 0) {
     // Soak logs persist the message. Keep byte counts, never process arguments or raw errors.
     throw new Error(
@@ -333,18 +334,25 @@ function readDesktopProcessRows() {
         `stdoutBytes=${stdout?.length ?? 0}, stderrBytes=${stderr?.length ?? 0})`
     );
   }
-  return parseMacProcessRows(stdout);
+  return stdout.toString();
+}
+
+function readDesktopProcessRows(platform) {
+  // macOS comm includes the executable path without arguments. Linux comm can
+  // truncate WebKit process names, so keep the full command there.
+  const name = platform === "darwin" ? "comm" : "command";
+  return parseMacProcessRows(readDesktopProcessList(`pid=,ppid=,rss=,time=,${name}=`));
 }
 
 export function macWebContentPids() {
-  return readDesktopProcessRows()
+  return readDesktopProcessRows("darwin")
     .filter((row) => macWebKitKind(row.commandLine) === "renderer")
     .map(({ pid }) => pid);
 }
 
 async function readMacProcessTree(appPid, rendererPid) {
   return selectMacPlvsProcesses(
-    readDesktopProcessRows(),
+    readDesktopProcessRows("darwin"),
     appPid,
     (pid) => {
       const openFiles = spawnSync("lsof", ["-Fn", "-p", String(pid)], {
@@ -377,7 +385,7 @@ export function classifyGtkWebViewProcess(commandLine) {
 }
 
 async function readLinuxProcessTree(appPid) {
-  const rows = readDesktopProcessRows();
+  const rows = readDesktopProcessRows("linux");
   const descendants = new Set([appPid]);
   let changed = true;
   while (changed) {
