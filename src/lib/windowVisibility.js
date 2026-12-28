@@ -13,6 +13,20 @@ export async function toggleAppWindow({ docked, window, suspendDock, resumeDock 
   else await revealWindow({ docked, window, resumeDock }, visible);
 }
 
+/**
+ * A tray click brings a covered window forward. Hiding it there would change nothing on screen.
+ * Every other state keeps the plain toggle.
+ */
+export async function trayClickRaises({ docked, window, isCovered }) {
+  if (docked || !(await window.isVisible())) return false;
+  try {
+    return await isCovered();
+  } catch (error) {
+    console.warn("Unable to check whether the window is covered", error);
+    return false;
+  }
+}
+
 async function revealWindow({ docked, window, resumeDock }, visible) {
   if (docked) {
     if (!visible) await resumeDock();

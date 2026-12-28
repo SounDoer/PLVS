@@ -473,6 +473,7 @@ function findTrayAction(items, key) {
  *   windowVisible?: boolean,
  *   onStartClick: (...args: any[]) => any,
  *   onToggleWindow: (...args: any[]) => any,
+ *   onTrayClick: (...args: any[]) => any,
  *   onLocateWindow?: () => Promise<void>,
  *   onQuit: (...args: any[]) => any,
  *   colorScheme: string,
@@ -498,6 +499,7 @@ export function useTray({
   windowVisible = true,
   onStartClick,
   onToggleWindow,
+  onTrayClick,
   onLocateWindow,
   onQuit,
   colorScheme,
@@ -544,6 +546,7 @@ export function useTray({
 
   const onStartClickRef = useRef(onStartClick);
   const onToggleWindowRef = useRef(onToggleWindow);
+  const onTrayClickRef = useRef(onTrayClick);
   const onQuitRef = useRef(onQuit);
   const onSelectSourceRef = useRef(onSelectSource);
   const onApplyPresetRef = useRef(presets.apply);
@@ -585,6 +588,9 @@ export function useTray({
     onToggleWindowRef.current = onToggleWindow;
   }, [onToggleWindow]);
   useEffect(() => {
+    onTrayClickRef.current = onTrayClick;
+  }, [onTrayClick]);
+  useEffect(() => {
     onQuitRef.current = onQuit;
   }, [onQuit]);
   useEffect(() => {
@@ -599,6 +605,10 @@ export function useTray({
   const stableToggleWindow = useCallback(() => {
     if (updateBusyRef.current) return false;
     return onToggleWindowRef.current();
+  }, []);
+  const stableTrayClick = useCallback(() => {
+    if (updateBusyRef.current) return false;
+    return onTrayClickRef.current();
   }, []);
   const stableQuit = useCallback(() => {
     if (!updateBusyRef.current) onQuitRef.current();
@@ -1003,7 +1013,7 @@ export function useTray({
             refreshInstancesRef.current();
           }
           if (event.type === "Click" && event.button === "Left" && event.buttonState === "Up") {
-            stableToggleWindow();
+            stableTrayClick();
           }
           if (
             useWorkbenchPanel &&

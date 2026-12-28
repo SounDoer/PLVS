@@ -1,6 +1,11 @@
 /** @vitest-environment jsdom */
 import { describe, expect, it, vi } from "vitest";
-import { hideAppWindow, showAppWindow, toggleAppWindow } from "./windowVisibility.js";
+import {
+  hideAppWindow,
+  showAppWindow,
+  toggleAppWindow,
+  trayClickRaises,
+} from "./windowVisibility.js";
 
 function fakeWindow(visible) {
   return {
@@ -14,6 +19,28 @@ function fakeWindow(visible) {
 }
 
 describe("window visibility", () => {
+  it.each([
+    ["raises a covered window", { visible: true, docked: false, covered: true }, true],
+    ["hides a window nothing covers", { visible: true, docked: false, covered: false }, false],
+    ["shows a hidden window", { visible: false, docked: false, covered: true }, false],
+    ["suspends a Dock strip", { visible: true, docked: true, covered: true }, false],
+  ])("a tray click %s", async (_name, { visible, docked, covered }, raises) => {
+    const window = fakeWindow(visible);
+
+    expect(await trayClickRaises({ docked, window, isCovered: async () => covered })).toBe(raises);
+  });
+
+  it("still toggles from the tray when the cover check fails", async () => {
+    const isCovered = vi.fn(async () => {
+      throw new Error("Window list unavailable");
+    });
+    vi.spyOn(console, "warn").mockImplementationOnce(() => {});
+
+    expect(await trayClickRaises({ docked: false, window: fakeWindow(true), isCovered })).toBe(
+      false
+    );
+  });
+
   it("suspends the complete Dock instead of hiding only main", async () => {
     const window = fakeWindow(true);
     const suspendDock = vi.fn(async () => {});

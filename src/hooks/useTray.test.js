@@ -99,6 +99,7 @@ const defaultProps = {
   windowVisible: true,
   onStartClick: vi.fn(),
   onToggleWindow: vi.fn(),
+  onTrayClick: vi.fn(),
   onQuit: vi.fn(),
   colorScheme: "dark",
   updateBusy: false,
@@ -455,10 +456,11 @@ describe("useTray", () => {
     expect(TrayIcon.new).toHaveBeenCalledWith(expect.objectContaining({ id: PLVS_TRAY_ID }));
   });
 
-  it("toggles the window only when a macOS left click is released", async () => {
+  it("reports a tray click only when a macOS left click is released", async () => {
     vi.mocked(isMacOS).mockReturnValue(true);
+    const onTrayClick = vi.fn();
     const onToggleWindow = vi.fn();
-    renderHook(() => useTray({ ...defaultProps, onToggleWindow }));
+    renderHook(() => useTray({ ...defaultProps, onTrayClick, onToggleWindow }));
     await act(async () => {});
     const trayOptions = vi.mocked(TrayIcon.new).mock.calls[0][0];
 
@@ -470,7 +472,7 @@ describe("useTray", () => {
         buttonState: "Down",
       })
     );
-    expect(onToggleWindow).not.toHaveBeenCalled();
+    expect(onTrayClick).not.toHaveBeenCalled();
 
     trayOptions.action(
       /** @type {Parameters<typeof trayOptions.action>[0]} */ ({
@@ -479,12 +481,15 @@ describe("useTray", () => {
         buttonState: "Up",
       })
     );
-    expect(onToggleWindow).toHaveBeenCalledOnce();
+    expect(onTrayClick).toHaveBeenCalledOnce();
+    // The menu's Show and Hide keep their own action.
+    expect(onToggleWindow).not.toHaveBeenCalled();
   });
 
-  it("toggles the window only when a Windows left click is released", async () => {
+  it("reports a tray click only when a Windows left click is released", async () => {
+    const onTrayClick = vi.fn();
     const onToggleWindow = vi.fn();
-    renderHook(() => useTray({ ...defaultProps, onToggleWindow }));
+    renderHook(() => useTray({ ...defaultProps, onTrayClick, onToggleWindow }));
     await act(async () => {});
     const trayOptions = vi.mocked(TrayIcon.new).mock.calls[0][0];
 
@@ -496,7 +501,7 @@ describe("useTray", () => {
         buttonState: "Down",
       })
     );
-    expect(onToggleWindow).not.toHaveBeenCalled();
+    expect(onTrayClick).not.toHaveBeenCalled();
 
     trayOptions.action(
       /** @type {Parameters<typeof trayOptions.action>[0]} */ ({
@@ -505,7 +510,9 @@ describe("useTray", () => {
         buttonState: "Up",
       })
     );
-    expect(onToggleWindow).toHaveBeenCalledOnce();
+    expect(onTrayClick).toHaveBeenCalledOnce();
+    // The menu's Show and Hide keep their own action.
+    expect(onToggleWindow).not.toHaveBeenCalled();
   });
 
   it("keeps the native Show/Hide action wired to the latest window callback", async () => {

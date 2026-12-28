@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { LAYER_INDICATOR } from "../components/ui/layers.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
@@ -10,7 +11,12 @@ import { useRuntimeCoordination } from "../runtime/coordination.js";
 import { useUiNavigationEnvironment } from "../uiNavigation/UiNavigationContext.jsx";
 import { useDevelopmentEventFixtureAdapter } from "../dev/DevelopmentEventFixturesContext.jsx";
 import { DEVELOPMENT_CRASH_REPORT } from "../dev/developmentEventFixtureData.js";
-import { hideAppWindow, showAppWindow, toggleAppWindow } from "../lib/windowVisibility.js";
+import {
+  hideAppWindow,
+  showAppWindow,
+  toggleAppWindow,
+  trayClickRaises,
+} from "../lib/windowVisibility.js";
 import { applicationSourceName } from "../lib/audioDeviceLabels.js";
 import { mixSourceDetail } from "../lib/sourceMixes.js";
 import { useCoordinatorRole } from "../lib/runtimeRole.js";
@@ -293,6 +299,16 @@ export function AppLifecycleProvider({ children }) {
     await syncWindowVisibility(window);
   }, [docked, requestCloseAction, resumeDockMode, suspendDockMode, syncWindowVisibility]);
 
+  const onTrayClick = useCallback(async () => {
+    if (!isTauri()) return;
+    const raise = await trayClickRaises({
+      docked,
+      window: getCurrentWindow(),
+      isCovered: () => invoke("window_is_covered"),
+    });
+    return raise ? onShowWindow() : onToggleWindow();
+  }, [docked, onShowWindow, onToggleWindow]);
+
   useEffect(() => {
     if (!docked || !crashReporting.pendingReport) return;
     void exitDockRestoringAttributes();
@@ -355,6 +371,7 @@ export function AppLifecycleProvider({ children }) {
     windowVisible,
     onStartClick,
     onToggleWindow,
+    onTrayClick,
     onLocateWindow,
     onQuit: () => requestCloseAction("quit"),
     colorScheme: resolvedTheme.colorScheme,

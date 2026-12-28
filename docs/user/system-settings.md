@@ -294,8 +294,9 @@ refuses the old close request. If the final save fails before any workbench is t
 PLVS stays open and reports the error. When an operation is canceled, workbenches that are still
 open can resume even if another workbench has already closed.
 
-PLVS also keeps one system Tray. On Windows and macOS, left-clicking its icon shows or hides the
-main window, while right-clicking opens the menu. On Linux, the desktop's AppIndicator host
+PLVS also keeps one system Tray. On Windows and macOS, left-clicking its icon shows the main
+window, brings it forward when another app's window covers it, or hides it when nothing does.
+Right-clicking opens the menu. On Linux, the desktop's AppIndicator host
 opens the native menu and controls submenu placement, appearance and dismissal. Source groups
 open as submenus in the native menu. The menu includes
 **Show** and **Hide** on all three platforms.

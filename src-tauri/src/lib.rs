@@ -65,6 +65,7 @@ pub mod vad;
 pub mod visual_capture;
 mod web_display;
 mod window_chrome;
+mod window_cover;
 mod window_reveal;
 mod window_state;
 
@@ -432,6 +433,7 @@ pub fn run() {
       taskbar_theme::taskbar_color_scheme,
       window_chrome::sync_main_window_chrome,
       window_chrome::sync_surface_opacity_shadow,
+      window_cover::window_is_covered,
       agent_control::broker::agent_control_frontend_ready,
       agent_control::broker::agent_control_frontend_not_ready,
       agent_control::broker::agent_control_respond,
