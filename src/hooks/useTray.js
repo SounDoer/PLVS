@@ -541,8 +541,6 @@ export function useTray({
   }, []);
   const refreshInstancesRef = useRef(async () => {});
   const inventoryGenerationRef = useRef(0);
-  // Quit is acknowledged just before the peer process exits. Ignore its trailing heartbeat until
-  // the registry observes the exit; if the process fails to exit, make it available again.
 
   const onStartClickRef = useRef(onStartClick);
   const onToggleWindowRef = useRef(onToggleWindow);
