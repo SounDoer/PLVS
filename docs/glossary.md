@@ -108,6 +108,9 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | MCP Setup                  | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                 | MCP 设置           | connector, plugin           |
 | PLVS Remote                | The iPhone and iPad companion for a paired desktop Workbench                                        | PLVS Remote        |                             |
 | Remote Display             | A paired Workbench display over USB or Wi-Fi                                                        | 远程显示屏         |                             |
+| Pending…                   | PLVS Remote is waiting for the Workbench to respond to a Live action                                | 等待响应           |                             |
+| Refused                    | The Workbench declined a Live action from PLVS Remote                                               | 操作被拒绝         |                             |
+| No Reply                   | PLVS Remote did not receive an action result before the timeout                                     | 未收到响应         |                             |
 | Follow Desktop             | Uses the current desktop layout on the paired display                                               | 跟随桌面           |                             |
 | Pair Using QR Code         | Opens a single-use invitation for PLVS Remote                                                       | 扫码配对           |                             |
 | Forget Device              | Revokes the paired device's access on both transports                                               | 忘记设备           |                             |

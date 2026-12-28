@@ -168,8 +168,19 @@ screenshot of it. Forget Device revokes the credential and ends the session.
 Only the paired publisher includes a Preset list. Its independent display reader
 uses the same settings and analysis inputs as Hardware Display. A return to Follow
 Desktop replaces that reader's view. Each connection needs a fresh baseline.
-The only client request beyond receipts is a revision-bound display selection.
-No remote capture commands, Workspace writes or guest permissions are added.
+App pairing grants Live control on both paths. The paired feed includes the
+source, effective Profile and Preset, display settings and a read-only File
+Summary projection. Keep paths, reports and raw errors out of that projection.
+The Web audience receives none of these personal fields.
+
+The host accepts a revision-bound Preset selection or one explicit Live action
+at a time. The sharing session identifies the leased Workbench. Each attachment
+must acknowledge a baseline. Switching peers retires outstanding tickets. Rust
+checks the session, peer, revision and single-use ticket before the Workbench
+claims the request. React checks the current source, measurement, lifecycle,
+cursor mode and action again before dispatch. The receipt reports dispatch
+or refusal. The next desktop state supplies the actual measurement status.
+Never replay commands or implement Start and Stop as a toggle.
 
 Run `cargo test --manifest-path src-tauri/Cargo.toml --lib --features dev-identity remote_display::`
 for the self-contained checks on a Mac. The ignored paired-client check needs

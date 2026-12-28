@@ -67,7 +67,15 @@ In the macOS development build, open **Settings** in one Workbench and turn on
 **Remote Display** to connect one iPhone or iPad running **PLVS Remote**. Sharing
 starts off. Exit Dock mode to manage sharing in the main Workbench window.
 Use your own devices and a trusted network. The paired device can see
-the meters, visible history and saved Preset names.
+the meters, visible history, audio source, Loudness Profile and Preset names.
+File mode shares a read-only summary with the file name, media details, warnings
+and whole-file results. The file path and audio file stay on the Mac.
+
+**Pairing grants Live control** over both USB and Wi-Fi, including existing
+pairings. The device can start, stop and clear Live measurements and return
+from a Snapshot to Live. Clear resets the Workbench measurement. Only the Mac
+can switch between Live and File, select a history position or manage files.
+Use Web Display for a read-only guest.
 
 - **USB**. Open the app and connect one device with a data cable. Trust the Mac if
   prompted by the system. Click **Allow** in PLVS only for a device you recognize.
@@ -82,7 +90,10 @@ Turn sharing off and on again after connecting the Mac to a private network.
 
 Choose **Follow Desktop** or a saved Preset in the app. Drag a divider, switch
 tabs or enlarge a panel locally. These changes leave the desktop layout, transport
-and saved Presets untouched. The Mac owns the audio and history selection.
+and saved Presets untouched. The Footer shows the connection before Source.
+Auto-hide Controls follows Desktop or the chosen Preset. Tap unused space to
+reveal the bars briefly. File Summary stays visible. Disconnect leaves the
+measurement running and keeps the pairing.
 
 Turning off **Remote Display** disconnects the app and keeps its pairing. To revoke
 access, choose **Forget Device** while sharing is on. Choose **Forget Mac** in the

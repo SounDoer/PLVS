@@ -2,6 +2,7 @@
 mod bonjour;
 mod cable;
 mod identity;
+mod live;
 mod transport;
 
 use crate::web_display::server::Audience;
@@ -10,6 +11,7 @@ use base64::{
   Engine,
 };
 use identity::Identity;
+use live::Controls;
 use serde::Serialize;
 use std::{
   io,
@@ -84,6 +86,7 @@ struct State {
   revision: String,
   selected: Option<String>,
   request: Option<Request>,
+  controls: Controls,
 }
 
 struct Peer {
@@ -110,6 +113,7 @@ pub struct Status {
   path: Option<&'static str>,
   selected: Option<String>,
   request: Option<Request>,
+  controls: Controls,
   #[serde(skip_serializing_if = "Option::is_none")]
   invitation: Option<serde_json::Value>,
 }
@@ -133,6 +137,7 @@ impl Shared {
         revision: nonce(),
         selected: None,
         request: None,
+        controls: Controls::new(),
       }),
     }))
   }
@@ -195,6 +200,7 @@ impl Shared {
           }
         }
       }
+      "claimLive" | "liveAccepted" | "liveRefused" => state.resolve_live(action, token)?,
       "accept" | "reject" => {
         if let Some(req) = state
           .request
@@ -224,6 +230,7 @@ impl Shared {
         .map(|p| if p.usb { "USB" } else { "Wi-Fi" }),
       selected: state.selected.clone(),
       request: state.request.clone(),
+      controls: state.controls.clone(),
       invitation,
     })
   }

@@ -27,6 +27,15 @@ export function remoteAction(action, token = null) {
         state = status;
         for (const listener of listeners) listener();
       }
+      if (action === "claimLive") {
+        const claim = status?.controls?.pending;
+        return (
+          claim?.claimed === true &&
+          claim.token === token &&
+          !!status.path &&
+          status.paired === true
+        );
+      }
       return invitation;
     } finally {
       if (active && state) {

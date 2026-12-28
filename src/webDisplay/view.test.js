@@ -324,6 +324,42 @@ it("clips block queries to the waveform viewport", () => {
 });
 afterEach(() => vi.useRealTimers());
 
+it("sends personal label changes and Live receipts without restarting panel history", async () => {
+  vi.useFakeTimers();
+  const { data, state } = fixture(["stats"]);
+  const packets = [];
+  const host = startDisplayPublisher(
+    async (_, packet) => {
+      if (packet) packets.push(decodePacket(packet));
+      return [1];
+    },
+    { revision: "paired" }
+  );
+  const update = async (ticket, name) => {
+    const dashboard = {
+      ticket,
+      labels: { footer: { sourceLabel: name } },
+      transport: data.transport,
+    };
+    host.update({ data, workspace: state, interfaceSize: "default", extent: null, dashboard });
+    await vi.advanceTimersByTimeAsync(10);
+  };
+  try {
+    await update("first", "Input");
+    expect(packets[0].config.remote.revision).toBe("paired");
+    expect(packets[0].dashboard.labels.footer.sourceLabel).toBe("Input");
+    await update("second", "Input");
+    expect(packets.at(-1).dashboard.ticket).toBe("second");
+    expect(packets.at(-1).dashboard.labels).toBeUndefined();
+    await update("second", "Mix");
+    expect(packets.at(-1).dashboard.labels.footer.sourceLabel).toBe("Mix");
+    expect(packets.at(-1).generation).toBe(packets[0].generation);
+    expect(packets.at(-1).config).toBeUndefined();
+  } finally {
+    host.close();
+  }
+});
+
 it("keeps personal shell data and requests out of guest baselines and updates", async () => {
   vi.useFakeTimers();
   const { data, state } = fixture(["stats"]);
@@ -334,7 +370,13 @@ it("keeps personal shell data and requests out of guest baselines and updates", 
     return [1];
   });
   try {
-    guest.update({ data, workspace: state, interfaceSize: "default", extent: null });
+    guest.update({
+      data,
+      workspace: state,
+      interfaceSize: "default",
+      extent: null,
+      dashboard: { labels: data.footer, transport: data.transport },
+    });
     await vi.advanceTimersByTimeAsync(10);
     expect(packets[0].config.state.panelOrder).toEqual(["tab0"]);
     data.frameData.displayAudio.integrated = -18;

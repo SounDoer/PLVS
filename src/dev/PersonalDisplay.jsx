@@ -9,28 +9,24 @@ import {
 import { createDisplayHoldMemory } from "../runtime/displayHoldMemory.js";
 import { reconcileDisplayPreset, selectDisplayPreset } from "../runtime/displayPreset.js";
 import { hasKnownModulesOnly } from "../workspace/panelInstances.js";
+import { usePersonalControls } from "./usePersonalControls.js";
 import { Reader } from "./RemoteProbe.jsx";
 import { CableApproval } from "../components/RemoteDisplaySharing.jsx";
 
-export default function PersonalDisplay({ presets, workspace, panelPresentation }) {
+export default function PersonalDisplay(props) {
   useEffect(observePersonalDisplay, []);
   const status = useRemoteStatus();
   if (!status) return null;
   return (
     <>
       {status.approval ? <CableApproval key={status.approval} token={status.approval} /> : null}
-      <Session
-        key={status.session}
-        status={status}
-        presets={presets}
-        workspace={workspace}
-        panelPresentation={panelPresentation}
-      />
+      <Session key={status.session} status={status} {...props} />
     </>
   );
 }
 
-function Session({ status, presets, workspace, panelPresentation }) {
+function Session({ status, presets, workspace, panelPresentation, sourceLabel, showSummary }) {
+  const controls = usePersonalControls(status);
   const { profiles, document: profileDocument } = useLoudnessProfile();
   const { list, blocked } = presets;
   const { request, revision, selected: id } = status;
@@ -88,6 +84,7 @@ function Session({ status, presets, workspace, panelPresentation }) {
       memory={memory}
       send={send}
       personal={personal}
+      dashboard={{ controls, presets, sourceLabel, showSummary }}
     />
   );
 }

@@ -213,6 +213,9 @@ struct Attachment {
 impl Drop for Attachment {
   fn drop(&mut self) {
     if let Ok(mut state) = self.host.state.lock() {
+      if state.peers.last().is_some_and(|p| p.id == self.id) {
+        state.controls = super::Controls::new();
+      }
       state.peers.retain(|p| p.id != self.id);
       if state.request.as_ref().is_some_and(|r| r.client == self.id) {
         state.request = None;
@@ -232,6 +235,7 @@ impl Attachment {
       state.next = state.next.checked_add(1)?;
       let id = state.next;
       state.request = None;
+      state.controls = super::Controls::new();
       state.peers.push(Peer { id, usb, send });
       id
     };
@@ -249,6 +253,7 @@ impl Attachment {
       && state.peers.last()?.id == self.id
       && state.revision == request.get("revision")?.as_str()?
       && state.request.is_none()
+      && !state.live_pending()
     {
       state.request = Some(Request {
         client: self.id,
@@ -288,6 +293,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
   }
   line_buf.clear();
   let mut pending = 0usize;
+  let mut baseline_received = false;
   loop {
     tokio::select! {
       _ = sleep(Duration::from_secs(12)) => return None,
@@ -299,7 +305,12 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
         result?;
         let report: Value = serde_json::from_slice(&line_buf).ok()?;
         line_buf.clear();
-        if let Some(request) = report.get("select") {
+        if let Some(live) = report.get("live") {
+          let command: super::live::Command = serde_json::from_value(live.clone()).ok()?;
+          if baseline_received && command.client == attachment.id && command.session == host.session {
+            host.state.lock().ok()?.request_live(command);
+          }
+        } else if let Some(request) = report.get("select") {
           attachment.select(request)?;
         } else {
           let count = usize::try_from(report.get("count")?.as_u64()?).ok()?;
@@ -307,6 +318,7 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
             return None;
           }
           pending -= count;
+          baseline_received = true;
         }
       }
     }

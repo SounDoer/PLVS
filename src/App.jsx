@@ -568,6 +568,8 @@ function AppContent() {
           <RemoteProbe presets={presets} />
           {isMacOS() && isTauri() ? (
             <PersonalDisplay
+              sourceLabel={footerSourceLabel}
+              showSummary={showFileAnalysisResult}
               presets={presets}
               workspace={workspaceState}
               panelPresentation={panelPresentation}

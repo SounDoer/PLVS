@@ -80,3 +80,18 @@ it("shows USB Only for a retained pairing without a wireless listener", async ()
   expect(screen.getByRole("status").textContent).toBe("USB");
   ui.unmount();
 });
+
+it("requires a matching native claim from a connected paired host", async () => {
+  const status = {
+    paired: true,
+    path: "USB",
+    controls: { pending: { claimed: true, token: "current" } },
+  };
+  vi.mocked(invoke)
+    .mockResolvedValueOnce(status)
+    .mockResolvedValueOnce(status)
+    .mockResolvedValueOnce(null);
+  expect(await remoteAction("claimLive", "old")).toBe(false);
+  expect(await remoteAction("claimLive", "current")).toBe(true);
+  expect(await remoteAction("claimLive", "current")).toBe(false);
+});

@@ -16,6 +16,7 @@ const host = vi.hoisted(() => ({
   attach: vi.fn(),
   connect: vi.fn(),
   liveIntakeRef: { current: null },
+  selection: { mode: "live" },
   profiles: [],
   publish: vi.fn(),
 }));
@@ -42,9 +43,18 @@ vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
   useFileDisplay: () => null,
 }));
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
-  useMeterRuntime: () => ({ sourceMode: "live", running: true, liveIntakeRef: host.liveIntakeRef }),
+  useMeterRuntime: () => ({
+    sourceMode: "live",
+    running: true,
+    liveLifecycle: "running",
+    liveIntakeRef: host.liveIntakeRef,
+    liveClearTarget: () => ({ selection: host.selection }),
+  }),
+  useMeterDisplayState: () => ({ selectedOffset: -1 }),
 }));
-vi.mock("../runtime/SourceActionsContext.jsx", () => ({ useSourceActions: () => ({}) }));
+vi.mock("../runtime/SourceActionsContext.jsx", () => ({
+  useSourceActions: () => ({ canClear: true, fileImport: { importBusy: false } }),
+}));
 vi.mock("../runtime/AnalysisSessionContext.jsx", () => ({ useAnalysisSession: () => ({}) }));
 vi.mock("../hooks/LoudnessProfileContext.jsx", () => ({
   useLoudnessProfile: () => ({ profiles: host.profiles, document: null }),
@@ -109,8 +119,9 @@ it("keeps one reader while a paired display switches between a private Preset an
   host.action.mockResolvedValue(null);
   const setups = [];
   host.personal.mockImplementation(async (revision, _, packet) => {
-    const setup = packet && decodePacket(packet).config;
-    if (setup) setups.push({ revision, setup });
+    const decoded = packet && decodePacket(packet);
+    if (decoded?.config)
+      setups.push({ revision, setup: decoded.config, dashboard: decoded.dashboard });
     return [1];
   });
   function single(moduleId) {
@@ -126,11 +137,20 @@ it("keeps one reader while a paired display switches between a private Preset an
   const workspace = single("loudness");
   const list = [single("spectrum")];
   const presentation = normalizePanelPresentation(null);
-  const first = { session: "mac", revision: "a", path: "USB", selected: null };
+  const first = {
+    session: "mac",
+    revision: "a",
+    path: "USB",
+    selected: null,
+    paired: true,
+    controls: { ticket: "test" },
+  };
   function scene(status, blocked = false, library = list) {
     host.status.mockReturnValue(status);
     return (
       <PersonalDisplay
+        sourceLabel="Studio"
+        showSummary={false}
         presets={{ list: library, blocked }}
         workspace={workspace}
         panelPresentation={presentation}
@@ -147,6 +167,11 @@ it("keeps one reader while a paired display switches between a private Preset an
     }
     await frame(1);
     await waitFor(() => expect(setups.at(-1)?.setup.state.panelOrder).toEqual(["loudness"]));
+    expect(setups.at(-1).dashboard).toMatchObject({
+      labels: { footer: { sourceLabel: "Studio" }, summary: null },
+      ticket: "test",
+      transport: { canClear: true, state: { actionKind: "stopLive" } },
+    });
     expect(setups.at(-1).setup.remote.choices).toEqual([
       { id: "spectrum", name: "Private spectrum" },
     ]);
@@ -161,6 +186,7 @@ it("keeps one reader while a paired display switches between a private Preset an
     await waitFor(() => expect(reader.requests.spectrum).toHaveLength(1));
     await frame(2);
     await waitFor(() => expect(setups.at(-1)?.setup.state.panelOrder).toEqual(["spectrum"]));
+    expect(setups.at(-1).dashboard.labels.footer.activePresetName).toBe("Private spectrum");
     expect(
       setups
         .filter((item) => item.revision === "b")

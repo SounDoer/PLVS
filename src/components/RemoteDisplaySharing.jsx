@@ -43,8 +43,8 @@ export function CableApproval({ token }) {
       <DialogContent size="sm" role="alertdialog" layer={LAYER_CONFIRMATION}>
         <DialogTitle>Allow PLVS Remote?</DialogTitle>
         <DialogDescription>
-          The connected device can view this Workbench, see saved Preset names and choose its own
-          display over USB or Wi-Fi. Only allow a device you recognize.
+          This device can start, stop and clear Live measurements over USB or Wi-Fi. It can see
+          source and Preset names and the current file summary. Only allow a device you recognize.
         </DialogDescription>
         <DialogFooter className="mt-3">
           <Button variant="ghost" onClick={dismiss}>
@@ -109,7 +109,7 @@ function PairCode() {
         <p className="text-[length:var(--ui-font-m)]">
           {code === ""
             ? "Could not create a code. Close and try again."
-            : "Scan in PLVS Remote within two minutes. Keep this code private."}
+            : "Scan within two minutes. Pairing allows Live control, including Clear, and shows source names and file summaries. Keep this code private."}
         </p>
       </PopoverContent>
     </Popover>
@@ -139,7 +139,7 @@ export function RemoteDisplaySharing() {
         labelNode={
           <SettingsLabelWithTip
             label="Remote Display"
-            tip="Pair one iPhone or iPad with this Workbench. The device can view readings and choose a saved Preset without changing the desktop."
+            tip="Pair one iPhone or iPad with this Workbench. The paired device can view file summaries, choose a Preset and start, stop or clear Live measurements."
           />
         }
       >

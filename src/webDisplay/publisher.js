@@ -87,6 +87,10 @@ export function createPublisher(send, prepare, onError = console.error) {
       const view = projectView(next, input.data);
       // Compare against each viewer's accepted sections, even on a cache hit.
       const frame = { ...view.frame, audio: { ...view.frame.audio } };
+      // Only the personal host installs config.remote. Keep clocks and
+      // action receipts off the layout identity and guest delivery path.
+      const dashboard = next.config.remote ? input.dashboard : null;
+      const labels = dashboard ? encodePacket(dashboard.labels) : undefined;
       const channelMaxima = {};
       for (const name of ["truePeakMaxByChannel", "samplePeakMaxByChannel"]) {
         channelMaxima[name] = frame.audio[name];
@@ -130,6 +134,9 @@ export function createPublisher(send, prepare, onError = console.error) {
         const page = historyPage(view.history, group.cursor ?? new Map(), backfill);
         const packet = encodePacket({
           generation,
+          dashboard: dashboard
+            ? { ...dashboard, labels: group.labels === labels ? undefined : dashboard.labels }
+            : undefined,
           config: group.cursor ? undefined : next.config,
           frame,
           sections: Object.fromEntries(
@@ -158,6 +165,7 @@ export function createPublisher(send, prepare, onError = console.error) {
         group.retryAt = 0;
         group.delay = 0;
         group.sections = sections;
+        group.labels = labels;
         group.cursor = cursor;
         group.more = more;
         if (more && group.ids.length) wait = 24;

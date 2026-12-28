@@ -187,6 +187,123 @@ async fn paired_tls_stream_accepts_only_the_current_display_revision_and_require
 }
 
 #[tokio::test]
+async fn only_a_paired_current_attachment_can_claim_a_live_action_once() {
+  let (_dir, host) = fixture();
+  let (wifi, _rx) = Attachment::open(host.clone(), false).unwrap();
+  let live = |client| {
+    json!({
+      "client": client, "session": host.session, "revision": status(&host).revision,
+      "ticket": serde_json::json!(status(&host).controls)["ticket"], "scope": nonce(), "action":"clear"
+    })
+  };
+  let submit = |value: Value| {
+    host
+      .state
+      .lock()
+      .unwrap()
+      .request_live(serde_json::from_value(value).unwrap())
+  };
+  let pending = || {
+    json!(status(&host).controls)["pending"]["token"]
+      .as_str()
+      .map(str::to_owned)
+  };
+  submit(live(wifi.id));
+  assert!(pending().is_none());
+  host
+    .state
+    .lock()
+    .unwrap()
+    .identity
+    .store(Some([7; 32]))
+    .unwrap();
+  let first = live(wifi.id);
+  submit(first.clone());
+  let retired = pending().unwrap();
+  let (usb, _rx) = Attachment::open(host.clone(), true).unwrap();
+  assert!(host.status("claimLive", Some(&retired)).is_err());
+  submit(first);
+  submit(live(wifi.id));
+  assert!(pending().is_none());
+  let current = live(usb.id);
+  submit(current.clone());
+  let token = pending().unwrap();
+  submit(current.clone());
+  assert_eq!(pending().as_ref(), Some(&token));
+  host.status("claimLive", Some(&token)).unwrap();
+  assert!(host.status("claimLive", Some(&token)).is_err());
+  let result = host.status("liveAccepted", Some(&token)).unwrap();
+  assert_eq!(
+    json!(result.controls)["result"],
+    json!({"ticket":current["ticket"],"accepted":true})
+  );
+  submit(current);
+  assert!(pending().is_none());
+  submit(live(usb.id));
+  let lost = pending().unwrap();
+  drop(usb);
+  assert!(host.status("claimLive", Some(&lost)).is_err());
+  submit(live(wifi.id));
+  let revoked = pending().unwrap();
+  host.state.lock().unwrap().identity.store(None).unwrap();
+  assert!(host.status("claimLive", Some(&revoked)).is_err());
+}
+
+#[tokio::test]
+async fn live_commands_require_the_correct_session_client_revision_and_baseline_receipt() {
+  let (_dir, host) = fixture();
+  let mut client = connect(&host, 3, &invite(&host)).await;
+  assert_eq!(packet(&mut client).await["confirm"], true);
+  client
+    .write_all(b"{\"confirm\":true}\nPLVS-USB-DISPLAY/1\n")
+    .await
+    .unwrap();
+  client.flush().await.unwrap();
+  let welcome = packet(&mut client).await;
+  let id = welcome["revision"].as_u64().unwrap();
+  let revision = status(&host).revision;
+  let live = json!({"client":id,"session":host.session,"revision":revision,
+    "ticket":json!(status(&host).controls)["ticket"],"scope":nonce(),"action":"startLive"});
+  host.publish(&revision, &[id], Some("{}".into())).unwrap();
+  assert_eq!(packet(&mut client).await, json!({}));
+  let mut reports = format!("{}\n{{\"count\":1}}\n", json!({"live":live}));
+  for (key, value) in [
+    ("session", json!(nonce())),
+    ("client", json!(id + 1)),
+    ("revision", json!(nonce())),
+    ("ticket", json!(nonce())),
+  ] {
+    let mut stale = live.clone();
+    stale[key] = value;
+    reports.push_str(&format!("{}\n", json!({"live":stale})));
+  }
+  let mut last = live.clone();
+  last["action"] = json!("stopLive");
+  reports.push_str(&format!("{}\n", json!({"live":last})));
+  client.write_all(reports.as_bytes()).await.unwrap();
+  client.flush().await.unwrap();
+  let request = timeout(Duration::from_secs(2), async {
+    loop {
+      let next = json!(status(&host).controls);
+      if !next["pending"].is_null() {
+        return next["pending"].clone();
+      }
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .unwrap();
+  assert_eq!(request["action"], "stopLive");
+  let token = request["token"].as_str();
+  host.status("claimLive", token).unwrap();
+  let done = host.status("liveRefused", token).unwrap();
+  assert_eq!(json!(done.controls)["result"]["accepted"], false);
+  let mut invalid = live;
+  invalid["action"] = json!("chooseFile");
+  assert!(serde_json::from_value::<super::super::live::Command>(invalid).is_err());
+}
+
+#[tokio::test]
 async fn handover_drops_retired_intent_and_keeps_independent_flow_control() {
   let (_dir, host) = fixture();
   let (wifi, _wifi_rx) = Attachment::open(host.clone(), false).unwrap();

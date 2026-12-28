@@ -8,6 +8,8 @@ import { useMeterRuntime } from "../runtime/MeterRuntimeContext.jsx";
 import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import { displayReaderSettings, selectDisplayPreset } from "../runtime/displayPreset.js";
 import { displayReaderInputs, fileDisplayInputs } from "../runtime/displayReaderInputs.js";
+import { useDisplayLabels } from "../runtime/useDisplayLabels.js";
+import { displayTransport } from "../runtime/displayPresentation.js";
 import { useDisplayReader } from "../runtime/useDisplayReader.js";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDisplayData } from "../workspace/useDisplayData.js";
@@ -41,6 +43,7 @@ export function Reader({
   memory = null,
   send = publishRemoteProbe,
   personal = null,
+  dashboard = null,
 }) {
   const { historyRetentionSec, channelLabelOverrides, resolvedThemeId, interfaceSize, focusView } =
     useAppSettings();
@@ -72,12 +75,75 @@ export function Reader({
     sourceMode === "file"
       ? fileDisplayInputs(view.display, context, file, analysis, measurementResetEpoch)
       : view.displayAudio && displayReaderInputs(view, context);
-  return inputs ? (
-    <Publisher inputs={inputs} interfaceSize={interfaceSize} send={send} personal={personal} />
-  ) : null;
+  if (!inputs) return null;
+  const props = { inputs, interfaceSize, send, personal };
+  return dashboard ? (
+    <PersonalPublisher {...props} {...dashboard} view={view} />
+  ) : (
+    <Publisher {...props} />
+  );
 }
 
-function Publisher({ inputs, interfaceSize, send, personal }) {
+function PersonalPublisher({
+  controls,
+  presets,
+  sourceLabel,
+  showSummary,
+  view,
+  inputs,
+  interfaceSize,
+  send,
+  personal,
+}) {
+  const labels = useDisplayLabels(view.display, presets, sourceLabel, showSummary);
+  const { liveLifecycle, preparingFileId, fileTaskBusy, activeFileSession } = useMeterRuntime();
+  const { canClear, fileSession, fileImport } = useSourceActions();
+  const { snapshot, selectedOffset, sourceMode } = inputs;
+  const fileHistoryStatus =
+    sourceMode === "file" && activeFileSession?.historyReleased
+      ? preparingFileId === activeFileSession.id
+        ? "preparing"
+        : "released"
+      : null;
+  const { authorized, snapshotActive, ...receipt } = controls;
+  const readerFrozen = selectedOffset >= 0;
+  const transport = displayTransport(
+    {
+      sourceMode,
+      selectedOffset,
+      liveLifecycle,
+      preparingFileId,
+      fileTaskBusy,
+      canClear,
+      fileSession,
+      importing: fileImport.importBusy,
+      selectedSnapshotTimeMs: snapshot.selectedSnapshotTimeMs,
+      targetTimestampMs: snapshot.targetTimestampMs,
+      elapsedMs: snapshot.getElapsedMs?.(),
+      readState: view.snapshot?.readState,
+    },
+    authorized && snapshotActive === readerFrozen
+  );
+  return (
+    <Publisher
+      inputs={inputs}
+      interfaceSize={interfaceSize}
+      send={send}
+      personal={personal}
+      fileHistoryStatus={fileHistoryStatus}
+      dashboard={{ labels, transport, ...receipt }}
+    />
+  );
+}
+
+function Publisher({
+  inputs,
+  interfaceSize,
+  send,
+  personal,
+  dashboard = null,
+  fileHistoryStatus = null,
+}) {
   const { data } = useDisplayData(inputs);
   const host = useRef(null);
   useEffect(() => {
@@ -86,7 +152,13 @@ function Publisher({ inputs, interfaceSize, send, personal }) {
     return () => publisher.close();
   }, [send, personal]);
   useEffect(() => {
-    host.current.update({ data, workspace: inputs.workspaceState, interfaceSize, extent: null });
+    host.current.update({
+      data: fileHistoryStatus ? { ...data, fileHistoryStatus } : data,
+      workspace: inputs.workspaceState,
+      interfaceSize,
+      extent: null,
+      dashboard,
+    });
   });
   return null;
 }
