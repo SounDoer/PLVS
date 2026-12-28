@@ -2,6 +2,7 @@ export const DOCK_ACCESSORY_EVENTS = Object.freeze({
   state: "dock-accessory://state",
   action: "dock-accessory://action",
   focus: "dock-accessory://focus",
+  shortcutEditing: "dock-accessory://shortcut-editing",
   ready: "dock-accessory://ready",
 });
 

@@ -329,7 +329,9 @@ export function AppLifecycleProvider({ children }) {
       selectSource: onSelectCaptureDevice,
       selectLoudnessProfile,
       applyPreset: presets.apply,
-      clearActiveSource: () => dispatchShortcut?.("clear") ?? false,
+      toggleLiveCapture: () => !shortcutCapturing && dispatchShortcut("toggleLiveCapture"),
+      toggleLiveSnapshot: () => !shortcutCapturing && dispatchShortcut("toggleLiveSnapshot"),
+      clearActiveSource: () => !shortcutCapturing && (dispatchShortcut?.("clear") ?? false),
       displayFirmware: async (payload) => {
         const request = JSON.parse(payload);
         if (!firmwareControls.request(request)) return false;

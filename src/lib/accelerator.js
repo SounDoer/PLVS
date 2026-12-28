@@ -43,9 +43,22 @@ export function normalizeAccelerator(str) {
   return [...mods, key.length === 1 ? key.toUpperCase() : key].join("+");
 }
 
-/** The native macOS Quit menu owns this chord even when a WebView has focus. */
 export function reservedAcceleratorLabel(accelerator, isMac = isMacOS()) {
-  return isMac && normalizeAccelerator(accelerator) === "CmdOrCtrl+Q" ? "Quit PLVS" : null;
+  const chord = normalizeAccelerator(accelerator);
+  if (!chord) return null;
+  if (isMac && chord === "CmdOrCtrl+Q") return "Quit PLVS";
+  if (/^CmdOrCtrl\+(?:[ACVXYZ]|Shift\+Z)$/.test(chord)) return "text editing";
+  // Digit keys can produce punctuation on Shift, depending on the keyboard layout.
+  if (/^Shift\+(?:.|Space)$/u.test(chord)) return "typing";
+  return null;
+}
+
+export function editingText(element = document.activeElement) {
+  return (
+    element?.matches("input, textarea, [role=textbox], [role=spinbutton]") ||
+    /** @type {HTMLElement | null} */ (element)?.isContentEditable ||
+    Boolean(element?.closest('[contenteditable]:not([contenteditable="false"])'))
+  );
 }
 
 /**

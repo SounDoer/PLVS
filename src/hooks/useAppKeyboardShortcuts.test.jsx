@@ -24,6 +24,32 @@ describe("useAppKeyboardShortcuts", () => {
     document.body.innerHTML = "";
   });
 
+  it.each(["input", "textarea", "div"])("leaves typing in %s alone", (tag) => {
+    const field = document.body.appendChild(document.createElement(tag));
+    if (tag === "div") {
+      field.setAttribute("contenteditable", "true");
+      field.tabIndex = 0;
+    }
+    field.focus();
+    const dispatchShortcutAction = vi.fn();
+    renderHook(() =>
+      useAppKeyboardShortcuts({
+        dispatchShortcutAction,
+        keyboardShortcuts,
+        canClear: true,
+        shortcutCapturing: false,
+        autoHideControls: false,
+        toggleFocusControls: vi.fn(),
+      })
+    );
+    for (const key of ["1", "2", "3"])
+      expect(keyDown({ ctrlKey: true, key }).defaultPrevented).toBe(false);
+    expect(dispatchShortcutAction).not.toHaveBeenCalled();
+    field.blur();
+    keyDown({ ctrlKey: true, key: "3" });
+    expect(dispatchShortcutAction).toHaveBeenCalledExactlyOnceWith("clear");
+  });
+
   it("runs Clear only when the source can be cleared", () => {
     const dispatchShortcutAction = vi.fn();
     const { rerender } = renderHook(

@@ -150,34 +150,37 @@ describe("runtime coordination", () => {
     unmount();
   });
 
-  it("does not clear the active source if the routed shortcut has expired", async () => {
-    const clearActiveSource = vi.fn();
-    const command = {
-      commandId: "expired-clear",
-      action: "clearActiveSource",
-      expiresAtMs: Date.now() - 1,
-    };
-    mocks.invoke.mockImplementation(async (name) =>
-      name === "runtime_poll_command" ? command : null
-    );
-    renderHook(() =>
-      useRuntimeCoordination({
-        blockingEditors: [],
-        running: false,
-        stop: vi.fn(),
-        start: vi.fn(),
-        show: vi.fn(),
-        actions: { clearActiveSource },
-      })
-    );
-    await act(async () => {});
-    expect(clearActiveSource).not.toHaveBeenCalled();
-    expect(mocks.invoke).toHaveBeenCalledWith("runtime_ack_command", {
-      commandId: "expired-clear",
-      outcome: "failed",
-      detail: expect.stringContaining("expired"),
-    });
-  });
+  it.each(["clearActiveSource", "toggleLiveCapture", "toggleLiveSnapshot"])(
+    "does not dispatch an expired %s shortcut",
+    async (action) => {
+      const clearActiveSource = vi.fn();
+      const command = {
+        commandId: "expired-clear",
+        action,
+        expiresAtMs: Date.now() - 1,
+      };
+      mocks.invoke.mockImplementation(async (name) =>
+        name === "runtime_poll_command" ? command : null
+      );
+      renderHook(() =>
+        useRuntimeCoordination({
+          blockingEditors: [],
+          running: false,
+          stop: vi.fn(),
+          start: vi.fn(),
+          show: vi.fn(),
+          actions: { [action]: clearActiveSource },
+        })
+      );
+      await act(async () => {});
+      expect(clearActiveSource).not.toHaveBeenCalled();
+      expect(mocks.invoke).toHaveBeenCalledWith("runtime_ack_command", {
+        commandId: "expired-clear",
+        outcome: "failed",
+        detail: expect.stringContaining("expired"),
+      });
+    }
+  );
 
   it("acknowledges a preset guard refusal without mutating the scene", async () => {
     const mutate = vi.fn();

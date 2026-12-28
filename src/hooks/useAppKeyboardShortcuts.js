@@ -1,5 +1,9 @@
 import { useEffect, useRef } from "react";
-import { eventMatchesAccelerator, reservedAcceleratorLabel } from "../lib/accelerator.js";
+import {
+  editingText,
+  eventMatchesAccelerator,
+  reservedAcceleratorLabel,
+} from "../lib/accelerator.js";
 
 export function useAppKeyboardShortcuts({
   dispatchShortcutAction,
@@ -47,19 +51,16 @@ export function useAppKeyboardShortcuts({
         autoHideControls: autoHide,
         toggleFocusControls: toggleFocus,
       } = shortcutHandlerRef.current;
-      const tag = document.activeElement?.tagName ?? "";
-      const editable =
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        /** @type {HTMLElement | null} */ (document.activeElement)?.isContentEditable;
-      const configuredAction = isCapturing
-        ? null
-        : Object.entries(bindings ?? {}).find(
-            ([, binding]) =>
-              binding.accelerator &&
-              !reservedAcceleratorLabel(binding.accelerator) &&
-              eventMatchesAccelerator(e, binding.accelerator)
-          )?.[0];
+      const editable = editingText();
+      const configuredAction =
+        isCapturing || editable || e.isComposing
+          ? null
+          : Object.entries(bindings ?? {}).find(
+              ([, binding]) =>
+                binding.accelerator &&
+                !reservedAcceleratorLabel(binding.accelerator) &&
+                eventMatchesAccelerator(e, binding.accelerator)
+            )?.[0];
       if (configuredAction) {
         e.preventDefault();
         if (e.repeat) return;

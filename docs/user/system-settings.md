@@ -466,6 +466,9 @@ a replacement, press Delete or Backspace while recording to remove it, or use Re
 built-in key and turn Global off. PLVS rejects bare keys, reserved combinations, and combinations
 already assigned to another configurable action. If the default key is in use by another action,
 Reset keeps the current binding and shows the conflict.
+Editing text or numbers in PLVS pauses these actions. Common editing combinations
+(Ctrl or Command with A, C, V, X, Y or Z, including Shift+Z for redo) and printable
+Shift-only combinations are reserved. An older reserved binding is disabled.
 
 Each row has its own **Global** switch. An enabled action works even when PLVS is not focused; its
 ordinary shortcut continues to work whenever PLVS is focused. When several PLVS workbenches are

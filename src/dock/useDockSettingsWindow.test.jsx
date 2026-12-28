@@ -12,11 +12,13 @@ const bus = vi.hoisted(() => ({
   action: new Set(),
   ready: new Set(),
   invoke: vi.fn(),
+  editing: vi.fn(async () => {}),
 }));
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 vi.mock("../ipc/events.js", () => ({ onDockNativeGeometryChanged: async () => () => {} }));
 vi.mock("@tauri-apps/api/core", () => ({ invoke: bus.invoke }));
 vi.mock("../ipc/dockAccessoryEvents.js", () => ({
+  emitDockShortcutEditing: bus.editing,
   listenDockAccessoryState: async (callback) => {
     bus.state.add(callback);
     return () => bus.state.delete(callback);
@@ -171,9 +173,11 @@ describe("Settings owner and accessory integration", () => {
     });
     fireEvent.click(screen.getByRole("button", { name: "rename mix" }));
     const name = screen.getByRole("textbox", { name: "mix name" });
+    expect(bus.editing).toHaveBeenLastCalledWith("dock-authoring", true);
     fireEvent.change(name, { target: { value: "Renamed Mix" } });
     fireEvent.blur(name);
     expect(await screen.findByText("Renamed Mix")).toBeTruthy();
+    expect(bus.editing).toHaveBeenLastCalledWith("dock-authoring", false);
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
     await waitFor(() => {
       expect(screen.queryByRole("dialog", { name: "mix editor" })).toBeNull();

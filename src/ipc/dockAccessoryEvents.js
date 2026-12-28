@@ -5,6 +5,14 @@ export function listenDockAccessoryAction(handler) {
   return listen(DOCK_ACCESSORY_EVENTS.action, (event) => handler(event.payload));
 }
 
+export function listenDockShortcutEditing(handler) {
+  return listen(DOCK_ACCESSORY_EVENTS.shortcutEditing, (event) => handler(event.payload));
+}
+
+export function emitDockShortcutEditing(surface, editing) {
+  return emitTo("main", DOCK_ACCESSORY_EVENTS.shortcutEditing, { surface, editing });
+}
+
 export function listenDockAccessoryFocus(handler) {
   return listen(DOCK_ACCESSORY_EVENTS.focus, (event) => handler(event.payload));
 }

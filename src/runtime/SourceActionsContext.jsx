@@ -1,6 +1,8 @@
+import { listenDockShortcutEditing } from "../ipc/dockAccessoryEvents.js";
+import { editingText } from "../lib/accelerator.js";
 import { crossesHistoryOff, normalizeHistoryRetentionSec } from "../settings/defaults.js";
 import { UI_PREFERENCES } from "../uiPreferences.js";
-import { createContext, useCallback, useContext, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useRef, useEffect, useState } from "react";
 import packageInfo from "../../package.json";
 import { useSharedTimeViewport } from "../workspace/useSharedTimeViewport.js";
 import { ShortcutSettingsProvider, useAppSettings } from "../settings/SettingsContext.jsx";
@@ -204,7 +206,25 @@ export function SourceActionsProvider({ children }) {
       setStereoMapResetEpoch((epoch) => epoch + 1);
     },
   });
+  const editingAccessory = useRef(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    const clear = () => {
+      editingAccessory.current = null;
+    };
+    const stop = listenDockShortcutEditing(({ surface, editing }) => {
+      if (editing) editingAccessory.current = surface;
+      else if (editingAccessory.current === surface) clear();
+    });
+    window.addEventListener("focus", clear);
+    return () => {
+      window.removeEventListener("focus", clear);
+      void stop.then((unlisten) => unlisten()).catch(() => {});
+    };
+  }, []);
   const dispatchShortcut = (actionId) => {
+    // A global shortcut may arrive through the coordinator instead of a keydown.
+    if (document.hasFocus() ? editingText() : editingAccessory.current) return false;
     if (actionId === "toggleLiveCapture") return actions.toggleLiveCapture();
     if (actionId === "toggleLiveSnapshot") return actions.toggleLiveSnapshot();
     if (actionId === "clear") return canClear ? actions.clearAll() : false;

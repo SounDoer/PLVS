@@ -1329,6 +1329,11 @@ export function SettingsContent({
                       cancelLabel={`Cancel reset ${action.label} shortcut settings`}
                     />
                   </div>
+                  {binding.global && !registrationError && (
+                    <span className="text-[length:var(--ui-font-s)] text-muted-foreground">
+                      Active in Other Apps
+                    </span>
+                  )}
                   {saveError || registrationError ? (
                     <span role="status" className="text-[length:var(--ui-font-m)] text-destructive">
                       {saveError || "Combo unavailable, try another"}

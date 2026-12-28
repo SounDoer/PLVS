@@ -96,6 +96,6 @@ export function useAccessoryClient(surface) {
     [surface]
   );
 
-  useAccessoryKeyboardShortcuts(payload?.keyboard, action);
+  useAccessoryKeyboardShortcuts(payload?.keyboard, action, surface);
   return { payload, action };
 }

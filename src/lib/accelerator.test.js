@@ -8,6 +8,15 @@ import {
 } from "./accelerator.js";
 
 describe("keyEventToAccelerator", () => {
+  it("protects editing chords without disabling deliberate modified shortcuts", () => {
+    for (const key of ["A", "C", "V", "X", "Y", "Z", "Shift+Z"])
+      expect(reservedAcceleratorLabel("CmdOrCtrl+" + key)).toBeTruthy();
+    for (const key of ["A", "2", "@"])
+      expect(reservedAcceleratorLabel("Shift+" + key)).toBeTruthy();
+    for (const key of ["1", "2", "3", "Alt+A", "Shift+K"])
+      expect(reservedAcceleratorLabel("CmdOrCtrl+" + key)).toBeNull();
+  });
+
   it("builds CmdOrCtrl from ctrl/meta plus letter", () => {
     expect(keyEventToAccelerator({ key: "k", ctrlKey: true })).toBe("CmdOrCtrl+K");
     expect(keyEventToAccelerator({ key: "k", metaKey: true })).toBe("CmdOrCtrl+K");

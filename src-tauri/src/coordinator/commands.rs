@@ -185,6 +185,8 @@ impl RuntimeCommandMailbox {
         | "selectLoudnessProfile"
         | "applyPreset"
         | "clearActiveSource"
+        | "toggleLiveCapture"
+        | "toggleLiveSnapshot"
         | "setDeviceScreenOn"
         | "displayFirmware"
         | "quitInstance"
@@ -242,7 +244,11 @@ impl RuntimeCommandMailbox {
     let command_id = random_id()?;
     let expires_at_ms = if matches!(
       action,
-      "clearActiveSource" | "setDeviceScreenOn" | "displayFirmware"
+      "clearActiveSource"
+        | "toggleLiveCapture"
+        | "toggleLiveSnapshot"
+        | "setDeviceScreenOn"
+        | "displayFirmware"
     ) {
       let deadline = SystemTime::now() + TRANSIENT_COMMAND_TIMEOUT;
       Some(
