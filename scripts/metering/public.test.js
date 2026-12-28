@@ -26,6 +26,22 @@ describe("public metering evidence", () => {
     mutate(copy);
     expect(() => collectPlatforms(copy, identity)).toThrow();
   });
+  it.each(["7.1.1-1~deb13u1", "9.0.2", "n8.1-12-gabcd+build_1", "a".repeat(96)])(
+    "preserves reference FFmpeg version %s",
+    (ffmpeg) => {
+      const copy = structuredClone(records);
+      copy.linux.reference.ffmpeg = ffmpeg;
+      expect(collectPlatforms(copy, identity).platforms.linux.reference.ffmpeg).toBe(ffmpeg);
+    }
+  );
+  it.each(["~build", "a".repeat(97), "9.0 PATH", "9.0/path", "9.0<tag>"])(
+    "rejects unsafe or oversized reference FFmpeg version %s",
+    (ffmpeg) => {
+      const copy = structuredClone(records);
+      copy.linux.reference.ffmpeg = ffmpeg;
+      expect(() => collectPlatforms(copy, identity)).toThrow();
+    }
+  );
   it("requires both independent tests even when cargo returns success", () => {
     const stdout =
       referenceTests.map((name) => "test dsp::ffmpeg_reference::" + name + " ... ok").join("\n") +

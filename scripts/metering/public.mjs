@@ -69,7 +69,7 @@ function canonicalPlatform({ environment, reference, suites }, platform, identit
   const { node, rust } = environment;
   assert.match(node, /^v\d+\.\d+\.\d+$/);
   assert.match(rust, /^rustc \d+\.\d+\.\d+ \([a-f0-9]+ \d{4}-\d\d-\d\d\)$/);
-  assert.match(reference.ffmpeg, /^[a-zA-Z0-9][a-zA-Z0-9.+_-]{0,95}$/);
+  assert.match(reference.ffmpeg, /^[a-zA-Z0-9][a-zA-Z0-9.+_~-]{0,95}$/);
   const result = {
     environment: { version, revision, runId, platform: platforms[platform], node, rust },
     reference: { ffmpeg: reference.ffmpeg, passed: referenceTests },
