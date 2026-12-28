@@ -16,13 +16,16 @@ export function clearCurrentTrayIcon(tray) {
 
 export async function closeTrayIcon() {
   if (!isTauri() || !ownsCoordinatorResources()) return;
-  try {
-    currentTray?.close();
-  } catch (_) {}
+  const tray = currentTray;
   currentTray = null;
+  // A relaunch may have already invalidated either handle. Settle both
+  // resource releases before removing the icon and restarting.
+  try {
+    await tray?.close();
+  } catch (_) {}
   try {
     const existing = await TrayIcon.getById(PLVS_TRAY_ID);
-    existing?.close();
+    await existing?.close();
   } catch (_) {}
   try {
     await TrayIcon.removeById(PLVS_TRAY_ID);

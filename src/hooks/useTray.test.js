@@ -1679,8 +1679,8 @@ describe("useTray", () => {
   });
 
   it("closes the singleton tray before a profile reload", async () => {
-    const currentClose = vi.fn();
-    const existingClose = vi.fn();
+    const currentClose = vi.fn().mockRejectedValue(new Error("Tray already closed"));
+    const existingClose = vi.fn().mockRejectedValue(new Error("Handle already released"));
     vi.mocked(TrayIcon.new).mockResolvedValue(
       standIn({
         setMenu: vi.fn(),
