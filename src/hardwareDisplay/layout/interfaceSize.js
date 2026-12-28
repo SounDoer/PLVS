@@ -21,11 +21,20 @@ export function deviceInterfaceSize(size, shared = false) {
  * Fixed display margins and its minimum touch height are already reflected in that geometry.
  * @param {import("../protocol/capabilities.js").DeviceDisplay} display
  * @param {string} size
+ * @param {number[] | null} [dashboard]
  * @returns {import("../protocol/capabilities.js").DeviceDisplay}
  */
-export function displayWithInterfaceSize(display, size) {
+export function displayWithInterfaceSize(display, size, dashboard = null) {
   if (!display.followsInterfaceSize) return display;
   const [axis, , , , , , controlHeight] = deviceInterfaceSize(size, display.sharedTypography);
+  // Hello describes the legacy 48 px Header and gap. Recover the inset
+  // canvas once, then reserve only the rows negotiated in this Config.
+  let height = display.body.height - (controlHeight - 24);
+  if (display.dashboard && dashboard) {
+    const [flags, bar, summary] = dashboard;
+    height =
+      display.body.height + 52 - (flags & 1 ? 0 : 2 * (bar + 4)) - (summary ? summary + 4 : 0);
+  }
   const chartRail = (size) => Math.max(20, Math.round(size * 1.65));
   const rowSize = (size) => Math.max(13, Math.round(size * 1.15));
   // A negotiated plot start is absolute. Earlier displays size the rail from the axis font.
@@ -42,7 +51,7 @@ export function displayWithInterfaceSize(display, size) {
   const { chart, chartWithTopInset, meterVertical, meterHorizontal } = display.insets;
   return {
     ...display,
-    body: { ...display.body, height: display.body.height - (controlHeight - 24) },
+    body: { ...display.body, height },
     insets: {
       chart: scaled(chart),
       ...(chartWithTopInset && { chartWithTopInset: scaled(chartWithTopInset) }),

@@ -153,11 +153,11 @@ afterEach(() => {
 });
 
 const emit = (payload) => act(async () => host.listen.mock.calls[0][1]({ payload }));
-const hello = (connectionId = 1) =>
+const hello = (connectionId = 1, caps = {}) =>
   emit({
     state: "connected",
     connectionId,
-    hello: { model: "guition-jc8012p4a1c-i-w-y-lcd2", deviceId: "usb" },
+    hello: { model: "guition-jc8012p4a1c-i-w-y-lcd2", deviceId: "usb", ...caps },
   });
 const action = (connectionId, name) =>
   emit({ state: "action", connectionId, action: { request: 9, action: name } });
@@ -250,43 +250,77 @@ it("keeps whole-file labels stable across reader frames and off the legacy wire"
   expect(JSON.stringify(messages())).not.toMatch(/private|autoHideControls|"footer"|"summary"/);
 });
 
-it("joins the frozen cursor, follows File read-only, and returns to the same Live reader", async () => {
-  const mount = render(<HardwareDisplayBridge />);
-  native.record(observation(1, 100, -2), observation(2, 200), observation(4, 800));
-  native.select(selection(1, 100));
-  await hello();
-  expect(latest("state")).toMatchObject({ view: 1, snapshotMs: 100 });
-  expect(latest("measure").peak).toEqual([-2, -2]);
-  await action(1, "liveStop");
-  expect(latest("actionResult").outcome).toBe(1);
-  expect(host.transport).not.toHaveBeenCalled();
-  await action(1, "snapshotClear");
-  expect(host.transport).toHaveBeenCalledWith("returnToLive");
-  await act(async () => native.select(selection(2)));
-  await frame(5);
-  expect(latest("state").view).toBe(0);
-  expect(latest("measure").peak).toEqual([-24, -24]);
-  host.sourceMode = "file";
-  await act(async () => mount.rerender(<HardwareDisplayBridge />));
-  await frame(6, { peakDb: [-15, -16] });
-  expect(latest("measure").peak).toEqual([-42, -43]);
-  expect(latest("measure")).toHaveProperty("dialogueOff", true);
-  expect(latest("state").header).toMatchObject({ file: true, name: "Review.wav" });
-  for (const command of ["liveClear", "liveStart", "liveStop", "snapshotClear"]) {
-    await action(1, command);
+it.each([false, true])(
+  "joins the frozen cursor, follows File read-only, and returns to the same Live reader (dashboard %s)",
+  async (dashboard) => {
+    const bridge = <HardwareDisplayBridge sourceLabel="Output · USB" showSummary />;
+    const mount = render(bridge);
+    native.record(observation(1, 100, -2), observation(2, 200), observation(4, 800));
+    native.select(selection(1, 100));
+    await hello(
+      1,
+      dashboard
+        ? {
+            dashboard,
+            gap: 4,
+            interfaceSizing: true,
+            sharedTypography: true,
+            body: [1272, 740],
+            resolution: [1280, 800],
+          }
+        : {}
+    );
+    expect(latest("state")).toMatchObject({ view: 1, snapshotMs: 100 });
+    expect(latest("measure").peak).toEqual([-2, -2]);
+    await action(1, "liveStop");
     expect(latest("actionResult").outcome).toBe(1);
+    expect(host.transport).not.toHaveBeenCalled();
+    await action(1, "snapshotClear");
+    expect(host.transport).toHaveBeenCalledWith("returnToLive");
+    await act(async () => native.select(selection(2)));
+    await frame(5);
+    expect(latest("state").view).toBe(0);
+    expect(latest("measure").peak).toEqual([-24, -24]);
+    host.sourceMode = "file";
+    await act(async () =>
+      mount.rerender(<HardwareDisplayBridge sourceLabel="Output · USB" showSummary />)
+    );
+    await frame(6, { peakDb: [-15, -16] });
+    expect(latest("measure").peak).toEqual([-42, -43]);
+    expect(latest("measure")).toHaveProperty("dialogueOff", true);
+    if (dashboard) {
+      const { rows, labels } = latest("config").dashboard;
+      expect(rows.slice(0, 3)).toEqual([2, 34, 56]);
+      expect(labels.slice(0, 5)).toEqual(["Output · USB", "", "", "Review.wav", "00:00:42"]);
+      expect(latest("state").header).toMatchObject({
+        file: true,
+        name: "",
+        status: "00:00:42",
+        canClear: false,
+      });
+      expect(JSON.stringify(messages())).not.toContain("private path");
+    } else {
+      expect(latest("state").header).toMatchObject({ file: true, name: "Review.wav" });
+    }
+    for (const command of ["liveClear", "liveStart", "liveStop", "snapshotClear"]) {
+      await action(1, command);
+      expect(latest("actionResult").outcome).toBe(1);
+    }
+    expect(host.transport).toHaveBeenCalledTimes(1);
+    expect(host.clear).not.toHaveBeenCalled();
+    expect(latest("actionResult").outcome).toBe(1);
+    host.sourceMode = "live";
+    await act(async () =>
+      mount.rerender(<HardwareDisplayBridge sourceLabel="Output · USB" showSummary />)
+    );
+    if (dashboard) expect(latest("config").dashboard.rows.slice(0, 3)).toEqual([0, 34, 0]);
+    expect(latest("measure").peak).toEqual([-15, -16]);
+    expect(latest("measure")).not.toHaveProperty("dialogueOff");
+    expect(host.attach).toHaveBeenCalledTimes(1);
+    mount.unmount();
+    expect(native.clients[0].detach).toHaveBeenCalledTimes(1);
   }
-  expect(host.transport).toHaveBeenCalledTimes(1);
-  expect(host.clear).not.toHaveBeenCalled();
-  expect(latest("actionResult").outcome).toBe(1);
-  host.sourceMode = "live";
-  await act(async () => mount.rerender(<HardwareDisplayBridge />));
-  expect(latest("measure").peak).toEqual([-15, -16]);
-  expect(latest("measure")).not.toHaveProperty("dialogueOff");
-  expect(host.attach).toHaveBeenCalledTimes(1);
-  mount.unmount();
-  expect(native.clients[0].detach).toHaveBeenCalledTimes(1);
-});
+);
 
 it("cancels a pending attach without seeding a replacement connection", async () => {
   let release;

@@ -1338,6 +1338,10 @@ impl Session {
       return self.write_frame(&frame(&encoded));
     }
     if encoded.len() as u64 > self.max_message.unwrap_or(0) {
+      // A multilingual label must not displace a layout that previously fit.
+      if let Some(text_only) = config.without_dashboard_masks() {
+        return self.send_config(conn, &text_only);
+      }
       log::warn!(
         "Hardware Display: Config of {} bytes exceeds the display",
         encoded.len()

@@ -12,6 +12,7 @@
  *   limits: { maxPanels: number, maxNodes: number, maxChildren: number, maxChannels: number },
  *   body: { width: number, height: number },
  *   gap: number,
+ *   dashboard?: boolean,
  *   followsInterfaceSize?: boolean,
  *   acceptsChartStart?: boolean,
  *   sharedTypography?: boolean,
@@ -78,6 +79,15 @@ export function displayFromHello(hello) {
       maxChildren: limit("maxChildren"),
       maxChannels: limit("maxChannels"),
     },
+    ...(hello?.dashboard === true &&
+      hello.interfaceSizing === true &&
+      hello.sharedTypography === true &&
+      hello.gap === 4 &&
+      body &&
+      body[0] >= 800 &&
+      body[1] >= 400 &&
+      size(hello.resolution)?.[0] === body[0] + 8 &&
+      hello.resolution[1] === body[1] + 60 && { dashboard: true }),
     ...(hello?.interfaceSizing === true && { followsInterfaceSize: true }),
     ...(hello?.positionedTimeTicks === true && { positionedTimeTicks: true }),
     ...(hello?.approximateStats === true && { approximateStats: true }),

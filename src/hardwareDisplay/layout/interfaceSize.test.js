@@ -4,6 +4,8 @@ import { buildDeviceConfig } from "../protocol/content.js";
 import { displayFromHello, displayWithAxes } from "../protocol/capabilities.js";
 import { deviceInterfaceSize, displayWithInterfaceSize } from "./interfaceSize.js";
 
+import { dashboardRows } from "../protocol/dashboard.js";
+
 const hello = {
   body: [1016, 540],
   label: [7, 15],
@@ -20,6 +22,74 @@ const hello = {
     meterHorizontal: [8, 4, 8, 4],
   },
 };
+
+describe("dashboard layout negotiation", () => {
+  const capabilities = {
+    ...hello,
+    dashboard: true,
+    gap: 4,
+    resolution: [1024, 600],
+    interfaceSizing: true,
+    sharedTypography: true,
+  };
+  it.each([
+    ["small", 32, 51],
+    ["default", 34, 56],
+    ["large", 36, 62],
+    ["extra-large", 40, 69],
+  ])("reserves only permanent %s rows on both Guition displays", (size, bar, summary) => {
+    for (const [width, height] of [
+      [1024, 600],
+      [1280, 800],
+    ]) {
+      const display = displayFromHello({
+        ...capabilities,
+        resolution: [width, height],
+        body: [width - 8, height - 60],
+      });
+      for (const hidden of [true, false]) {
+        for (const [file, hasSummary] of [
+          [false, false],
+          [true, false],
+          [true, true],
+        ]) {
+          const rows = dashboardRows(size, file, {
+            autoHideControls: hidden,
+            summary: hasSummary ? {} : null,
+          });
+          expect(rows).toEqual([(file ? 2 : 0) + (hidden ? 1 : 0), bar, hasSummary ? summary : 0]);
+          const scaled = displayWithInterfaceSize(display, String(size), rows);
+          expect(scaled.body).toEqual({
+            width: width - 8,
+            height:
+              height -
+              8 -
+              (hidden ? 0 : 2 * (Number(bar) + 4)) -
+              (hasSummary ? Number(summary) + 4 : 0),
+          });
+          expect(displayWithAxes(scaled, false).body).toEqual(scaled.body);
+        }
+      }
+    }
+  });
+
+  it("keeps old and partial Hello messages on the original body adjustment", () => {
+    for (const patch of [
+      { dashboard: undefined },
+      { dashboard: 1 },
+      { resolution: null },
+      { body: [1016, 538] },
+      { sharedTypography: false },
+      { gap: 8 },
+    ]) {
+      const display = displayFromHello({ ...capabilities, ...patch });
+      expect(display.dashboard).toBeUndefined();
+      expect(displayWithInterfaceSize(display, "default", [1, 34, 0]).body.height).toBe(
+        display.body.height - (patch.sharedTypography === false ? 0 : 2)
+      );
+    }
+  });
+});
 
 describe("display Interface Size", () => {
   it.each([

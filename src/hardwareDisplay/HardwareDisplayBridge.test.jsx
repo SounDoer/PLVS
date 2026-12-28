@@ -66,7 +66,7 @@ beforeEach(() => {
   link.attach.mockImplementation(readerSession().attach);
 });
 
-function pendingTrial() {
+function pendingTrial(extra = {}) {
   let confirm;
   const adoption = new Promise((resolve) => {
     confirm = () => resolve(true);
@@ -74,7 +74,7 @@ function pendingTrial() {
   link.adopt.mockReturnValueOnce(adoption);
   render(<HardwareDisplayBridge />);
   const receive = link.listen.mock.lastCall[0];
-  const connected = { state: "connected", hello: { deviceId: "display" } };
+  const connected = { state: "connected", hello: { deviceId: "display", ...extra } };
   receive({ ...connected, connectionId: 1, trialId: "trial" });
   expect(link.adopt).toHaveBeenCalledWith("trial", 1);
   return {
@@ -88,6 +88,27 @@ function pendingTrial() {
     reconnect: () => receive({ ...connected, connectionId: 2 }),
   };
 }
+
+it("negotiates the dashboard only on the adopted connection", async () => {
+  const trial = pendingTrial({
+    dashboard: true,
+    sharedTypography: true,
+    interfaceSizing: true,
+    body: [1016, 540],
+    resolution: [1024, 600],
+    gap: 4,
+  });
+  expect(link.send).not.toHaveBeenCalled();
+  await trial.confirm();
+  expect(link.send).toHaveBeenCalledWith(
+    1,
+    expect.objectContaining({
+      type: "config",
+      dashboard: { rows: [0, 34, 0, 1], labels: expect.any(Array) },
+      theme: expect.objectContaining({ readyBorder: 0, liveSurface: 0, snapshotBorder: 0 }),
+    })
+  );
+});
 
 it("starts delivery after the current display trial succeeds", async () => {
   const trial = pendingTrial();

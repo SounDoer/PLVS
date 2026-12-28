@@ -1119,6 +1119,24 @@ fn a_long_config_travels_in_parts_before_what_follows_it() {
 }
 
 #[test]
+fn dashboard_masks_yield_to_an_existing_layout_when_parts_cannot_fit() {
+  let mut rig = Rig::connected(vec![(11, int(5000)), (33, Value::Bool(true))]);
+  let mut dashboard = config(6, "Stats");
+  dashboard["dashboard"] = serde_json::json!({"rows":[2, 34, 56, 6]});
+  dashboard["dashboard"]["labels"] = serde_json::json!(["Mic", "", "", "Track.wav", "", false, []]);
+  let mask = serde_json::json!({"width": 460, "pixels":vec![255; 2760]});
+  dashboard["dashboard"]["masks"] = serde_json::json!([mask, null, null, mask]);
+  rig.ask(dashboard);
+  let sent = rig.tick();
+  assert_eq!(kinds(&sent), [kind::CONFIG]);
+  let body = &sent[0].body;
+  assert!(field(body, 6).is_none());
+  assert!(field(body, 10).is_some() && field(body, 11).is_some());
+  assert!(field(body, 12).is_none());
+  assert_eq!(field(body, 3).unwrap().as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn a_config_beyond_the_display_explains_itself() {
   for limit in [vec![(11, int(5000))], vec![(11, Value::Null)]] {
     let mut rig = Rig::connected(limit);

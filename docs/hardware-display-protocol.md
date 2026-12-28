@@ -17,7 +17,7 @@ Follow Desktop shares the Workbench's layout, Profile and Live instruments.
 Desktop panel clears refresh that screen even without another audio frame.
 With an independent Preset the host instead resolves layout, controls, Profile
 and instruments for the selected device. Only compatible indefinite Hold values
-can survive a disconnect. The wire format and the board renderer are unchanged.
+can survive a disconnect. The optional dashboard below changes only the display presentation.
 File review shares the Workbench's recording and cursor. Follow Desktop also
 shares Desktop's File instruments. A Preset recovers its own instruments from
 the same recorded rows. While analysis appends rows, panel settings have a
@@ -158,6 +158,7 @@ side resumes a previous connection.
 | 30  | firmwareProtocol    | uint               | Basic firmware transfer protocol. Value 1 permits negotiation independently of the display protocol.                                     |
 | 31  | ota                 | [uint, text, bool] | Running slot address, state (`initial`, `valid` or `unknown`) and verified rollback flag. An initial state does not confirm an OTA boot. |
 | 32  | hardware            | [uint, uint]       | ESP32-P4 silicon revision (e.g. 302 for v3.2) and physical flash capacity in bytes.                                                      |
+| 33  | dashboard           | bool               | Supports the optional Desktop dashboard in Config. Requires keys 22 and 25.                                                              |
 
 PLVS logs the reset reason alongside the frame counters on each connection. The same boot
 can span several USB connections, so a repeated reason alone cannot explain a disconnect.
@@ -220,6 +221,47 @@ Size profile, in order: Axis, Status, Control, Dynamic Display, Metric Annotatio
 and Control Height. Hello continues to report base geometry with a 12 px axis and 24 px
 Control Height. The Header and its touch targets gain the difference from that base height.
 Axis rails and tick spacing follow the requested Axis size.
+
+#### Desktop dashboard
+
+Hello key 33 must be true alongside Interface Sizing and Shared Typography.
+Keep Hello key 12 unchanged for older hosts. Require a 4 px gap and a base
+body equal to the logical resolution less 8 px horizontally and 60 vertically.
+Without these capabilities omit Config keys 10–12. Without a valid key 10
+the device keeps the original Header, State filename and legacy body adjustment.
+
+Config key 10 is `[flags, barHeight, summaryHeight, labelId]`. Bit 0 hides
+both bars and bit 1 selects File. No other bits are defined. The bar height
+is Control Height plus 8 (32, 34, 36 or 40). Reserve zero for an absent
+summary. Only File with a session or queue reserves a summary, sized as
+16 + ceil(1.30 × Font S) + ceil(1.35 × Font L) px. Start with the logical
+screen inset by 4 on every edge. Subtract each permanent bar and its 4 px
+gap, then the summary and its 4 px gap above the plots. Do not also apply
+the legacy adjustment. A local temporary reveal overlays the plots, below
+any permanent summary. It never changes plot bounds or history epochs.
+
+Key 11 is `[source, profile, preset, filename, metadata, warning, metrics]`.
+The first five are single-line display strings (empty for missing fields).
+The filename is a basename. Warning is a boolean, never a decoder message.
+Metrics are at most ten ordered `[label, value, unit]` text triples with
+whole-file values already formatted by PLVS. Key 12 optionally carries
+four masks in Source, Profile, Preset, filename order. Each is null or
+`[width, bytes]` in the same 24-row, 2-bit format as the legacy State
+filename, up to 460 px wide. These masks preserve multilingual names.
+The firmware supplies the ink. Drop masks before dropping a layout that exceeds
+the message budget. No report, path or audio samples are required.
+
+Use the first Config revision carrying a set of labels as its nonzero
+connection-local labelId. Include the labels until DeviceStatus confirms
+that revision or a later Config carrying them. Subsequent Configs may
+reference that same set by ID. Never reuse a previous connection's labels.
+State continues to carry the clock, flags and selection. In dashboard mode
+Header field 2 carries the Desktop status readout, the filename and image
+fields are empty and File actions are disabled. Until Config and State agree
+on the source, disable actions. The host checks actual state on every request.
+A pending Snapshot can have view 1 without a timestamp. Keep the Snapshot
+action and use field 2 for the placeholder. The theme adds ready, live and
+snapshot pairs of Surface and Border roles for the Transport pill.
 
 With Hello key 26, Loudness, 2D Spectrogram and Waveform use the desktop adaptive
 time scale at the display's plot extent. PLVS sends up to 24 labels and matching
@@ -465,7 +507,7 @@ The Header map uses integer keys: `0` File mode (bool), `1` displayed filename (
 false when omitted). Empty text omits that field visually.
 Status and numeric text have budgets of 39 and 31 UTF-8 bytes respectively. File mode uses the
 selected Workbench's displayed file, and shows duration, analysis progress, or the selected
-position. Live shows the clock as `HH:MM:SS` and holds the elapsed time after Stop. A new
+position. Live shows the clock as `HH:MM:SS`. The dashboard returns to Ready after Stop. The legacy Header holds the elapsed time. A new
 generation blanks every reading until a Measure of that generation arrives, so readings from
 before a Clear never reappear, even when a frame was already on its way.
 

@@ -24,13 +24,13 @@ function fitName(name, fits) {
   return "…";
 }
 
-export function renderDeviceFileName(fileName, maxWidth, fontPx = 16) {
+export function renderDeviceFileName(fileName, maxWidth, fontPx = 16, weight = 600) {
   const canvas = document.createElement("canvas");
   canvas.width = maxWidth;
   canvas.height = HEIGHT;
   const context = canvas.getContext("2d", { willReadFrequently: true });
   if (!context) return null;
-  context.font = `600 ${fontPx}px Inter, system-ui, sans-serif`;
+  context.font = `${weight} ${fontPx}px Inter, system-ui, sans-serif`;
   context.direction = "ltr";
   context.textAlign = "left";
   context.textBaseline = "alphabetic";

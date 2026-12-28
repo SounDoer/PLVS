@@ -26,6 +26,16 @@ refuses late Start or Stop requests while you review a Snapshot. Wait for
 a start or stop to finish before using another control. In File mode, use
 Desktop to select files, move the cursor or clear results.
 
+When both PLVS and the display support the new dashboard, the Footer shows
+the audio source, Loudness Profile and Preset. The read-only File Summary
+keeps whole-file readings visible when you browse a position. Only complete
+metric columns that fit are shown. Check warnings and additional values on Desktop.
+
+**Auto-hide Controls** follows Desktop or the selected Preset. Tap a passive panel, a gap
+between panels or the File Summary to reveal the bars for three seconds.
+Tap again to dismiss them. The first tap only reveals controls. Older
+combinations keep the original Header and layout.
+
 ### Switch between displays
 
 Once you’ve selected each display in **Device**, you can swap them by USB.

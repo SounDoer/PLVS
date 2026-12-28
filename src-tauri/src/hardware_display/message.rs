@@ -121,6 +121,8 @@ pub struct Hello {
   pub positioned_time_ticks: Option<bool>,
   #[serde(skip_serializing_if = "Option::is_none")]
   pub approximate_stats: Option<bool>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub dashboard: Option<bool>,
 }
 
 impl Hello {
@@ -197,6 +199,15 @@ struct FileNameImage {
 const FILE_NAME_IMAGE_MAX_WIDTH: u64 = 460;
 const FILE_NAME_IMAGE_HEIGHT: usize = 24;
 
+impl FileNameImage {
+  fn to_cbor(&self) -> Option<Value> {
+    let width = u64::from(self.width);
+    ((1..=FILE_NAME_IMAGE_MAX_WIDTH).contains(&width)
+      && self.pixels.len() == usize::from(self.width).div_ceil(4) * FILE_NAME_IMAGE_HEIGHT)
+      .then(|| Value::Array(vec![int(width), Value::Bytes(self.pixels.clone())]))
+  }
+}
+
 /// Row streams still valid when the frontend issued this layout.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -209,6 +220,14 @@ impl RowBoundary {
   pub fn accepts(&self, epoch: u64) -> bool {
     epoch >= self.first_new || self.retained.contains(&epoch)
   }
+}
+
+/// Box the optional, infrequent dashboard to keep the per-frame command queue small.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Dashboard {
+  rows: [u32; 4],
+  labels: Option<Json>,
+  masks: Option<[Option<FileNameImage>; 4]>,
 }
 
 /// Content the frontend asks the link to send.
@@ -243,6 +262,7 @@ pub enum Outgoing {
     interface_sizes: Option<[u8; 7]>,
     #[serde(default)]
     chart_start: Option<u8>,
+    dashboard: Option<Box<Dashboard>>,
   },
   State {
     generation: u32,
@@ -495,6 +515,26 @@ pub fn json_to_cbor(value: &Json) -> Value {
 }
 
 impl Outgoing {
+  pub fn without_dashboard_masks(&self) -> Option<Self> {
+    let Self::Config {
+      dashboard: Some(dashboard),
+      ..
+    } = self
+    else {
+      return None;
+    };
+    dashboard.masks.as_ref()?;
+    let mut config = self.clone();
+    if let Self::Config {
+      dashboard: Some(dashboard),
+      ..
+    } = &mut config
+    {
+      dashboard.masks = None;
+    }
+    Some(config)
+  }
+
   /// A Config that explains instead of showing its layout.
   pub fn without_layout(&self, error: &str) -> Outgoing {
     let mut config = self.clone();
@@ -528,6 +568,7 @@ impl Outgoing {
         axes,
         interface_sizes,
         chart_start,
+        dashboard,
         ..
       } => {
         let theme = Value::Map(
@@ -562,6 +603,31 @@ impl Outgoing {
         if let Some(left) = chart_start {
           body.push((9, int(u64::from(*left))));
         }
+        if let Some(dashboard) = dashboard {
+          body.push((
+            10,
+            Value::Array(dashboard.rows.iter().map(|n| int(u64::from(*n))).collect()),
+          ));
+          if let Some(labels) = &dashboard.labels {
+            body.push((11, json_to_cbor(labels)));
+            if let Some(masks) = &dashboard.masks {
+              body.push((
+                12,
+                Value::Array(
+                  masks
+                    .iter()
+                    .map(|mask| {
+                      mask
+                        .as_ref()
+                        .and_then(FileNameImage::to_cbor)
+                        .unwrap_or(Value::Null)
+                    })
+                    .collect(),
+                ),
+              ));
+            }
+          }
+        }
         (kind::CONFIG, int_map(body))
       }
       Outgoing::State {
@@ -595,17 +661,8 @@ impl Outgoing {
           ];
           if let Some(id) = header.name_image_id.filter(|id| *id != 0) {
             fields.push((8, int(u64::from(id))));
-            if let Some(image) = &header.name_image {
-              let width = u64::from(image.width);
-              if (1..=FILE_NAME_IMAGE_MAX_WIDTH).contains(&width)
-                && image.pixels.len()
-                  == usize::from(image.width).div_ceil(4) * FILE_NAME_IMAGE_HEIGHT
-              {
-                fields.push((
-                  9,
-                  Value::Array(vec![int(width), Value::Bytes(image.pixels.clone())]),
-                ));
-              }
+            if let Some(image) = header.name_image.as_ref().and_then(FileNameImage::to_cbor) {
+              fields.push((9, image));
             }
           }
           body.push((7, int_map(fields)));
@@ -906,6 +963,7 @@ pub fn parse_hello(body: &Value) -> Hello {
     shared_typography: field(body, 25).and_then(Value::as_bool),
     positioned_time_ticks: field(body, 26).and_then(Value::as_bool),
     approximate_stats: field(body, 27).and_then(Value::as_bool),
+    dashboard: field(body, 33).and_then(Value::as_bool),
     firmware_chunk_bytes: uint(field(body, 20)).filter(|n| (1..=2048).contains(n)),
     firmware_protocol: uint(field(body, 30)),
     ota: field(body, 31).and_then(|value| {
@@ -1321,6 +1379,37 @@ mod tests {
   }
 
   #[test]
+  fn dashboard_masks_use_bytes_and_legacy_configs_omit_the_extension() {
+    let mut input = serde_json::json!({
+      "type": "config", "revision": 2, "theme": {}, "layout": null, "panels": [], "channels": [],
+      "dashboard": {"rows": [3, 34, 56, 1],
+      "labels": ["Mic", "", "", "Test", "Stereo", false, [["LRA", "1.0", "LU"]]],
+      "masks": [null, null, {"width":1,"pixels":[]}, {"width":4,"pixels":vec![255;24]}]}
+    });
+    let encode = |value: &Json| {
+      serde_json::from_value::<Outgoing>(value.clone())
+        .unwrap()
+        .to_message()
+        .1
+    };
+    let body = encode(&input);
+    assert_eq!(uints(field(&body, 10)), Some([3, 34, 56, 1]));
+    assert_eq!(
+      field(&body, 11),
+      Some(&json_to_cbor(&input["dashboard"]["labels"]))
+    );
+    let masks = field(&body, 12).unwrap().as_array().unwrap();
+    assert_eq!(masks[2], Value::Null);
+    assert_eq!(
+      masks[3],
+      Value::Array(vec![int(4), Value::Bytes(vec![255; 24])])
+    );
+    input["dashboard"] = Json::Null;
+    let legacy = encode(&input);
+    assert!((10..=12).all(|key| field(&legacy, key).is_none()));
+  }
+
+  #[test]
   fn parts_fit_a_frame_and_join_to_the_message() {
     let message: Vec<u8> = (0..PART_BYTES * 2 + 5).map(|i| i as u8).collect();
     let bodies = parts(u64::from(u32::MAX), &message);
@@ -1382,6 +1471,7 @@ mod tests {
       (25, Value::Bool(true)),
       (26, Value::Bool(true)),
       (27, Value::Bool(true)),
+      (33, Value::Bool(true)),
     ]));
     assert_eq!(parsed.body, Some([784, 416]));
     assert_eq!(parsed.interface_sizing, Some(true));
@@ -1389,6 +1479,8 @@ mod tests {
     assert_eq!(parsed.shared_typography, Some(true));
     assert_eq!(parsed.positioned_time_ticks, Some(true));
     assert_eq!(parsed.approximate_stats, Some(true));
+    assert_eq!(parsed.dashboard, Some(true));
+    assert_eq!(parse_hello(&int_map(vec![(33, int(1))])).dashboard, None);
     assert_eq!(parsed.gap, Some(4));
     assert_eq!(
       parsed.insets,

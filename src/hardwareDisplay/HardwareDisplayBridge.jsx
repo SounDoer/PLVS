@@ -105,6 +105,7 @@ import {
   liveDeviceTimeViewport,
   liveTimeChanged,
 } from "./panels/historyWindow.js";
+import { dashboardDelivery, dashboardRows } from "./protocol/dashboard.js";
 import { renderDeviceFileName } from "./protocol/fileNameImage.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
@@ -290,6 +291,7 @@ export function HardwareDisplayBridge({
   const connectedDisplayRef = useRef(/** @type {string | null} */ (null));
   const activeConnectionRef = useRef(null);
   const senderRef = useRef(null);
+  const dashboardRef = useRef(null);
   const fileNameImageRef = useRef({ maxWidth: 0, name: null, fontPx: 0, id: 0, image: null });
   const receiveLinkEventRef = useRef(null);
   const listenerReady = useRef(null);
@@ -369,6 +371,8 @@ export function HardwareDisplayBridge({
   const headerPositionMs = snapshotActive && sourceMode === "file" ? targetTimestampMs : null;
   const importing = fileImport.importBusy;
   const labels = useDisplayLabels(view?.display, presets, sourceLabel, showSummary);
+  const sentDashboardKey = useRef(null);
+  const dashboardKey = useMemo(() => JSON.stringify(labels), [labels]);
   const fileName = sourceMode === "file" ? displayFileName(fileSession) : null;
   const header = useMemo(
     () =>
@@ -454,6 +458,7 @@ export function HardwareDisplayBridge({
     canClear,
     header,
     labels,
+    dashboardKey,
     transport: () =>
       displayTransport(
         {
@@ -591,8 +596,9 @@ export function HardwareDisplayBridge({
     configRevisionRef.current += 1;
     statsTouchRef.current.clear();
     const sizes = deviceInterfaceSize(now.interfaceSize, helloDisplayRef.current.sharedTypography);
+    const rowsSpec = dashboardRows(now.interfaceSize, now.sourceMode === "file", now.labels);
     displayRef.current = displayWithAxes(
-      displayWithInterfaceSize(helloDisplayRef.current, now.interfaceSize),
+      displayWithInterfaceSize(helloDisplayRef.current, now.interfaceSize, rowsSpec),
       now.axes
     );
     const layout = resolveLayout(now);
@@ -699,7 +705,15 @@ export function HardwareDisplayBridge({
     rowChannels.current = now.channelLabels.length;
     const rows = layoutPanelsRef.current.flatMap((panel) => buildRows(panel, now));
     const rowBoundary = panelRowBoundary(spectrogramStreamsRef.current, waveformStreamsRef.current);
-    send({ ...config, polarLayouts, rowBoundary });
+    sentDashboardKey.current = now.dashboardKey;
+    const dashboard = dashboardRef.current.config(
+      config.revision,
+      displayRef.current,
+      now.interfaceSize,
+      rowsSpec,
+      now.labels
+    );
+    send({ ...config, ...dashboard, polarLayouts, rowBoundary });
     const { fontPx } = fileNameImageRef.current;
     if (
       reconnecting ||
@@ -722,7 +736,16 @@ export function HardwareDisplayBridge({
     const transport = now.transport();
     const imageState = fileNameImageRef.current;
     let header = now.header;
-    if (imageState.maxWidth && now.fileName) {
+    if (displayRef.current.dashboard) {
+      header = {
+        ...header,
+        name: "",
+        status: transport.state.statusLabel,
+        value: "",
+        busy: transport.busy,
+        canClear: transport.canClear,
+      };
+    } else if (imageState.maxWidth && now.fileName) {
       const fontPx = displayRef.current.followsInterfaceSize
         ? deviceInterfaceSize(now.interfaceSize, displayRef.current.sharedTypography)[2]
         : 16;
@@ -752,6 +775,8 @@ export function HardwareDisplayBridge({
         running: now.running,
         elapsedMs: transport.elapsedMs,
         snapshotMs: transport.snapshotMs,
+        pendingSnapshot:
+          !!displayRef.current.dashboard && now.snapshotActive && transport.snapshotMs == null,
         selectionPositions: deviceSelectionPositions(
           now,
           layoutPanelsRef.current,
@@ -1048,6 +1073,7 @@ export function HardwareDisplayBridge({
           event.hello.link?.[1] >= P4_STEREO_MAP_LINK_BURST_BYTES;
         lastStereoMapAtRef.current = 0;
         // The display reports its own sizes and limits; PLVS does not assume this test board's.
+        dashboardRef.current = dashboardDelivery();
         helloDisplayRef.current = displayFromHello(event.hello);
         fileNameImageRef.current = {
           maxWidth: event.hello.fileNameImageWidth ?? 0,
@@ -1110,6 +1136,7 @@ export function HardwareDisplayBridge({
         live() &&
         event.connectionId === activeConnectionRef.current
       ) {
+        dashboardRef.current.confirm(event.status.configRevision);
         const replay = rowRecoveryRef.current.confirm(
           event.status.configRevision,
           configRevisionRef.current
@@ -1252,6 +1279,15 @@ export function HardwareDisplayBridge({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- senders read latest.
   }, [connection, ready, sourceMode, independentWorkspace, independentProfile]);
 
+  // Changes in labels and permanent rows must reach a stopped display too.
+  // Cursor and progress updates affect only State.
+  useEffect(() => {
+    if (live() && helloDisplayRef.current.dashboard && sentDashboardKey.current !== dashboardKey) {
+      sendConfig();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- sendConfig reads latest.
+  }, [connection, ready, dashboardKey]);
+
   // State on every change that the Header shows; the device runs the clock between States.
   const snapshotMs = snapshotActive ? selectedSnapshotTimeMs : null;
   // The device extrapolates between States. An attachment can publish its
@@ -1274,6 +1310,9 @@ export function HardwareDisplayBridge({
     selectedHistSteps,
     targetTimestampMs,
     headerKey,
+    snapshotActive,
+    fileTaskBusy,
+    view?.snapshot?.readState,
     fileName,
   ]);
 

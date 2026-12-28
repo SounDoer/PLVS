@@ -338,6 +338,17 @@ export function buildDeviceConfig({
   const theme = Object.fromEntries(
     Object.entries(THEME_ROLE_COLORS).map(([role, css]) => [role, resolveColor(css)])
   );
+  if (display.dashboard) {
+    for (const [role, token] of Object.entries({
+      readySurface: "--secondary",
+      readyBorder: "--border",
+      liveSurface: "--ui-live-surface",
+      liveBorder: "--ui-live-border",
+      snapshotSurface: "--ui-snapshot-surface",
+      snapshotBorder: "--ui-snapshot-border",
+    }))
+      theme[role] = resolveColor(`var(${token})`);
+  }
   const base = {
     type: "config",
     revision,
@@ -532,13 +543,14 @@ export function buildDeviceHeader({
 }
 
 /**
- * @param {{ generation: number, running: boolean, elapsedMs: number, snapshotMs?: number | null, selectionPositions?: number[][], header?: DeviceHeader }} input
+ * @param {{ generation: number, running: boolean, elapsedMs: number, snapshotMs?: number | null, pendingSnapshot?: boolean, selectionPositions?: number[][], header?: DeviceHeader }} input
  */
 export function buildDeviceState({
   generation,
   running,
   elapsedMs,
   snapshotMs = null,
+  pendingSnapshot = false,
   selectionPositions = [],
   header,
 }) {
@@ -548,7 +560,7 @@ export function buildDeviceState({
     generation,
     running: Boolean(running),
     elapsedMs: Math.max(0, Math.round(elapsedMs || 0)),
-    view: snapshot ? 1 : 0,
+    view: snapshot || pendingSnapshot ? 1 : 0,
     snapshotMs: snapshot ? Math.max(0, Math.round(snapshotMs)) : null,
     ...(snapshot && selectionPositions.length ? { selectionPositions } : {}),
     ...(header ? { header } : {}),

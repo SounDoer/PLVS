@@ -533,6 +533,21 @@ describe("buildDeviceState", () => {
     ).toMatchObject({ view: 1, snapshotMs: 4000 });
   });
 
+  it("keeps a pending dashboard Snapshot out of Live until its clock arrives", () => {
+    const state = buildDeviceState({
+      generation: 4,
+      running: true,
+      elapsedMs: 10000,
+      pendingSnapshot: true,
+      selectionPositions: [
+        [0, 3],
+        [2, 500001],
+      ],
+    });
+    expect(state).toMatchObject({ view: 1, snapshotMs: null });
+    expect(state).not.toHaveProperty("selectionPositions");
+  });
+
   it("carries where a Snapshot stands in the history", () => {
     const at = { generation: 3, running: true, elapsedMs: 0, snapshotMs: 4000 };
     const selectionPositions = [
