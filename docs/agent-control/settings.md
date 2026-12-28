@@ -79,6 +79,11 @@ remembered Workbench and view unless the patch overrides them. An open blocking
 editor prevents a Preset change. Deletion leaves the current layout in place
 with the read-only value `"detached"`. The device never applies a Desktop scene.
 
+While the driving Workbench is running, a missing selection can
+[switch automatically](../user/hardware-display.md#switch-between-displays)
+to the sole remembered USB display. This changes the shared setting and
+revision. Inspect again before sending a patch after a USB swap.
+
 The connection is read-only runtime state, not a setting, and does not advance the revision:
 `runtime.hardwareDisplay` reports `status` (`off`, `starting`, `searching`, `connecting`,
 `connected`, `reconnecting`, `chooseDisplay`, `notFound`, `inUse`, `updateFirmware`, `updatePlvs`

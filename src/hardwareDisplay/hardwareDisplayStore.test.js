@@ -1,20 +1,31 @@
 /** @vitest-environment jsdom */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as persistence from "../persistence/index.js";
+import { DEFAULT_WORKSPACE_STATE } from "../workspace/constants.js";
+import { hardwarePresetValue } from "./hardwareDisplay.js";
+import { chooseHardwarePreset } from "./layout/preset.js";
 import {
   mainWorkspaceId,
   readHardwareDisplay,
   rememberDisplayModel,
   rememberDisplayTrial,
   startHardwareDisplayTrial,
+  switchToRememberedDisplay,
   updateHardwareDisplay,
 } from "./hardwareDisplayStore.js";
 
-import { adoptHardwareDisplayTrial, startHardwareDisplay } from "../ipc/hardwareDisplay.js";
+import {
+  adoptHardwareDisplayTrial,
+  firmwareInstallBusy,
+  listHardwareDisplays,
+  startHardwareDisplay,
+} from "../ipc/hardwareDisplay.js";
 
 vi.mock("../ipc/hardwareDisplay.js", () => ({
   adoptHardwareDisplayTrial: vi.fn(),
   startHardwareDisplay: vi.fn(),
+  firmwareInstallBusy: vi.fn(),
+  listHardwareDisplays: vi.fn(),
 }));
 
 describe("Hardware Display store", () => {
@@ -97,6 +108,67 @@ describe("Hardware Display store", () => {
     });
     expect(heard).toBeGreaterThan(0);
   });
+});
+
+describe("Automatic Hardware Display selection", () => {
+  const hint = { missing: "ten", candidate: "seven" };
+  const searching = () => true;
+  const seven = { id: "seven", port: "USB1" };
+
+  beforeEach(() => {
+    persistence.settingsStore.reset();
+    vi.mocked(firmwareInstallBusy).mockResolvedValue(false);
+    vi.mocked(listHardwareDisplays).mockResolvedValue([seven]);
+    updateHardwareDisplay({ enabled: true, displayId: "seven", workbenchId: "mix" });
+    const preset = { ...DEFAULT_WORKSPACE_STATE, id: "small", name: "Small" };
+    chooseHardwarePreset("seven", preset.id, { list: [preset], blocked: false }, []);
+    updateHardwareDisplay({ displayId: "ten", workbenchId: null });
+    return () => {
+      persistence.settingsStore.reset();
+      vi.clearAllMocks();
+    };
+  });
+
+  it("restores the remembered Workbench and Preset and leaves selection to its driver", async () => {
+    expect(hardwarePresetValue(readHardwareDisplay())).toBe("follow");
+    await switchToRememberedDisplay(hint, searching);
+    expect(readHardwareDisplay()).toMatchObject({ displayId: "seven", workbenchId: "mix" });
+    expect(hardwarePresetValue(readHardwareDisplay())).toBe("preset:small");
+    vi.mocked(listHardwareDisplays).mockResolvedValue([{ id: "ten", port: "USB2" }]);
+    await switchToRememberedDisplay({ missing: "seven", candidate: "ten" }, searching);
+    expect(readHardwareDisplay().displayId).toBe("seven");
+  });
+
+  it("keeps the selection for an unknown serial, a busy installer or an ambiguous rescan", async () => {
+    const before = readHardwareDisplay();
+    const changed = vi.fn();
+    const stop = persistence.settingsStore.subscribe(changed);
+    try {
+      vi.mocked(listHardwareDisplays).mockResolvedValue([{ ...seven, id: "new" }]);
+      await switchToRememberedDisplay({ ...hint, candidate: "new" }, searching);
+      vi.mocked(listHardwareDisplays).mockResolvedValue([seven]);
+      vi.mocked(firmwareInstallBusy).mockResolvedValueOnce(true);
+      await switchToRememberedDisplay(hint, searching);
+      vi.mocked(listHardwareDisplays).mockResolvedValue([seven, { id: "ten", port: "USB2" }]);
+      await switchToRememberedDisplay(hint, searching);
+      expect(changed).not.toHaveBeenCalled();
+      expect(readHardwareDisplay()).toEqual(before);
+    } finally {
+      stop();
+    }
+  });
+
+  it.each([{ displayId: "manual" }, { enabled: false }, { workbenchId: "other" }])(
+    "does not overwrite a newer setting %j while USB discovery is pending",
+    async (patch) => {
+      vi.mocked(listHardwareDisplays).mockImplementationOnce(async () => {
+        updateHardwareDisplay(patch);
+        return [seven];
+      });
+      await switchToRememberedDisplay(hint, searching);
+      expect(readHardwareDisplay()).toMatchObject({ displayId: "ten", ...patch });
+    }
+  );
 });
 
 it("uses Main for the first connection from a secondary Workbench and rejects its stale Hello", () => {

@@ -219,7 +219,8 @@ export function createHardwareDisplaySender(connectionId, active) {
 /**
  * Link events: `{ state: "searching" | "opened" | "connected" | "incompatible" |
  * "disconnected" | "deviceStatus" | "statsScroll" | "action", ... }`. `searching` carries a `code`: `noDisplay`,
- * `notFound`, `several`, `inUse`, `openFailed` or `listFailed`; `incompatible` carries `update`,
+ * `notFound`, `chooseDisplay`, `inUse`, `openFailed` or `listFailed`. A stable sole alternative adds
+ * `replacement: { missing, candidate }` (USB serials) to `notFound`. `incompatible` carries `update`,
  * `"device"` or `"host"`.
  * @param {(event: any) => void} handler
  */

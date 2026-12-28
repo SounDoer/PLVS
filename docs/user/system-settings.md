@@ -167,6 +167,9 @@ was forwarded or the network changed. Stopping cannot remove copies a viewer alr
 It starts off. PLVS scans for these displays only while the setting is on.
 Choose a **Device** and, when several are running, a **Workbench**. The first
 connection uses Main and **Follow Desktop**.
+When you unplug the selected display and leave just one previously selected
+screen connected, PLVS [switches to that screen](hardware-display.md#switch-between-displays)
+after about two seconds.
 
 Use **Preset** to choose what this screen shows.
 

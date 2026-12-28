@@ -21,6 +21,19 @@ You can minimize the Workbench. Closing it leaves the display waiting until
 you choose another running Workbench. See [System Settings](system-settings.md#hardware-display)
 for layout, Hold, Live and File behavior.
 
+### Switch between displays
+
+Once you’ve selected each display in **Device**, you can swap them by USB.
+If the selected display is missing and one previously selected display is
+the only compatible screen connected for about two seconds, PLVS switches
+to it and restores its Workbench and Preset. This also works at startup
+when the selected Workbench is running.
+
+PLVS keeps your selection while several displays are connected or firmware
+is installing. To use a new display or choose between two connected screens,
+select it in **Device**. If its saved Workbench is closed, open that Workbench
+or choose another one.
+
 ### Screen power
 
 The backlight turns off after 60 seconds of waiting at power-on, or after

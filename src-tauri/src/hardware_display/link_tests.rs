@@ -1732,6 +1732,43 @@ fn the_chosen_display_is_found_by_serial_number_and_only_then() {
 }
 
 #[test]
+fn only_a_stable_sole_alternative_is_reported_without_opening_its_port() {
+  let start = Instant::now();
+  let selected = Some("A");
+  let other = candidate(Some("B"), "usb2");
+  let mut watch = ReplacementWatch::default();
+  let mut scan =
+    |ms, ports: &[Candidate]| watch.observe(selected, ports, start + Duration::from_millis(ms));
+  let sole = std::slice::from_ref(&other);
+  assert!(scan(0, sole).is_none());
+  assert!(scan(1999, sole).is_none());
+  let hint = scan(2000, sole).unwrap();
+  assert_eq!(hint.missing, "A");
+  assert_eq!(hint.candidate, "B");
+  // Retries must still offer the display after an installation lock is released.
+  assert!(scan(3000, sole).is_some());
+  for (index, interruption) in [
+    vec![],
+    vec![candidate(Some("A"), "original")],
+    vec![other.clone(), candidate(Some("A"), "original")],
+    vec![other.clone(), other.clone()],
+    vec![candidate(None, "anonymous")],
+    vec![candidate(Some("C"), "usb3")],
+  ]
+  .iter()
+  .enumerate()
+  {
+    let ms = 4000 + index as u64 * 4000;
+    assert!(scan(ms, interruption).is_none());
+    assert!(scan(ms + 1000, sole).is_none());
+    assert!(scan(ms + 3000, sole).is_some());
+  }
+  assert!(watch
+    .observe(None, sole, start + Duration::from_secs(40))
+    .is_none());
+}
+
+#[test]
 fn reconnect_stays_with_the_selected_display() {
   let mut rig = Rig::connected(vec![(3, "94:A9".into())]);
   let serial = Some(rig.session.display.serial.as_str());

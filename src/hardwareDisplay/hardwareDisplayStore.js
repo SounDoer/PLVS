@@ -3,11 +3,17 @@ import { ownsCoordinatorResources } from "../lib/runtimeRole.js";
 import { flushPersistence, refreshSharedPersistence, settingsStore } from "../persistence/index.js";
 import {
   HARDWARE_DISPLAY_KEY,
+  drivesHardwareDisplay,
   normalizeHardwareDisplay,
   patchHardwareDisplay,
   text,
 } from "./hardwareDisplay.js";
-import { adoptHardwareDisplayTrial, startHardwareDisplay } from "../ipc/hardwareDisplay.js";
+import {
+  adoptHardwareDisplayTrial,
+  firmwareInstallBusy,
+  listHardwareDisplays,
+  startHardwareDisplay,
+} from "../ipc/hardwareDisplay.js";
 
 export function readHardwareDisplay() {
   return normalizeHardwareDisplay(settingsStore.read()[HARDWARE_DISPLAY_KEY]);
@@ -39,6 +45,32 @@ export function updateHardwareDisplay(patch, explicitTrial) {
   settingsStore.patch({ [HARDWARE_DISPLAY_KEY]: next });
   settingsStore.notifyLocal();
   return next;
+}
+
+/** A search hint can outlive a manual choice, a port change or a Workbench handover.
+ * Use the same selection path as Settings so the remembered Workbench and view travel together. */
+export async function switchToRememberedDisplay({ missing, candidate }, stillSearching) {
+  const eligible = () => {
+    const current = readHardwareDisplay();
+    return (
+      stillSearching() &&
+      missing &&
+      candidate &&
+      missing !== candidate &&
+      current.displayId === missing &&
+      drivesHardwareDisplay(current, {
+        ownWorkspaceId: ownWorkspaceId(),
+        isMain: ownsCoordinatorResources(),
+      }) &&
+      current.devices?.some((device) => device.displayId === candidate)
+    );
+  };
+  if (!eligible() || (await firmwareInstallBusy()) !== false) return;
+  await refreshSharedPersistence();
+  if (!eligible()) return;
+  const ports = await listHardwareDisplays();
+  if (ports.length !== 1 || ports[0].id !== candidate || !eligible()) return;
+  updateHardwareDisplay({ displayId: candidate });
 }
 
 /** Wait for the explicit enable to reach the shared settings before permitting any port open. */

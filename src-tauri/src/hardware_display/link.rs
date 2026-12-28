@@ -180,6 +180,8 @@ pub enum LinkEvent {
   Searching {
     code: SearchCode,
     reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replacement: Option<Replacement>,
   },
   Opened {
     port: String,
@@ -454,11 +456,43 @@ fn choose(candidates: Vec<Candidate>, serial: Option<&str>) -> Result<Port, (Sea
   })
 }
 
-fn find_port(serial: Option<&str>) -> Result<Port, (SearchCode, String)> {
-  choose(
-    candidates().map_err(|reason| (SearchCode::ListFailed, reason))?,
-    serial,
-  )
+/// A hint for the Workbench that owns the selection. The worker still opens only its
+/// selected serial. Only the Workbench knows which other displays have saved routes.
+#[derive(Debug, Clone, Serialize)]
+pub struct Replacement {
+  missing: String,
+  candidate: String,
+}
+
+#[derive(Default)]
+struct ReplacementWatch {
+  pending: Option<(String, Instant)>,
+}
+
+impl ReplacementWatch {
+  fn observe(
+    &mut self,
+    selected: Option<&str>,
+    ports: &[Candidate],
+    now: Instant,
+  ) -> Option<Replacement> {
+    let previous = self.pending.take();
+    let missing = selected?;
+    let [only] = ports else { return None };
+    let candidate = only.id.as_deref()?;
+    if missing.trim().is_empty() || candidate.trim().is_empty() || candidate == missing {
+      return None;
+    }
+    let since = match previous {
+      Some((id, since)) if id == candidate => since,
+      _ => now,
+    };
+    self.pending = Some((candidate.to_owned(), since));
+    (now.duration_since(since) >= Duration::from_secs(2)).then(|| Replacement {
+      missing: missing.to_owned(),
+      candidate: candidate.to_owned(),
+    })
+  }
 }
 
 /// Serializes cancellation with claiming the port. Enumeration stays outside the lock so it
@@ -1781,15 +1815,32 @@ pub(super) fn run(
   open_trial: impl Fn(&str, &Port, &Arc<PortOpening>) -> Option<DisplayPortResult>,
 ) {
   let recorder = Recorder::from_env();
+  let mut watch = ReplacementWatch::default();
   loop {
+    let mut replacement = None;
     let (port, trial) = match trial_port.take() {
       Some((port, trial)) => (Ok(port), Some(trial)),
-      None => (find_port(serial.as_deref()), None),
+      None => {
+        let ports = candidates();
+        replacement = watch.observe(
+          serial.as_deref(),
+          ports.as_deref().unwrap_or_default(),
+          Instant::now(),
+        );
+        let port = ports
+          .map_err(|reason| (SearchCode::ListFailed, reason))
+          .and_then(|ports| choose(ports, serial.as_deref()));
+        (port, None)
+      }
     };
     let port = match port {
       Ok(port) => port,
       Err((code, reason)) => {
-        sink.emit(LinkEvent::Searching { code, reason });
+        sink.emit(LinkEvent::Searching {
+          code,
+          reason,
+          replacement,
+        });
         if !wait(&commands, RETRY_AFTER) {
           return;
         }
@@ -1804,7 +1855,11 @@ pub(super) fn run(
     let handle = match opened {
       Ok(handle) => handle,
       Err((code, reason)) => {
-        sink.emit(LinkEvent::Searching { code, reason });
+        sink.emit(LinkEvent::Searching {
+          code,
+          reason,
+          replacement: None,
+        });
         if trial.as_ref().is_some_and(|trial| !trial.allow_retry()) || !wait(&commands, RETRY_AFTER)
         {
           return;
@@ -1833,6 +1888,7 @@ pub(super) fn run(
         sink.emit(LinkEvent::Searching {
           code: SearchCode::OpenFailed,
           reason,
+          replacement: None,
         });
         return;
       }

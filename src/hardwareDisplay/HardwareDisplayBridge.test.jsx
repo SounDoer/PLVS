@@ -10,6 +10,7 @@ const link = vi.hoisted(() => ({
   start: vi.fn(async () => {}),
   listen: vi.fn(async (_handler) => () => {}),
   adopt: vi.fn(),
+  switchDisplay: vi.fn(),
   send: vi.fn(),
 }));
 
@@ -26,6 +27,7 @@ vi.mock("./hardwareDisplayStore.js", () => ({
   ownWorkspaceId: () => "main",
   rememberDisplayTrial: link.adopt,
   rememberDisplayModel: () => true,
+  switchToRememberedDisplay: link.switchDisplay,
 }));
 vi.mock("./useHardwareDisplay.js", () => ({
   useHardwareDisplaySetting: () => ({
@@ -119,6 +121,22 @@ it("keeps the newer connection when the first trial resolves last", async () => 
       message: "Nothing to clear",
     })
   );
+});
+
+it("withdraws a pending automatic switch when the original display reconnects", async () => {
+  const mounted = render(<HardwareDisplayBridge />);
+  const receive = link.listen.mock.lastCall[0];
+  const replacement = { missing: "original", candidate: "remembered" };
+  await act(async () => receive({ state: "searching", code: "notFound", replacement }));
+  const [hint, stillSearching] = link.switchDisplay.mock.lastCall;
+  expect(hint).toEqual(replacement);
+  expect(stillSearching()).toBe(true);
+  await act(async () =>
+    receive({ state: "connected", connectionId: 4, hello: { deviceId: "original" } })
+  );
+  expect(stillSearching()).toBe(false);
+  expect(link.send).toHaveBeenCalledWith(4, expect.objectContaining({ type: "config" }));
+  mounted.unmount();
 });
 
 it("starts the link only once after the surviving Strict Mode listener is ready", async () => {

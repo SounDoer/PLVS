@@ -38,6 +38,7 @@ import {
   ownWorkspaceId,
   rememberDisplayModel,
   rememberDisplayTrial,
+  switchToRememberedDisplay,
 } from "./hardwareDisplayStore.js";
 import { drivesHardwareDisplay, isSupportedDisplayModel } from "./hardwareDisplay.js";
 import { useHardwareDisplaySetting } from "./useHardwareDisplay.js";
@@ -1045,10 +1046,16 @@ export function HardwareDisplayBridge({ presets = undefined } = {}) {
       } else if (
         ["disconnected", "searching", "opened", "incompatible", "stopped"].includes(event.state)
       ) {
-        linkEventRevisionRef.current++;
+        const observed = ++linkEventRevisionRef.current;
         connectedRef.current = false;
         setConnection(null);
         connectedDisplayRef.current = null;
+        if (event.state === "searching" && event.code === "notFound" && event.replacement) {
+          await switchToRememberedDisplay(
+            event.replacement,
+            () => !disposed && enabledRef.current && observed === linkEventRevisionRef.current
+          );
+        }
       } else if (event.state === "statsScroll" && live() && latest.current.followsDesktop) {
         const panelId = statsScrollTarget(
           event,
@@ -1128,6 +1135,8 @@ export function HardwareDisplayBridge({ presets = undefined } = {}) {
 
   useEffect(() => {
     if (!isTauri()) return;
+    // Invalidate pending discovery even if the same serial is selected again after Off.
+    linkEventRevisionRef.current++;
     if (!linkEnabled) {
       enabledRef.current = false;
       connectedRef.current = false;

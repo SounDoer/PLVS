@@ -370,8 +370,12 @@ and Agent Control read for the Workbench driving the display.
 Enumeration checks the USB VID and PID (`303a:4001`) and the exact product name
 (`Guition ESP32-P4 7"` or `Guition ESP32-P4 10.1"`) without opening a port. A generic
 TinyUSB device on that VID and PID is insufficient. The selected USB serial number
-identifies a physical display across reconnects. The Hello model must agree with
-the product name. After
+identifies a physical display across reconnects. While searching for a missing serial,
+the link reports a sole alternative after two seconds of consistent scans. The driving
+Workbench checks the saved device list, firmware lock and current USB inventory before
+using the normal Settings selection path. This restores the other display's own
+Workbench and view before any content is sent. The worker continues to open only
+its assigned serial. The Hello model must agree with the product name. After
 opening that port it lowers RTS before DTR, which leaves the display
 running, and discards input received in the first 300 ms. A port held by another process (another
 Workbench, or a serial monitor) reports `inUse`; serialport reports that as `NoDevice`.
