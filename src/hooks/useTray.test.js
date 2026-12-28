@@ -331,7 +331,7 @@ describe("useTray", () => {
     expect(coordination.quitAll).toHaveBeenCalledTimes(1);
   });
 
-  it("flattens the menu immediately after peer quit and ignores stale inventory reads", async () => {
+  it("keeps a peer during confirmation and removes it only after exit", async () => {
     vi.useFakeTimers();
     try {
       window.__PLVS_INITIAL_STATE__ = { instanceId: "owner" };
@@ -366,15 +366,14 @@ describe("useTray", () => {
           .mock.calls.at(-1)[0]
           .items.map((item) => item.text)
           .filter(Boolean);
-      expect(rootTexts()).not.toContain("Peer");
-      expect(rootTexts()).toContain("Quit");
+      expect(rootTexts()).toContain("Peer");
+      expect(rootTexts()).toContain("Quit PLVS");
 
       await act(async () => {
         stale.resolve([owner, peer]);
       });
-      expect(rootTexts()).not.toContain("Peer");
-      // The acknowledgement precedes process exit. A fresh read can still contain its last
-      // heartbeat, but opening the menu must not resurrect the acknowledged departure.
+      expect(rootTexts()).toContain("Peer");
+      // Acknowledgement means the confirmation opened. Cancel leaves the peer available.
       await act(async () => {
         trayAction(
           /** @type {Parameters<typeof trayAction>[0]} */ ({
@@ -384,7 +383,7 @@ describe("useTray", () => {
           })
         );
       });
-      expect(rootTexts()).not.toContain("Peer");
+      expect(rootTexts()).toContain("Peer");
       invoke.mockResolvedValue([owner]);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(2000);

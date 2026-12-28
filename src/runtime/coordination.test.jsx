@@ -880,18 +880,20 @@ describe("runtime coordination", () => {
     expect(start).toHaveBeenCalledOnce();
   });
 
-  it("resumes capture when a remote quit acknowledgement fails", async () => {
+  it("keeps capture running while a remote quit decision is pending", async () => {
     const command = { commandId: "quit-probe", operationId: "quit", action: "quitInstance" };
-    const start = vi.fn(async () => {});
+    const start = vi.fn(async () => {}),
+      stop = vi.fn(async () => {}),
+      requestQuit = vi.fn(async () => true);
     mocks.invoke.mockImplementation(async (name) => {
       if (name === "runtime_poll_command") return command;
-      if (name === "runtime_commit_exit") throw new Error("Unable to save acknowledgement");
     });
     renderHook(() =>
       useRuntimeCoordination({
         blockingEditors: [],
         running: true,
-        stop: async () => {},
+        stop,
+        actions: { requestQuit },
         start,
         show: vi.fn(),
       })
@@ -899,11 +901,13 @@ describe("runtime coordination", () => {
     await act(async () => {});
 
     expect(mocks.exit).not.toHaveBeenCalled();
-    expect(start).toHaveBeenCalledOnce();
+    expect(requestQuit).toHaveBeenCalledOnce();
+    expect(stop).not.toHaveBeenCalled();
+    expect(start).not.toHaveBeenCalled();
     expect(mocks.invoke).toHaveBeenCalledWith("runtime_ack_command", {
       commandId: command.commandId,
-      outcome: "failed",
-      detail: "Error: Unable to save acknowledgement",
+      outcome: "completed",
+      detail: null,
     });
   });
 });

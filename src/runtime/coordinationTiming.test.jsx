@@ -53,6 +53,12 @@ async function mountRunning() {
         setFileBusy(false);
       },
       start: transport.startLiveForControl,
+      actions: {
+        requestQuit: async () => {
+          await quitCurrentWorkbench();
+          return true;
+        },
+      },
       show: async () => {},
     });
     return { transport, setFileBusy, setBlockingEditors };
@@ -98,12 +104,12 @@ it.each(["local", "all", "remote", "remote-global"])(
         vi.advanceTimersByTime(250);
       });
     }
-    if (route === "remote" || route === "remote-global") {
+    if (route === "remote-global") {
       expect(mocks.invoke).toHaveBeenCalledWith("runtime_commit_exit", {
-        commandId: route === "remote" ? "prepare" : "commit",
+        commandId: "commit",
       });
       expect(mocks.exit).not.toHaveBeenCalled();
-    } else if (route === "local") {
+    } else if (route === "local" || route === "remote") {
       expect(mocks.invoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
     } else {
       expect(mocks.exit).toHaveBeenCalledExactlyOnceWith(0);

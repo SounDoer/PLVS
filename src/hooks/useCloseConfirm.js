@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "@tauri-apps/api/core";
 import { exit } from "@tauri-apps/plugin-process";
 import { isTauri } from "../ipc/env.js";
 import { flushPersistence, settingsStore } from "../persistence/index.js";
@@ -11,7 +12,13 @@ const HIDE_ERROR = "PLVS couldn't hide the window. You can retry or cancel.";
 const QUIT_ERROR = "PLVS couldn't quit. You can retry or cancel.";
 const NOOP_ASYNC = async () => {};
 
-export function useCloseConfirm({ onHideWindow, onShowWindow = NOOP_ASYNC, closeBlocked = false }) {
+export function useCloseConfirm({
+  onHideWindow,
+  onShowWindow = NOOP_ASYNC,
+  closeBlocked = false,
+  savePreset = null,
+}) {
+  const [multiple, setMultiple] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [closeError, setCloseError] = useState(null);
   const [closing, setClosing] = useState(false);
@@ -24,11 +31,16 @@ export function useCloseConfirm({ onHideWindow, onShowWindow = NOOP_ASYNC, close
   }, [closeBlocked]);
 
   const requestCloseAction = useCallback(
-    async (/** @type {string} */ action, dontAskAgain = false) => {
+    async (
+      /** @type {string} */ action,
+      dontAskAgain = false,
+      confirmed = false,
+      presetName = ""
+    ) => {
       if (closeBlockedRef.current || closingRef.current) return false;
 
       developmentFixtureIdRef.current = null;
-      const pending = { action, dontAskAgain };
+      const pending = { action, dontAskAgain, confirmed, presetName };
       pendingActionRef.current = pending;
       closingRef.current = true;
       setCloseError(null);
@@ -40,11 +52,28 @@ export function useCloseConfirm({ onHideWindow, onShowWindow = NOOP_ASYNC, close
         settingsStore.notifyLocal();
       };
       try {
+        if (isTauri() && action !== "tray" && !confirmed) {
+          failureMessage = QUIT_ERROR;
+          const instances = await invoke("runtime_list_instances");
+          const retiring = instances?.length > 1;
+          setMultiple(retiring);
+          if (action === "ask" || retiring) {
+            if (retiring) await onShowWindow();
+            setDialogOpen(true);
+            return true;
+          }
+        }
         if (action === "quit" && isTauri()) {
           failureMessage = QUIT_ERROR;
           await quitCurrentWorkbench({
             beforeStop: async () => {
               failureMessage = PERSISTENCE_ERROR;
+              if (pending.presetName) {
+                if (!(await savePreset(pending.presetName))) throw new Error("Preset save failed.");
+                // A persistence retry must never create a second copy.
+                pending.presetName = "";
+                await flushPersistence();
+              }
               await rememberChoice();
               failureMessage = QUIT_ERROR;
             },
@@ -76,7 +105,7 @@ export function useCloseConfirm({ onHideWindow, onShowWindow = NOOP_ASYNC, close
         setClosing(false);
       }
     },
-    [onHideWindow, onShowWindow]
+    [onHideWindow, onShowWindow, savePreset]
   );
 
   useEffect(() => {
@@ -97,9 +126,7 @@ export function useCloseConfirm({ onHideWindow, onShowWindow = NOOP_ASYNC, close
           await requestCloseAction("quit");
           return;
         }
-        developmentFixtureIdRef.current = null;
-        setCloseError(null);
-        setDialogOpen(true);
+        await requestCloseAction("ask");
       })
       .then((fn) => {
         if (disposed) fn();
@@ -118,12 +145,18 @@ export function useCloseConfirm({ onHideWindow, onShowWindow = NOOP_ASYNC, close
    * @param {boolean} dontAskAgain
    */
   async function handleConfirm(action, dontAskAgain) {
-    await requestCloseAction(action, dontAskAgain);
+    await requestCloseAction(action, dontAskAgain, multiple);
   }
 
   async function handleRetry() {
     const pending = pendingActionRef.current;
-    if (pending) await requestCloseAction(pending.action, pending.dontAskAgain);
+    if (pending)
+      await requestCloseAction(
+        pending.action,
+        pending.dontAskAgain,
+        pending.confirmed,
+        pending.presetName
+      );
   }
 
   function handleCancel() {
@@ -135,6 +168,7 @@ export function useCloseConfirm({ onHideWindow, onShowWindow = NOOP_ASYNC, close
 
   const developmentFixture = {
     establish(fixtureId) {
+      setMultiple(false);
       developmentFixtureIdRef.current = fixtureId;
       pendingActionRef.current = null;
       setCloseError(null);
@@ -154,6 +188,9 @@ export function useCloseConfirm({ onHideWindow, onShowWindow = NOOP_ASYNC, close
 
   return {
     dialogOpen,
+    multiple,
+    handleSaveAndQuit: (name) =>
+      multiple && name.trim() && requestCloseAction("quit", false, true, name.trim()),
     closeError,
     closing,
     handleConfirm,

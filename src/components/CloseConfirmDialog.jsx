@@ -21,6 +21,8 @@ const ROW_LABEL_CLASS = "text-[length:var(--ui-font-m)] font-normal text-muted-f
  *   onConfirm: (...args: any[]) => any,
  *   onRetry: (...args: any[]) => any,
  *   onCancel: (...args: any[]) => any,
+ *   multiple?: boolean,
+ *   onSaveAndQuit?: (name:string) => any,
  *   docked?: boolean,
  * }} props
  */
@@ -31,21 +33,40 @@ export function CloseConfirmDialog({
   onConfirm,
   onRetry,
   onCancel,
+  multiple = false,
+  onSaveAndQuit,
   docked = false,
 }) {
   const [action, setAction] = useState("quit");
   const [dontAsk, setDontAsk] = useState(false);
-  const actionLabel = action === "tray" ? "Minimize to Tray" : "Quit";
+  const [presetName, setPresetName] = useState(null);
+  const retiring = multiple && action === "quit";
+  const saving = retiring && presetName !== null;
+  const actionLabel =
+    action === "tray"
+      ? "Minimize to Tray"
+      : saving
+        ? "Save and Quit"
+        : retiring
+          ? "Quit Workbench"
+          : "Quit";
 
   function handleConfirm() {
+    if (saving) {
+      if (!presetName.trim()) return;
+      setPresetName(null);
+      return onSaveAndQuit(presetName.trim());
+    }
+    setPresetName(null);
     const a = action;
-    const d = dontAsk;
+    const d = !retiring && dontAsk;
     setAction("quit");
     setDontAsk(false);
     return onConfirm(a, d);
   }
 
   function handleCancel() {
+    setPresetName(null);
     setAction("quit");
     setDontAsk(false);
     onCancel();
@@ -61,12 +82,16 @@ export function CloseConfirmDialog({
     dismissible: !busy,
     supportedActions: busy ? [] : ["cancel"],
     target: { phase: error ? "error" : "decision", intent: error ? undefined : action },
-    generationKey: dontAsk,
+    generationKey: [dontAsk, retiring, saving, Boolean(presetName?.trim())].join("-"),
     choices: [
       { id: "cancel", label: "Cancel", run: handleCancel },
-      error
-        ? { id: "retry", label: "Retry", run: onRetry, afterDelivery: true }
-        : { id: "confirm", label: actionLabel, run: handleConfirm, afterDelivery: true },
+      ...(saving && !presetName.trim() && !error
+        ? []
+        : [
+            error
+              ? { id: "retry", label: "Retry", run: onRetry, afterDelivery: true }
+              : { id: "confirm", label: actionLabel, run: handleConfirm, afterDelivery: true },
+          ]),
     ],
     onCancel: handleCancel,
   });
@@ -90,7 +115,7 @@ export function CloseConfirmDialog({
         dimmed={!docked}
         data-dock-authoring-dialog={docked || undefined}
       >
-        <DialogTitle>Close PLVS?</DialogTitle>
+        <DialogTitle>{retiring ? "Quit Workbench?" : "Close PLVS?"}</DialogTitle>
         {error ? (
           <div className="mb-3 mt-2 text-[length:var(--ui-font-m)] text-destructive">{error}</div>
         ) : (
@@ -112,14 +137,39 @@ export function CloseConfirmDialog({
               </Select>
             </div>
 
-            <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4">
-              <span className={ROW_LABEL_CLASS}>Remember This Choice</span>
-              <Switch
-                aria-label="remember this choice"
-                checked={dontAsk}
-                onCheckedChange={setDontAsk}
-              />
-            </div>
+            {retiring ? (
+              <>
+                <p className={ROW_LABEL_CLASS}>
+                  This Workbench and its local settings will be removed. Saved Presets, Themes and
+                  Loudness Profiles will be kept. Use Quit PLVS to restore all open Workbenches next
+                  time.
+                </p>
+                {saving ? (
+                  <input
+                    autoFocus
+                    className="plvs-input min-w-0"
+                    aria-label="New preset name"
+                    placeholder="New preset name"
+                    value={presetName}
+                    onChange={(event) => setPresetName(event.target.value)}
+                    disabled={busy}
+                  />
+                ) : (
+                  <Button variant="outline" disabled={busy} onClick={() => setPresetName("")}>
+                    Save as Preset…
+                  </Button>
+                )}
+              </>
+            ) : (
+              <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4">
+                <span className={ROW_LABEL_CLASS}>Remember This Choice</span>
+                <Switch
+                  aria-label="remember this choice"
+                  checked={dontAsk}
+                  onCheckedChange={setDontAsk}
+                />
+              </div>
+            )}
           </div>
         )}
 
@@ -132,7 +182,11 @@ export function CloseConfirmDialog({
               {busy ? "Saving…" : "Retry"}
             </Button>
           ) : (
-            <Button onClick={handleConfirm} disabled={busy}>
+            <Button
+              variant={retiring ? "destructive" : "default"}
+              onClick={handleConfirm}
+              disabled={busy || (saving && !presetName.trim())}
+            >
               {busy ? "Saving…" : actionLabel}
             </Button>
           )}

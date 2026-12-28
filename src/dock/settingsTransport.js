@@ -42,7 +42,7 @@ export const SETTINGS_ACTIONS = Object.freeze({
   ],
   libraryExport: ["onExport", "onClose"],
   libraryConflict: ["onResolve"],
-  closeConfirmation: ["onConfirm", "onRetry", "onCancel"],
+  closeConfirmation: ["onSaveAndQuit", "onConfirm", "onRetry", "onCancel"],
   theme: [
     "onName",
     "onColorScheme",

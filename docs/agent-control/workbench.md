@@ -18,7 +18,10 @@ The command takes no Source. Select one in the new workbench with `device select
 
 ## Quit
 
-`workbench quit` quits the selected workbench as Quit Workbench does. The app stops capture and
+`workbench quit` requests Quit Workbench. With multiple Workbenches, even a remembered
+Quit requires confirmation in the target window. An accepted request leaves the Workbench
+running until confirmed. Inspect the `closeConfirmation` surface and check which instances
+remain after a decision. The app stops capture and
 saves before exit. While another workbench stays open, the closed workbench and its local
 workspace state are removed. With one workbench running, the window quits and its saved workspace
 is restored on the next launch.
@@ -31,12 +34,12 @@ capture the preparation stopped resumes.
 Both refuse with `editorActive` while a blocking editor is open in the selected workbench, and with
 `busy` while an update is installing. A successful result is `{ revision, accepted: true, scope }`
 with `scope` `workbench` or `all`. It is delivered before the process exits, so a caller always
-reads it; afterwards the workbench's Agent Control endpoint disappears. If saving fails after the
+reads it. The endpoint disappears only after the Workbench exits. If saving fails after the
 response, the window stays open with the save error's Retry and Cancel, as it does for the Tray.
 On Linux, an exited child waiting to be reaped is excluded from discovery.
-For an inter-workbench quit, the target checks readiness before handing off to one native
-acknowledgement-and-exit operation. A completed mailbox acknowledgement commits that exit; a later
-frontend state update cannot turn it into a refusal. An unresolved Library conflict is a blocking
+For a Tray quit in another Workbench, a completed acknowledgement means the target
+accepted the request to show its confirmation. Cancel keeps the window running.
+An unresolved Library conflict is a blocking
 editor for quit and identity-wide preparation.
 
 ## Revision and timing

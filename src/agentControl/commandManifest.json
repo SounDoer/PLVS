@@ -1920,7 +1920,7 @@
       "family": "workbench",
       "path": ["workbench", "quit"],
       "usage": "plvs-cli workbench quit --expected-revision <n> --json",
-      "summary": "Quit this workbench as the Tray's Quit Workbench does; with one workbench, quit PLVS.",
+      "summary": "Request confirmation to quit this Workbench when others are open. With one Workbench, quit PLVS.",
       "execution": "runningApp",
       "operation": "action",
       "wireMethod": "workbench.quit",

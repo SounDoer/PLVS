@@ -191,6 +191,8 @@ function AppContent() {
     updateControls,
     firmwareControls,
     closeConfirm: {
+      multiple: multipleWorkbenches,
+      handleSaveAndQuit,
       dialogOpen: closeDialogOpen,
       closeError,
       closing,
@@ -632,6 +634,8 @@ function AppContent() {
               updateSetupPending={updateSetupPending}
               presentationEnabled={!docked}
               closeConfirmation={{
+                multiple: multipleWorkbenches,
+                onSaveAndQuit: handleSaveAndQuit,
                 open: closeDialogOpen,
                 error: closeError,
                 busy: closing,

@@ -266,7 +266,10 @@ Quitting waits for capture and File cancellation to settle before checking wheth
 still active. A completed stop does not require a second Quit; a newly started measurement blocks exit.
 
 Quitting one workbench while another remains open removes the closed workbench and its local
-workspace state. Save any layout you want to reuse as a Preset before quitting that workbench.
+workspace state. Even with **Quit** remembered, the selected Workbench asks for
+confirmation. **Save as Preset…** lets you name the current layout before **Save and Quit**.
+Cancel keeps the Workbench open. Minimize to Tray keeps it running. Use **Quit PLVS** to
+restore all open Workbenches together on your next launch.
 Quitting the last window keeps its workspace for the next launch. A crash also keeps the
 workspace available for restoration.
 An open draft blocks Quit from the window and Tray. If Quit fails, PLVS keeps the workspace
@@ -352,7 +355,7 @@ PLVS keeps its workspace and attempts to resume capture if it had been running.
 If Live capture is still starting or changing devices, coordinated quit can be retried after
 the transition finishes. The same applies when preparing to install an update.
 On macOS, the application menu's **Quit PLVS** command (⌘Q) also quits the complete workbench set.
-After **Quit Workbench** succeeds, its Tray entry is removed immediately. If only one workbench
+The Tray keeps the Workbench listed until it exits. If only one workbench
 remains, its controls return to the top level. A refused quit keeps the workbench in the menu.
 Tray actions use the latest workbench state, including when background status changes while the
 menu is open.

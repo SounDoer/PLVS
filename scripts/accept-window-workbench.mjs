@@ -416,6 +416,30 @@ export async function runWindowContract({
   }
 }
 
+export async function confirmWorkbenchQuit(invoke, until, instance) {
+  const ui = await until(() => {
+    const state = invoke(["ui", "inspect"], { instance });
+    const dialog = state.surfaces.find((surface) => surface.surfaceId === state.topSurfaceId);
+    return dialog?.kind === "closeConfirmation" && dialog.target?.intent === "quit" && !dialog.busy
+      ? state
+      : null;
+  }, "the selected Workbench to ask for quit confirmation");
+  invoke(
+    [
+      "ui",
+      "decide",
+      "--surface-id",
+      ui.topSurfaceId,
+      "--choice",
+      "confirm",
+      ...revisionToken(ui.revision),
+      "--expected-ui-generation",
+      String(ui.uiGeneration),
+    ],
+    { instance }
+  );
+}
+
 export async function runWorkbenchContract({ invoke, instances, until, steps, firstInstance }) {
   const inspect = (instance) => invoke(["ui", "inspect"], { instance });
   const members = () =>
@@ -463,6 +487,7 @@ export async function runWorkbenchContract({ invoke, instances, until, steps, fi
       scope: "workbench",
     }
   );
+  await confirmWorkbenchQuit(invoke, until, second);
   await until(() => !members().includes(second), "the selected workbench to quit");
   assertMembers([firstInstance]);
   assert.equal(invoke(["ui", "inspect"], { instance: null }).workbench.instanceId, firstInstance);

@@ -44,6 +44,29 @@ describe("CloseConfirmDialog", () => {
     expect(screen.getByRole("dialog", { name: "Close PLVS?" })).toBeTruthy();
   });
 
+  it("explains Workbench removal and saves only after a name is supplied", () => {
+    const save = vi.fn(),
+      quit = vi.fn();
+    render(
+      <CloseConfirmDialog
+        open
+        multiple
+        onSaveAndQuit={save}
+        onConfirm={quit}
+        onRetry={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/local settings will be removed/)).toBeTruthy();
+    expect(screen.queryByText("Remember This Choice")).toBeNull();
+    fireEvent.click(screen.getByText("Save as Preset…"));
+    fireEvent.click(screen.getByText("Save and Quit"));
+    expect(save).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText("New preset name"), { target: { value: "Mix" } });
+    fireEvent.click(screen.getByText("Save and Quit"));
+    expect(save).toHaveBeenCalledExactlyOnceWith("Mix");
+    expect(quit).not.toHaveBeenCalled();
+  });
   it("defaults to Quit selected", () => {
     render(
       <CloseConfirmDialog open={true} onConfirm={vi.fn()} onCancel={vi.fn()} onRetry={undefined} />

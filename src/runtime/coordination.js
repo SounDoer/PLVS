@@ -144,9 +144,12 @@ async function handleRuntimeCommand(command, prepared) {
         await acknowledge(command, "blocked", current.blockingEditors.join(", "));
         return;
       }
-      await quitCurrentWorkbench({
-        commitExit: () => invoke("runtime_commit_exit", { commandId: command.commandId }),
-      });
+      // A Tray request asks the target to open its confirmation. The user
+      // decides locally, outside the coordinator's short acknowledgement lease.
+      if (current.busy || prepared.size || !(await current.actions?.requestQuit?.())) {
+        throw new Error("The workbench refused the quit request.");
+      }
+      await acknowledge(command, "completed");
       return;
     }
     if (command.action === "prepareGlobal") {

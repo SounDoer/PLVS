@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import process from "node:process";
 import { dirname, join } from "node:path";
 import sharp from "sharp";
+import { confirmWorkbenchQuit } from "./accept-window-workbench.mjs";
 
 async function trayPixels({ target, artifact }) {
   assert.equal(target.kind, "tray");
@@ -184,6 +186,7 @@ export async function runTrayContract({
   invoke(["workbench", "quit", "--expected-revision", String(peerRevision)], {
     instance: peer.instanceId,
   });
+  await confirmWorkbenchQuit(invoke, until, peer.instanceId);
   await until(() => instances().length === 1, "the second Workbench exits");
   steps.push("verify Tray ownership, peer branch Locate, and per-Workbench Window Control");
 }

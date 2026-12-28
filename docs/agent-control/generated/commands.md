@@ -1237,7 +1237,7 @@ None.
 
 ## `workbench.quit`
 
-Quit this workbench as the Tray's Quit Workbench does; with one workbench, quit PLVS.
+Request confirmation to quit this Workbench when others are open. With one Workbench, quit PLVS.
 
 - CLI path: `workbench quit`
 - Execution: `runningApp`; operation: `action`

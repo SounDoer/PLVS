@@ -351,7 +351,8 @@ plvs-cli workbench quit --expected-revision <n> --json
 plvs-cli workbench quit-all --expected-revision <n> --json
 ```
 
-`open` returns the new workbench's `instanceId`; a quit is delivered before the process exits. See
+`open` returns the new workbench's `instanceId`; with several Workbenches open, `quit` requests
+confirmation in the selected window. Check `ui inspect` and the instance list before assuming exit. See
 [Workbench Control](../agent-control/workbench.md).
 
 Tray Control inspects the menu on Windows, macOS, and Linux. On Windows and macOS it can also open

@@ -47,6 +47,8 @@ const LOCATE_DURATION_MS = 1200;
  *   updateControls: ReturnType<typeof useUpdateController>,
  *   requestCloseAction: (action: string, dontAskAgain?: boolean) => Promise<boolean>,
  *   closeConfirm: {
+ *     multiple: boolean,
+ *     handleSaveAndQuit: (name:string) => any,
  *     dialogOpen: boolean,
  *     closeError: any,
  *     closing: boolean,
@@ -254,7 +256,12 @@ export function AppLifecycleProvider({ children }) {
     locateTimer.current = window.setTimeout(() => setLocatePulse(0), LOCATE_DURATION_MS);
   }, [onShowWindow]);
 
-  const closeConfirm = useCloseConfirm({ onHideWindow, onShowWindow, closeBlocked: updateBusy });
+  const closeConfirm = useCloseConfirm({
+    onHideWindow,
+    onShowWindow,
+    closeBlocked: updateBusy,
+    savePreset: presets.save,
+  });
   const {
     dialogOpen: closeDialogOpen,
     closeError,
@@ -329,6 +336,7 @@ export function AppLifecycleProvider({ children }) {
       selectSource: onSelectCaptureDevice,
       selectLoudnessProfile,
       applyPreset: presets.apply,
+      requestQuit: () => requestCloseAction("quit"),
       toggleLiveCapture: () => !shortcutCapturing && dispatchShortcut("toggleLiveCapture"),
       toggleLiveSnapshot: () => !shortcutCapturing && dispatchShortcut("toggleLiveSnapshot"),
       clearActiveSource: () => !shortcutCapturing && (dispatchShortcut?.("clear") ?? false),
@@ -388,6 +396,8 @@ export function AppLifecycleProvider({ children }) {
         firmwareControls,
         requestCloseAction,
         closeConfirm: {
+          multiple: closeConfirm.multiple,
+          handleSaveAndQuit: closeConfirm.handleSaveAndQuit,
           dialogOpen: closeDialogOpen,
           closeError,
           closing,

@@ -543,7 +543,6 @@ export function useTray({
   const inventoryGenerationRef = useRef(0);
   // Quit is acknowledged just before the peer process exits. Ignore its trailing heartbeat until
   // the registry observes the exit; if the process fails to exit, make it available again.
-  const departingInstancesRef = useRef(new Map());
 
   const onStartClickRef = useRef(onStartClick);
   const onToggleWindowRef = useRef(onToggleWindow);
@@ -643,18 +642,12 @@ export function useTray({
         stableQuit();
         return;
       }
-      return issueInstanceCommand(instance.instanceId, "quitInstance")
-        .then(() => {
-          // Invalidate inventory reads started before the successful quit acknowledgement.
-          inventoryGenerationRef.current += 1;
-          departingInstancesRef.current.set(instance.instanceId, Date.now() + 10_000);
-          updateInstances(
-            instancesRef.current.filter((item) => item.instanceId !== instance.instanceId)
-          );
-        })
-        .catch((error) => console.warn("Unable to quit PLVS workbench from Tray", error));
+      // Keep the peer in the menu until it actually exits after confirmation.
+      return issueInstanceCommand(instance.instanceId, "quitInstance").catch((error) =>
+        console.warn("Unable to quit PLVS workbench from Tray", error)
+      );
     },
-    [stableQuit, updateInstances]
+    [stableQuit]
   );
   const quittingAllRef = useRef(false);
   const stableQuitAll = useCallback(async () => {
@@ -697,18 +690,7 @@ export function useTray({
             return;
           }
           const inventory = Array.isArray(next) ? next : [];
-          for (const [instanceId, deadline] of departingInstancesRef.current) {
-            if (
-              !inventory.some((item) => item.instanceId === instanceId) ||
-              Date.now() >= deadline
-            ) {
-              departingInstancesRef.current.delete(instanceId);
-            }
-          }
-          const normalized = inventory.filter(
-            (item) => !departingInstancesRef.current.has(item.instanceId)
-          );
-          updateInstances(normalized);
+          updateInstances(inventory);
         })
         .catch(() => {});
       latestRefresh = request;

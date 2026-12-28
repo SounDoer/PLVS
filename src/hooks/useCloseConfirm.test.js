@@ -76,6 +76,38 @@ describe("useCloseConfirm", () => {
 
   afterEach(() => vi.clearAllMocks());
 
+  it("asks even with remembered Quit and saves a copy before retiring a Workbench", async () => {
+    localStorage.setItem("plvs:settings", JSON.stringify({ closeAction: "quit" }));
+    const savePreset = vi.fn(async () => ({ id: "new" }));
+    const { result } = renderHook(() => useCloseConfirm({ onHideWindow: vi.fn(), savePreset }));
+    mockInvoke.mockImplementation(async (name) =>
+      name === "runtime_list_instances" ? [{}, {}] : undefined
+    );
+    try {
+      await act(async () => {
+        await closeRequestedCallback.current({ preventDefault: vi.fn() });
+      });
+      expect(result.current.multiple).toBe(true);
+      expect(result.current.dialogOpen).toBe(true);
+      act(() => result.current.handleCancel());
+      expect(mockInvoke).not.toHaveBeenCalledWith("runtime_quit_current_workbench");
+      await act(async () => {
+        await result.current.requestCloseAction("quit");
+      });
+      expect(result.current.dialogOpen).toBe(true);
+      await act(async () => {
+        await result.current.handleSaveAndQuit(" Mix ");
+      });
+      expect(savePreset).toHaveBeenCalledExactlyOnceWith("Mix");
+      expect(mockInvoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
+      expect(savePreset.mock.invocationCallOrder[0]).toBeLessThan(
+        mockInvoke.mock.invocationCallOrder.at(-1)
+      );
+    } finally {
+      mockInvoke.mockReset().mockResolvedValue(undefined);
+    }
+  });
+
   it("dialogOpen starts false", () => {
     const { result } = renderHook(() => useCloseConfirm({ onHideWindow: vi.fn() }));
     expect(result.current.dialogOpen).toBe(false);
