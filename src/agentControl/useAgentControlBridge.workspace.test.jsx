@@ -1234,15 +1234,35 @@ describe("useAgentControlBridge", () => {
     const flush = vi.fn(async () => {});
     const view = mount({ flush });
     await waitUntilReady();
+    // PLVS Default starts with Decay. Establish the module defaults before
+    // checking that a second reset leaves the Workspace and persistence alone.
+    const reset = await send(request("panel.reset", { panelId: "stereo-map" }, "reset-initial"));
+    expect(view.store.state.panelControlsById["stereo-map"].stereoMapMaxHold).toBe("off");
+    const expectedRevision = reset.result.revision;
+    flush.mockClear();
     const initialState = view.store.state;
 
-    const noOp = await send(request("panel.reset", { panelId: "stereo-map" }, "reset-no-op"));
+    const noOp = await send(
+      request("panel.reset", { panelId: "stereo-map", expectedRevision }, "reset-no-op")
+    );
     const dryRun = await send(
-      request("panel.reset", { panelId: "spectrogram", dryRun: true }, "reset-dry")
+      request(
+        "panel.reset",
+        { panelId: "spectrogram", dryRun: true, expectedRevision },
+        "reset-dry"
+      )
     );
 
-    expect(noOp.result).toMatchObject({ revision: 0, changed: false, dryRun: false });
-    expect(dryRun.result).toMatchObject({ revision: 0, changed: false, dryRun: true });
+    expect(noOp.result).toMatchObject({
+      revision: expectedRevision,
+      changed: false,
+      dryRun: false,
+    });
+    expect(dryRun.result).toMatchObject({
+      revision: expectedRevision,
+      changed: false,
+      dryRun: true,
+    });
     expect(view.store.state).toBe(initialState);
     expect(flush).not.toHaveBeenCalled();
   });

@@ -168,6 +168,9 @@ describe("Portable Preset format 2", () => {
       ...stored(id),
       loudnessProfileActive: "profile:test",
     }));
+    // Format 1 can represent only Hold and Off. Keep Decay on the format 2 item.
+    presets[0].panelControlsById.vectorscope.vectorscopePolarLevelMaxHold = "hold";
+    presets[0].panelControlsById["stereo-map"].stereoMapMaxHold = "off";
     const pack = buildPack("presets", presets, { loudnessProfiles: [profile] });
     const before = readPresetPackV2(pack);
     const upgraded = writePresetPackV2(before.items, { loudnessProfiles: before.loudnessProfiles });
