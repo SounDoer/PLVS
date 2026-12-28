@@ -16,6 +16,40 @@ const NOOP_PRESETS = {
 };
 
 describe("PresetsPopoverContent", () => {
+  it("offers a copy or reload before allowing an explicit overwrite of a newer Preset", () => {
+    const update = vi.fn(),
+      save = vi.fn(),
+      apply = vi.fn();
+    const presets = {
+      ...NOOP_PRESETS,
+      list: [{ id: "p", name: "Mix" }],
+      activeId: "p",
+      conflictToken: "v2",
+      update,
+      save,
+      apply,
+    };
+    const tree = (token) => (
+      <PresetsPopoverContent presets={{ ...presets, conflictToken: token }} />
+    );
+    const { rerender } = render(tree("v2"));
+    const request = () => fireEvent.click(screen.getByLabelText("Update preset Mix"));
+    request();
+    expect(update).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText("Save as Copy"));
+    fireEvent.click(screen.getByLabelText("Add preset"));
+    expect(save).toHaveBeenCalledWith("Mix Copy");
+    request();
+    fireEvent.click(screen.getByText("Reload"));
+    expect(apply).toHaveBeenCalledWith("p");
+    request();
+    rerender(tree("v3"));
+    expect(screen.queryByText("Overwrite")).toBeNull();
+    request();
+    fireEvent.click(screen.getByText("Overwrite"));
+    expect(update).toHaveBeenCalledExactlyOnceWith("p", "v3");
+  });
+
   it("can browse Sharesets while scene changes are blocked without applying a preset", () => {
     const open = vi.spyOn(window, "open").mockImplementation(() => null);
     const apply = vi.fn();

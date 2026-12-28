@@ -68,9 +68,14 @@ Preset, enter a name at the bottom of the menu and select **Add Preset**. The se
 while anything it restores differs from the current layout, and the mark clears as soon as you
 return to the same settings.
 
-If another Workbench saves changes to your selected Preset, PLVS applies them automatically
-when your layout still matches the version you applied. An open editor delays the update.
-Local modifications stay in place. Select the Preset again to load the latest saved version.
+Workbench windows share the Preset list. When another Workbench updates the selected
+Preset, the Presets menu flags the change. Your layout, Dock and Loudness Profile keep
+their current settings, even after a restart. Select the Preset again to apply the saved version.
+If you choose **Update Preset** while a newer version exists, **Reload** applies that version,
+**Save as Copy** prepares a new name for **Add Preset**, and **Overwrite** replaces the
+saved version with your current settings. You can also cancel.
+Independent display Presets still receive saved changes. **Follow Desktop** follows the
+settings of the connected Workbench.
 If another Workbench saves the same Preset during **Update Preset**, PLVS refuses the conflicting update. Review the latest version before trying again.
 If PLVS applies a Preset while you are saving or updating one, wait for the layout to settle and try again.
 Deleting the selected Preset keeps your current layout and clears the selection.

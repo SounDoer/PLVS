@@ -2335,7 +2335,7 @@ plvs-cli preset save <name> --json --expected-revision <n> [--dry-run]
 
 ## `preset.update`
 
-Update a preset from the current scene.
+Update a preset from the current scene. A newer saved version of the active preset requires reapplication or a copy.
 
 - CLI path: `preset update`
 - Execution: `runningApp`; operation: `mutation`

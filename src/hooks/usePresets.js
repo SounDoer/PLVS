@@ -140,7 +140,8 @@ async function resolvePresetWindowBounds(preset) {
  * What the Presets popover needs on top of the menu: the operations that change the list.
  * @typedef {PresetsMenu & {
  *   save: (name: string) => unknown,
- *   update: (id: string) => unknown,
+ *   conflictToken?: string | null,
+ *   update: (id: string, confirmation?: string | null) => unknown,
  *   rename: (id: string, name: string) => unknown,
  *   remove: (id: string) => unknown,
  *   reorder?: (ids: string[]) => unknown,
@@ -511,8 +512,6 @@ export function usePresets({
   // Recheck after native awaits. A newer Library save, local edit, deletion
   // or editor opened during a transition takes precedence over the old reply.
   const pendingScene = useRef(null);
-  const attempted = useRef(null);
-  const [settled, setSettled] = useState(0);
   useLayoutEffect(() => {
     pendingScene.current = { scene, blocked: blockingEditors.length > 0 };
     return () => {
@@ -747,55 +746,12 @@ export function usePresets({
     [applyPreparedSnapshot, preflightApplySnapshot, write]
   );
 
-  useEffect(() => {
-    if (!saved || matchesSettings(activePreset, saved) || dirty || blockingEditors.length) {
-      attempted.current = null;
-      return;
-    }
-    if (applyingPresetRef.current || attempted.current === saved) return;
-    if (
-      isTauri() &&
-      activePreset.windowBounds &&
-      !activePreset.dock?.enabled &&
-      !dock.enabled &&
-      (!windowBounds || resolvedWindow?.preset !== activePreset)
-    )
-      return;
-    const stillCurrent = (nativeDock = scene.dock) => {
-      const current = readSelection();
-      const latest = pendingScene.current;
-      return (
-        latest &&
-        !latest.blocked &&
-        current.activeId === saved.id &&
-        matchesSettings(current.saved, saved) &&
-        matchesSettings(current.applied, activePreset) &&
-        unchangedScene(scene, latest.scene, nativeDock)
-      );
-    };
-    if (!stillCurrent()) return;
-    attempted.current = saved;
-    void applySnapshot(saved.id, { stillCurrent })
-      .then((applied) => {
-        if (!applied && attempted.current === saved) attempted.current = null;
-      })
-      .catch(onApplyError)
-      .finally(() => {
-        if (pendingScene.current) setSettled((value) => value + 1);
-      });
-  }, [
-    activePreset,
-    saved,
-    dirty,
-    blockingEditors.length,
-    applySnapshot,
-    onApplyError,
-    dock.enabled,
-    windowBounds,
-    resolvedWindow,
-    scene,
-    settled,
-  ]);
+  // A Library refresh never drives native window operations. Only an explicit
+  // reload of a changed Preset needs to race another save or local edits.
+  const conflictToken = useMemo(
+    () => (saved && !matchesSettings(activePreset, saved) ? randomUuid() : null),
+    [activePreset, saved]
+  );
 
   const activateSnapshot = useCallback(
     (id) => {
@@ -814,24 +770,46 @@ export function usePresets({
       // leave half a preset applied.
       assertSceneOperationAllowed(SCENE_OPERATIONS.presetApply);
       try {
-        return await applySnapshot(id);
+        if (id !== saved?.id || !conflictToken) return await applySnapshot(id);
+        const stillCurrent = (nativeDock = scene.dock) => {
+          const current = readSelection();
+          const latest = pendingScene.current;
+          return (
+            latest &&
+            !latest.blocked &&
+            current.activeId === id &&
+            matchesSettings(current.saved, saved) &&
+            matchesSettings(current.applied, activePreset) &&
+            unchangedScene(scene, latest.scene, nativeDock)
+          );
+        };
+        return stillCurrent() && (await applySnapshot(id, { stillCurrent }));
       } catch (error) {
         onApplyError(error);
         return false;
       }
     },
-    [applySnapshot, assertSceneOperationAllowed, onApplyError]
+    [
+      applySnapshot,
+      assertSceneOperationAllowed,
+      onApplyError,
+      saved,
+      activePreset,
+      conflictToken,
+      scene,
+    ]
   );
 
   const updateSnapshot = useCallback(
-    (id, snapshot) => {
+    (id, snapshot, confirmation = null) => {
       assertCaptureCurrent(capturedAt.current.get(snapshot));
       // Keep the version the caller saw before awaiting native bounds.
       const expected = presets.list.find((p) => p.id === id);
       const current = normalizePresets(presetsStore.read());
       const existing = current.list.find((p) => p.id === id);
       if (!existing) return null;
-      if (!sameValue(existing, expected)) {
+      const requiredConfirmation = id === saved?.id ? conflictToken : null;
+      if (!sameValue(existing, expected) || confirmation !== requiredConfirmation) {
         throw new SceneOperationUnavailableError(SCENE_OPERATIONS.presetUpdate, "presetChanged");
       }
       const updated = { id, name: existing.name, ...snapshot };
@@ -841,15 +819,15 @@ export function usePresets({
       });
       return updated;
     },
-    [presets.list, write, assertCaptureCurrent]
+    [presets.list, write, assertCaptureCurrent, conflictToken, saved]
   );
 
   const update = useCallback(
-    async (id) => {
+    async (id, confirmation = null) => {
       assertSceneOperationAllowed(SCENE_OPERATIONS.presetUpdate);
       const snapshot = await captureSnapshot();
       assertSceneOperationAllowed(SCENE_OPERATIONS.presetUpdate);
-      return updateSnapshot(id, snapshot);
+      return updateSnapshot(id, snapshot, confirmation);
     },
     [assertSceneOperationAllowed, captureSnapshot, updateSnapshot]
   );
@@ -894,6 +872,7 @@ export function usePresets({
       list: presets.list,
       activeId: presets.activeId,
       dirty,
+      conflictToken,
       // What the popover, the dock row and the tray grey out. The refusal above is the guard;
       // this only makes it legible.
       blocked: blockingEditors.length > 0,
@@ -922,6 +901,7 @@ export function usePresets({
       captureSnapshot,
       clearActive,
       dirty,
+      conflictToken,
       preflightApplySnapshot,
       presets.activeId,
       presets.list,

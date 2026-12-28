@@ -302,6 +302,9 @@ describe("usePresets", () => {
     await act(async () => {
       presetsStore.patch({ list: [saved] });
     });
+    await act(async () => {
+      void result.current.presets.apply(base.id);
+    });
     expect(mocks.applyWindowBounds).toHaveBeenCalledWith(saved.windowBounds);
     await act(async () => {
       mocks.windowBoundsHandler(moved);
@@ -312,7 +315,7 @@ describe("usePresets", () => {
     expect(presetsStore.read().appliedPreset.windowBounds).toEqual(base.windowBounds);
   });
 
-  it("refuses capture or commit across an automatic native window transition", async () => {
+  it("refuses capture or commit across a requested native window transition", async () => {
     mocks.isTauri.mockReturnValue(true);
     const { result } = renderPresetHook();
     await act(async () => {
@@ -335,6 +338,9 @@ describe("usePresets", () => {
     const next = { ...base, windowBounds: { ...base.windowBounds, x: 200 } };
     await act(async () => {
       presetsStore.patch({ list: [next] });
+    });
+    await act(async () => {
+      void result.current.presets.apply(base.id);
     });
     expect(mocks.applyWindowBounds).toHaveBeenCalledWith(next.windowBounds);
     await expect(result.current.presets.update(base.id)).rejects.toMatchObject({
@@ -379,6 +385,9 @@ describe("usePresets", () => {
     await act(async () => {
       presetsStore.patch({ list: [next] });
     });
+    await act(async () => {
+      void result.current.presets.apply(base.id);
+    });
     expect(mocks.applyWindowBounds).toHaveBeenCalledWith(next.windowBounds);
     await act(async () => {
       presetsStore.patch({ list: [] });
@@ -393,7 +402,7 @@ describe("usePresets", () => {
     { surfaceOpacity: 40 },
     { panelOrder: ["second", "first"] },
     { panelSizesById: { first: 220 } },
-  ])("keeps local Dock edits during an automatic Dock transition %j", async (edit) => {
+  ])("keeps local Dock edits during a requested Dock transition %j", async (edit) => {
     let finish;
     const commitDockLayout = vi.fn();
     const applyDockPreset = vi.fn().mockReturnValueOnce(
@@ -411,6 +420,9 @@ describe("usePresets", () => {
     const base = result.current.list[0];
     await act(async () => {
       presetsStore.patch({ list: [{ ...base, dock: { ...base.dock, enabled: true } }] });
+    });
+    await act(async () => {
+      void result.current.apply(base.id);
     });
     rerender({ ...base.dock, enabled: true, ...edit });
     await act(async () => {
@@ -1714,7 +1726,7 @@ describe("usePresets under an active blocking editor", () => {
     );
   });
 
-  it("defers Library updates until the editor closes and only applies the latest", async () => {
+  it("requires explicit reapplication after closing the editor", async () => {
     mocks.isTauri.mockReturnValue(false);
     const view = renderGuardedPresets();
     await act(async () => {
@@ -1730,6 +1742,10 @@ describe("usePresets under an active blocking editor", () => {
     expect(view.spies.applyDockPreset).not.toHaveBeenCalled();
     view.closeEditor();
     await act(async () => {});
+    expect(view.spies.setSurfaceOpacity).not.toHaveBeenCalled();
+    await act(async () => {
+      await view.result.current.presets.apply(base.id);
+    });
     expect(view.spies.setSurfaceOpacity).toHaveBeenCalledExactlyOnceWith(55);
   });
 
@@ -1876,7 +1892,7 @@ describe("usePresets modified state", () => {
     localStorage.clear();
   });
 
-  it("follows a saved update, keeps Modified settings and detaches on deletion", async () => {
+  it("flags a saved update, keeps Modified settings and detaches on deletion", async () => {
     const { result } = renderWiredPresets();
     await act(async () => {
       await result.current.presets.save("Saved");
@@ -1887,10 +1903,22 @@ describe("usePresets modified state", () => {
         presetsStore.patch({ list: [{ ...base, surfaceOpacity }] });
       });
     await publish(60);
+    expect(result.current.view.surfaceOpacity).toBe(base.surfaceOpacity);
+    const oldToken = result.current.presets.conflictToken;
+    expect(oldToken).toBeTruthy();
+    await act(async () => {
+      await result.current.presets.apply(base.id);
+    });
     expect(result.current.view.surfaceOpacity).toBe(60);
     expect(result.current.presets.dirty).toBe(false);
     act(() => result.current.view.setSurfaceOpacity(75));
     await publish(50);
+    for (const token of [null, oldToken]) {
+      await expect(result.current.presets.update(base.id, token)).rejects.toMatchObject({
+        reason: "presetChanged",
+      });
+    }
+    expect(presetsStore.read().list[0].surfaceOpacity).toBe(50);
     expect(result.current.view.surfaceOpacity).toBe(75);
     expect(result.current.presets.dirty).toBe(true);
     expect(presetsStore.read().appliedPreset.surfaceOpacity).toBe(60);
@@ -1916,7 +1944,14 @@ describe("usePresets modified state", () => {
     presetsStore.patch({ list: [{ ...base, surfaceOpacity: 65 }] });
     const second = renderWiredPresets();
     await act(async () => {});
-    expect(second.result.current.view.surfaceOpacity).toBe(65);
+    expect(second.result.current.view.surfaceOpacity).toBe(base.surfaceOpacity);
+    const token = second.result.current.presets.conflictToken;
+    expect(token).toBeTruthy();
+    await act(async () => {
+      await second.result.current.presets.update(base.id, token);
+    });
+    expect(presetsStore.read().list[0].surfaceOpacity).toBe(base.surfaceOpacity);
+    expect(second.result.current.presets.conflictToken).toBeNull();
     expect(second.result.current.presets.dirty).toBe(false);
   });
 
@@ -1938,9 +1973,17 @@ describe("usePresets modified state", () => {
       await act(async () => {
         presetsStore.patch({ list: [{ ...base, surfaceOpacity }] });
       });
+      if (surfaceOpacity === 55)
+        await act(async () => {
+          void result.current.presets.apply(base.id);
+        });
     }
     await act(async () => {
       unlock();
+    });
+    expect(setSurfaceOpacity).not.toHaveBeenCalled();
+    await act(async () => {
+      await result.current.presets.apply(base.id);
     });
     expect(setSurfaceOpacity).toHaveBeenCalledExactlyOnceWith(65);
   });

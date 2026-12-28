@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { Button } from "./ui/button.jsx";
+import { useMemo, useRef, useState } from "react";
 import { Check, Download, Pencil, RefreshCw, Trash2, X } from "lucide-react";
 import { AddButton } from "@/components/AddButton";
 import { InlineConfirm } from "@/components/InlineConfirm.jsx";
@@ -45,6 +46,9 @@ export function PresetsPopoverContent({
   // that does, and a rule that depended on the row's contents could not be read off the screen.
   const blocked = presets.blocked === true;
   const blockedClass = "disabled:opacity-50";
+  const [confirmToken, setConfirmToken] = useState(null);
+  const input = useRef(null);
+  const changed = presets.conflictToken && presets.list.find((p) => p.id === presets.activeId);
   const [name, setName] = useState("");
   const [editingId, setEditingId] = useState(null);
   const [drafts, setDrafts] = useState({});
@@ -57,9 +61,8 @@ export function PresetsPopoverContent({
     [presets.list]
   );
 
-  // The controller rejects rather than returning false when blocked, and blocked is the only
-  // rejection these produce here; the dock's proxy returns nothing at all. Neither is worth an
-  // unhandled rejection, and the caption below has already said what happened.
+  // The Dock proxy returns no result. Refusals on Desktop leave the scene
+  // untouched and the menu explains a block or a changed Preset.
   const runPresetAction = (result) => {
     if (result && typeof result.catch === "function") result.catch(() => {});
     return result;
@@ -71,9 +74,12 @@ export function PresetsPopoverContent({
     if (!trimmed) return;
     const result = runPresetAction(presets.save(trimmed));
     if (result && typeof result.then === "function") {
-      result.then((v) => {
-        if (v !== false) setName("");
-      });
+      result.then(
+        (v) => {
+          if (v !== false) setName("");
+        },
+        () => {}
+      );
       return;
     }
     if (result !== false) setName("");
@@ -184,7 +190,8 @@ export function PresetsPopoverContent({
                         icon={<RefreshCw className="size-[length:var(--ui-icon)]" />}
                         onClick={(e) => {
                           e.stopPropagation();
-                          runPresetAction(presets.update(preset.id));
+                          if (isActive && changed) setConfirmToken(presets.conflictToken);
+                          else runPresetAction(presets.update(preset.id));
                         }}
                         disabled={blocked}
                       />
@@ -232,6 +239,48 @@ export function PresetsPopoverContent({
         />
       ) : null}
 
+      {changed && !blocked ? (
+        <div className="px-2 py-1 text-[length:var(--ui-font-s)] text-muted-foreground">
+          <p role="status" className="break-words">
+            {changed.name} changed in the Library. Apply it again to load the saved version.
+          </p>
+          {confirmToken === presets.conflictToken ? (
+            <div className="flex flex-wrap gap-1">
+              <Button variant="ghost" onClick={() => setConfirmToken(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setConfirmToken(null);
+                  runPresetAction(presets.apply(changed.id));
+                }}
+              >
+                Reload
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setConfirmToken(null);
+                  if (!name.trim()) setName(changed.name + " Copy");
+                  input.current?.focus();
+                }}
+              >
+                Save as Copy
+              </Button>
+              <Button
+                variant="destructive"
+                onClick={() => {
+                  setConfirmToken(null);
+                  runPresetAction(presets.update(changed.id, confirmToken));
+                }}
+              >
+                Overwrite
+              </Button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {blocked ? (
         <p className="px-2 py-1 text-[length:var(--ui-font-s)] leading-snug text-muted-foreground">
           Finish or cancel the active editor first.
@@ -240,6 +289,7 @@ export function PresetsPopoverContent({
       <div className="flex shrink-0 items-center gap-2 px-2 py-1">
         <input
           type="text"
+          ref={input}
           aria-label="New preset name"
           data-ui-target="presets-menu:name"
           data-input-border="visible"

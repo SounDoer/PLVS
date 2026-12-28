@@ -849,6 +849,7 @@ export function DockAccessoriesProvider({ children }) {
         list: presets.list.map(({ id, name }) => ({ id, name })),
         activeId: presets.activeId,
         dirty: presets.dirty,
+        conflictToken: presets.conflictToken,
         blocked: presets.blocked,
       },
       // Names only: Dock lists and switches profiles, the rules stay with the main window.
@@ -901,6 +902,7 @@ export function DockAccessoriesProvider({ children }) {
       presets.activeId,
       presets.blocked,
       presets.dirty,
+      presets.conflictToken,
       presets.list,
       spectrumChannelOptions,
       vectorscopePairOptions,
@@ -1134,7 +1136,7 @@ export function DockAccessoriesProvider({ children }) {
           );
       } else if (type === "update-preset") {
         void presets
-          .update(payload.presetId)
+          .update(payload.presetId, payload.confirmation)
           .catch((error) =>
             reportSceneOperationError(
               raiseNotice,

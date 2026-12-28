@@ -87,6 +87,19 @@ async function saveOrUpdate(ctx) {
       -32020
     );
   }
+  if (
+    request.method === "preset.update" &&
+    state.activeId === request.params.presetId &&
+    presets.conflictToken
+  ) {
+    throw semanticFailure(
+      "revisionConflict",
+      "$.params.presetId",
+      "This Preset changed in the Library. Apply it again, save a copy or confirm Overwrite in the Presets menu.",
+      -32004,
+      { presetId: state.activeId, reason: "presetChanged" }
+    );
+  }
   const snapshot = await presets.captureSnapshot();
   assertRevisions();
   presets.assertSceneOperationAllowed(request.method);

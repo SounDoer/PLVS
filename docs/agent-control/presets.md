@@ -12,6 +12,10 @@ Command syntax and arguments are in [`generated/commands.md`](generated/commands
 - `save` captures the current application view into a newly named Preset, activates it, and marks
   it clean.
 - `apply` restores an existing Preset without changing the saved Preset.
+  Shared Library changes leave the current Desktop scene in place. Updating a selected
+  Preset that changed since it was applied fails with `revisionConflict` and detail
+  `presetChanged`, including during dry runs. Save a copy or apply the saved version.
+  Overwriting that newer version requires an explicit choice in the Presets menu.
 - `update` replaces an existing Preset snapshot with the current application view while retaining
   its ID and name, then activates it and marks it clean.
 - `rename` changes only the name.

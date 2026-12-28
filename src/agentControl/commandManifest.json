@@ -4088,7 +4088,7 @@
       "family": "preset",
       "path": ["preset", "update"],
       "usage": "plvs-cli preset update <preset-id> --json --expected-revision <n> [--dry-run]",
-      "summary": "Update a preset from the current scene.",
+      "summary": "Update a preset from the current scene. A newer saved version of the active preset requires reapplication or a copy.",
       "execution": "runningApp",
       "operation": "mutation",
       "wireMethod": "preset.update",

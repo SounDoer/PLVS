@@ -195,7 +195,7 @@ export function DockEditorApp() {
     ...payload.presets,
     apply: (presetId) => action("apply-preset", { presetId }),
     save: (name) => action("save-preset", { name }),
-    update: (presetId) => action("update-preset", { presetId }),
+    update: (presetId, confirmation) => action("update-preset", { presetId, confirmation }),
     rename: (presetId, name) => action("rename-preset", { presetId, name }),
     remove: (presetId) => action("delete-preset", { presetId }),
     reorder: (presetIds) => action("reorder-preset", { presetIds }),

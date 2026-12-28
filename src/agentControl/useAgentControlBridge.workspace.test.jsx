@@ -208,6 +208,28 @@ describe("useAgentControlBridge", () => {
     expect(flush).not.toHaveBeenCalled();
   });
 
+  it.each([true, false])(
+    "rejects an already refreshed Preset update (dry run %s)",
+    async (dryRun) => {
+      const capturePresetSnapshot = vi.fn();
+      mount({
+        capturePresetSnapshot,
+        presets: {
+          list: [{ id: "mix", name: "Mix" }],
+          activeId: "mix",
+          dirty: true,
+          conflictToken: "changed",
+        },
+      });
+      await waitUntilReady();
+      const reply = await send(
+        request("preset.update", { presetId: "mix", expectedRevision: 0, dryRun }, "conflict")
+      );
+      expect(reply.error).toMatchObject({ code: -32004, data: { reason: "revisionConflict" } });
+      expect(capturePresetSnapshot).not.toHaveBeenCalled();
+    }
+  );
+
   it("saves a captured scene and previews an update without allocating or persisting", async () => {
     const flush = vi.fn(async () => {});
     const snapshot = { tree: { type: "leaf", tabs: [] }, windowPinned: true };
