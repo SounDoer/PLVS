@@ -138,6 +138,50 @@ fn address(code: &Value) -> SocketAddr {
   ))
 }
 
+#[cfg(windows)]
+#[tokio::test]
+async fn occupied_saved_port_preserves_pairing_and_uses_the_new_listener() {
+  let dir = tempfile::tempdir().unwrap();
+  let host = Shared::new(Identity::open(dir.path()).unwrap(), None).unwrap();
+  let (tx, rx) = watch::channel(None);
+  let server = tokio::spawn(supervise(host.clone(), rx));
+  let lan = Network {
+    ip: Ipv4Addr::LOCALHOST,
+    interface: 1,
+    power: 0,
+  };
+  tx.send(Some(lan)).unwrap();
+  observe(&host, |s| s.wireless).await;
+  let code = host.status("invite", None).unwrap().invitation.unwrap();
+  let saved = address(&code);
+  let remote = Remote::new(&host, &code);
+  // Occupy the previously advertised address before the next bind. No
+  // credentials or traffic should be sent to the unrelated listener.
+  tx.send(None).unwrap();
+  observe(&host, |s| !s.wireless).await;
+  let occupied = tokio::net::TcpListener::bind(saved).await.unwrap();
+  tx.send(Some(lan)).unwrap();
+  observe(&host, |s| s.wireless).await;
+  let fresh = host.status("invite", None).unwrap().invitation.unwrap();
+  assert_ne!(address(&fresh), saved);
+  let mut client = remote
+    .attach(&host, address(&fresh), fresh["invite"].as_str().unwrap())
+    .await;
+  client.frame(&host, 0).await;
+  tx.send(None).unwrap();
+  observe(&host, |s| !s.wireless).await;
+  tx.send(Some(lan)).unwrap();
+  observe(&host, |s| s.wireless).await;
+  let latest = endpoint(&host);
+  assert_ne!(latest, saved);
+  let mut resumed = remote.attach(&host, latest, "").await;
+  resumed.frame(&host, 0).await;
+  resumed.frame(&host, 1).await;
+  drop(occupied);
+  drop(tx);
+  server.await.unwrap();
+}
+
 #[tokio::test]
 async fn wireless_rebinding_keeps_the_active_cable_and_its_request() {
   let (_dir, host) = fixture();
@@ -239,10 +283,17 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
     "Remote stream: {frames} acknowledged packets in {:?}",
     begin.elapsed()
   );
-  for event in ["offline", "wake", "disconnect"] {
+  let cycles = std::env::var("PLVS_REMOTE_RECOVERY_CYCLES")
+    .ok()
+    .map(|s| s.parse::<std::num::NonZeroU32>().unwrap().get())
+    .unwrap_or(1);
+  let mut completed = 0u64;
+  let mut longest = Duration::ZERO;
+  for event in (0..cycles).flat_map(|_| ["offline", "wake", "disconnect"]) {
     let clear = client.live(&host, "clear").await;
     let old_id = client.id;
     let revision = status(&host).network_revision;
+    let start = Instant::now();
     match event {
       "offline" => {
         tx.send(None).unwrap();
@@ -268,18 +319,23 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
     assert!(host.status("claimLive", Some(&clear)).is_err());
     assert_eq!(status(&host).selected.as_deref(), Some("meter"));
     client = remote.attach(&host, endpoint(&host), "").await;
-    assert_ne!(client.id, old_id);
+    assert!(client.id > old_id);
+    assert!(host.status("claimLive", Some(&clear)).is_err());
     client.frame(&host, 0).await;
     client.frame(&host, 1).await;
     let stop = client.live(&host, "stopLive").await;
     host.status("claimLive", Some(&stop)).unwrap();
     let refused = host.status("liveRefused", Some(&stop)).unwrap();
     assert_eq!(json!(refused.controls)["result"]["accepted"], false);
+    completed += 1;
+    longest = longest.max(start.elapsed());
   }
   drop(tx);
   server.await.unwrap();
   assert!(!status(&host).wireless);
   assert!(status(&host).path.is_none());
+  assert_eq!(completed, u64::from(cycles) * 3);
+  eprintln!("Remote recoveries: {completed} completed, longest test interval {longest:?}");
 }
 
 // This uses a disposable profile and a real private network listener.
@@ -341,6 +397,30 @@ async fn windows_lan_pair_reopen_and_revoke() {
       Some(client)
     };
     let action = if attempt == 1 { "forget" } else { "stop" };
+    // A stale Settings window must never stop or revoke another Workbench.
+    assert!(manager.control(action, Some(&nonce())).is_err());
+    assert_eq!(
+      manager.control("status", None).unwrap().unwrap().session,
+      status.session
+    );
+    if attempt == 1 {
+      use std::os::windows::fs::OpenOptionsExt;
+      // A file in use can prevent the atomic replacement on Windows.
+      // Report the failure and allow a retry without losing the old pairing.
+      let path = dir.path().join("remote-display/identity.dpapi");
+      let before = std::fs::read(&path).unwrap();
+      let held = std::fs::OpenOptions::new()
+        .read(true)
+        .share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ)
+        .open(&path)
+        .unwrap();
+      assert!(manager.control("forget", Some(&status.session)).is_err());
+      let unchanged = manager.control("status", None).unwrap().unwrap();
+      assert!(unchanged.paired);
+      assert_eq!(unchanged.path, Some("Wi-Fi"));
+      assert_eq!(std::fs::read(path).unwrap(), before);
+      drop(held);
+    }
     assert!(manager
       .control(action, Some(&status.session))
       .unwrap()

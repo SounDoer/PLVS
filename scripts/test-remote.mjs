@@ -7,9 +7,21 @@ import { parseArgs } from "node:util";
 if (!["win32", "darwin"].includes(process.platform)) {
   throw new Error("Remote Display tests require Windows or macOS.");
 }
-const { values } = parseArgs({ options: { seconds: { type: "string", default: "0" } } });
+const { values } = parseArgs({
+  options: {
+    seconds: { type: "string", default: "0" },
+    cycles: { type: "string", default: "1" },
+  },
+});
 if (!/^\d+$/.test(values.seconds) || Number(values.seconds) > 0xffffffff) {
   throw new Error("Expected --seconds followed by a nonnegative whole number.");
+}
+if (
+  !/^\d+$/.test(values.cycles) ||
+  Number(values.cycles) < 1 ||
+  Number(values.cycles) > 0xffffffff
+) {
+  throw new Error("Expected --cycles followed by a positive whole number.");
 }
 
 const result = spawnSync(
@@ -31,7 +43,11 @@ const result = spawnSync(
     "--color=never",
   ],
   {
-    env: { ...process.env, PLVS_REMOTE_SOAK_SECONDS: values.seconds },
+    env: {
+      ...process.env,
+      PLVS_REMOTE_SOAK_SECONDS: values.seconds,
+      PLVS_REMOTE_RECOVERY_CYCLES: values.cycles,
+    },
     stdio: ["ignore", "pipe", "inherit"],
     encoding: "utf8",
   }
@@ -43,7 +59,8 @@ if (
   !result.stdout.includes(
     "::remote_recovers_after_network_loss_wake_and_abrupt_disconnect ... ok"
   ) ||
-  !result.stdout.includes("Remote stream:")
+  !result.stdout.includes("Remote stream:") ||
+  !result.stdout.includes(`Remote recoveries: ${Number(values.cycles) * 3} completed`)
 ) {
   throw new Error("The automated Remote client did not run successfully.");
 }

@@ -205,6 +205,11 @@ check needs an external Apple test client and a replay fixture.
 Run `npm run test:remote` on macOS or Windows to run the self-contained
 suite and verify that the automated Remote client actually ran. Use
 `npm run test:remote -- --seconds 120` for a two-minute synthetic stream.
+Add `--cycles 100` to exercise 300 recoveries on one pairing after the stream.
+Each cycle covers offline and online transitions, a simulated wake and an
+abrupt socket close. Each recovery must reject the pending Clear, retain the
+Preset, deliver a baseline and a subsequent frame, and handle a new control
+request. The reported interval includes test synchronization and receipts.
 The client uses real TCP and TLS on loopback, a temporary pairing directory
 and injected network observations. It verifies the invitation, certificate,
 frame receipts, Preset selection, Live claims, interruption and recovery.
