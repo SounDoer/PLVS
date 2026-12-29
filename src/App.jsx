@@ -1,4 +1,4 @@
-import { isDockSupported, isMacOS } from "./lib/platform.js";
+import { isDockSupported, isMacOS, isWindows } from "./lib/platform.js";
 import { QuickTour } from "./onboarding/QuickTour.jsx";
 import { PanelDataProviders } from "./workspace/PanelDataProviders.jsx";
 import { usePanelRuntimeData } from "./workspace/usePanelRuntimeData.js";
@@ -571,7 +571,7 @@ function AppContent() {
       {window.__PLVS_INITIAL_STATE__?.developmentEventFixtures === true && (
         <Suspense fallback={null}>
           <RemoteProbe presets={presets} />
-          {isMacOS() && isTauri() ? (
+          {(isMacOS() || isWindows()) && isTauri() ? (
             <PersonalDisplay
               sourceLabel={footerSourceLabel}
               showSummary={showFileAnalysisResult}

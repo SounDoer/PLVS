@@ -1,6 +1,7 @@
-//! One private Mac identity and one revocable device credential per app data root.
+//! One private desktop identity and one revocable device credential per app data root.
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
+#[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -10,6 +11,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tempfile::NamedTempFile;
 use tokio_rustls::TlsAcceptor;
+
+#[cfg(windows)]
+mod windows;
 
 #[derive(Serialize, Deserialize)]
 struct Record {
@@ -27,32 +31,41 @@ pub(super) struct Identity {
 impl Identity {
   pub fn open(root: &Path) -> io::Result<Self> {
     let dir = root.join("remote-display");
-    fs::DirBuilder::new()
-      .recursive(true)
-      .mode(0o700)
-      .create(&dir)?;
-    let meta = dir.symlink_metadata()?;
-    if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
-      return Err(io::Error::other(
-        "Remote Display requires a private directory",
-      ));
-    }
-    let lease = OpenOptions::new()
-      .create(true)
-      .truncate(false)
-      .write(true)
-      .mode(0o600)
-      .custom_flags(libc::O_NOFOLLOW)
-      .open(dir.join("owner"))?;
+    #[cfg(unix)]
+    let (path, lease) = {
+      fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&dir)?;
+      let meta = dir.symlink_metadata()?;
+      if !meta.is_dir() || meta.permissions().mode() & 0o077 != 0 {
+        return Err(io::Error::other(
+          "Remote Display requires a private directory",
+        ));
+      }
+      let lease = OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .custom_flags(libc::O_NOFOLLOW)
+        .open(dir.join("owner"))?;
+      (dir.join("identity.json"), lease)
+    };
+    #[cfg(windows)]
+    let (path, lease) = windows::prepare(&dir)?;
     lease
       .try_lock()
       .map_err(|_| io::Error::other("Remote Display is in use in another Workbench"))?;
-    let path = dir.join("identity.json");
-    let record = match OpenOptions::new()
+    #[cfg(unix)]
+    let existing = OpenOptions::new()
       .read(true)
       .custom_flags(libc::O_NOFOLLOW)
-      .open(&path)
-    {
+      .open(&path);
+    #[cfg(windows)]
+    let existing = windows::open_file(&path, OpenOptions::new().read(true));
+    let record = match existing {
+      #[cfg(unix)]
       Ok(file) => {
         if file.metadata()?.permissions().mode() & 0o077 != 0 {
           return Err(io::Error::other(
@@ -61,6 +74,8 @@ impl Identity {
         }
         serde_json::from_reader(file)?
       }
+      #[cfg(windows)]
+      Ok(file) => windows::load(file)?,
       Err(error) if error.kind() == io::ErrorKind::NotFound => {
         let generated = rcgen::generate_simple_self_signed(vec!["plvs.local".into()])
           .map_err(io::Error::other)?;
@@ -118,10 +133,15 @@ impl Identity {
 
 fn save(path: &Path, record: &Record) -> io::Result<()> {
   let mut file = NamedTempFile::new_in(path.parent().unwrap())?;
-  file
-    .as_file()
-    .set_permissions(fs::Permissions::from_mode(0o600))?;
-  serde_json::to_writer(&mut file, record)?;
+  #[cfg(unix)]
+  {
+    file
+      .as_file()
+      .set_permissions(fs::Permissions::from_mode(0o600))?;
+    serde_json::to_writer(&mut file, record)?;
+  }
+  #[cfg(windows)]
+  file.write_all(&windows::protect(record)?)?;
   file.flush()?;
   file.as_file().sync_all()?;
   file.persist(path)?;

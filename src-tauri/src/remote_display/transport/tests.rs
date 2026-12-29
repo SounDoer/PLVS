@@ -22,7 +22,7 @@ async fn connect(host: &Arc<Shared>, key: u8, invite: &str) -> Client {
   connect_via(host, key, invite, None).await
 }
 
-async fn connect_via(host: &Arc<Shared>, key: u8, invite: &str, device: Option<Device>) -> Client {
+fn connector(host: &Shared) -> TlsConnector {
   let mut roots = rustls::RootCertStore::empty();
   roots
     .add(CertificateDer::from(
@@ -36,9 +36,13 @@ async fn connect_via(host: &Arc<Shared>, key: u8, invite: &str, device: Option<D
       .unwrap()
       .with_root_certificates(roots)
       .with_no_client_auth();
+  TlsConnector::from(Arc::new(cfg))
+}
+
+async fn connect_via(host: &Arc<Shared>, key: u8, invite: &str, device: Option<Device>) -> Client {
   let (a, b) = duplex(64000);
   tokio::spawn(serve(host.clone(), b, device));
-  let mut client = TlsConnector::from(Arc::new(cfg))
+  let mut client = connector(host)
     .connect(ServerName::try_from("plvs.local").unwrap(), a)
     .await
     .unwrap();
@@ -50,7 +54,7 @@ async fn connect_via(host: &Arc<Shared>, key: u8, invite: &str, device: Option<D
   client.flush().await.unwrap();
   client
 }
-async fn packet(client: &mut Client) -> Value {
+async fn packet(client: &mut (impl AsyncRead + Unpin)) -> Value {
   timeout(Duration::from_secs(3), async {
     let len = client.read_u32().await.unwrap();
     assert!(len <= 16384);
@@ -523,6 +527,117 @@ fn one_workbench_owns_pairing_and_forget_survives_restart() {
   identity.store(None).unwrap();
   drop(identity);
   assert!(Identity::open(dir.path()).unwrap().paired().is_none());
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_never_stores_a_plaintext_identity_or_replaces_an_unreadable_one() {
+  let (dir, host) = fixture();
+  let path = dir.path().join("remote-display/identity.dpapi");
+  let cert = host.state.lock().unwrap().identity.test_cert();
+  drop(host);
+  let mut bytes = std::fs::read(&path).unwrap();
+  assert!(!bytes.windows(cert.len()).any(|window| window == cert));
+  assert!(serde_json::from_slice::<Value>(&bytes).is_err());
+  bytes.truncate(bytes.len() / 2);
+  std::fs::write(&path, &bytes).unwrap();
+  assert!(Identity::open(dir.path()).is_err());
+  assert_eq!(std::fs::read(path).unwrap(), bytes);
+}
+
+// This uses a disposable profile and a real private network listener.
+#[cfg(windows)]
+#[tokio::test]
+#[ignore = "requires a private IPv4 interface on Windows"]
+async fn windows_lan_pair_reopen_and_revoke() {
+  use super::super::Manager;
+  let dir = tempfile::tempdir().unwrap();
+  let manager = Manager::new(dir.path().to_owned());
+  let mut first_pin = None;
+  for attempt in 0..3 {
+    let status = manager.control("start", None).unwrap().unwrap();
+    assert!(status.wireless);
+    assert_eq!(status.paired, attempt == 1);
+    let host = manager
+      .host
+      .lock()
+      .unwrap()
+      .as_ref()
+      .unwrap()
+      .shared
+      .clone();
+    let (address, port, invite) = if attempt == 0 {
+      let code = manager
+        .control("invite", None)
+        .unwrap()
+        .unwrap()
+        .invitation
+        .unwrap();
+      assert_eq!(code["pin"], STANDARD.encode(host.pin));
+      first_pin = Some(host.pin);
+      (
+        code["address"].as_str().unwrap().to_owned(),
+        code["port"].as_u64().unwrap() as u16,
+        code["invite"].as_str().unwrap().to_owned(),
+      )
+    } else {
+      assert_eq!(first_pin, Some(host.pin));
+      (host.address.clone(), host.port, String::new())
+    };
+    assert!(address.parse::<std::net::Ipv4Addr>().unwrap().is_private());
+    let raw = tokio::net::TcpStream::connect((address.as_str(), port))
+      .await
+      .unwrap();
+    let mut client = connector(&host)
+      .connect(ServerName::try_from("plvs.local").unwrap(), raw)
+      .await
+      .unwrap();
+    let hello = json!({"protocol":1,"secret":STANDARD.encode([9;32]),"invite":invite});
+    client
+      .write_all(format!("{hello}\n").as_bytes())
+      .await
+      .unwrap();
+    client.flush().await.unwrap();
+    if attempt == 0 {
+      assert_eq!(packet(&mut client).await["confirm"], true);
+      client.write_all(b"{\"confirm\":true}\n").await.unwrap();
+      client.flush().await.unwrap();
+    }
+    let welcome = packet(&mut client).await;
+    if attempt == 2 {
+      assert_eq!(welcome["error"], "Pairing Declined");
+    } else {
+      assert_eq!(welcome["session"], status.session);
+      assert_eq!(
+        manager.control("status", None).unwrap().unwrap().path,
+        Some("Wi-Fi")
+      );
+      client.write_all(b"PLVS-USB-DISPLAY/1\n").await.unwrap();
+      client.flush().await.unwrap();
+      let id = welcome["revision"].as_u64().unwrap();
+      let frame = json!({"config":{},"frame":{"index":attempt}});
+      let revision = host.status("status", None).unwrap().revision;
+      host
+        .publish(&revision, &[id], Some(frame.to_string()))
+        .unwrap();
+      assert_eq!(packet(&mut client).await, frame);
+    }
+    let action = if attempt == 1 { "forget" } else { "stop" };
+    assert!(manager
+      .control(action, Some(&status.session))
+      .unwrap()
+      .is_none());
+    let weak = Arc::downgrade(&host);
+    drop(host);
+    drop(client);
+    timeout(Duration::from_secs(3), async {
+      while weak.upgrade().is_some() {
+        sleep(Duration::from_millis(10)).await;
+      }
+    })
+    .await
+    .unwrap();
+  }
 }
 
 // Optional cross-repository acceptance. The client reads an ephemeral

@@ -129,6 +129,14 @@ export function RemoteDisplaySharing() {
   const [forget, setForget] = useState(false);
   const [error, setError] = useState("");
   if (status === undefined) return null;
+  const offline = status && !status.wireless && !status.usbSupported;
+  const idleLabel = status?.wireless
+    ? status.paired
+      ? "Paired"
+      : "Connect"
+    : offline
+      ? "Offline"
+      : "USB Only";
   async function change(action) {
     setPending(true);
     setError("");
@@ -153,8 +161,7 @@ export function RemoteDisplaySharing() {
         <div className="flex items-center gap-1">
           {status ? (
             <span role="status" className="text-muted-foreground">
-              {status.path ??
-                (!status.wireless ? "USB Only" : status.paired ? "Paired" : "Connect")}
+              {status.path ?? idleLabel}
             </span>
           ) : null}
           {status?.paired ? (
@@ -176,6 +183,11 @@ export function RemoteDisplaySharing() {
           />
         </div>
       </SettingsRow>
+      {offline ? (
+        <p role="alert" className="text-[length:var(--ui-font-m)] text-muted-foreground">
+          Connect to a private IPv4 network, then turn Remote Display off and on again.
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="break-words text-[length:var(--ui-font-m)] text-destructive">
           {error}
@@ -186,7 +198,7 @@ export function RemoteDisplaySharing() {
           open
           onOpenChange={setForget}
           title="Forget Remote Device?"
-          description="This stops Remote Display and revokes access over USB and Wi-Fi. Choose Forget Mac on the device before pairing again."
+          description="This stops Remote Display and revokes the device’s access. Remove the saved pairing in PLVS Remote before pairing again."
           confirmLabel="Forget Device"
           onConfirm={() => change("forget")}
         />

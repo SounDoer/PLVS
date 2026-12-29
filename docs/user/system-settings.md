@@ -63,30 +63,40 @@ when adjustment finishes.
 
 ## Remote Display
 
-In the macOS development build, open **Settings** in one Workbench and turn on
+In PLVS Dev on macOS or Windows 10/11 (x64), open **Settings** in one Workbench and turn on
 **Remote Display** to connect one iPhone or iPad running **PLVS Remote**. Sharing
 starts off. Exit Dock mode to manage sharing in the main Workbench window.
 Use your own devices and a trusted network. The paired device can see
 the meters, visible history, audio source, Loudness Profile and Preset names.
 File mode shares a read-only summary with the file name, media details, warnings
-and whole-file results. The file path and audio file stay on the Mac.
+and whole-file results. The file path and audio file stay on the computer.
 
-**Pairing grants Live control** over both USB and Wi-Fi, including existing
+**Pairing grants Live control** on each supported connection, including existing
 pairings. The device can start, stop and clear Live measurements and return
-from a Snapshot to Live. Clear resets the Workbench measurement. Only the Mac
+from a Snapshot to Live. Clear resets the Workbench measurement. Only the desktop
 can switch between Live and File, select a history position or manage files.
 Use Web Display for a read-only guest.
 
-- **USB**. Open the app and connect one device with a data cable. Trust the Mac if
+- **Wi-Fi (Windows and Mac)**. Connect the phone or tablet to Wi-Fi on the
+  same trusted IPv4 network as the computer. The computer can use Ethernet.
+  Open **Pair Using QR Code** and scan the code in PLVS Remote. Allow camera
+  and local network access. Keep the code private. Closing it cancels a pending
+  invitation. It expires after two minutes.
+- **USB (Mac only)**. Open the app and connect one device with a data cable. Trust the Mac if
   prompted by the system. Click **Allow** in PLVS only for a device you recognize.
   After **Deny**, unplug the cable and reconnect to try again.
-- **Wi-Fi**. On the same local network, open **Pair Using QR Code** and scan the code
-  in PLVS Remote. Allow local network access. Keep the code private. Closing it
-  cancels a pending invitation. It expires after two minutes.
 
-With both paths available, the app prefers USB and can resume over Wi-Fi when
-unplugged. **USB Only** means wireless access was unavailable at startup.
-Turn sharing off and on again after connecting the Mac to a private network.
+Windows uses Wi-Fi pairing without Apple Devices, iTunes or a separate Bonjour
+installation. If Windows Firewall prompts you, allow PLVS Dev only on a trusted
+private network. **Offline** means PLVS could not start its network listener.
+You can still forget a paired device. On Mac, **USB Only** means the cable
+connection is still available. With both paths available on Mac, the app
+prefers USB and can resume over Wi-Fi when unplugged.
+
+After changing networks, turn sharing off and on again. The app tries the
+saved address and local service discovery. A new sharing session may require
+**Reconnect**. If a VPN or network isolation blocks discovery and the saved
+address no longer works, forget the pairing on both devices and scan a new code.
 
 Choose **Follow Desktop** or a saved Preset in the app. Drag a divider, switch
 tabs or enlarge a panel locally. These changes leave the desktop layout, transport
@@ -97,8 +107,9 @@ Summary without moving the plots. The full summary is visible again when
 the toolbar hides. Disconnect leaves the measurement running and keeps the pairing.
 
 Turning off **Remote Display** disconnects the app and keeps its pairing. To revoke
-access, choose **Forget Device** while sharing is on. Choose **Forget Mac** in the
-app before pairing again. Web Display links are separate.
+access, choose **Forget Device** while sharing is on. Choose **Forget Desktop**
+in the app before pairing again (**Forget Mac** in earlier builds). Web Display
+links are separate.
 
 ## Web Display
 

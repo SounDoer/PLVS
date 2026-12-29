@@ -1,12 +1,23 @@
 //! Connect only to a unique wired device. Never use usbmux network sync.
+#[cfg(target_os = "macos")]
 use plist::{Dictionary, Value};
+#[cfg(target_os = "macos")]
 use std::io::{self, Cursor};
+#[cfg(target_os = "macos")]
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+#[cfg(target_os = "macos")]
 use tokio::net::UnixStream;
 
+// Only macOS inventory and the simulated test fixture can construct a device.
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Device(u32, String);
 
+#[cfg(windows)]
+pub(super) async fn attached() -> Option<Device> {
+  None
+}
+
+#[cfg(target_os = "macos")]
 async fn request(operation: &str, device: Option<&Device>) -> io::Result<(UnixStream, Value)> {
   let mut raw = UnixStream::connect("/var/run/usbmuxd").await?;
   let mut fields = Dictionary::new();
@@ -40,6 +51,7 @@ async fn request(operation: &str, device: Option<&Device>) -> io::Result<(UnixSt
   Ok((raw, value))
 }
 
+#[cfg(target_os = "macos")]
 fn wired_devices(value: &Value) -> Option<Vec<Device>> {
   let mut devices = Vec::new();
   for entry in value.as_dictionary()?.get("DeviceList")?.as_array()? {
@@ -62,10 +74,12 @@ fn wired_devices(value: &Value) -> Option<Vec<Device>> {
   Some(devices)
 }
 
+#[cfg(target_os = "macos")]
 pub(super) async fn inventory() -> Option<Vec<Device>> {
   wired_devices(&request("ListDevices", None).await.ok()?.1)
 }
 
+#[cfg(any(target_os = "macos", test))]
 pub(super) fn candidate(devices: &[Device], declined: &mut Option<Device>) -> Option<Device> {
   // Only a successful inventory can establish that a refused cable was unplugged.
   if declined.as_ref().is_some_and(|d| !devices.contains(d)) {
@@ -77,10 +91,12 @@ pub(super) fn candidate(devices: &[Device], declined: &mut Option<Device>) -> Op
   }
 }
 
+#[cfg(target_os = "macos")]
 pub(super) async fn attached() -> Option<Device> {
   candidate(&inventory().await?, &mut None)
 }
 
+#[cfg(target_os = "macos")]
 pub(super) async fn open(device: &Device) -> Option<UnixStream> {
   let (raw, value) = request("Connect", Some(device)).await.ok()?;
   let result = value.as_dictionary()?;
@@ -98,7 +114,7 @@ pub(super) fn simulated() -> Device {
   Device(1, "loopback".into())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
   use super::*;
   #[tokio::test]

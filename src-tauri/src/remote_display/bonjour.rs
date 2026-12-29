@@ -35,13 +35,9 @@ pub(super) struct Registration(*mut c_void);
 unsafe impl Send for Registration {}
 
 impl Registration {
-  pub fn start(pin: &[u8; 32], port: u16) -> Option<Self> {
+  pub fn start(label: &str, endpoint: std::net::SocketAddr) -> Option<Self> {
     let mut service = ptr::null_mut();
-    let name = CString::new(format!(
-      "PLVS-{:016x}",
-      u64::from_be_bytes(pin[..8].try_into().ok()?)
-    ))
-    .ok()?;
+    let name = CString::new(label).ok()?;
     // SAFETY: Bonjour copies the C strings before returning. A null callback
     // requests automatic conflict resolution with no run-loop dispatch.
     let result = unsafe {
@@ -53,7 +49,7 @@ impl Registration {
         c"_plvs-remote._tcp".as_ptr(),
         c"local.".as_ptr(),
         ptr::null(),
-        port.to_be(),
+        endpoint.port().to_be(),
         0,
         ptr::null(),
         None,

@@ -150,19 +150,25 @@ The three app identities are named `stable` (`com.soundoer.plvs`), `dev` (`com.s
 | `DEVELOPMENT_TARGET_DIRECTORY`                                 | `DEV_IDENTITY_TARGET_DIRECTORY`                           |
 | Earlier stable/dev identity wording                            | stable identity, dev identity, dev app                    |
 
-### Remote Display on macOS
+### Remote Display on macOS and Windows
 
-The macOS `dev-identity` build includes a personal display host. Run
+The macOS and Windows `dev-identity` builds include a personal display host.
+Run `npm run desktop:dev` or build the optimized Mac app with
 `npm run desktop:dev-optimized -- --bundles app` and open PLVS Dev.
 [Remote Display](user/system-settings.md#remote-display) is off until enabled in
 Settings. It requires neither Web Display nor a relay or diagnostic port. Stable
 and preview builds do not register these commands.
 
 The host leases one pairing directory per app data root. It retains a local TLS
-identity and a digest of the approved device credential. A wired connection uses
-the system USB multiplexing service and excludes network devices. Wireless access
-uses a private IPv4 listener, Bonjour discovery and a short-lived invitation.
-Both paths use pinned TLS. The pairing code authorizes a device. Never share a
+identity and a digest of the approved device credential. Windows encrypts this
+record with current-user DPAPI before writing it. macOS uses private files.
+Only macOS starts the cable worker, which uses the system USB multiplexing
+service and excludes network devices. Wi-Fi uses a private IPv4 listener and
+a short-lived invitation with a direct endpoint. The certificate-derived
+service label lets a paired device rediscover the host via Bonjour on macOS
+or the Windows DNS-SD API. Windows also prefers the same port on restart in
+case multicast is unavailable. All connections use pinned TLS.
+The pairing code authorizes a device. Never share a
 screenshot of it. Forget Device revokes the credential and ends the session.
 
 Only the paired publisher includes a Preset list. Its independent display reader
@@ -183,9 +189,18 @@ or refusal. The next desktop state supplies the actual measurement status.
 Never replay commands or implement Start and Stop as a toggle.
 
 Run `cargo test --manifest-path src-tauri/Cargo.toml --lib --features dev-identity remote_display::`
-for the self-contained checks on a Mac. The ignored paired-client check needs
-an external Apple test client and a replay fixture. Normal desktop builds and
-the self-contained checks need neither.
+for the self-contained checks on either platform. The ignored paired-client
+check needs an external Apple test client and a replay fixture.
+On Windows, run the following on a trusted private IPv4 network with multicast
+DNS enabled. These opt-in tests announce a temporary service and exercise a
+local TLS client against an isolated Workbench host.
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --features dev-identity remote_display:: -- --ignored --skip paired_display_client --test-threads=1
+```
+
+Separately check camera enrollment, rediscovery after an address change,
+Live controls and revocation with a physical iPhone and iPad.
 
 ### Independent display probe
 

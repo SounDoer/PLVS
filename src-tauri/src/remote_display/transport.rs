@@ -25,6 +25,7 @@ const LINE: u64 = 4096;
 
 pub(super) async fn run(shared: Arc<Shared>, listener: Option<TcpListener>) {
   let mut jobs = JoinSet::new();
+  #[cfg(target_os = "macos")]
   jobs.spawn(cable_loop(shared.clone()));
   if let Some(listener) = listener {
     if listener.set_nonblocking(true).is_ok() {
@@ -51,6 +52,7 @@ pub(super) async fn run(shared: Arc<Shared>, listener: Option<TcpListener>) {
   while jobs.join_next().await.is_some() {}
 }
 
+#[cfg(target_os = "macos")]
 async fn cable_loop(shared: Arc<Shared>) {
   loop {
     sleep(Duration::from_millis(400)).await;

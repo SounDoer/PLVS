@@ -1,4 +1,5 @@
-//! Personal display for the macOS dev identity. Never shares the Web Display audience.
+//! Personal display for the dev identity. Never shares the Web Display audience.
+#[cfg_attr(windows, path = "discovery_windows.rs")]
 mod bonjour;
 mod cable;
 mod identity;
@@ -109,6 +110,7 @@ pub struct Status {
   session: String,
   revision: String,
   wireless: bool,
+  usb_supported: bool,
   paired: bool,
   approval: Option<String>,
   invitation_id: Option<String>,
@@ -247,6 +249,7 @@ impl Shared {
       session: self.session.clone(),
       revision: state.revision.clone(),
       wireless: self.port != 0,
+      usb_supported: cfg!(target_os = "macos"),
       paired: state.identity.paired().is_some(),
       approval: state.approval.as_ref().map(|a| a.id.clone()),
       path: state
@@ -290,14 +293,28 @@ impl Shared {
   }
 }
 
+fn listen(identity: &Identity) -> Option<TcpListener> {
+  let addr = crate::web_display::lan_address().ok()?;
+  // Remote remembers the last endpoint. Prefer a stable dynamic-range port
+  // per Windows identity so reconnects also work on networks filtering mDNS.
+  // If it is busy, let Windows choose a free port for QR and discovery.
+  if cfg!(windows) {
+    let pin = identity.pin();
+    let mut preferred = addr;
+    preferred.set_port(0xc000 | u16::from_be_bytes([pin[0], pin[1]]));
+    if let Ok(listener) = TcpListener::bind(preferred) {
+      return Some(listener);
+    }
+  }
+  TcpListener::bind(addr).ok()
+}
+
 impl Manager {
   fn control(&self, action: &str, token: Option<&str>) -> Result<Option<Status>> {
     let mut host = self.host.lock().map_err(|_| "Remote Display unavailable")?;
     if action == "start" && host.is_none() {
       let identity = Identity::open(&self.root).map_err(|e| e.to_string())?;
-      let listener = crate::web_display::lan_address()
-        .ok()
-        .and_then(|addr| TcpListener::bind(addr).ok());
+      let listener = listen(&identity);
       let endpoint = listener.as_ref().and_then(|l| l.local_addr().ok());
       let shared = Shared::new(
         identity,
@@ -305,7 +322,13 @@ impl Manager {
         endpoint.map_or(0, |a| a.port()),
       )
       .map_err(|e| e.to_string())?;
-      let registration = endpoint.and_then(|a| bonjour::Registration::start(&shared.pin, a.port()));
+      let registration = endpoint.and_then(|a| {
+        let label = format!(
+          "PLVS-{:016x}",
+          u64::from_be_bytes(shared.pin[..8].try_into().ok()?)
+        );
+        bonjour::Registration::start(&label, a)
+      });
       let job = tauri::async_runtime::spawn(transport::run(shared.clone(), listener));
       *host = Some(Host {
         shared,
