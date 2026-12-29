@@ -10,12 +10,22 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: Release source (rehearsal stops before any draft or publication)
+        type: choice
+        required: true
+        default: rehearsal
+        options: [rehearsal, main, hotfix]
+      rehearsal_run:
+        description: Successful rehearsal run ID required for Desktop 1.0.0
+        type: string
+        required: false
       version:
         description: Semver without the leading v (for example, 0.17.0)
         required: true
         type: string
       commit_sha:
-        description: Full commit SHA at the tip of main to release
+        description: Full commit SHA at the tip of the selected release branch
         required: true
         type: string
       confirm_immutable_releases:
@@ -28,11 +38,17 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-${{ inputs.version }}
+  group: desktop-stable-release
   cancel-in-progress: false
+
+env:
+  RELEASE_MODE: ${{ inputs.mode }}
+  REHEARSAL_RUN: ${{ inputs.rehearsal_run }}
 
 jobs:
   validate:
+    outputs:
+      branch: ${{ steps.source.outputs.branch }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -45,6 +61,10 @@ jobs:
     steps:
       - name: Validate release inputs
         run: |
+          if [[ "$GITHUB_REF" != refs/heads/main || "$GITHUB_REF_PROTECTED" != true ]]; then
+            echo "Dispatch the release workflow from protected main" >&2
+            exit 1
+          fi
           if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
             echo "version must be semver without a leading v" >&2
             exit 1
@@ -58,20 +78,29 @@ jobs:
             exit 1
           fi
 
-          remote_main=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
-          if [[ "$remote_main" != "$RELEASE_SHA" ]]; then
-            echo "commit_sha is not the current tip of origin/main" >&2
-            echo "expected: $remote_main" >&2
-            echo "received: $RELEASE_SHA" >&2
-            exit 1
-          fi
+      - name: Checkout trusted release policy
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Require a trusted source and patch history
+        id: source
+        run: |
+          node scripts/release-source.mjs
+          branch=main
+          if [[ "$RELEASE_MODE" != main ]]; then branch="$RELEASE_MODE/$VERSION"; fi
+          echo "branch=$branch" >> "$GITHUB_OUTPUT"
 
       - name: Require successful CI for the exact commit
+        env:
+          BRANCH: ${{ steps.source.outputs.branch }}
         run: |
           conclusion=$(gh run list \
             --repo "$GITHUB_REPOSITORY" \
             --workflow ci.yml \
             --event push \
+            --branch "$BRANCH" \
             --commit "$RELEASE_SHA" \
             --limit 1 \
             --json conclusion,status \
@@ -381,17 +410,19 @@ jobs:
     uses: ./.github/workflows/capture-acceptance.yml
     with:
       commit_sha: ${{ inputs.commit_sha }}
+      release_branch: ${{ needs.validate.outputs.branch }}
 
   # The exact packages above, opened on the same three self-hosted runners without installing them:
   # Agent Control, Settings, Live capture of the rig tone, and screenshot/recording evidence.
   release-package-smoke:
-    needs: [build-windows, build-macos, build-linux]
+    needs: [validate, build-windows, build-macos, build-linux]
     permissions:
       actions: read
       contents: read
     uses: ./.github/workflows/release-package-smoke.yml
     with:
       commit_sha: ${{ inputs.commit_sha }}
+      release_branch: ${{ needs.validate.outputs.branch }}
 
   update-acceptance:
     needs: validate
@@ -401,12 +432,15 @@ jobs:
     uses: ./.github/workflows/update-acceptance.yml
     with:
       commit_sha: ${{ inputs.commit_sha }}
+      release_branch: ${{ needs.validate.outputs.branch }}
+      force: ${{ inputs.mode == 'rehearsal' }}
 
   metering-acceptance:
     needs: validate
     uses: ./.github/workflows/metering-acceptance.yml
     with:
       commit_sha: ${{ inputs.commit_sha }}
+      release_branch: ${{ needs.validate.outputs.branch }}
 
   verify-metering-site:
     needs: metering-acceptance
@@ -445,7 +479,7 @@ jobs:
           test "$rendered" = "$RELEASE_SHA"
           echo "digest=$(sha256sum artifacts/report/metering.json | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
 
-  prepare-draft:
+  assemble:
     needs:
       [
         build-windows,
@@ -460,8 +494,9 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       metering_digest: ${{ needs.verify-metering-site.outputs.digest }}
+      bundle_digest: ${{ steps.assemble.outputs.digest }}
     permissions:
-      contents: write
+      contents: read
     env:
       METERING_DIGEST: ${{ needs.verify-metering-site.outputs.digest }}
       RELEASE_SHA: ${{ inputs.commit_sha }}
@@ -505,6 +540,7 @@ jobs:
           path: candidates/metering
 
       - name: Assemble and validate the complete release
+        id: assemble
         run: |
           mkdir release-assets
           cp candidates/windows/release-assets/* release-assets/
@@ -522,8 +558,79 @@ jobs:
             candidates/macos/updater-macos.json \
             candidates/linux/updater-linux.json
           node scripts/validate-release-bundle.mjs "$VERSION" release-assets "$RELEASE_SHA"
+          echo "digest=$(sha256sum release-assets/* release-notes.md | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: Transfer the validated files for publication
+        if: inputs.mode != 'rehearsal'
+        uses: actions/upload-artifact@v7
+        with:
+          name: assembled-release
+          path: |
+            release-assets/
+            release-notes.md
+          if-no-files-found: error
+          retention-days: 1
+
+  verify-rehearsal:
+    if: inputs.mode == 'rehearsal'
+    needs: assemble
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      RELEASE_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - name: Checkout trusted release policy
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recheck the protected candidate
+        run: node scripts/release-source.mjs
+      - name: Record the tested patch
+        run: echo "Rehearsal v$VERSION at $RELEASE_SHA passed assembly without publication." >> "$GITHUB_STEP_SUMMARY"
+
+  prepare-draft:
+    if: inputs.mode == 'main' || inputs.mode == 'hotfix'
+    needs: assemble
+    outputs:
+      metering_digest: ${{ needs.assemble.outputs.metering_digest }}
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+    env:
+      TAG: v${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      VERSION: ${{ inputs.version }}
+      RELEASE_SHA: ${{ inputs.commit_sha }}
+    steps:
+      - name: Checkout trusted release policy
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Recheck the protected candidate
+        run: node scripts/release-source.mjs
+      - name: Download the assembled release
+        uses: actions/download-artifact@v8
+        with:
+          name: assembled-release
+          path: assembled
+
+      - name: Check every transferred file against the tested bundle
+        working-directory: assembled
+        env:
+          EXPECTED: ${{ needs.assemble.outputs.bundle_digest }}
+        run: test "$EXPECTED" = "$(sha256sum release-assets/* release-notes.md | sha256sum | cut -d' ' -f1)"
 
       - name: Create complete draft release
+        working-directory: assembled
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -535,6 +642,7 @@ jobs:
             --notes-file release-notes.md
 
       - name: Verify the draft before approval
+        working-directory: assembled
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -570,6 +678,7 @@ jobs:
           fi
 
   publish-release:
+    if: inputs.mode == 'main' || inputs.mode == 'hotfix'
     needs: prepare-draft
     runs-on: ubuntu-24.04
     environment:
@@ -577,19 +686,22 @@ jobs:
       url: https://github.com/${{ github.repository }}/releases/tag/v${{ inputs.version }}
     permissions:
       contents: write
+      actions: read
     env:
       GH_TOKEN: ${{ github.token }}
       RELEASE_SHA: ${{ inputs.commit_sha }}
+      VERSION: ${{ inputs.version }}
       TAG: v${{ inputs.version }}
     steps:
+      - name: Checkout trusted release policy
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
       - name: Revalidate source and draft
         run: |
-          remote_main=$(gh api "repos/${GITHUB_REPOSITORY}/commits/main" --jq .sha)
-          if [[ "$remote_main" != "$RELEASE_SHA" ]]; then
-            echo "origin/main moved after the release candidate was built" >&2
-            exit 1
-          fi
-
+          node scripts/release-source.mjs
           draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)
           if [[ "$draft" != "true" ]]; then
             echo "${TAG} is not an unpublished draft" >&2
@@ -635,6 +747,7 @@ jobs:
           done
 
   deploy-website:
+    if: inputs.mode == 'main' || inputs.mode == 'hotfix'
     needs: publish-release
     runs-on: ubuntu-24.04
     permissions:

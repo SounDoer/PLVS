@@ -1,3 +1,4 @@
+import process from "node:process";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -31,28 +32,34 @@ export function beginCheck(cwd) {
   return state(cwd);
 }
 
-export function finishCheck(cwd, before, base) {
+export function finishCheck(cwd, before, base, destination = "refs/heads/main") {
   if (!before.clean) {
     console.warn(
-      "Dirty checkout checked. No main push authorized. Run npm run check:changes on the clean committed tree."
+      "Dirty checkout checked. No release or main push authorized. Run npm run check:changes on the clean committed tree."
     );
     return;
   }
   const after = state(cwd);
   if (after.head !== before.head || !after.clean)
     throw new Error("Checkout changed during validation. Run npm run check:changes again.");
-  writeFileSync(receipt(cwd), JSON.stringify({ ...after, base }));
+  writeFileSync(receipt(cwd), JSON.stringify({ ...after, base, destination }));
 }
 
 export function verifyPush(cwd, input) {
   for (const line of input.trim().split(/\r?\n/)) {
     const [, local, destination, remote] = line.split(" ");
-    if (destination !== "refs/heads/main") continue;
+    if (
+      destination !== "refs/heads/main" &&
+      !/^refs\/heads\/(hotfix|rehearsal)\//.test(destination)
+    )
+      continue;
+    if (destination !== "refs/heads/main" && /^0{40}$/.test(local)) continue;
     const file = receipt(cwd);
     const checked = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : null;
     const current = state(cwd);
     if (
       !checked ||
+      checked.destination !== destination ||
       checked.base !== remote ||
       checked.head !== local ||
       current.head !== local ||
@@ -60,7 +67,7 @@ export function verifyPush(cwd, input) {
       checked.clean !== true
     )
       throw new Error(
-        "No passing check for this main update. Reconcile origin/main and run npm run check:changes on the final checkout."
+        "No passing check for this update. Reconcile the remote branch and run npm run check:changes on the final checkout."
       );
   }
 }

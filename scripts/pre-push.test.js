@@ -1,3 +1,4 @@
+import process from "node:process";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, readFileSync, copyFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -209,3 +210,33 @@ it("keeps the verified range for a full fallback after a Git diff error", () => 
   finishCheck(cwd, before, result.base);
   expect(() => verifyPush(cwd, input)).not.toThrow();
 });
+
+it("binds the complete check to the first patch push and each later remote tip", () => {
+  const { git, cwd, base, head, write } = fixture();
+  const branch = "hotfix/1.0.1";
+  git("switch", "-c", branch);
+  const verify = (local, remote) =>
+    verifyPush(cwd, "HEAD " + local + " refs/heads/" + branch + " " + remote);
+  const check = (...args) =>
+    execFileSync(process.execPath, ["scripts/check-changes.mjs", ...args], {
+      cwd,
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_OUTPUT: "", PLVS_FIRMWARE_EXIT: "0", PLVS_FIXTURE_EXIT: "0" },
+    });
+  const empty = "0".repeat(40);
+  expect(() => verify(head, empty)).toThrow(/check:changes/);
+  expect(check("--run")).toContain("fixture-full-gate");
+  verify(head, empty);
+  expect(() => verifyPush(cwd, "HEAD " + head + " refs/heads/rehearsal/1.0.1 " + empty)).toThrow(
+    /check:changes/
+  );
+  git("push", "origin", branch);
+  write("README.md", "new fix");
+  git("commit", "-am", "fix(ui): another fix");
+  const next = git("rev-parse", "HEAD");
+  expect(check("--run")).toContain("fixture-full-gate");
+  verify(next, head);
+  expect(() => verify(next, empty)).toThrow(/check:changes/);
+  const result = JSON.parse(check("--base", base, "--head", next, "--committed-only", "--full"));
+  expect(Object.values(result.lanes)).toEqual(Array(7).fill(true));
+}, 30000);

@@ -1,3 +1,5 @@
+import process from "node:process";
+import { latestStableTag } from "./release-tag.mjs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -39,9 +41,7 @@ export function contentSnapshot(cwd) {
       "Commit candidate changes before reviewing release content (only the review record may be dirty)."
     );
   }
-  const baselineTag = git(cwd, "tag", "--merged", "HEAD", "--sort=-version:refname")
-    .split("\n")
-    .find((tag) => /^v\d+\.\d+\.\d+$/.test(tag));
+  const baselineTag = latestStableTag(cwd);
   if (!baselineTag)
     throw new Error(
       "No stable release baseline found; fetch the stable release tags before review."

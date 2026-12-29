@@ -5,6 +5,77 @@ runners, broken-release response, and signing-secret inventory. The executable r
 remains in [the release skill](../.agents/skills/plvs-release/SKILL.md); everyday development and CI
 conventions remain in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
+## Stable branches and emergency fixes
+
+Maintain only the latest stable Desktop line. Develop on `main` and retain every shipped snapshot
+as an immutable release. Create a temporary branch when a patch must exclude development work.
+Preview remains opt-in with its own identity and never receives Latest. Web Display follows Desktop.
+Remote and firmware versions stay independent.
+
+| Purpose                      | Required source tip | Command after preflight and push                      |
+| ---------------------------- | ------------------- | ----------------------------------------------------- |
+| Normal release               | `main`              | `npm run release:dispatch`                            |
+| First stable 1.x release     | `main`              | `npm run release:dispatch -- main <rehearsal-run-id>` |
+| Emergency patch              | `hotfix/X.Y.Z`      | `npm run release:dispatch -- hotfix`                  |
+| Practice without publication | `rehearsal/X.Y.Z`   | `npm run release:dispatch -- rehearsal`               |
+
+Protect `main`, `hotfix/*` and `rehearsal/*` on GitHub before use. Restrict creation and updates
+of both temporary namespaces to trusted maintainers, forbid force pushes and review the full diff.
+Verify the actual rules. The API's protected flag alone cannot establish their strength.
+These branches can supply code to signing jobs and real desktops.
+
+Always dispatch `release.yml` from main. The workflow reads its policy at the dispatch commit
+before executing candidate code. It checks the protected tip, version and highest immutable stable
+Desktop tag, then requires successful push CI on the matching branch and SHA. Only this validated
+call may pass a patch tip to the four acceptance workflows. Standalone rig dispatches retain the
+main ancestry check. All Desktop releases share one concurrency group. The workflow rechecks the
+source before draft creation and after approval. Restart on a moved source or newer release.
+
+### Emergency patch
+
+1. Fetch full history and tags. From the **highest published stable version**, create a fresh
+   worktree on the next patch branch, for example `hotfix/1.0.1` at `v1.0.0`. Run
+   `npm run worktree:setup`. A second patch starts at `v1.0.1`, even if Latest temporarily
+   points to an older release during incident containment.
+2. Reproduce the defect and include a regression test. Keep the history linear with scoped
+   `fix`, `test`, `docs` and `chore(release)` commits. Separate fixes from version, CHANGELOG
+   and review metadata. Leave workflow definitions unchanged. Inspect the full diff against
+   the shipped tag for development features. Commit labels alone cannot establish the scope.
+3. Follow public review, independent review and the full release preflight. Push the intended
+   branch with `git push origin HEAD`. Check full push CI, then dispatch in hotfix mode.
+   Keep the exact candidate's three-platform metering report, capture, package checks and
+   applicable packaged update acceptance. Explain any corrected meter readings. Confirm the
+   immutable assets, Latest manifest and website after publication.
+4. Promptly apply each fix and test commit to main in order with `git cherry-pick -x <sha>`.
+   When adapting a conflict retain the exact `(cherry picked from commit <full-sha>)` line.
+   Run the regression on main and verify CI. Reconcile the patch notes into the main CHANGELOG
+   without overwriting development work. The next main release checks these origin lines
+   across all intervening patches. They establish traceability, so also verify the actual
+   behavior. Retire the worktree and branch with the required authorization.
+
+### Required rehearsal before Desktop 1.0
+
+1. Choose a reviewed main snapshot containing this automation and the current stable version
+   number. This lets the first rehearsal run before any stable tag contains the new CI.
+   Record its SHA. Advance main independently and branch `rehearsal/X.Y.Z` from the snapshot,
+   using the next patch number. Include a small genuine fix and regression. Verify the
+   independent main change is absent from the candidate. Prepare and review it as above.
+2. Bring the fix and test back to main with `-x`, run the regression and verify push CI there.
+   Complete this before the rehearsal dispatch so the exercise covers both lines.
+   Rehearsal mode requires all ordinary build and hardware checks and forces packaged update
+   acceptance on all three platforms, even for an unrelated fix.
+3. Rehearsals use real signing, notarization and short-lived Actions artifacts. Handle the
+   builds as test candidates. After bundle and updater manifest validation, `verify-rehearsal`
+   rechecks the source. Draft, publish and website jobs must all be skipped. Check the existing
+   Latest manifest, stable tag and website are unchanged. Retain the run ID, snapshot, candidate
+   and main SHAs, evidence and results. The first stable 1.x dispatch verifies the completed
+   rehearsal attempt in this repository via the Actions API. Repeat if changes invalidate
+   the evidence. Each shipping SHA still needs fresh acceptance.
+4. Separately test historical profiles on isolated installations. Verify settings, Workbenches,
+   Libraries and Presets after upgrade and cold restart. Cover direct, patched and skipped-patch
+   upgrades as versions become available. The same-source package exercise below cannot establish
+   historical data migration. Keep failures open through candidate review.
+
 ## Release public-content review
 
 Record the exact reviewed `websiteSourceSha` from PLVS-Website. The release dispatch passes this
@@ -20,8 +91,9 @@ Every stable desktop release requires `docs/release-content-review.json`. This i
 review record; git retains previous records. Ordinary development CI does not require a fresh
 record. Both `release:preflight` and the remote Release validation job enforce it before builds.
 
-1. Fetch full history and tags. Review the complete range from the latest reachable stable
-   `vX.Y.Z` tag to the candidate, including implementation changes, not just documentation diffs.
+1. Fetch full history and tags. Review the complete range from the highest stable
+   `vX.Y.Z` tag to the candidate, including implementation changes. Use `git diff <tag> HEAD`
+   across branch histories. Preview and prerelease tags do not count.
    Reconcile `docs/user/`, README highlights, website copy and screenshots. Inspect the current
    images against the shipping UI and retake affected screenshots when appearance changes.
 2. Finish the version bump, CHANGELOG and content changes, run the required pre-commit checks,

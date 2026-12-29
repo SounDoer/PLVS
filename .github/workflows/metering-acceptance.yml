@@ -9,6 +9,10 @@ on:
         type: string
   workflow_call:
     inputs:
+      release_branch:
+        description: Protected branch approved by the main Release workflow
+        type: string
+        required: false
       commit_sha:
         description: Full commit SHA to verify
         required: true
@@ -62,14 +66,20 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      # A dispatch accepts any SHA in the repository network, including fork pull request commits.
-      # Nothing from the checkout may run on these machines unless main contains it.
-      - name: Require the commit on main
+      # A standalone dispatch has no release_branch input. Only the trusted
+      # caller checks protection, history and CI before admitting a patch tip.
+      - name: Require main ancestry or the validated release tip
+        env:
+          RELEASE_BRANCH: ${{ inputs.release_branch }}
         run: |
           test "$(git rev-parse HEAD)" = "$COMMIT_SHA"
-          if ! git merge-base --is-ancestor "$COMMIT_SHA" refs/remotes/origin/main; then
-            echo "commit_sha is not reachable from main" >&2
-            exit 1
+          if [[ -z "$RELEASE_BRANCH" || "$RELEASE_BRANCH" == main ]]; then
+            git merge-base --is-ancestor "$COMMIT_SHA" refs/remotes/origin/main
+          else
+            test "$GITHUB_REF" = refs/heads/main
+            test "$GITHUB_WORKFLOW" = Release
+            [[ "$RELEASE_BRANCH" =~ ^(hotfix|rehearsal)/[0-9]+\.[0-9]+\.[0-9]+$ ]]
+            test "$(git rev-parse "refs/remotes/origin/$RELEASE_BRANCH")" = "$COMMIT_SHA"
           fi
 
       - name: Setup Node

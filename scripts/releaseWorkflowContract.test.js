@@ -7,7 +7,7 @@ import { TAURI_LICENSE_RESOURCES } from "./license-assets.mjs";
 
 const releaseWorkflow = readFileSync(join(cwd(), ".github", "workflows", "release.yml"), "utf8");
 const releaseJobs = parse(releaseWorkflow).jobs;
-const prepareDraftNeeds = releaseJobs["prepare-draft"].needs;
+const prepareDraftNeeds = releaseJobs.assemble.needs;
 const DRAFT_GATES = [
   "build-windows",
   "build-macos",
@@ -58,7 +58,10 @@ describe("Mandatory release metering", () => {
     expect(releaseJobs["metering-acceptance"]).toEqual({
       needs: "validate",
       uses: "./.github/workflows/metering-acceptance.yml",
-      with: { commit_sha: "${{ inputs.commit_sha }}" },
+      with: {
+        commit_sha: "${{ inputs.commit_sha }}",
+        release_branch: "${{ needs.validate.outputs.branch }}",
+      },
     });
     expect(releaseJobs["verify-metering-site"].needs).toBe("metering-acceptance");
     expect(releaseWorkflow).toContain(
@@ -199,7 +202,7 @@ describe("Immutable Release promotion", () => {
     expect(bumpVersionScript).toContain("Do not create or push the release tag manually");
     expect(bumpVersionScript).not.toContain("git tag v${newVersion}");
     expect(bumpVersionScript.indexOf("npm run release:preflight")).toBeLessThan(
-      bumpVersionScript.indexOf("git push origin main")
+      bumpVersionScript.indexOf("git push origin HEAD")
     );
   });
 
@@ -240,10 +243,13 @@ describe("Immutable Release promotion", () => {
 
   it("opens and meters the exact release candidates before the draft", () => {
     expect(releaseJobs["release-package-smoke"]).toEqual({
-      needs: ["build-windows", "build-macos", "build-linux"],
+      needs: ["validate", "build-windows", "build-macos", "build-linux"],
       permissions: { actions: "read", contents: "read" },
       uses: "./.github/workflows/release-package-smoke.yml",
-      with: { commit_sha: "${{ inputs.commit_sha }}" },
+      with: {
+        commit_sha: "${{ inputs.commit_sha }}",
+        release_branch: "${{ needs.validate.outputs.branch }}",
+      },
     });
     expect(prepareDraftNeeds).toEqual(DRAFT_GATES);
     const smoke = parse(releasePackageSmokeWorkflow);
@@ -286,7 +292,60 @@ describe("Immutable Release promotion", () => {
     expect(releaseWorkflow).toContain("confirm_immutable_releases:");
     expect(releaseWorkflow).not.toMatch(/push:\s*\n\s*tags:/);
     expect(releaseWorkflow).toContain("Require successful CI for the exact commit");
-    expect(releaseWorkflow).toContain("commit_sha is not the current tip of origin/main");
+    expect(releaseWorkflow).toContain('--branch "$BRANCH"');
+    expect(releaseJobs.validate.steps[0].run).toContain(
+      '"$GITHUB_REF" != refs/heads/main || "$GITHUB_REF_PROTECTED" != true'
+    );
+    for (const name of ["validate", "verify-rehearsal", "prepare-draft", "publish-release"]) {
+      const job = releaseJobs[name];
+      const source = job.steps.findIndex((step) =>
+        step.run?.includes("node scripts/release-source.mjs")
+      );
+      expect(source).toBeGreaterThan(0);
+      expect(job.steps[source - 1].with).toMatchObject({
+        ref: "${{ github.sha }}",
+        "fetch-depth": 0,
+        "persist-credentials": false,
+      });
+    }
+  });
+
+  it("rehearses the complete package with forced upgrade checks and no publication rights", () => {
+    const workflow = parse(releaseWorkflow);
+    expect(workflow.on.workflow_dispatch.inputs.mode.default).toBe("rehearsal");
+    expect(workflow.concurrency.group).toBe("desktop-stable-release");
+    expect(releaseJobs["update-acceptance"].with.force).toBe("${{ inputs.mode == 'rehearsal' }}");
+    for (const name of [
+      "capture-acceptance",
+      "update-acceptance",
+      "metering-acceptance",
+      "release-package-smoke",
+    ]) {
+      expect(releaseJobs[name].with.release_branch).toBe("${{ needs.validate.outputs.branch }}");
+    }
+    expect(releaseJobs["verify-rehearsal"]).toMatchObject({
+      needs: "assemble",
+      if: "inputs.mode == 'rehearsal'",
+    });
+    expect(releaseJobs.assemble.needs).toEqual(DRAFT_GATES);
+    expect(releaseJobs["prepare-draft"].needs).toBe("assemble");
+    const { steps } = releaseJobs["prepare-draft"];
+    const digest = steps.findIndex(
+      (step) => step.env?.EXPECTED === "${{ needs.assemble.outputs.bundle_digest }}"
+    );
+    expect(digest).toBeGreaterThan(0);
+    expect(steps[digest].run).toContain("sha256sum release-assets/* release-notes.md");
+    expect(steps[digest + 1].run).toContain('gh release create "$TAG"');
+    expect(releaseJobs["publish-release"].needs).toBe("prepare-draft");
+    expect(releaseJobs["deploy-website"].needs).toBe("publish-release");
+    for (const [name, job] of Object.entries(releaseJobs)) {
+      if (["prepare-draft", "publish-release", "deploy-website"].includes(name)) {
+        expect(job.if).toBe("inputs.mode == 'main' || inputs.mode == 'hotfix'");
+      } else {
+        expect(Object.values(job.permissions ?? {})).not.toContain("write");
+        expect(JSON.stringify(job)).not.toMatch(/gh release (create|edit)|gh workflow run/);
+      }
+    }
   });
 
   it("builds each platform once and promotes those tested artifacts", () => {

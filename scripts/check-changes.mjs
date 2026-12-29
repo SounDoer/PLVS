@@ -328,15 +328,28 @@ function main(args) {
   const before =
     run && working && base === undefined && head === "HEAD" ? beginCheck(process.cwd()) : null;
   let result;
+  let destination = "refs/heads/main";
+  let remoteTip;
   if (!base) {
     try {
       execFileSync("git", ["fetch", "origin", "main"], { stdio: "pipe" });
       base = "origin/main";
+      const git = (...args) =>
+        execFileSync("git", args, { encoding: "utf8", stdio: "pipe" }).trim();
+      const branch = git("branch", "--show-current");
+      if (/^(hotfix|rehearsal)\//.test(branch)) {
+        full = true;
+        destination = "refs/heads/" + branch;
+        const remote = git("ls-remote", "--heads", "origin", destination);
+        remoteTip = remote ? remote.split(/\s/)[0] : "0".repeat(40);
+        if (remote) git("fetch", "origin", branch);
+        base = remote ? remoteTip : git("merge-base", "origin/main", "HEAD");
+      }
     } catch {
       result = {
         scope: "native",
         lanes: { ...fullLanes },
-        reason: "Cannot refresh origin/main; using the full gate.",
+        reason: "Cannot refresh the comparison branch; using the full gate.",
       };
     }
   }
@@ -359,6 +372,7 @@ function main(args) {
     if (removed.size)
       throw new Error("Retain published firmware notices: " + [...removed].join(", "));
   }
+  if (full && !working) result = { ...result, scope: "native", lanes: { ...fullLanes } };
   console.log(JSON.stringify(result, null, 2));
   if (process.env.GITHUB_OUTPUT) {
     appendFileSync(process.env.GITHUB_OUTPUT, `scope=${result.scope}\n`);
@@ -396,7 +410,7 @@ function main(args) {
     if (before && process.exitCode === 0) {
       if (result.head && result.head !== before.head)
         throw new Error("Checkout changed before classification.");
-      if (result.base) finishCheck(process.cwd(), before, result.base);
+      if (result.base) finishCheck(process.cwd(), before, remoteTip ?? result.base, destination);
       else
         console.warn(
           "Full validation completed without a push receipt. Refresh origin/main and rerun npm run check:changes before pushing."

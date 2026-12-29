@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, "hotfix/*", "rehearsal/*"]
   pull_request:
     branches: [main]
 
@@ -56,6 +56,10 @@ jobs:
           HEAD_SHA: ${{ github.sha }}
         # A push also covers earlier pushes whose CI failed, was cancelled or never got a runner.
         run: |
+          if [[ "$GITHUB_REF" == refs/heads/hotfix/* || "$GITHUB_REF" == refs/heads/rehearsal/* ]]; then
+            node scripts/check-changes.mjs --committed-only --base "$(git merge-base origin/main "$HEAD_SHA")" --head "$HEAD_SHA" --full
+            exit 0
+          fi
           base="${PR_BASE_SHA:-$(node scripts/ci-base.mjs "$HEAD_SHA")}"
           node scripts/check-changes.mjs --base "$base" --head "$HEAD_SHA" --committed-only
 

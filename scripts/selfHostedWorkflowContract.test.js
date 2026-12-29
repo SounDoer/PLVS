@@ -221,18 +221,41 @@ describe("self-hosted runners on a public repository", () => {
     ["capture-acceptance.yml", "capture-smoke"],
     ["release-package-smoke.yml", "package-smoke"],
     ["agent-control-acceptance.yml", "agent-control"],
-  ])("%s refuses a commit that main does not contain before anything from it runs", (file, job) => {
-    // A dispatch accepts any SHA in the repository network, fork pull request commits included.
-    const { steps } = parse(workflows[file]).jobs[job];
-    const names = steps.map((step) => step.name);
-    const checkout = steps[names.indexOf("Checkout the exact commit")];
-    const reachable = names.indexOf("Require the commit on main");
-    expect(checkout.with["fetch-depth"]).toBe(0);
-    expect(reachable).toBe(names.indexOf("Checkout the exact commit") + 1);
-    expect(steps[reachable].run).toContain(
-      'git merge-base --is-ancestor "$COMMIT_SHA" refs/remotes/origin/main'
-    );
-  });
+    ["metering-acceptance.yml", "measure"],
+    ["update-acceptance.yml", "platform"],
+    ["update-acceptance.yml", "detect"],
+  ])(
+    "%s %s checks trust before executing a checkout and rejects standalone branch overrides",
+    (file, job) => {
+      // A dispatch accepts any SHA in the repository network, fork pull request commits included.
+      const { steps } = parse(workflows[file]).jobs[job];
+      const names = steps.map((step) => step.name);
+      const checkout = steps[names.indexOf("Checkout the exact commit")];
+      const standalone = job === "agent-control";
+      const reachable = names.indexOf(
+        standalone
+          ? "Require the commit on main"
+          : "Require main ancestry or the validated release tip"
+      );
+      const { on } = parse(workflows[file]);
+      expect(on.workflow_dispatch.inputs).not.toHaveProperty("release_branch");
+      if (!standalone) {
+        expect(on.workflow_call.inputs.release_branch.type).toBe("string");
+        const guard = steps[reachable];
+        expect(guard.env.RELEASE_BRANCH).toBe("${{ inputs.release_branch }}");
+        expect(guard.run).toContain('test "$GITHUB_REF" = refs/heads/main');
+        expect(guard.run).toContain('test "$GITHUB_WORKFLOW" = Release');
+        expect(guard.run).toContain(
+          'test "$(git rev-parse "refs/remotes/origin/$RELEASE_BRANCH")" = "$COMMIT_SHA"'
+        );
+      }
+      expect(checkout.with["fetch-depth"]).toBe(0);
+      expect(reachable).toBe(names.indexOf("Checkout the exact commit") + 1);
+      expect(steps[reachable].run).toContain(
+        'git merge-base --is-ancestor "$COMMIT_SHA" refs/remotes/origin/main'
+      );
+    }
+  );
 
   it("runs desktop Agent Control on all three rigs and uploads only the summary", () => {
     const workflow = parse(workflows["agent-control-acceptance.yml"]);

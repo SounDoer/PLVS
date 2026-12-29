@@ -11,10 +11,11 @@
  * its update wiring lives in `update_runtime.rs` and the test beside this file keeps lib.rs
  * calling into it.
  */
+import process from "node:process";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { STABLE_RELEASE_TAG_GLOB } from "./release-tag.mjs";
+import { latestStableTag } from "./release-tag.mjs";
 
 export const UPDATE_ACCEPTANCE_PATHS = [
   "src/hooks/AppLifecycleContext.jsx",
@@ -119,10 +120,7 @@ export function updateAcceptanceChangesSinceLastTag({
   const git = (args) =>
     execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
   git(["rev-parse", "--verify", "HEAD"]);
-  const tags = git(["tag", "--merged", "HEAD", "--list", STABLE_RELEASE_TAG_GLOB]);
-  const tag = tags
-    ? git(["describe", "--tags", "--match", STABLE_RELEASE_TAG_GLOB, "--abbrev=0"])
-    : null;
+  const tag = latestStableTag(cwd) ?? null;
   const guardedPaths = [
     ...UPDATE_ACCEPTANCE_PATHS,
     ...UPDATE_ACCEPTANCE_HARNESS_PATHS,

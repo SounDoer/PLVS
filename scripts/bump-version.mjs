@@ -4,6 +4,7 @@
  * Usage: node scripts/bump-version.mjs <new-version>
  * Example: node scripts/bump-version.mjs 0.1.2
  */
+import process from "node:process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -106,6 +107,8 @@ console.log("Next steps:");
 console.log(`  1. Update CHANGELOG.md and reconcile the public documents`);
 console.log(`  2. git add -A && git commit -m "chore(release): bump version to ${newVersion}"`);
 console.log(`  3. npm run release:preflight`);
-console.log(`  4. git push origin main and wait for exact-SHA CI`);
-console.log(`  5. Dispatch release.yml with version ${newVersion} and the full commit SHA`);
+console.log(`  4. git push origin HEAD from the selected release branch and wait for exact-SHA CI`);
+console.log(
+  `  5. Dispatch release.yml with version ${newVersion} and the full commit SHA using the matching release:dispatch mode`
+);
 console.log("     Do not create or push the release tag manually; the workflow owns it.");

@@ -18,8 +18,12 @@ function commands(job) {
 }
 
 describe("ordinary CI lanes", () => {
-  it("runs push and pull request CI on main", () => {
-    expect(workflow.on.push).toEqual({ branches: ["main"] });
+  it("adds full push CI for fixes and rehearsals while keeping PRs on main", () => {
+    expect(workflow.on.push).toEqual({ branches: ["main", "hotfix/*", "rehearsal/*"] });
+    const changes = workflow.jobs.scope.steps.find((step) => step.id === "changes");
+    expect(changes.run).toMatch(
+      /refs\/heads\/hotfix\/\*.*refs\/heads\/rehearsal\/\*[^]*?--committed-only .*--full/
+    );
     expect(workflow.on.pull_request).toEqual({ branches: ["main"] });
   });
 

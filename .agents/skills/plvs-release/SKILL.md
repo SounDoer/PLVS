@@ -21,37 +21,16 @@ For an independent website update without a desktop release, use
 
 ## Branching Model
 
-### Current (pre-1.0.0): release directly from `main`
+Use [stable branches and emergency fixes](../../../docs/release-operations.md#stable-branches-and-emergency-fixes)
+for the source policy, commands, protected branches and evidence. Keep main linear. For a normal
+release use the pushed main tip. For a patch excluding development work, start `hotfix/X.Y.Z`
+at the highest shipped stable tag and port every fix and test to main with `git cherry-pick -x`.
+Obtain authorization before creating a worktree or branch. Do not maintain previous lines.
 
-While PLVS is pre-1.0, development and releases both happen on `main`. Bump
-the version, update the CHANGELOG, run preflight, and dispatch the exact commit
-from `main`. The release workflow creates the tag while assembling the Draft.
-This is deliberate: before 1.0 there's no shipped version to back-port
-fixes to, so a dedicated release branch would be ceremony with no payoff.
-**Follow the workflow below as-is, on `main`.**
-
-### Planned (after 1.0.0): GitHub Flow + release branches
-
-Once 1.0.0 ships and old versions need to be maintained while `main` keeps
-moving, switch to cutting a `release/<MAJOR.MINOR>` branch per release:
-
-```
-main            ──●──●──●──●──●──────●──●──●──     ← active development line
-                        \                  ↑
-                         \            cherry-pick hotfix back
-                          \                │
-release/1.0          ●──●──●  ← tag v1.0.0 (and v1.0.1 hotfixes) live here
-```
-
-- **`release/<MAJOR.MINOR>` freezes a version for shipping.** Cut from `main`
-  when finalizing; bump / CHANGELOG / preflight / exact-SHA dispatch happen on it.
-- **Hotfixes land on the release branch, then cherry-pick back to `main`** so
-  the next version doesn't regress.
-
-No workflow change is needed to adopt this: `release.yml` accepts an explicit
-commit SHA, and the release-state check does not enforce a branch. When the time
-comes, the only change is which branch owns the SHA supplied to the workflow.
-Until then, ignore this section.
+Before Desktop 1.0, complete the [required rehearsal](../../../docs/release-operations.md#required-rehearsal-before-desktop-10)
+from a separate `rehearsal/X.Y.Z` branch. It runs through bundle validation with forced upgrade
+acceptance. Stop after `verify-rehearsal` and confirm all publication jobs were skipped.
+The first stable 1.x release requires the successful rehearsal run ID.
 
 ---
 
@@ -120,7 +99,7 @@ Until then, ignore this section.
                               ↓
 ┌─────────────────────────────────────────────────────────────────┐
 │  Step 7: Push, Pass CI, Then Dispatch                           │
-│  - Push main                                                    │
+│  - Push the selected branch                                     │
 │  - Require successful ci.yml run for the exact HEAD SHA         │
 │  - Confirm immutable releases are enabled                       │
 │  - Dispatch release.yml with version + full HEAD SHA            │
@@ -142,24 +121,16 @@ Until then, ignore this section.
 
 ### Get Commits Since Last Tag
 
-**Bash (Linux/macOS):**
+Fetch full history and tags. Use the highest stable `vX.Y.Z` tag, including a patch on a
+separate line. Print it with the shared release helper and substitute the result below.
 
 ```bash
-git log --pretty=format:"%s" $(git describe --tags --match "v[0-9]*.[0-9]*.[0-9]*" --abbrev=0)..HEAD
+node --input-type=module -e "import {latestStableTag} from './scripts/release-tag.mjs'; console.log(latestStableTag())"
+git log --cherry-pick --right-only --pretty=format:"%s" <stable-tag>...HEAD
+git diff <stable-tag> HEAD
 ```
 
-**PowerShell (Windows):**
-
-```powershell
-# Two-step approach (recommended for PowerShell)
-$tag = git describe --tags --match "v[0-9]*.[0-9]*.[0-9]*" --abbrev=0
-git --no-pager log --pretty=format:"%s" "$tag..HEAD"
-
-# Or use explicit tag name
-git --no-pager log --pretty=format:"%s" v0.2.3..HEAD
-```
-
-**Important:** PowerShell's `$(...)` subexpression syntax does not work correctly inside git command arguments. Always use a two-step approach or explicit tag names.
+Review the patch notes alongside the diff to avoid listing the same fix twice.
 
 ### Version Bump Recommendation
 
@@ -518,8 +489,10 @@ Do NOT proceed to Step 7. Fix issues and re-run `npm run release:preflight`.
 
 ### Push Commit First
 
+Confirm the local branch matches the selected mode and the preflight covered its final SHA.
+
 ```bash
-git push origin main
+git push origin HEAD
 ```
 
 ### Before Dispatch: Home Runners
@@ -536,20 +509,13 @@ Do **not** create or push the release tag. `ci.yml` must succeed for the exact
 release commit first. `release.yml` then builds each platform once, smoke-tests
 those exact files, and creates the tag as part of the Draft Release flow.
 
-```bash
-npm run release:dispatch
-```
+Choose the matching [dispatch command](../../../docs/release-operations.md#stable-branches-and-emergency-fixes).
+The wrapper checks the selected protected tip, runner availability, repository immutability
+and the exact branch's successful push CI. It dispatches the trusted workflow on main.
+Runner and immutability checks need the maintainer's admin `gh` login. Keep release
+immutability enabled under **Settings → General → Releases**.
 
-`scripts/release-dispatch.mjs` requires `HEAD` to be the pushed tip of `origin/main`, an online
-`plvs-rig` runner for Windows, macOS and Linux, and release immutability enabled; it then waits for
-the exact commit's `ci.yml` push run, requires success, checks that `origin/main` did not move, and
-dispatches `release.yml` with the package version. The runner list and the immutability setting
-need the maintainer's admin `gh` login, which `GITHUB_TOKEN` lacks, so these checks cannot move into
-the workflow. Enable immutability under **Settings → General → Releases → Enable release
-immutability**; the workflow also requires an explicit confirmation input and verifies that the
-published Release actually became immutable.
-
-If CI fails, keep the already-bumped version, fix the failure on `main`, re-run
+If CI fails, keep the already-bumped version, fix the failure on the selected branch, re-run
 `npm run release:preflight`, push again, and repeat this step for the new exact
 SHA. Do not create a tag manually.
 
@@ -597,7 +563,7 @@ GitHub Actions workflow (`.github/workflows/release.yml`) handles:
 The `validate` job refuses the run unless:
 
 - `version` is plain `X.Y.Z` semver and matches all version files
-- `commit_sha` is a full SHA and still equals the tip of `origin/main`
+- `commit_sha` is a full SHA and matches the selected protected branch tip
 - the maintainer explicitly confirmed repository release immutability is enabled
 - the exact SHA has a successful completed `ci.yml` push run
 - the CHANGELOG contains the version's release notes
@@ -622,14 +588,14 @@ cannot cover:
 
 In parallel, the `capture-acceptance` job calls `capture-acceptance.yml`, which runs
 `smoke:capture` for the exact SHA on the self-hosted `plvs-rig` runners (Windows,
-Mac, Ubuntu). `prepare-draft` waits for it, so no draft exists unless real capture passed on all
+Mac, Ubuntu). `assemble` waits for it, so no draft exists unless real capture passed on all
 three platforms. It runs on every release; local preflight no longer runs capture smoke.
 
 After the three builds, the `release-package-smoke` job calls `release-package-smoke.yml` on the same
 runners. Each runs its platform's exact candidate (portable ZIP, a copy of the app from the DMG, the
 unpacked deb) on an isolated profile, drives the base Agent Control smoke with the package's own
 `plvs-cli`, selects the rig device, and requires the Live reading to match the rig tone. Its exit
-codes follow capture smoke: 1 is a package defect, 2 a rig or runner problem. `prepare-draft` waits
+codes follow capture smoke: 1 is a package defect, 2 a rig or runner problem. `assemble` waits
 for it as well.
 
 ### Build Matrix
@@ -638,7 +604,7 @@ for it as well.
 | -------- | --------------------- | -------------------------------------------------------------------------- |
 | Windows  | `windows-2025-vs2026` | NSIS installer, portable ZIP                                               |
 | macOS    | `macos-26`            | Developer ID signed and Apple-notarized DMG, `.app.tar.gz` updater payload |
-| Linux    | `ubuntu-24.04`        | x86_64 Debian package, updater-signed for version notices                  |
+| Linux    | `ubuntu-24.04`        | x86_64 Debian package, signed for the updater                              |
 
 ### Draft Assembly and Publication
 
@@ -649,17 +615,17 @@ for it as well.
 2. Each platform uploads the tested files as a short-lived Actions artifact;
    each also uploads its signed updater descriptor. Build jobs have read-only
    repository access.
-3. `prepare-draft` downloads all three candidates, generates release notes and
+3. `assemble` downloads all three candidates, generates release notes and
    `latest.json`, and runs `scripts/validate-release-bundle.mjs`.
 4. The validator requires exactly the seven public assets below, verifies that
    none is empty, and checks updater versions, platforms, URLs, and signatures.
    `latest.json` must list exactly `windows-x86_64`, `darwin-aarch64`, and
    `linux-x86_64-deb`.
-5. `prepare-draft` creates a Draft Release for the exact SHA, uploads the whole
+5. Outside rehearsal mode, `prepare-draft` checks the transferred bundle digest and creates a Draft Release for the exact SHA, uploads the whole
    set, verifies the Draft's `targetCommitish` is the requested SHA, and compares
    the uploaded asset inventory with the local set. GitHub does not create the
    Git tag until the Draft is published.
-6. `publish-release` rechecks that `origin/main` has not moved and that the
+6. `publish-release` rechecks the protected source and stable baseline and that the
    Release is still a Draft targeting the tested SHA, verifies the metering digest, then
    publishes it once. This is the only irreversible step. The repository's
    immutable-release policy locks the tag and assets at this point.
@@ -786,13 +752,13 @@ git ls-remote --tags origin refs/tags/vX.Y.Z refs/tags/vX.Y.Z^{}
 
 ### Preflight Fails
 
-| Failure             | Fix                                                |
-| ------------------- | -------------------------------------------------- |
-| Lint errors         | `npm run lint` and fix                             |
-| Test failures       | `npm test` and fix                                 |
-| Build errors        | `npm run build` and fix                            |
-| Not on main         | `git checkout main` (post-1.0: the release branch) |
-| Uncommitted changes | `git add -A; git commit`                           |
+| Failure             | Fix                                            |
+| ------------------- | ---------------------------------------------- |
+| Lint errors         | `npm run lint` and fix                         |
+| Test failures       | `npm test` and fix                             |
+| Build errors        | `npm run build` and fix                        |
+| Wrong branch        | Confirm the intended worktree and release mode |
+| Uncommitted changes | `git add -A; git commit`                       |
 
 ### No Installers Were Produced
 
@@ -805,7 +771,7 @@ as described above before retrying.
 ### Exact-SHA Gate Fails
 
 1. Check the exact-SHA `ci.yml` or `release.yml` validation logs.
-2. Fix the issue on `main` without changing the release version.
+2. Fix the issue on the selected branch without changing the release version.
 3. Re-run `npm run release:preflight`.
 4. Push the fix, wait for CI, and dispatch with the new full SHA.
 
@@ -813,7 +779,7 @@ as described above before retrying.
 
 1. Before publication, a mutable Draft and its workflow-created tag may be
    removed, fixed, and rebuilt under the same version.
-2. After publication, fix the issue on `main` and ship the next patch version
+2. After publication, follow the emergency patch procedure and ship the next patch version
    through the complete workflow.
 3. Never delete, move, recreate, or add assets to a published immutable Release.
 
@@ -847,13 +813,9 @@ File-mode decoding uses bundled FFmpeg `ffmpeg`/`ffprobe` sidecars. They are **n
   Gatekeeper before staging. The Linux deb carries no Debian package signature; its integrity
   rests on the immutable Release and the updater signature in `latest.json`. The Tauri updater signature remains separate and authenticates updater
   payload bytes.
-- **Linux updates are announced, not installed**: `installed_distribution()` in
-  `src-tauri/src/update_runtime.rs` returns `false` on Linux, so installed builds show the new
-  version and send users to the Release for a manual download. The updater still requires a signed
-  descriptor for its own platform before it compares versions, so `build-linux` signs the tested
-  deb with `tauri signer sign --app-version` and `latest.json` must carry `linux-x86_64-deb`.
-  Enabling in-app Linux installation needs the packaged upgrade evidence listed in the Linux
-  stable update audit first.
+- **Linux updates** require a supported stable package and the Linux update component.
+  Verify the signed Debian descriptor and the administrator-authorized install path.
+  Preview stays separate and Windows Portable users download manually.
 - **Auto-update is active**: `register_plugin` in `src-tauri/src/update_runtime.rs`
   registers `tauri_plugin_updater` in every non-Preview build, and `tauri.conf.json`'s `plugins.updater`
   points it at `releases/latest/download/latest.json`, so a shipped tag reaches
