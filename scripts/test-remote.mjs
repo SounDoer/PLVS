@@ -11,11 +11,14 @@ if (!["win32", "darwin"].includes(process.platform)) {
 const { values } = parseArgs({
   options: {
     seconds: { type: "string", default: "0" },
+    "multi-seconds": { type: "string", default: "0" },
     cycles: { type: "string", default: "1" },
   },
 });
-if (!/^\d+$/.test(values.seconds) || Number(values.seconds) > 0xffffffff) {
-  throw new Error("Expected --seconds followed by a nonnegative whole number.");
+for (const key of ["seconds", "multi-seconds"]) {
+  if (!/^\d+$/.test(values[key]) || Number(values[key]) > 0xffffffff) {
+    throw new Error(`Expected --${key} followed by a nonnegative whole number.`);
+  }
 }
 if (
   !/^\d+$/.test(values.cycles) ||
@@ -47,6 +50,7 @@ const result = spawnSync(
     env: {
       ...process.env,
       PLVS_REMOTE_SOAK_SECONDS: values.seconds,
+      PLVS_REMOTE_MULTI_SECONDS: values["multi-seconds"],
       PLVS_REMOTE_RECOVERY_CYCLES: values.cycles,
     },
     stdio: ["ignore", "pipe", "inherit"],
@@ -69,6 +73,8 @@ if (
   !result.stdout.includes(
     "::another_process_retires_a_round_trip_assignment_before_publish ... ok"
   ) ||
+  !result.stdout.includes("::three_readers_keep_progress_during_congestion_and_transfer ... ok") ||
+  !result.stdout.includes("Remote trio:") ||
   !result.stdout.includes("Remote stream:") ||
   !result.stdout.includes(`Remote recoveries: ${Number(values.cycles) * 3} completed`)
 ) {

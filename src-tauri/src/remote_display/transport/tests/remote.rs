@@ -5,6 +5,8 @@ use crate::remote_display::network::{supervise, Network};
 use std::net::{Ipv4Addr, SocketAddr};
 use tokio::{net::TcpStream, sync::watch};
 
+mod soak;
+
 struct Remote {
   tls: TlsConnector,
   pin: String,

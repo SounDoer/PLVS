@@ -229,6 +229,15 @@ listeners sharing a directory, revocation, migration and restart.
 It does not open the microphone, publish a service, exercise the React
 dispatch path or require the mobile app.
 
+Use `npm run test:remote -- --multi-seconds 7200` for a two-hour loopback
+run with three paired readers. One keeps receiving 16 KiB synthetic messages
+at a target of 25 Hz. A second stops reading until its queue fills. A third
+disconnects, reconnects and moves between two Workbenches. Each round also
+checks overlapping Live requests, stale claims and ordered delivery after
+the pause. The default suite runs one short round. The reported counts cover
+the fixed-size messages only. The longest gap measures the steady reader's
+test loop, including local scheduling, transport and receipts.
+
 On Windows, run the following on a trusted private IPv4 network with multicast
 DNS enabled. These opt-in tests announce a temporary service and exercise a
 local TLS client against an isolated Workbench host.
