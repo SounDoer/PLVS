@@ -33,11 +33,15 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Workspace                   | The panels in the window, their arrangement and each panel's settings                                    | 工作区             | layout                      |
 | Preset                      | A saved Workspace that can be switched back to                                                           | 预设               | scene, saved layout         |
 | Add Preset                  | Saves the current layout as a new Preset                                                                 | 添加预设           |                             |
+| Update Preset               | Overwrites a saved Preset with the current Workspace                                                     | 更新预设           |                             |
+| PLVS Default                | The name of both the initial Preset and the initial Loudness Profile                                     | PLVS 默认          |                             |
 | Panel                       | One meter placed in the Workspace; the same meter can be added more than once                            | 面板               | module                      |
 | Pin Panel Size              | Locks a panel at its current size                                                                        | 固定面板大小       |                             |
+| Fullscreen                  | Fills the Workspace with one panel                                                                       | 全屏               |                             |
 | Unpin and Add               | Releases the indicated panel size lock and adds the selected panel                                       | 取消固定并添加     |                             |
 | Close Panel                 | Closes the Workspace panel and all its tabs                                                              | 关闭面板           |                             |
 | Panels                      | The toolbar menu that adds, renames and removes panels                                                   | 面板菜单           | Modules                     |
+| Add Panel                   | Adds a meter to the Workspace or the Dock                                                                | 添加面板           |                             |
 | Reset Layout                | Restores the default panels, layout, and panel settings                                                  | 重置布局           |                             |
 | Panel Settings              | A panel's own analysis and display options                                                               | 面板设置           |                             |
 | Split                       | Dividing the Workspace into side-by-side or stacked panels by dragging a panel to an edge                | 分屏               |                             |
@@ -53,6 +57,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Clear All Files             | Remove all File list entries and analysis results after confirmation                                     | 清空文件列表       |                             |
 | Export Statistics           | Write selected successful File results and their Profile evaluations to one CSV                          | 导出统计数据       |                             |
 | Sources                     | The toolbar menu that chooses the Source, in the window and in the Dock                                  | 信号源菜单         | Device                      |
+| Channels                    | The part of Sources that shows the channel count, layout and roles, and changes them in Live             | 声道设置           |                             |
 | Mix                         | A saved Source that routes selected inputs and applications or a playback device for measurement         | 混合信号源         |                             |
 | Mixes                       | The group in Sources that lists saved Mixes                                                              | 混合信号源         |                             |
 | Add Mix                     | Opens the editor for a new Mix                                                                           | 添加混合信号源     |                             |
@@ -69,6 +74,8 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Layout Source               | How the report obtained the channel mapping used for loudness calculation                                | 布局来源           |                             |
 | Not Applicable              | A Profile metric excluded from the whole-file verdict                                                    | 不适用             |                             |
 | File Mode                   | Measuring a local audio file instead of a live Source                                                    | 文件模式           |                             |
+| Files                       | The File Summary menu that switches, reanalyzes, exports and removes files                               | 文件菜单           |                             |
+| Reanalyze                   | Analyzes a file again with the current settings and replaces its result                                  | 重新分析           |                             |
 | File Summary                | The row above the panels with the file details and its whole-file readings                               | 文件摘要           |                             |
 | File Info                   | The details opened from the metadata below the file name; the name used in the user guide                | 文件信息           |                             |
 | Scrubbing                   | Moving through a file's timeline so every panel shows that position                                      | 拖动定位           | seeking                     |
@@ -92,6 +99,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Mix Source Unavailable      | The warning shown while an application or device in a Mix cannot be measured                             | 混合信号源暂不可用 |                             |
 | Incomplete Mix Measurement  | The warning that the current measurement includes intervals with unavailable Mix sources                 | 混合测量不完整     |                             |
 | Toolbar                     | The row of controls along the top of the window: Start, Clear, Sources and the menus                     | 工具栏             |                             |
+| Tray                        | The PLVS icon and menu in the system tray or the macOS menu bar                                          | 系统托盘           |                             |
 | Footer                      | The bar along the bottom of the window showing the current Source, Loudness Profile and Preset           | 底栏               |                             |
 | Dock                        | A slim, always-on-top meter strip parked at the top or bottom edge of the screen                         | Dock               |                             |
 | Views                       | The toolbar menu for window presentation: Always on Top, Hide Window Frame, opacity, Dock placement      | 视图               | Focus View (CLI only)       |
@@ -115,7 +123,8 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Import and Restart          | Applies the reviewed backup and restarts PLVS                                                            | 导入并重启         |                             |
 | Keep Current                | Keeps a collection that an older backup did not include                                                  | 保留现有内容       |                             |
 | Replace…                    | Assigns an available source to an unavailable Mix member and keeps its routing                           | 替换…              |                             |
-| Saved Items                 | Settings for exporting and importing Loudness Profiles, Presets and Themes                               | 已保存条目         | library                     |
+| Library                     | The saved Loudness Profiles, Presets, Themes and Mixes shared by every Workbench                         | 资料库             |                             |
+| Saved Items                 | The Settings section for exporting and importing Loudness Profiles, Presets and Themes from the Library  | 已保存条目         |                             |
 | Sharesets                   | The website where users share Themes, Presets and Loudness Profiles                                      | Sharesets          |                             |
 | Item                        | One Loudness Profile, Preset or Theme, saved locally or shared on Sharesets                              | 条目               | project                     |
 | Quick Tour                  | The ten-step introduction offered after first launch and from Settings                                   | 快速导览           | onboarding, tutorial        |
@@ -222,6 +231,7 @@ screen, and the abbreviations on compact surfaces only make sense against the En
 | Window End                 | Exclusive end of a measured loudness window, relative to the audio track start                         |
 | Before Start               | A corrected True Peak position in the FIR padding before source frame zero                             |
 | Peak                       | Sample peak level                                                                                      |
+| RMS                        | Root-mean-square level over a 400 ms window                                                            |
 | Axis Marker                | Level Meter marker on the value scale                                                                  |
 | Readout                    | Level Meter setting that selects the value shown in the numbers                                        |
 | Release                    | Speed at which the Sample Peak bar falls, in dB/s                                                      |
