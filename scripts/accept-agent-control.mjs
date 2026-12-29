@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import process from "node:process";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import manifest from "../src/agentControl/commandManifest.json" with { type: "json" };
@@ -40,6 +41,7 @@ export const ISOLATED_SCENARIOS = [
   "desktop",
   "file-dialogue-restart",
   "configuration-relaunch",
+  "panel-title",
   "welcome-relaunch",
   "window-platform-contract",
   "tray-platform-contract",

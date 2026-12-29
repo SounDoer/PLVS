@@ -17,6 +17,14 @@ export function useRemoteStatus() {
 }
 
 export function remoteAction(action, token = null) {
+  return enqueue(action, token, false);
+}
+
+export function remoteDisplayControl(action, token = null) {
+  return enqueue(action, token, true);
+}
+
+function enqueue(action, token, returnStatus) {
   const next = pending.then(async () => {
     clearTimeout(poll);
     try {
@@ -27,6 +35,7 @@ export function remoteAction(action, token = null) {
         state = status;
         for (const listener of listeners) listener();
       }
+      if (returnStatus) return status;
       if (action === "claimLive") {
         const claim = status?.controls?.pending;
         return (

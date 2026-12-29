@@ -553,6 +553,7 @@ function Harness({
     runtime,
     workspace: store.state,
     replaceWorkspace: store.replaceWorkspace,
+    renamePanel: store.renamePanel,
     setPanelControlsForPanel: (id, controls) => {
       store.setPanelControlsForPanel(id, controls);
       afterSetPanelControls?.(store);

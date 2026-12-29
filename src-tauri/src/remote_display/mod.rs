@@ -287,6 +287,9 @@ impl Manager {
         _bonjour: registration,
       });
     }
+    if matches!(action, "allow" | "deny") && host.is_none() {
+      return Err("USB request expired".into());
+    }
     if matches!(action, "stop" | "forget") {
       let current = host.as_ref().ok_or("Remote Display stopped")?;
       if token != Some(&current.shared.session) {
@@ -298,6 +301,9 @@ impl Manager {
           .state
           .lock()
           .map_err(|_| "Remote Display unavailable")?;
+        if state.identity.paired().is_none() {
+          return Err("No paired device".into());
+        }
         state.identity.store(None).map_err(|e| e.to_string())?;
         state.closed = true;
       }

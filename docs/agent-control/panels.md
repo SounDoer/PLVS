@@ -35,6 +35,11 @@ an assumed stereo L/R topology, and channel schemas report `channelTopology.stat
 
 ## Update and reset
 
+`panel.rename` takes an existing `panelId` and a nonblank `title`. `panel.resetTitle` removes
+the override. Both require the expected revision, call the Workspace rename action and wait
+for persistence on change. The result includes `changed`, `panelId`, `revision` and the trimmed
+`customTitle` or null. Inspect again for the resolved display name.
+
 The input to `panel update` is a direct public-control patch, with no `controls` wrapper. The API
 exposes a small module-specific control object, not the application's internal flat
 `panelControlsById` record. Unknown fields, invalid types, invalid enum values, and out-of-range

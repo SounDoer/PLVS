@@ -199,6 +199,7 @@ export function AgentControlBridge() {
   const { beginDeviceRestartForControl } = meterRuntime;
   const {
     updateBusy,
+    firmwareControls,
     updateControls,
     requestCloseAction,
     windowVisible,
@@ -545,6 +546,7 @@ export function AgentControlBridge() {
     replaceWorkspace,
     resetWorkspace,
     setPanelControlsForPanel,
+    renamePanel,
     waitForWorkspacePersistenceEnqueue,
   } = useWorkspaceStore();
   const {
@@ -573,6 +575,9 @@ export function AgentControlBridge() {
     settings.hardwareDisplay ?? DEFAULT_HARDWARE_DISPLAY
   );
   const hardwareDisplayStatus = ownHardwareDisplayStatus ?? hardwareDisplayOverview.status;
+  const firmwareSummary = ownHardwareDisplayStatus
+    ? firmwareControls?.summary
+    : hardwareDisplayStatus?.firmwareSummary;
   const drivingWorkbench = hardwareDisplayOverview.drivingWorkbench;
   const hardwareDisplayWorkbench = useMemo(
     () => (ownHardwareDisplayStatus ? { workspaceId: ownWorkspaceId() } : drivingWorkbench),
@@ -581,7 +586,9 @@ export function AgentControlBridge() {
   const hardwareDisplayInstances = hardwareDisplayOverview.instances;
   const agentControlSettingsContext = useMemo(
     () => ({
+      workspaceId: ownWorkspaceId(),
       autostartReady: settings.autostartReady,
+      firmwareSummary,
       hardwareDisplayStatus,
       hardwareDisplayWorkbench,
       firmwareInstallBusy,
@@ -619,6 +626,7 @@ export function AgentControlBridge() {
       updateControls.enabled,
       updateControls.installationSupported,
       crashReportSetting.enabled,
+      firmwareSummary,
       hardwareDisplayStatus,
       hardwareDisplayWorkbench,
       hardwareDisplayInstances,
@@ -927,6 +935,7 @@ export function AgentControlBridge() {
     replaceWorkspace,
     resetWorkspace,
     setPanelControlsForPanel,
+    renamePanel,
     waitForWorkspacePersistenceEnqueue,
     settings: agentControlSettings,
     settingsContext: agentControlSettingsContext,

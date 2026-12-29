@@ -108,6 +108,44 @@ describe("useCloseConfirm", () => {
     }
   });
 
+  it("keeps a retiring Workbench open on a Preset conflict and never duplicates a saved copy on retry", async () => {
+    const report = vi.spyOn(console, "error").mockImplementation(() => {});
+    const savePreset = vi.fn().mockResolvedValueOnce(null).mockResolvedValue({ id: "new" });
+    const { result } = renderHook(() =>
+      useCloseConfirm({ onHideWindow: vi.fn(), onShowWindow: async () => {}, savePreset })
+    );
+    mockInvoke.mockImplementation(async (name) =>
+      name === "runtime_list_instances" ? [{}, {}] : undefined
+    );
+    const perform = async (action) =>
+      act(async () => {
+        await action();
+      });
+    try {
+      await perform(() => result.current.requestCloseAction("quit"));
+      await perform(() => result.current.handleSaveAndQuit("   "));
+      expect(savePreset).not.toHaveBeenCalled();
+      await perform(() => result.current.handleSaveAndQuit("Mix"));
+      expect(result.current.dialogOpen).toBe(true);
+      expect(result.current.closeError).toBeTruthy();
+      expect(mockInvoke).not.toHaveBeenCalledWith("runtime_quit_current_workbench");
+      act(() => result.current.handleCancel());
+      await perform(() => result.current.handleRetry());
+      expect(savePreset).toHaveBeenCalledTimes(1);
+      await perform(() => result.current.requestCloseAction("quit"));
+      mockFlushPersistence.mockRejectedValueOnce(new Error("Save failed"));
+      await perform(() => result.current.handleSaveAndQuit("Copy"));
+      expect(result.current.dialogOpen).toBe(true);
+      expect(mockInvoke).not.toHaveBeenCalledWith("runtime_quit_current_workbench");
+      await perform(() => result.current.handleRetry());
+      expect(savePreset.mock.calls).toEqual([["Mix"], ["Copy"]]);
+      expect(mockInvoke).toHaveBeenCalledWith("runtime_quit_current_workbench");
+    } finally {
+      report.mockRestore();
+      mockInvoke.mockReset().mockResolvedValue(undefined);
+    }
+  });
+
   it("dialogOpen starts false", () => {
     const { result } = renderHook(() => useCloseConfirm({ onHideWindow: vi.fn() }));
     expect(result.current.dialogOpen).toBe(false);

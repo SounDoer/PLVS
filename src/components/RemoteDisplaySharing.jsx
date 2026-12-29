@@ -20,7 +20,7 @@ import { ConfirmDialog } from "./ConfirmDialog.jsx";
 export function CableApproval({ token }) {
   const answer = (allow) => remoteAction(allow ? "allow" : "deny", token).catch(console.error);
   const dismiss = () => answer(false);
-  // An external agent can dismiss the prompt but cannot approve a new device.
+  // Generic dialog actions can only cancel. Approval requires the current USB request ID.
   useUiSurface({
     active: true,
     kind: "confirmation",

@@ -10,6 +10,26 @@ export const ACCEPTANCE_DISPOSITIONS = Object.freeze([
 
 const groups = [
   {
+    scenario: "display-sharing",
+    disposition: "external",
+    owner: "display",
+    commands: [
+      "display.inspect",
+      "display.startWeb",
+      "display.stopWeb",
+      "display.startRemote",
+      "display.stopRemote",
+      "display.allow",
+      "display.deny",
+      "display.forget",
+    ],
+  },
+  {
+    scenario: "panel-title",
+    disposition: "platformContract",
+    commands: ["panel.rename", "panel.resetTitle"],
+  },
+  {
     scenario: "windows-mix-library",
     disposition: "platformContract",
     commands: ["mix.list", "mix.rename", "mix.delete"],

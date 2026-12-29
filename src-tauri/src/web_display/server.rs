@@ -194,6 +194,10 @@ impl Server {
     })
   }
 
+  pub fn session(&self) -> &str {
+    &self.shared.session
+  }
+
   pub fn invitation(&self) -> String {
     let mut url = format!("http://{}/", self.address());
     if let Some(token) = &self.shared.invitation {

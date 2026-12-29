@@ -158,6 +158,13 @@ with `helpTarget` to find the rendered Troubleshooting control in the main windo
 The pointer target for an in-app Status action remains `status-action:<id>`.
 The **Restart Required** notice uses `status-action:configuration-restart:restart-configuration`
 for `ui action`. PLVS starts the restart after the response is delivered.
+Warnings for dropped audio, an interruption or an incomplete Mix can publish a `dismissTarget`.
+Use it with the Status menu open. The identifier includes the specific warning occurrence.
+A replacement, a repeated dismissal or an active Mix outage cannot be dismissed with that
+target. A dismissed entry remains marked `dismissed` while other notices keep Status open.
+The action never invokes Clear Measurement. Firmware entries report their phase and offer
+the current details or retry action. Installation requires the user in PLVS.
+
 Panel placement reports the warning kind and keeps the pending unpin confirmation in the window.
 
 Fixed help destinations are `help:docs`, `help:releases`, `help:sharesets`, and

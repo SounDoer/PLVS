@@ -66,9 +66,10 @@ describe("useAgentControlBridge", () => {
     await waitUntilReady();
 
     const capabilities = await send(request("app.capabilities", {}, "catalog-capabilities"));
-    expect(capabilities.result.methods).toEqual(
-      runningAppCommandEntries.map(({ wireMethod }) => wireMethod)
-    );
+    const windowsMethods = runningAppCommandEntries
+      .filter((entry) => entry.featureGate !== "remoteDisplay")
+      .map(({ wireMethod }) => wireMethod);
+    expect(capabilities.result.methods).toEqual(windowsMethods);
 
     for (const [index, entry] of runningAppCommandEntries.entries()) {
       let response;
@@ -86,9 +87,7 @@ describe("useAgentControlBridge", () => {
 
     const advertised = new Set(capabilities.result.methods);
     advertised.add("orphan.command");
-    expect(advertised).not.toEqual(
-      new Set(runningAppCommandEntries.map(({ wireMethod }) => wireMethod))
-    );
+    expect(advertised).not.toEqual(new Set(windowsMethods));
   }, 30_000);
 
   it("attaches one listener when StrictMode re-runs the effect mid-installation", async () => {

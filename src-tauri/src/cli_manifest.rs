@@ -414,14 +414,14 @@ mod tests {
   fn embedded_manifest_is_valid_and_complete() {
     let manifest = command_manifest().unwrap();
     assert_eq!(manifest.manifest_version, 1);
-    assert_eq!(manifest.commands.len(), 173);
+    assert_eq!(manifest.commands.len(), 183);
     assert_eq!(
       manifest
         .commands
         .iter()
         .filter(|command| command.execution == "runningApp")
         .count(),
-      167
+      177
     );
     assert_eq!(
       command_by_id("measurement.resetSamplePeakMax")

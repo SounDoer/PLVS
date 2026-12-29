@@ -68,6 +68,7 @@ pub struct Sharing {
   available: bool,
   running: bool,
   url: Option<String>,
+  session: Option<String>,
 }
 
 #[tauri::command]
@@ -75,6 +76,7 @@ pub fn web_display_sharing(
   window: tauri::WebviewWindow,
   state: tauri::State<'_, WebDisplay>,
   action: String,
+  session: Option<String>,
 ) -> Result<Sharing, String> {
   if !matches!(
     window.label(),
@@ -82,7 +84,9 @@ pub fn web_display_sharing(
   ) {
     return Err("Only Workbench Settings can manage Web Display.".into());
   }
-  let status = state.share(&action, || start(window.app_handle(), lan_address()?, true))?;
+  let status = state.share(&action, session.as_deref(), || {
+    start(window.app_handle(), lan_address()?, true)
+  })?;
   if action != "status" {
     let _ = window.emit("web-display-changed", ());
   }
@@ -95,6 +99,7 @@ impl WebDisplay {
   fn share(
     &self,
     action: &str,
+    session: Option<&str>,
     open: impl FnOnce() -> Result<Server, String>,
   ) -> Result<Sharing, String> {
     let mut running = self.running.lock().map_err(|_| "Web Display unavailable")?;
@@ -105,7 +110,12 @@ impl WebDisplay {
           *running = Some(open()?);
         }
       }
-      "stop" => {
+      "stop" | "stopSession" => {
+        if action == "stopSession"
+          && (session.is_none() || running.as_ref().map(Server::session) != session)
+        {
+          return Err("Web Display session changed".into());
+        }
         if let Some(server) = running.take() {
           server.stop();
         }
@@ -116,6 +126,7 @@ impl WebDisplay {
       available: true,
       running: running.is_some(),
       url: running.as_ref().map(Server::invitation),
+      session: running.as_ref().map(|server| server.session().to_owned()),
     })
   }
 }
@@ -191,11 +202,11 @@ mod tests {
   fn all_identities_offer_sharing_without_listening_until_requested() {
     let state = WebDisplay::default();
     let unexpected = || panic!("unexpected listener start");
-    let off = state.share("status", unexpected).unwrap();
+    let off = state.share("status", None, unexpected).unwrap();
     assert!(off.available && !off.running && off.url.is_none());
-    assert!(state.share("invalid", unexpected).is_err());
+    assert!(state.share("invalid", None, unexpected).is_err());
     let on = state
-      .share("start", || {
+      .share("start", None, || {
         Server::start(
           ServerConfig {
             bind: (Ipv4Addr::LOCALHOST, 0).into(),
@@ -210,10 +221,20 @@ mod tests {
       .unwrap();
     assert!(on.available && on.running);
     assert!(on.url.as_ref().unwrap().contains('#'));
-    assert_eq!(state.share("status", unexpected).unwrap().url, on.url);
-    assert_eq!(state.share("start", unexpected).unwrap().url, on.url);
-    let stopped = state.share("stop", unexpected).unwrap();
+    assert_eq!(state.share("status", None, unexpected).unwrap().url, on.url);
+    assert_eq!(state.share("start", None, unexpected).unwrap().url, on.url);
+    assert!(state
+      .share("stopSession", Some("stale"), unexpected)
+      .is_err());
+    assert!(state.share("stopSession", None, unexpected).is_err());
+    assert_eq!(state.share("status", None, unexpected).unwrap().url, on.url);
+    let stopped = state
+      .share("stopSession", on.session.as_deref(), unexpected)
+      .unwrap();
+    assert!(state
+      .share("stopSession", on.session.as_deref(), unexpected)
+      .is_err());
     assert!(stopped.available && !stopped.running && stopped.url.is_none());
-    assert!(!state.share("status", unexpected).unwrap().running);
+    assert!(!state.share("status", None, unexpected).unwrap().running);
   }
 }

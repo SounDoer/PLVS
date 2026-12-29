@@ -103,6 +103,12 @@ conflicting changes even from a different Workbench. Status can open update
 details. Installing PLVS Firmware requires a separate user confirmation in the
 driving Workbench. Desktop update commands do not install firmware.
 
+`display.inspect` reports the driving Workspace ID in `hardware.owner` and the current
+connection's `hardware.firmware` summary when available. It includes offer, check, download,
+busy and failure flags, phase and optional progress in percent. A connection mismatch yields
+null. Firmware details and retry use the current [Status action](ui.md#status-actions-fixed-help-destinations-and-mcp-setup).
+Inspecting a display does not check for new releases or initiate a transfer.
+
 ## Updates and crash reports
 
 `updates` is `{ autoCheck, autoDownload }` in the workbench that updates this app identity, the one

@@ -1,3 +1,4 @@
+import { trimCustomTitle } from "../../workspace/panelInstances.js";
 import { buildAgentControlPanelSnapshot } from "../appSnapshot.js";
 import {
   planPublicPanelControlPatch,
@@ -184,8 +185,8 @@ async function updateOrReset(ctx) {
  * @param {import("../bridge/types.js").BridgeContext} ctx
  */
 async function pinOrUnpin(ctx) {
-  const { request, requestId, settlement, flush, live } = ctx;
-  const { workspace, waitForWorkspacePersistenceEnqueue } = ctx.snap;
+  const { request, requestId, live } = ctx;
+  const { workspace } = ctx.snap;
   const currentRevision = assertExpectedRevision(ctx, "Workspace", { required: true });
   const { panelId } = request.params;
   if (!workspace.panelsById?.[panelId]) {
@@ -212,37 +213,67 @@ async function pinOrUnpin(ctx) {
       { panelId }
     );
   }
+  return commitHeaderAction(
+    ctx,
+    pinned ? "The panel pin" : "The panel unpin",
+    () => control.toggle(),
+    (current) => Boolean(current.pinnedPanelsById?.[panelId]) === pinned,
+    { pinned }
+  );
+}
+
+/** @param {import("../bridge/types.js").BridgeContext} ctx */
+async function rename(ctx) {
+  const revision = assertExpectedRevision(ctx, "Workspace", { required: true });
+  const { panelId, title } = ctx.request.params;
+  const panels = ctx.snap.workspace.panelsById;
+  if (!Object.hasOwn(panels, panelId))
+    throw semanticFailure("panelNotFound", "$.params.panelId", "Panel not found.", -32010);
+  const customTitle = trimCustomTitle(title);
+  const matches = (current) =>
+    Object.hasOwn(current.panelsById, panelId) &&
+    trimCustomTitle(current.panelsById[panelId].customTitle) === customTitle;
+  if (matches(ctx.snap.workspace))
+    return { requestId: ctx.requestId, result: { revision, changed: false, panelId, customTitle } };
+  return commitHeaderAction(
+    ctx,
+    "The panel title",
+    () => ctx.live().renamePanel(panelId, customTitle),
+    matches,
+    { customTitle }
+  );
+}
+
+/** @param {import("../bridge/types.js").BridgeContext} ctx */
+async function commitHeaderAction(ctx, subject, apply, matches, fields) {
+  const { requestId, request, settlement, flush } = ctx;
+  const { workspace, waitForWorkspacePersistenceEnqueue } = ctx.snap;
   let settled = workspace;
   const committed = settlement.arm("workspace", {
     matches: (current) => {
-      if (Boolean(current.pinnedPanelsById?.[panelId]) !== pinned) return false;
+      if (!matches(current)) return false;
       settled = current;
       return true;
     },
   });
-  control.toggle();
-  const revision = await settlement.observed(
-    "workspace",
-    committed,
-    pinned ? "The panel pin" : "The panel unpin"
-  );
-  await awaitWorkspacePersistence(
-    waitForWorkspacePersistenceEnqueue,
-    settled,
-    pinned ? "The panel pin" : "The panel unpin"
-  );
+  apply();
+  const revision = await settlement.observed("workspace", committed, subject);
+  await awaitWorkspacePersistence(waitForWorkspacePersistenceEnqueue, settled, subject);
   try {
     await flush();
   } catch (error) {
     throw semanticFailure(
       "persistenceFailed",
       "$",
-      `Panel pin committed but persistence failed: ${error?.message || String(error)}`,
+      `${subject} committed but persistence failed: ${error?.message || String(error)}`,
       -32030,
       { stateCommitted: true, revision }
     );
   }
-  return { requestId, result: { revision, changed: true, panelId, pinned } };
+  return {
+    requestId,
+    result: { revision, changed: true, panelId: request.params.panelId, ...fields },
+  };
 }
 
 /** @type {Record<string, import("../bridge/types.js").HandlerEntry>} */
@@ -250,6 +281,8 @@ export const panelHandlers = {
   "panel.describe": { run: describe },
   "panel.update": { run: paced(updateOrReset) },
   "panel.reset": { run: updateOrReset },
+  "panel.rename": { run: rename },
+  "panel.resetTitle": { run: rename },
   "panel.pin": { run: pinOrUnpin },
   "panel.unpin": { run: pinOrUnpin },
 };

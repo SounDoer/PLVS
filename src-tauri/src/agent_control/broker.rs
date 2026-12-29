@@ -316,6 +316,7 @@ impl Broker {
     }
 
     Ok(PendingRequest {
+      audited_action: audited_action(&request),
       request_id: request.id,
       receiver: Some(receiver),
       core: self.core.clone(),
@@ -403,7 +404,33 @@ impl Broker {
   }
 }
 
+// Only fixed action names are logged. No client IDs, arguments, tokens, results or error text.
+fn audited_action(request: &JsonRpcRequest) -> Option<&'static str> {
+  if request
+    .params
+    .get("dryRun")
+    .and_then(serde_json::Value::as_bool)
+    == Some(true)
+  {
+    return None;
+  }
+  [
+    "display.startWeb",
+    "display.stopWeb",
+    "display.startRemote",
+    "display.stopRemote",
+    "display.allow",
+    "display.deny",
+    "display.forget",
+    "config.reset",
+    "config.import",
+  ]
+  .into_iter()
+  .find(|name| *name == request.method)
+}
+
 pub struct PendingRequest {
+  audited_action: Option<&'static str>,
   request_id: String,
   receiver: Option<Receiver<Result<FrontendSubmission, BrokerError>>>,
   core: Arc<BrokerCore>,
@@ -475,6 +502,9 @@ impl PendingRequest {
           outcome: FrontendOutcome::Success(result),
           delivery: _delivery,
         })) => {
+          if let Some(action) = self.audited_action {
+            log::info!("Agent Control {action} succeeded");
+          }
           self.completed = true;
           return Ok(PendingResponse {
             response: JsonRpcResponse::success(self.request_id.clone(), result),
@@ -486,6 +516,9 @@ impl PendingRequest {
           outcome: FrontendOutcome::Error(error),
           delivery: _delivery,
         })) => {
+          if let Some(action) = self.audited_action {
+            log::info!("Agent Control {action} failed");
+          }
           self.completed = true;
           return Ok(PendingResponse {
             response: JsonRpcResponse::error(self.request_id.clone(), error),
@@ -750,6 +783,31 @@ mod tests {
       method: "app.inspect".to_string(),
       params: json!({}),
     }
+  }
+
+  #[test]
+  fn audit_only_records_fixed_action_names_and_omits_dry_runs() {
+    let mut req = request("private-id");
+    req.params = json!({"request":"private-token"});
+    for name in [
+      "display.allow",
+      "display.deny",
+      "display.forget",
+      "display.startWeb",
+      "display.stopWeb",
+      "display.startRemote",
+      "display.stopRemote",
+      "config.reset",
+      "config.import",
+    ] {
+      req.method = name.to_string();
+      assert_eq!(audited_action(&req), Some(name));
+    }
+    req.params = json!({"dryRun":true});
+    assert_eq!(audited_action(&req), None);
+    req.method = "display.allow private-token".into();
+    req.params = json!({});
+    assert_eq!(audited_action(&req), None);
   }
 
   fn broker(limit: usize, timeout: Duration) -> (Broker, Arc<FakeEmitter>) {

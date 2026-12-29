@@ -43,7 +43,7 @@ Changes come in two tools so your chat app can treat them differently:
 
 - **Ordinary changes**, such as choosing a Loudness Profile, adjusting a panel or switching a
   device, can be undone in PLVS. Many chat apps let you always allow them.
-- **Risky changes** cannot be undone inside PLVS or end the connection: deleting or importing
+- **Risky changes** include sharing a Workbench, approving or forgetting a Remote device, deleting or importing
   Presets, Themes or Loudness Profiles, overwriting a Preset, resetting or importing the
   configuration, resetting a layout or held readings, clearing measurements or File results,
   discarding an editor draft, answering a dialog, installing an update, or quitting. The chat app

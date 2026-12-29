@@ -1,4 +1,4 @@
-import { statusActionTarget, statusHelpTarget } from "../lib/appStatus.js";
+import { statusActionTarget, statusDismissTarget, statusHelpTarget } from "../lib/appStatus.js";
 import { randomUuid } from "../lib/randomUuid.js";
 
 export const UI_SETTINGS_SECTIONS = Object.freeze([
@@ -236,6 +236,7 @@ export const UI_STATUS_IDS = Object.freeze([
   "mix-capture",
   "channel-layout",
   "channel-layout-inferred",
+  "firmware",
   "update",
 ]);
 
@@ -244,11 +245,15 @@ export function projectUiStatus(items) {
   return (Array.isArray(items) ? items : [])
     .filter((item) => UI_STATUS_IDS.includes(item?.id))
     .map((item) => {
+      const dismiss = statusDismissTarget(item);
       const help = statusHelpTarget(item);
       const action = statusActionTarget(item);
       return {
         id: item.id,
         kind: String(item.kind ?? "info"),
+        ...(dismiss && { dismissTarget: dismiss }),
+        ...(item.dismissed && { dismissed: true }),
+        ...(item.id === "firmware" && { phase: item.phase }),
         ...(help && { helpTopic: item.helpTopic, helpTarget: help }),
         ...(action && { action: item.action, actionTarget: action }),
       };

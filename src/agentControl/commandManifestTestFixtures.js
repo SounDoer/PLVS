@@ -60,6 +60,7 @@ export function canonicalManifestParams(entry) {
     params[name] = sampleForProperty(entry, name, entry.wireParams.properties[name]);
   }
   if (entry.dryRun) params.dryRun = true;
+  if (entry.id === "app.wait") params.timeoutMs = 100;
   if (entry.id === "measurement.waitUntil") params.timeoutMs = 100;
   if (entry.id === "ui.scroll") params.to = "bottom";
   return params;

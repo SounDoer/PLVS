@@ -82,6 +82,68 @@ fn invite(host: &Shared) -> String {
     .to_owned()
 }
 
+#[test]
+fn usb_approval_is_single_use_and_bound_to_the_current_request() {
+  let (_dir, host) = fixture();
+  let pending = |id: &str| {
+    let (reply, receiver) = oneshot::channel();
+    host.state.lock().unwrap().approval = Some(Approval {
+      id: id.into(),
+      device: cable::simulated(),
+      reply,
+    });
+    receiver
+  };
+  let mut old = pending("old");
+  let mut active = pending("current");
+  assert!(host.status("allow", Some("old")).is_err());
+  assert!(old.try_recv().is_err());
+  assert!(host.status("deny", None).is_err());
+  host.status("allow", Some("current")).unwrap();
+  assert_eq!(active.try_recv(), Ok(true));
+  assert!(host.status("allow", Some("current")).is_err());
+  drop(pending("expired"));
+  assert!(host.status("allow", Some("expired")).is_err());
+}
+
+#[test]
+fn stopping_preserves_pairing_and_forgetting_only_revokes_the_current_session() {
+  use super::super::{Host, Manager};
+  let (dir, shared) = fixture();
+  let manager = Manager::new(dir.path().to_owned());
+  let install = |shared: Arc<Shared>| {
+    *manager.host.lock().unwrap() = Some(Host {
+      shared,
+      job: tauri::async_runtime::spawn(std::future::pending()),
+      _bonjour: None,
+    });
+  };
+  shared
+    .state
+    .lock()
+    .unwrap()
+    .identity
+    .store(Some([1; 32]))
+    .unwrap();
+  let first = shared.session.clone();
+  install(shared);
+  manager.control("stop", Some(&first)).unwrap();
+  assert!(manager.control("allow", Some("old")).is_err());
+  let second = Shared::new(
+    Identity::open(dir.path()).unwrap(),
+    "127.0.0.1".into(),
+    9999,
+  )
+  .unwrap();
+  let current = second.session.clone();
+  install(second);
+  assert!(manager.control("forget", Some(&first)).is_err());
+  assert!(manager.control("stop", Some(&first)).is_err());
+  assert!(manager.control("status", None).unwrap().unwrap().paired);
+  manager.control("forget", Some(&current)).unwrap();
+  assert!(Identity::open(dir.path()).unwrap().paired().is_none());
+}
+
 #[tokio::test]
 async fn interrupted_approval_does_not_deny_the_next_cable_request() {
   let (_dir, host) = fixture();

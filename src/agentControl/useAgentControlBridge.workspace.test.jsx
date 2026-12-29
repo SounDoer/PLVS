@@ -8,6 +8,7 @@ import {
   send,
   createDeferred,
 } from "./agentControlBridgeTestHarness.jsx";
+import { flushPersistence } from "../persistence/index.js";
 import { buildSpectrumChannelOptions } from "../math/spectrumChannelOptions.js";
 import { describe, expect, it, vi } from "vitest";
 import { act, waitFor } from "@testing-library/react";
@@ -16,6 +17,50 @@ import { SceneOperationBlockedError } from "../lib/sceneOperations.js";
 import { presetWorkspaceView } from "../lib/presetWorkspaceView.js";
 
 describe("useAgentControlBridge", () => {
+  it("renames the same panel, restores its title, and retains layout and settings across remounts", async () => {
+    const view = mount({ flush: flushPersistence });
+    await waitUntilReady();
+    const initial = view.store.state;
+    const panelId = initial.panelOrder[0];
+    const params = { panelId, expectedRevision: 0, title: "  Dialogue L  " };
+    const renamed = await send(request("panel.rename", params, "rename"));
+    expect(renamed.result).toMatchObject({ changed: true, revision: 1, customTitle: "Dialogue L" });
+    const state = view.store.state;
+    for (const key of [
+      "tree",
+      "panelOrder",
+      "panelControlsById",
+      "pinnedPanelsById",
+      "axisViewports",
+    ])
+      expect(state[key]).toEqual(initial[key]);
+    expect(state.panelsById[panelId]).toEqual({
+      ...initial.panelsById[panelId],
+      customTitle: "Dialogue L",
+    });
+    expect((await send(request("panel.rename", params, "stale"))).error.data.reason).toBe(
+      "revisionConflict"
+    );
+    expect(
+      (await send(request("panel.rename", { ...params, expectedRevision: 1 }, "repeat"))).result
+        .changed
+    ).toBe(false);
+    view.unmount();
+    adapter.ready.mockClear();
+    const next = mount({ flush: flushPersistence });
+    await waitUntilReady();
+    expect(next.store.state.panelsById[panelId].customTitle).toBe("Dialogue L");
+    const restored = await send(
+      request("panel.resetTitle", { panelId, expectedRevision: 0 }, "reset-title")
+    );
+    expect(restored.result).toMatchObject({ changed: true, customTitle: null });
+    expect(next.store.state.panelsById[panelId]).toEqual(initial.panelsById[panelId]);
+    next.unmount();
+    adapter.ready.mockClear();
+    const again = mount();
+    await waitUntilReady();
+    expect(again.store.state.panelsById[panelId]).toEqual(initial.panelsById[panelId]);
+  });
   it("lists and describes Modules before a Panel instance exists", async () => {
     mount({
       analysisContext: { channelCount: 6 },

@@ -47,7 +47,7 @@ Set `expectedRevision` to the latest revision from that read or a successful cha
 updated state returned by a change when sufficient. UI navigation also needs `expectedUiGeneration` \
 from plvs_inspect with scope \"ui\". Many changes accept `dryRun: true` to preview. After a \
 `revisionConflict`, inspect again and reconcile with what the user changed; never retry blindly. Use plvs_change for ordinary changes and plvs_change_risky for operations \
-that cannot be undone inside PLVS or end the connection; tell the user what a risky operation \
+that manage sharing or pairing, cannot be undone inside PLVS or end the connection; tell the user what a risky operation \
 will do before calling it. A wait that returns `stillWaiting` has not failed: call it again with \
 the same arguments. Call plvs_export when asked to save a PLVS result to disk. If Agent Control \
 is off, ask the user to enable it in PLVS Settings; if PLVS is not running, ask the user to open it.";
@@ -319,7 +319,7 @@ navigation. For settings.update with allowMeasurementRestart=true use plvs_chang
     ),
     tool(
       ToolKind::ChangeRisky,
-      "Make a change that cannot be undone inside PLVS or that ends the connection: deleting or \
+      "Manage display sharing or device pairing, or make a destructive or disconnecting change such as deleting or \
 importing library items, overwriting a preset, resetting or importing the configuration, \
 authorizing settings.update with allowMeasurementRestart=true, resetting layouts or held readings, clearing measurements or File results, discarding an editor \
 draft, answering a dialog, installing an update, quitting. Tell the user what will happen first.",

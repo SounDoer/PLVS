@@ -2,8 +2,8 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { isTauri } from "./env.js";
 
-export function webDisplaySharing(action = "status") {
-  return invoke("web_display_sharing", { action });
+export function webDisplaySharing(action = "status", session = undefined) {
+  return invoke("web_display_sharing", { action, ...(session !== undefined && { session }) });
 }
 
 // Only signal the state change. The invitation never travels on the event bus.

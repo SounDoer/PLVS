@@ -157,7 +157,7 @@ paths, options, policies, and top-level wire parameters. The current families ar
 - `preset` and `settings`;
 - `theme` and `loudness-profile`;
 - `config` and `update`;
-- `transport`, `device`, and `dock`.
+- `transport`, `device`, `display`, and `dock`.
 
 `workspace apply` accepts a file or stdin containing JSON `null` to remove all Workspace panels.
 This is the layout value returned by `inspect` when the Workspace is empty.
@@ -166,10 +166,33 @@ This is the layout value returned by `inspect` when the Workspace is empty.
 Dock Panels editor. The Workspace reset preview includes the default panel controls, pins,
 panel axes, and shared axis ranges.
 
-Every state mutation and action carries a risk tier in the command catalog: `risky` when it cannot
-be undone inside PLVS or ends the connection (deleting or importing library items, resetting or
-importing the configuration, clearing measurements, installing an update, quitting), otherwise
-`ordinary`. The CLI treats both alike.
+The command catalog marks sharing, pairing, destructive actions and operations that end the
+connection as `risky`. Other changes are `ordinary`. The CLI treats both alike.
+
+### Display sharing and status
+
+Select the intended Workbench with `--instance`. Run `plvs-cli display inspect --json` to read
+its revision, Web and Remote sessions, pending USB request, active route and Hardware Display
+status. A stopped Remote service reports `paired: null`. The command returns no invitation,
+link or QR code. For multiple Workbenches, inspect each instance to locate the active share.
+
+Every action below takes `--expected-revision <n> --json`. Use only a session or request from
+the same Workbench. Inspect again after a refusal. Changes to a connection can occur between
+reads without a revision change.
+
+| Command                                   | Effect                                                                                                                                                                 |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display start-web`                       | Share the Workbench with invited read-only browsers on the private network.                                                                                            |
+| `display stop-web --session <session>`    | Disconnect this audience and invalidate its invitation.                                                                                                                |
+| `display start-remote`                    | Enable USB and, when available, wireless access for PLVS Remote.                                                                                                       |
+| `display stop-remote --session <session>` | Disconnect Remote and keep the pairing.                                                                                                                                |
+| `display allow --request <request>`       | Accept this pending cable request. The paired device can view the Workbench and control Live, including Clear, over USB and Wi-Fi. Inspect again to verify connection. |
+| `display deny --request <request>`        | Decline this pending cable request.                                                                                                                                    |
+| `display forget --session <session>`      | Stop Remote and revoke this device on both routes. Reconnection requires pairing again.                                                                                |
+
+Remote actions require the macOS dev app. Check `capabilities` for available methods. Starting
+a service does not approve future devices. In MCP use `plvs_query` for `display.inspect` and
+`plvs_change_risky` for sharing and pairing.
 
 ### MCP server
 
@@ -260,6 +283,8 @@ plvs-cli measurement wait-until <file|-> [--timeout-ms <n>] --json
 plvs-cli measurement reset-hold --panel-id <id> --expected-revision <n> --json
 plvs-cli measurement reset-true-peak-max --panel-id <id> --expected-revision <n> --json
 plvs-cli panel hold-slow --panel-id <id> --duration-ms <100..10000> --expected-revision <n> --json
+plvs-cli panel rename --panel-id <id> --title <title> --expected-revision <n> --json
+plvs-cli panel reset-title --panel-id <id> --expected-revision <n> --json
 plvs-cli panel pin --panel-id <id> --expected-revision <n> --json
 plvs-cli panel unpin --panel-id <id> --expected-revision <n> --json
 ```
@@ -287,6 +312,9 @@ Sample Peak Max. On a Decay line it clears only that panel. All require
 Axis updates, panel updates and Snapshot selection also accept `--steps <2..60>` and
 `--duration-ms <0..10000>`, which apply the change as evenly spaced steps so a recording shows a
 zoom, pan or scrub as motion; see [Axis Control](../agent-control/axes.md#paced-changes).
+
+Use `panel rename` for a nonblank custom title and `panel reset-title` to restore automatic naming.
+Both keep the existing panel, placement, controls, axes and pin. `panel reset` resets controls.
 
 Exit panel fullscreen before using `panel pin` or `panel unpin` to change the pin state.
 
@@ -419,6 +447,10 @@ plvs-cli ui decide --surface-id <surface-id> --choice <id> --expected-revision <
 plvs-cli ui close <surface-id> --expected-revision <n> --expected-ui-generation <n> --json
 plvs-cli ui cancel <surface-id> --expected-revision <n> --expected-ui-generation <n> --json
 ```
+
+For an eligible Status warning, open the Status toolbar menu, then use `ui action` with
+the current `dismissTarget`, revision and UI generation. Dismissal preserves the measurement.
+A repeat or a target for an earlier warning is refused.
 
 Use `--section hardware-display` to open Hardware Display settings in the main window
 or Dock. Opening this section leaves the switch unchanged. Installing firmware

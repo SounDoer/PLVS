@@ -105,7 +105,7 @@ It offers nine fixed tools, and which one serves a command is derived from the m
 `app.capabilities`, `app.inspect`/`ui.inspect` and `visual.screenshot` have their own tools; other
 queries go to `plvs_query` except Statistics CSV, which goes to `plvs_export`. Waits to `plvs_wait`, and mutations and actions to `plvs_change` or
 `plvs_change_risky` by their `risk` tier. A host remembers "always allow" per tool, so the separate
-risky tool keeps a confirmation in front of changes that cannot be undone inside PLVS or that end
+risky tool lets a host confirm sharing, pairing, destructive changes and operations that end
 the connection. `plvs_export` is the only tool that publishes files to a user destination. Offline commands are either answered by a tool (`instances.list`, `doctor`,
 `schema.*`) or excluded with a reason (`completion`, `mcp`).
 
@@ -263,6 +263,30 @@ The public CLI maps that internal distinction to its documented exit class and a
 common `{ schemaVersion, ok: false, error: { code, message, details? } }` envelope. A long wait
 refused by the shared concurrency limit is instead an application error with public code
 `waitLimitReached`.
+
+## Display control and GUI coverage
+
+[Display commands](../user/cli.md#display-sharing-and-status) reuse the Settings services.
+Only the macOS dev app registers the native Remote service. Gate discovery and execution
+together. The current USB request identifies one pending decision. The native service consumes
+it under its state lock. Approval acknowledges the decision, and pairing completes separately.
+Check session identity under the service lock before stopping or forgetting. Never return the
+service object, a raw native error or invitation data. Use the existing session logs for the
+fixed action name and frontend outcome of sharing, pairing, configuration import and reset.
+Dry runs are excluded. An absent outcome cannot establish success after an interrupted request.
+
+Run `npm run acceptance:agent-control -- --scenario panel-title` with the dev binaries built
+for the same checkout. It uses an isolated profile, exercises CLI and MCP across restarts,
+checks refusals with sharing off and dismisses a synthetic Status warning. Verify positive
+pairing and cable handover separately with an authorized device.
+
+`guiCoverage.test.jsx` starts from rendered Settings and USB approval controls. Classify
+a new control through the Settings catalog or attach a concrete command or reason to the
+test's action map. Exercise new conditional states so exceptions cannot outlive the control.
+`uiNavigationModel.test.js` compares literal Status IDs at the two producers with the public
+projection. Extend it for new construction patterns and add a case for each new decision.
+These guards cover the mounted states and known producers. They cannot discover a new window
+or prove a device, input gesture or external service works.
 
 ## Hardware Display updates
 

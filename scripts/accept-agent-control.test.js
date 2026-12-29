@@ -28,6 +28,7 @@ describe("Agent Control acceptance arguments", () => {
 
   it.each([
     "configuration-relaunch",
+    "panel-title",
     "window-platform-contract",
     "workbench-platform-contract",
     "live-source-reconnect",

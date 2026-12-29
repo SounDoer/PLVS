@@ -107,6 +107,8 @@ export function firmwareSummary(state) {
     connectionId: device?.connectionId,
     id: offer?.id,
     busy,
+    phase,
+    progress: state.progress ?? null,
     downloading: phase === "download",
     checking: phase === "checking",
     failed: Boolean(error),

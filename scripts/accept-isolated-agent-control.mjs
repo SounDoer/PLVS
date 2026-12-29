@@ -10,6 +10,7 @@ import { createStereoFixtureWav } from "./theme-gallery-lib.mjs";
 import { hostPlatform, writeJsonAtomic } from "./acceptance-evidence.mjs";
 import { APP_DATA_ROOT_ARG, MAIN_DEV_PORT, portIsFree } from "./dev-worktree.mjs";
 
+import { startMcpClient } from "./mcp-acceptance.mjs";
 import { runTrayContract } from "./accept-tray.mjs";
 import { runWindowContract, runWorkbenchContract } from "./accept-window-workbench.mjs";
 
@@ -195,6 +196,124 @@ export async function runIsolatedAgentControl({
     }, "a new isolated workbench");
     await until(() => invoke(["settings", "inspect"], { allowUnavailable: true }), "Agent Control");
     return instance;
+  }
+
+  async function panelTitle() {
+    const capabilities = invoke(["capabilities"]);
+    const before = invoke(["inspect"]);
+    invoke(["ui", "inspect"]);
+    const first = before.workspace.panels[0];
+    const display = invoke(["display", "inspect"]);
+    assert.equal(display.web.running, false);
+    assert.equal(display.remote.available, process.platform === "darwin");
+    assert.equal(capabilities.methods.includes("display.allow"), display.remote.available);
+    const title = "Dialogue L";
+    const rename = [
+      "panel",
+      "rename",
+      "--panel-id",
+      first.id,
+      "--title",
+      title,
+      "--expected-revision",
+      String(before.revision),
+    ];
+    const renamed = invoke(rename);
+    assert.equal(renamed.changed, true);
+    invoke(rename, { expectedError: "revisionConflict" });
+    const restart = async () => {
+      const previous = instance;
+      invoke([
+        "workbench",
+        "quit-all",
+        "--expected-revision",
+        String(invoke(["inspect"]).revision),
+      ]);
+      await until(() => instances().length === 0, "isolated Workbench exit");
+      await stop(app);
+      app = null;
+      await start(previous);
+      return invoke(["inspect"]);
+    };
+    const reopened = await restart();
+    assert.equal(reopened.workspace.panels.find((panel) => panel.id === first.id).title, title);
+    evidence.steps.push(
+      "rename the same panel, refuse a stale revision and read back after restart"
+    );
+
+    const client = startMcpClient(executable, { env });
+    try {
+      await client.request("initialize", {
+        protocolVersion: "2025-06-18",
+        capabilities: {},
+        clientInfo: { name: "plvs-acceptance", version: "1" },
+      });
+      client.notify("notifications/initialized");
+      const call = async (tool, command, params = {}) =>
+        (await client.call(tool, { instance, command, params })).envelope;
+      const status = await call("plvs_query", "display.inspect");
+      assert.equal(status.result.web.running, false);
+      assert.equal(status.result.remote.available, display.remote.available);
+      const expectedRevision = status.result.revision;
+      const expired = { session: "not-a-session", expectedRevision };
+      const wrongTool = await call("plvs_change", "display.stopWeb", expired);
+      assert.match(wrongTool.error.message, /plvs_change_risky/);
+      const rejected = await call("plvs_change_risky", "display.stopWeb", expired);
+      assert.equal(rejected.error.code, "controlUnavailable");
+      if (display.remote.available) {
+        const request = { request: "expired", expectedRevision };
+        const rejected = await call("plvs_change_risky", "display.allow", request);
+        assert.equal(rejected.error.code, "controlUnavailable");
+      }
+      evidence.steps.push(
+        "verify display discovery, MCP risk routing and stale selectors without sharing"
+      );
+      const reset = await call("plvs_change", "panel.resetTitle", {
+        panelId: first.id,
+        expectedRevision,
+      });
+      assert.equal(reset.result.changed, true);
+    } finally {
+      await client.close();
+    }
+    const restored = await restart();
+    assert.equal(
+      restored.workspace.panels.find((panel) => panel.id === first.id).title,
+      first.title
+    );
+    assert.deepEqual(restored.workspace.layout, before.workspace.layout);
+    evidence.steps.push(
+      "restore automatic title over MCP and verify layout and title after restart"
+    );
+    const ui = () => invoke(["ui", "inspect"]);
+    const tokens = () => {
+      const { revision, uiGeneration } = ui();
+      return [
+        "--expected-revision",
+        String(revision),
+        "--expected-ui-generation",
+        String(uiGeneration),
+      ];
+    };
+    const { fixtureId } = invoke(["dev", "fixture", "establish", "status.summary", ...tokens()]);
+    invoke(["ui", "show", "toolbar-menu", "--menu", "status", ...tokens()]);
+    const warning = () => ui().status.find((item) => item.id === "audio-drop");
+    const target = warning().dismissTarget;
+    assert.match(target, /^status-dismiss:audio-drop:/);
+    const dismiss = (id, options) => invoke(["ui", "action", "--target", id, ...tokens()], options);
+    dismiss(target + "0", { expectedError: "uiActionUnavailable" });
+    assert.equal(warning().dismissTarget, target);
+    const live = invoke(["transport", "inspect"]).live;
+    const dismissed = dismiss(target);
+    assert.equal(dismissed.ui.status.find((item) => item.id === "audio-drop")?.dismissed, true);
+    assert.equal(warning().dismissed, true);
+    assert.equal(warning().dismissTarget, undefined);
+    dismiss(target, { expectedError: "uiActionUnavailable" });
+    assert.deepEqual(invoke(["transport", "inspect"]).live, live);
+    invoke(["dev", "fixture", "reset", fixtureId, ...tokens()]);
+    evidence.steps.push(
+      "refuse a stale warning, dismiss only the observed occurrence and reject replay"
+    );
   }
 
   async function configurationRelaunch() {
@@ -527,6 +646,7 @@ export async function runIsolatedAgentControl({
       runDesktop({ instanceId: instance, env });
       evidence.steps.push("verify the desktop acceptance suite");
     } else if (scenario === "configuration-relaunch") await configurationRelaunch();
+    else if (scenario === "panel-title") await panelTitle();
     else if (scenario === "welcome-relaunch") await welcomeRelaunch();
     else if (scenario === "window-platform-contract") {
       await runWindowContract({
@@ -601,6 +721,7 @@ export async function runIsolatedAgentControl({
       app &&
       [
         "configuration-relaunch",
+        "panel-title",
         "workbench-platform-contract",
         "tray-platform-contract",
         "welcome-relaunch",

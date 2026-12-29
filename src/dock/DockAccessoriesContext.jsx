@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import { useLiveHistoryNotice } from "../hooks/useLiveHistoryNotice.js";
 import { isTauri } from "../ipc/env.js";
 import { liveHistoryWindowSec } from "../math/historyMath.js";
@@ -49,6 +50,7 @@ import {
   buildAppStatusItems,
   inferredChannelLayout,
   statusActionTarget,
+  statusDismissTarget,
   statusHelpTarget,
 } from "../lib/appStatus.js";
 import { troubleshootingUrl } from "../lib/troubleshooting.js";
@@ -653,9 +655,16 @@ export function DockAccessoriesProvider({ children }) {
     run: async (target, closeStatus) => {
       const item = statusItems.find(
         (candidate) =>
-          statusHelpTarget(candidate) === target || statusActionTarget(candidate) === target
+          statusHelpTarget(candidate) === target ||
+          statusActionTarget(candidate) === target ||
+          statusDismissTarget(candidate) === target
       );
       if (!item) throw createUiNavigationError("uiActionUnavailable", { target });
+      if (target === statusDismissTarget(item)) {
+        // ui.action returns an inspection in the same response. Commit before reading it.
+        flushSync(() => dismissStatus(item.id, item.dismissKey));
+        return {};
+      }
       if (target === statusHelpTarget(item)) {
         if (docked) await closeStatus();
         return runStatusAction("help", item.helpTopic);

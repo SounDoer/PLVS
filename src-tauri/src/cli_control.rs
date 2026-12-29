@@ -99,7 +99,7 @@ pub enum ControlCommand {
     expected_ui_generation: u64,
   },
   UiTargets,
-  UiScroll {
+  NamedParams {
     method: String,
     params: Value,
   },
@@ -586,6 +586,13 @@ pub fn parse_control_args(args: &[String]) -> Result<ControlCommand, String> {
     [command, rest @ ..] if command == "measurement" => return parse_measurement_args(rest),
     [command, rest @ ..] if command == "view" => return parse_view_args(rest),
     [command, rest @ ..] if command == "module" => return parse_module_args(rest),
+    [family, action, ..]
+      if family == "display"
+        || (family == "panel" && matches!(action.as_str(), "rename" | "reset-title")) =>
+    {
+      return parse_required_options(args)
+    }
+    [family] if family == "display" => return Ok(ControlCommand::FamilyHelp(family.clone())),
     [command, rest @ ..] if command == "panel" => return parse_panel_args(rest),
     [command, rest @ ..] if command == "axis" => return parse_axis_args(rest),
     [command, rest @ ..] if command == "preset" => return parse_preset_args(rest),
@@ -1492,7 +1499,7 @@ fn parse_ui_args(args: &[String]) -> Result<ControlCommand, String> {
       scroll.insert("target".into(), control.ok_or("Missing --target.")?.into());
       scroll.insert("expectedRevision".into(), expected_revision.into());
       scroll.insert("expectedUiGeneration".into(), expected_ui_generation.into());
-      Ok(ControlCommand::UiScroll {
+      Ok(ControlCommand::NamedParams {
         method: format!("ui.{kind}"),
         params: Value::Object(scroll),
       })
@@ -3398,6 +3405,60 @@ fn parse_workspace_args(args: &[String]) -> Result<ControlCommand, String> {
   })
 }
 
+// These commands have only required string options, --expected-revision and --json.
+// Use the same field names as MCP and reject extra or duplicate options.
+fn parse_required_options(args: &[String]) -> Result<ControlCommand, String> {
+  if args.iter().any(|arg| is_help(arg)) {
+    return Ok(ControlCommand::FamilyHelp(args[0].clone()));
+  }
+  let entry = crate::cli_manifest::command_manifest()?
+    .commands
+    .iter()
+    .find(|e| e.path == args[..2])
+    .ok_or("Unknown command.")?;
+  let mut params = serde_json::Map::new();
+  let mut seen = std::collections::HashSet::new();
+  let mut rest = args[2..].iter();
+  while let Some(flag) = rest.next() {
+    let option = entry
+      .options
+      .iter()
+      .find(|o| o.name == *flag && (o.required || flag == "--json"))
+      .filter(|_| seen.insert(flag))
+      .ok_or_else(|| entry.usage.clone())?;
+    if flag == "--json" {
+      continue;
+    }
+    if flag == "--expected-revision" {
+      params.insert(
+        "expectedRevision".into(),
+        parse_ui_safe_integer(rest.next(), flag)?.into(),
+      );
+    } else {
+      let value = rest
+        .next()
+        .filter(|v| !v.trim().is_empty() && !v.starts_with("--"))
+        .ok_or_else(|| entry.usage.clone())?;
+      params.insert(
+        option.maps_to.clone().ok_or("Missing parameter mapping.")?,
+        value.clone().into(),
+      );
+    }
+  }
+  if !seen.iter().any(|flag| flag.as_str() == "--json")
+    || entry
+      .options
+      .iter()
+      .any(|o| o.required && !seen.contains(&o.name))
+  {
+    return Err(entry.usage.clone());
+  }
+  Ok(ControlCommand::NamedParams {
+    method: entry.id.clone(),
+    params: Value::Object(params),
+  })
+}
+
 fn parse_panel_args(args: &[String]) -> Result<ControlCommand, String> {
   if args.iter().any(|arg| is_help(arg)) {
     return Ok(ControlCommand::Help);
@@ -4535,7 +4596,7 @@ fn command_name(command: &ControlCommand) -> String {
     ControlCommand::UiShowToolbarMenu { .. } => "ui.show.toolbarMenu".to_string(),
     ControlCommand::UiShowDockToolbar { .. } => "ui.show.dockToolbar".to_string(),
     ControlCommand::UiQuickTour { action, .. } => format!("ui.quickTour.{action}"),
-    ControlCommand::UiScroll { method, .. } | ControlCommand::UiShowNamed { method, .. } => {
+    ControlCommand::NamedParams { method, .. } | ControlCommand::UiShowNamed { method, .. } => {
       method.clone()
     }
     ControlCommand::UiTargets => "ui.targets".to_string(),
@@ -4825,7 +4886,7 @@ fn request_for_command<R: Read>(
       "expectedRevision": expected_revision,
       "expectedUiGeneration": expected_ui_generation,
     }),
-    ControlCommand::UiScroll { params, .. } => params.clone(),
+    ControlCommand::NamedParams { params, .. } => params.clone(),
     ControlCommand::UiLocate { target } => serde_json::json!({ "target": target }),
     ControlCommand::UiShowNamed {
       field,
@@ -7510,6 +7571,7 @@ mod tests {
       "theme|loudness-profile|mix" => "mix".to_string(),
       "create|edit|customize|duplicate" | "create|edit" => "create".to_string(),
       "id" => "stats".to_string(),
+      "title" | "request" | "session" => "sample".to_string(),
       "main|workspace"
       | "main|workspace|dock"
       | "main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray" => {

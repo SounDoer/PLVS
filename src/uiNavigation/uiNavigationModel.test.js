@@ -1,8 +1,11 @@
+import { readFileSync } from "node:fs";
+import { parse } from "@babel/parser";
 import { describe, expect, it } from "vitest";
 import { buildAppStatusItems } from "../lib/appStatus.js";
 import {
   UI_NAVIGATION_ERROR_CODES,
   UI_SETTINGS_SECTIONS,
+  UI_STATUS_IDS,
   UI_SURFACE_ACTIONS,
   UI_SURFACE_KINDS,
   UI_SURFACE_ORIGINS,
@@ -290,6 +293,33 @@ describe("UI Navigation state", () => {
 });
 
 describe("Status projection", () => {
+  it("projects firmware actions without exposing messages or adding install", () => {
+    for (const action of ["check-firmware", "firmware"]) {
+      const items = buildAppStatusItems({ firmware: { action, phase: "error", text: "private" } });
+      expect(projectUiStatus(items)).toEqual([
+        {
+          id: "firmware",
+          kind: "error",
+          phase: "error",
+          action,
+          actionTarget: `status-action:firmware:${action}`,
+        },
+      ]);
+    }
+  });
+  it("changes dismiss targets for a new warning and never offers dismissal for active outages", () => {
+    const current = (version) =>
+      projectUiStatus(buildAppStatusItems({ audioDrop: { chunks: 5, since: 0, version } }))[0]
+        .dismissTarget;
+    expect(current(5)).toBe("status-dismiss:audio-drop:5");
+    expect(current(6)).not.toBe(current(5));
+    const incomplete = projectUiStatus(
+      buildAppStatusItems({
+        mixCapture: { unavailable: [], total: 2, incomplete: true, episode: 9 },
+      })
+    );
+    expect(incomplete[0].dismissTarget).toBe("status-dismiss:mix-capture:9");
+  });
   it("reports every status condition the toolbar can show, by identity only", () => {
     const items = buildAppStatusItems({
       layoutInferred: { name: "7.1", channelCount: 8 },
@@ -302,7 +332,11 @@ describe("Status projection", () => {
     ).toEqual([{ id: "panel-placement", kind: "warning" }]);
     expect(projectUiStatus(items)).toEqual([
       expect.objectContaining({ id: "audio-drop", kind: "warning" }),
-      { id: "audio-interruption", kind: "warning" },
+      {
+        id: "audio-interruption",
+        kind: "warning",
+        dismissTarget: "status-dismiss:audio-interruption:2:1",
+      },
       { id: "mix-capture", kind: "warning" },
       {
         id: "channel-layout-inferred",
@@ -314,4 +348,42 @@ describe("Status projection", () => {
       },
     ]);
   });
+});
+
+// Check the producer independently of which conditional branches fixtures happen to exercise.
+function statusIds(source) {
+  const ids = new Set();
+  function visit(node) {
+    if (!node || typeof node !== "object") return;
+    if (
+      node?.type === "CallExpression" &&
+      node.callee.object?.name === "items" &&
+      ["push", "unshift"].includes(node.callee.property?.name)
+    ) {
+      for (const item of node.arguments) {
+        const id = item.properties?.find((field) => field.key?.name === "id")?.value;
+        if (id?.type !== "StringLiteral") throw new Error("Unclassified status producer");
+        ids.add(id.value);
+      }
+    }
+    for (const child of Object.values(node)) visit(child);
+  }
+  visit(parse(source, { sourceType: "module", plugins: ["jsx"] }).program);
+  return ids;
+}
+
+it("rejects unknown Status producers and stale public entries", () => {
+  const declared = new Set(UI_STATUS_IDS);
+  const check = (source) => {
+    const ids = statusIds(source);
+    for (const id of ids) if (!declared.has(id)) throw new Error("Unknown status: " + id);
+    return ids;
+  };
+  expect(() => check('items.push({id:"unregistered"})')).toThrow("Unknown status: unregistered");
+  const found = new Set();
+  for (const path of ["../lib/appStatus.js", "../dock/DockAccessoriesContext.jsx"]) {
+    const source = readFileSync(new URL(path, import.meta.url), "utf8");
+    for (const id of check(source)) found.add(id);
+  }
+  expect(found).toEqual(declared);
 });

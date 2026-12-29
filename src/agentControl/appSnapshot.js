@@ -28,9 +28,17 @@ import { WINDOW_OFFSET_MAX, WINDOW_SIZE_MAX, WINDOW_SIZE_MIN } from "./windowCon
  * }} AgentControlAnalysisContext
  */
 
+export function remoteDisplaySupported(runtime) {
+  return (
+    runtime?.platform === "macos" &&
+    globalThis.window?.__PLVS_INITIAL_STATE__?.developmentEventFixtures === true
+  );
+}
+
 function featureGateAvailable(featureGate, runtime) {
   const visual = runtime?.visual;
   if (featureGate === undefined) return true;
+  if (featureGate === "remoteDisplay") return remoteDisplaySupported(runtime);
   if (featureGate === "sourceMixes")
     return ["windows", "macos", "linux"].includes(runtime.platform);
   if (featureGate === "tray.inspect") return runtime?.tray?.owner === true;

@@ -38,6 +38,17 @@ export function statusHelpTarget(item) {
 }
 
 /** @param {AppStatusItem} item */
+export function statusDismissTarget(item) {
+  if (
+    !["audio-drop", "audio-interruption", "mix-capture"].includes(item.id) ||
+    item.dismissed ||
+    !item.dismissKey
+  )
+    return null;
+  return `status-dismiss:${item.id}:${item.dismissKey}`;
+}
+
+/** @param {AppStatusItem} item */
 export function statusActionTarget(item) {
   // Placement confirmation belongs to the particular pending panel and pin selection.
   if (item.id === "panel-placement") return null;

@@ -81,6 +81,8 @@ Manifest version `1`. Entries are shown in stable presentation order.
 | `panel.reset` | `panel reset` | runningApp / mutation | required | yes | none | ordinary |
 | `panel.holdSlow` | `panel hold-slow` | runningApp / action | required | no | none | ordinary |
 | `panel.pin` | `panel pin` | runningApp / action | required | no | none | ordinary |
+| `panel.rename` | `panel rename` | runningApp / action | required | no | none | ordinary |
+| `panel.resetTitle` | `panel reset-title` | runningApp / action | required | no | none | ordinary |
 | `panel.unpin` | `panel unpin` | runningApp / action | required | no | none | ordinary |
 | `preset.list` | `preset list` | runningApp / query | none | no | none |  |
 | `preset.describe` | `preset describe` | runningApp / query | none | no | none |  |
@@ -124,6 +126,14 @@ Manifest version `1`. Entries are shown in stable presentation order.
 | `mix.list` | `mix list` | runningApp / query | none | no | none |  |
 | `mix.rename` | `mix rename` | runningApp / mutation | required | yes | none | ordinary |
 | `mix.delete` | `mix delete` | runningApp / mutation | required | yes | none | risky |
+| `display.inspect` | `display inspect` | runningApp / query | none | no | none |  |
+| `display.startWeb` | `display start-web` | runningApp / action | required | no | none | risky |
+| `display.stopWeb` | `display stop-web` | runningApp / action | required | no | none | risky |
+| `display.startRemote` | `display start-remote` | runningApp / action | required | no | none | risky |
+| `display.stopRemote` | `display stop-remote` | runningApp / action | required | no | none | risky |
+| `display.allow` | `display allow` | runningApp / action | required | no | none | risky |
+| `display.deny` | `display deny` | runningApp / action | required | no | none | risky |
+| `display.forget` | `display forget` | runningApp / action | required | no | none | risky |
 | `device.list` | `device list` | runningApp / query | none | no | none |  |
 | `device.inspect` | `device inspect` | runningApp / query | none | no | none |  |
 | `device.select` | `device select` | runningApp / mutation | required | yes | none | ordinary |
@@ -2140,6 +2150,59 @@ None.
 | `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
 | `--json` | local only | yes | boolean |
 
+## `panel.rename`
+
+Rename an existing panel without changing its identity or placement.
+
+- CLI path: `panel rename`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `panel.rename`
+
+```text
+plvs-cli panel rename --panel-id <id> --title <title> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--panel-id` | `panelId` | yes | string |
+| `--title` | `title` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `panel.resetTitle`
+
+Restore the automatic title of an existing panel.
+
+- CLI path: `panel reset-title`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `panel.resetTitle`
+
+```text
+plvs-cli panel reset-title --panel-id <id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--panel-id` | `panelId` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
 ## `panel.unpin`
 
 Release a panel's pinned size, as the header's Unpin button does.
@@ -3331,6 +3394,215 @@ plvs-cli mix delete <mix-id> --expected-revision <n> --json [--dry-run]
 | `--expected-revision` | `expectedRevision` | yes | ref agentControl.revision |
 | `--json` | local only | yes | boolean |
 | `--dry-run` | `dryRun` | no | boolean |
+
+## `display.inspect`
+
+Inspect this Workbench's sharing, pairing and hardware status without invitations.
+
+- CLI path: `display inspect`
+- Execution: `runningApp`; operation: `query`
+- JSON: `optional`; expected revision: `none`; dry-run: `false`; output file: `none`
+- Wire method: `display.inspect`
+
+```text
+plvs-cli display inspect <--json|--format text>
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--json` | local only | no | boolean |
+| `--format` | local only | no | string; one of "text" |
+
+## `display.startWeb`
+
+Start Web Display in this Workbench without returning an invitation.
+
+- CLI path: `display start-web`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.startWeb`
+
+```text
+plvs-cli display start-web --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.stopWeb`
+
+Stop only the inspected Web Display session.
+
+- CLI path: `display stop-web`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.stopWeb`
+
+```text
+plvs-cli display stop-web --session <session> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.startRemote`
+
+Start Remote Display in this Workbench without returning an invitation.
+
+- CLI path: `display start-remote`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.startRemote`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display start-remote --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.stopRemote`
+
+Stop only the inspected Remote Display session.
+
+- CLI path: `display stop-remote`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.stopRemote`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display stop-remote --session <session> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.allow`
+
+Approve only the pending USB pairing request.
+
+- CLI path: `display allow`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.allow`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display allow --request <request> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--request` | `request` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.deny`
+
+Decline only the pending USB pairing request.
+
+- CLI path: `display deny`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.deny`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display deny --request <request> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--request` | `request` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.forget`
+
+Forget the paired device and stop the inspected Remote Display session.
+
+- CLI path: `display forget`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.forget`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display forget --session <session> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
 
 ## `device.list`
 

@@ -26,6 +26,17 @@ import {
 } from "./spectrumReadout.js";
 import { TOOLBAR_MENUS, UI_SETTINGS_SECTIONS } from "../uiNavigation/uiNavigationModel.js";
 
+const titleAndDisplayActions = new Map(
+  [...commandEntriesForFamily("display"), ...commandEntriesForFamily("panel")]
+    .filter(
+      ({ id }) =>
+        (id.startsWith("display.") && id !== "display.inspect") ||
+        id === "panel.rename" ||
+        id === "panel.resetTitle"
+    )
+    .map((entry) => [entry.wireMethod, entry.wireParams.required])
+);
+
 const REQUEST_FIELDS = new Set(["jsonrpc", "id", "method", "params"]);
 const TRANSPORT_ACTIONS = new Set([
   "transport.live.start",
@@ -172,6 +183,24 @@ export function normalizeAgentControlRequest(input) {
   }
   if (!isPlainJsonObject(input.params)) {
     return invalidParams("$.params", "Request params must be a plain JSON object.");
+  }
+
+  const simpleAction = titleAndDisplayActions.get(input.method);
+  if (simpleAction) {
+    const extra = unknownField(input.params, new Set(simpleAction));
+    if (extra) return invalidParams(`$.params.${extra}`, "Unexpected action parameter.");
+    const revisionError = validateExpectedRevision(input.params);
+    if (revisionError) return revisionError;
+    for (const field of simpleAction) {
+      if (field === "expectedRevision") continue;
+      const value = input.params[field];
+      if (typeof value !== "string" || !value.trim())
+        return invalidParams(`$.params.${field}`, "Expected a non-empty string.");
+    }
+    return {
+      ok: true,
+      request: { id: input.id, method: input.method, params: { ...input.params } },
+    };
   }
 
   if (["mix.list", "mix.rename", "mix.delete"].includes(input.method)) {
@@ -938,6 +967,7 @@ export function normalizeAgentControlRequest(input) {
     input.method === "config.export" ||
     input.method === "settings.describe" ||
     input.method === "settings.inspect" ||
+    input.method === "display.inspect" ||
     isDeviceQuery(input.method) ||
     input.method === "transport.inspect" ||
     input.method === "dock.describe" ||

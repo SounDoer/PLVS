@@ -17,7 +17,8 @@ describe("Agent Control acceptance catalogue", () => {
     for (const entry of agentControlAcceptanceCatalog) {
       expect(ACCEPTANCE_DISPOSITIONS).toContain(entry.disposition);
       expect(entry.scenario).toMatch(/^[a-z0-9][a-z0-9-]+$/);
-      if (entry.disposition === "external") expect(entry.owner).toMatch(/^(capture|update)$/);
+      if (entry.disposition === "external")
+        expect(entry.owner).toMatch(/^(capture|update|display)$/);
     }
   });
 
