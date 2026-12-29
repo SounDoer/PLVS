@@ -7,7 +7,6 @@ import { WorkspaceProvider } from "../workspace/WorkspaceContext.jsx";
 import { DockModulesEditor } from "../dock/editors/DockModulesEditor.jsx";
 import { CloseConfirmDialog } from "../components/CloseConfirmDialog.jsx";
 import { METHOD_TABLE } from "./handlers/index.js";
-import { exceptions } from "./guiActionOwners.js";
 import { commandEntryById } from "./commandManifest.js";
 import { settingsSurfaceControl } from "./settingsSurfaceCatalog.js";
 import { KEYBOARD_SHORTCUT_ACTIONS } from "../data/keyboardShortcutActions.js";
@@ -42,8 +41,9 @@ const actions = new Map(
     ["web display", "display.startWeb"],
     ["web display:on", "display.stopWeb"],
     ["forget ipad", "display.forget"],
-    ["assign ipad to this workbench", "@remoteDevice"],
-    ["rename ipad", "@remoteDevice"],
+    ["assign ipad to this workbench", "display.assign"],
+    ["assign ipad to this workbench:on", "display.unassign"],
+    ["rename ipad", "display.rename"],
     ["pair remote display", "display.showRemoteQr"],
     ["web display qr code", "display.showWebQr"],
     ["copy web display link", "display.copyWebLink"],
@@ -75,12 +75,11 @@ function inspectControls(root, table = METHOD_TABLE) {
       continue;
     }
     const key =
-      ["remote display", "web display"].includes(label) && node.checked ? label + ":on" : label;
+      ["remote display", "web display", "assign ipad to this workbench"].includes(label) &&
+      node.checked
+        ? label + ":on"
+        : label;
     const route = actions.get(key);
-    if (route === "@remoteDevice" && exceptions[route]) {
-      seen.add(key);
-      continue;
-    }
     const method = commandEntryById.get(route)?.wireMethod;
     if (!method || typeof table[method]?.run !== "function") unowned.push([label, route]);
     seen.add(key);
@@ -183,6 +182,11 @@ it("covers controls across Settings states", () => {
     for (const name of report.seen) seen.add(name);
     ui.unmount();
   }
+  check(<SettingsPanel {...props} />);
+  phone.mockReturnValue({
+    devices: [{ name: "iPad", assigned: false, generation: "two", alias: "" }],
+    wireless: true,
+  });
   check(<SettingsPanel {...props} />);
   phone.mockReturnValue({ wireless: true, devices: [] });
   hardware.mockReturnValue({

@@ -81,7 +81,8 @@ it("offers wireless Remote on Windows dev and refuses both USB decisions", async
   const { run, methods } = fixture("windows");
   expect(methods).toContain("display.startRemote");
   expect(methods).toContain("display.issueRemote");
-  expect(methods).toContain("display.forget");
+  for (const action of ["assign", "unassign", "rename", "resetName", "forget"])
+    expect(methods).toContain("display." + action);
   for (const method of ["display.allow", "display.deny"]) {
     expect(methods).not.toContain(method);
     await expect(run(method, { expectedRevision: 8, request: "pending" })).rejects.toMatchObject({
@@ -153,6 +154,10 @@ it("requires revision and the right selector for each risky action before dispat
     ["display.stopRemote", "stop", { session: "first" }],
     ["display.allow", "allow", { request: "pending" }],
     ["display.deny", "deny", { request: "pending" }],
+    ["display.assign", "assign", { session: "first", device: "two" }],
+    ["display.unassign", "unassign", { session: "first", device: "two" }],
+    ["display.rename", "rename", { session: "first", device: "two", name: "Desk" }],
+    ["display.resetName", "rename", { session: "first", device: "two" }],
     ["display.forget", "forget", { session: "first", device: "two" }],
     ["display.startWeb", "start", {}],
     ["display.stopWeb", "stopSession", { session: "first" }],
@@ -184,8 +189,7 @@ it("requires revision and the right selector for each risky action before dispat
     const normalize = (params) =>
       normalizeAgentControlRequest({ jsonrpc: "2.0", id: "test", method, params });
     expect(normalize(params).ok).toBe(true);
-    if (action === "forget")
-      expect(normalize({ session: "first", expectedRevision: 8 }).ok).toBe(false);
+    if (fields.device) expect(normalize({ session: "first", expectedRevision: 8 }).ok).toBe(false);
     expect(normalize(fields).ok).toBe(false);
     expect(normalize({ ...params, invite: "x" }).ok).toBe(false);
     for (const key of Object.keys(fields))
@@ -202,10 +206,13 @@ it("requires revision and the right selector for each risky action before dispat
     else
       expect(invoke).toHaveBeenCalledWith("remote_display", {
         action,
-        token:
-          action === "forget"
-            ? JSON.stringify({ session: "first", generation: "two" })
-            : (Object.values(fields)[0] ?? null),
+        token: fields.device
+          ? JSON.stringify({
+              session: "first",
+              generation: "two",
+              alias: action === "rename" ? (fields.name ?? "") : undefined,
+            })
+          : (Object.values(fields)[0] ?? null),
       });
   }
 });

@@ -108,6 +108,10 @@ const actions = {
   "display.stopRemote": "stop",
   "display.allow": "allow",
   "display.deny": "deny",
+  "display.assign": "assign",
+  "display.unassign": "unassign",
+  "display.rename": "rename",
+  "display.resetName": "rename",
   "display.forget": "forget",
 };
 
@@ -135,8 +139,12 @@ async function change(ctx) {
           remote: remoteStatus(
             await remoteDisplayControl(
               action,
-              action === "forget"
-                ? JSON.stringify({ session: params.session, generation: params.device })
+              params.device !== undefined
+                ? JSON.stringify({
+                    session: params.session,
+                    generation: params.device,
+                    alias: method === "display.resetName" ? "" : params.name,
+                  })
                 : (params.request ?? params.invitationId ?? params.session)
             )
           ),

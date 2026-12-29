@@ -133,6 +133,10 @@ Manifest version `1`. Entries are shown in stable presentation order.
 | `display.stopRemote` | `display stop-remote` | runningApp / action | required | no | none | risky |
 | `display.allow` | `display allow` | runningApp / action | required | no | none | risky |
 | `display.deny` | `display deny` | runningApp / action | required | no | none | risky |
+| `display.assign` | `display assign` | runningApp / action | required | no | none | risky |
+| `display.unassign` | `display unassign` | runningApp / action | required | no | none | risky |
+| `display.rename` | `display rename` | runningApp / action | required | no | none | risky |
+| `display.resetName` | `display reset-name` | runningApp / action | required | no | none | risky |
 | `display.forget` | `display forget` | runningApp / action | required | no | none | risky |
 | `desktop.closeChoice` | `desktop close-choice` | runningApp / action | required | no | none | risky |
 | `desktop.saveAndQuit` | `desktop save-and-quit` | runningApp / action | required | no | none | risky |
@@ -3598,6 +3602,119 @@ None.
 | Name | Maps to | Required | Value |
 | --- | --- | --- | --- |
 | `--request` | `request` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.assign`
+
+Move this device to the selected Workbench without pairing again.
+
+- CLI path: `display assign`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.assign`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display assign --session <session> --device <device> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--device` | `device` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.unassign`
+
+Disconnect this Workbench’s device and keep it paired.
+
+- CLI path: `display unassign`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.unassign`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display unassign --session <session> --device <device> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--device` | `device` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.rename`
+
+Set the local name for this paired device across Workbenches.
+
+- CLI path: `display rename`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.rename`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display rename --session <session> --device <device> --name <name> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--device` | `device` | yes | string |
+| `--name` | `name` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.resetName`
+
+Remove the local name and use the reported device name.
+
+- CLI path: `display reset-name`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.resetName`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display reset-name --session <session> --device <device> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--device` | `device` | yes | string |
 | `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
 | `--json` | local only | yes | boolean |
 

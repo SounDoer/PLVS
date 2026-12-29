@@ -191,8 +191,18 @@ reads without a revision change.
 | `display deny --request <request>`                     | Decline this pending cable request. Generic UI cancellation cannot decide a cable request.                                                                             |
 | `display forget --session <session> --device <device>` | Revoke this device on this computer. Other devices stay paired and Remote keeps running.                                                                               |
 
-Use the session and device selector from the same inspection. Reassigning a device
-invalidates its previous selector. Use Remote Display in Settings to assign or rename it.
+To manage a paired device, pass `--session <session> --device <device>` from the same
+inspection and the expected revision. These actions use the Remote Display controls in Settings.
+
+| Command                        | Effect                                                                                    |
+| ------------------------------ | ----------------------------------------------------------------------------------------- |
+| `display assign`               | Move the device to this Workbench. Repeating the current assignment keeps the connection. |
+| `display unassign`             | Disconnect the device from this Workbench and retain the pairing.                         |
+| `display rename --name <name>` | Set a local name across Workbenches, up to 64 UTF-16 code units.                          |
+| `display reset-name`           | Clear the local name and use the reported name.                                           |
+
+An assignment change invalidates the old selector. Inspect again before editing or forgetting the device.
+Names are for display only and may be numbered to distinguish duplicates.
 
 Remote actions require the Windows or macOS dev app. Only macOS supports USB decisions.
 Check `capabilities` for available methods. Starting a service does not approve future devices.

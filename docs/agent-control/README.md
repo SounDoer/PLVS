@@ -274,8 +274,10 @@ decision. The native service consumes it under its state lock.
 Approval acknowledges the decision, and pairing completes separately.
 Keep both approval and denial out of generic navigation, including cancellation.
 Check session identity under the service lock before stopping or forgetting. Project each
-device's current assignment generation as its opaque selector. Forget uses the same session
-and generation checks as Settings under the shared pairing transaction. A stale selector
+device's current assignment generation as its opaque selector. Assignment, local naming
+and revocation use the same session and generation checks as Settings under the shared
+pairing transaction. Repeating an existing assignment preserves its reader. Only its owning
+Workbench can unassign a device. Log the fixed operation name without the alias or selector. A stale selector
 must fail even if the device has returned to its previous Workbench. Keep service objects,
 persistent device IDs, raw native errors and credentials out of normal responses.
 Only `display.webLink` and `display.issueRemote` return private invitation material. Validate

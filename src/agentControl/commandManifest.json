@@ -6780,6 +6780,176 @@
       "featureGate": "remoteUsb"
     },
     {
+      "id": "display.assign",
+      "family": "display",
+      "path": ["display", "assign"],
+      "usage": "plvs-cli display assign --session <session> --device <device> --expected-revision <n> --json",
+      "summary": "Move this device to the selected Workbench without pairing again.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.assign",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        { "name": "--device", "mapsTo": "device", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "device", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "device": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
+      "id": "display.unassign",
+      "family": "display",
+      "path": ["display", "unassign"],
+      "usage": "plvs-cli display unassign --session <session> --device <device> --expected-revision <n> --json",
+      "summary": "Disconnect this Workbench’s device and keep it paired.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.unassign",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        { "name": "--device", "mapsTo": "device", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "device", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "device": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
+      "id": "display.rename",
+      "family": "display",
+      "path": ["display", "rename"],
+      "usage": "plvs-cli display rename --session <session> --device <device> --name <name> --expected-revision <n> --json",
+      "summary": "Set the local name for this paired device across Workbenches.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.rename",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        { "name": "--device", "mapsTo": "device", "required": true, "value": { "type": "string" } },
+        { "name": "--name", "mapsTo": "name", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "device", "name", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "device": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "name": { "type": "string" }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
+      "id": "display.resetName",
+      "family": "display",
+      "path": ["display", "reset-name"],
+      "usage": "plvs-cli display reset-name --session <session> --device <device> --expected-revision <n> --json",
+      "summary": "Remove the local name and use the reported device name.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.resetName",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        { "name": "--device", "mapsTo": "device", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "device", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "device": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
       "id": "display.forget",
       "family": "display",
       "path": ["display", "forget"],

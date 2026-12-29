@@ -255,13 +255,16 @@ impl State {
       .position(|p| p.generation == edit.generation)
       .ok_or("Device changed. Check the pairing and try again.")?;
     let workspace = self.identity.workspace.clone();
-    if action == "unassign"
-      && self.identity.devices()[index].assignment.as_ref() != Some(&workspace)
-    {
+    let assigned = self.identity.devices()[index].assignment.as_ref() == Some(&workspace);
+    if action == "assign" && assigned {
+      // Repeating an assignment must not retire the active reader.
+      return Ok(());
+    }
+    if action == "unassign" && !assigned {
       return Err("Device is assigned elsewhere".into());
     }
     let alias = edit.alias.as_deref().unwrap_or("").trim();
-    if alias.len() > 256 || alias.contains(char::is_control) {
+    if alias.encode_utf16().count() > 64 || alias.contains(char::is_control) {
       return Err("Invalid device name".into());
     }
     self
@@ -498,7 +501,15 @@ impl Manager {
     }
     if matches!(
       action,
-      "allow" | "deny" | "issue" | "revoke" | "forget" | "showCode"
+      "allow"
+        | "deny"
+        | "issue"
+        | "revoke"
+        | "forget"
+        | "showCode"
+        | "assign"
+        | "unassign"
+        | "rename"
     ) && host.is_none()
     {
       return Err("Remote Display stopped".into());

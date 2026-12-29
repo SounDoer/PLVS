@@ -146,7 +146,9 @@ fn stopping_preserves_pairings_and_forgetting_requires_the_current_session_and_g
   let first = shared.session.clone();
   install(shared);
   manager.control("stop", Some(&first)).unwrap();
-  assert!(manager.control("allow", Some("old")).is_err());
+  for action in ["allow", "assign", "unassign", "rename", "forget"] {
+    assert!(manager.control(action, Some(&stale)).is_err());
+  }
   let second = Shared::new(
     Identity::open(dir.path()).unwrap(),
     Some("127.0.0.1:9999".parse().unwrap()),
@@ -165,10 +167,18 @@ fn stopping_preserves_pairings_and_forgetting_requires_the_current_session_and_g
   }
   install(second.clone());
   for invalid in [&first, &stale, &second.session, &edit(&second, "stale")] {
-    assert!(manager.control("forget", Some(invalid)).is_err());
+    for action in ["forget", "assign", "unassign", "rename"] {
+      assert!(manager.control(action, Some(invalid)).is_err());
+    }
   }
   assert!(manager.control("stop", Some(&first)).is_err());
   assert_eq!(overview(&second).devices.len(), 2);
+  let mut rename: Value = serde_json::from_str(&current).unwrap();
+  rename["alias"] = json!("🎧".repeat(33));
+  assert!(manager
+    .control("rename", Some(&rename.to_string()))
+    .is_err());
+  assert_eq!(overview(&second).devices[0].name, "iPhone");
   let result = manager.control("forget", Some(&current)).unwrap().unwrap();
   assert_eq!(result.devices.len(), 1);
   assert_eq!(result.devices[0].generation, remaining);
@@ -591,6 +601,10 @@ fn another_process_retires_a_round_trip_assignment_before_publish() {
   let generation = enroll(&host);
   let (client, mut rx) = Attachment::open(host.clone(), false, &generation).unwrap();
   let revision = status(&host).revision;
+  host
+    .status("assign", Some(&edit(&host, &generation)))
+    .unwrap();
+  assert_eq!(status(&host).revision, revision);
   let child = std::process::Command::new(std::env::current_exe().unwrap())
     .arg("remote_display::transport::tests::another_process_retires_a_round_trip_assignment_before_publish")
     .arg("--exact")
