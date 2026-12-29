@@ -194,6 +194,22 @@ it.each([
   ["existing case with an async callback", regression.replace("() =>", "async () =>"), false],
   ["only an updated title", regression.replace("handles", "recovers from"), false],
   [
+    "options before both suite and test callbacks",
+    regression +
+      'describe("device", { timeout: 30000 }, () => { test("recovers", { timeout: 10000 }, async () => { expect(await recover()).toBe(true); }); });',
+    true,
+  ],
+  [
+    "skipped suite with an options object",
+    regression + 'describe("device", { skip: true }, () => { it("recovers", () => {}); });',
+    false,
+  ],
+  [
+    "pending test with an options object",
+    regression + 'it("recovers", { todo: true }, () => {});',
+    false,
+  ],
+  [
     "literal apostrophe",
     regression + 'it("doesn\'t lose the device", () => { expect(recover()).toBe(true); });',
     true,

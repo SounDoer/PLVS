@@ -63,7 +63,9 @@ source before draft creation and after approval. Restart on a moved source or ne
    using the next patch number. Include a small genuine fix and a new named regression
    case in a fix or test commit. Give it a unique name in its file. Use a plain `it(...)`
    or `test(...)` call with a literal title and inline callback in a Vitest file, or a plain
-   Rust `#[test]` function. Preserve its name and path through the forward port. The gate
+   Rust `#[test]` function. Vitest cases and suites can put an inline options object before
+   the callback. Use static keys without spreads and keep the case enabled and expected to
+   pass. Preserve its name and path through the forward port. The gate
    compares complete test inventories before and after each change. Both the original commit
    and its port must increase the file's distinct case count, so keep removals separate.
    Both final trees must retain the case. This source check cannot prove that a test ran.

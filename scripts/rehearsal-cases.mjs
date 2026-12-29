@@ -4,6 +4,17 @@ import { createRequire } from "node:module";
 // validate their source before installing dependencies. Never import a test file.
 const require = createRequire(import.meta.url);
 
+// Only inspect inline options. Never evaluate an expression from the candidate
+// to decide whether a test (or its enclosing suite) is enabled.
+function activeOptions(options) {
+  return options.properties.every((property) => {
+    if (property.type !== "ObjectProperty" || property.computed) return false;
+    const key = property.key.name ?? property.key.value;
+    if (!["skip", "todo", "fails"].includes(key)) return true;
+    return property.value.type === "BooleanLiteral" && !property.value.value;
+  });
+}
+
 function vitestCases(source) {
   const { parse } = require("@babel/parser");
   const { program } = parse(source, { sourceType: "unambiguous", plugins: ["jsx"] });
@@ -15,7 +26,10 @@ function vitestCases(source) {
     }
     const call = statement.type === "ExpressionStatement" ? statement.expression : statement;
     if (call.type !== "CallExpression" || call.callee.type !== "Identifier") return;
-    const [title, callback] = call.arguments;
+    const [title, second, third] = call.arguments;
+    const hasOptions = second?.type === "ObjectExpression";
+    if (hasOptions && !activeOptions(second)) return;
+    const callback = hasOptions ? third : second;
     if (!["ArrowFunctionExpression", "FunctionExpression"].includes(callback?.type)) return;
     if (["describe", "suite"].includes(call.callee.name)) {
       visit(callback.body);
