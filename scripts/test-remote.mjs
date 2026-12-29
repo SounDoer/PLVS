@@ -66,6 +66,9 @@ if (
   !result.stdout.includes(
     "::legacy_pairing_keeps_pin_secret_and_first_assignment_after_restart ... ok"
   ) ||
+  !result.stdout.includes(
+    "::another_process_retires_a_round_trip_assignment_before_publish ... ok"
+  ) ||
   !result.stdout.includes("Remote stream:") ||
   !result.stdout.includes(`Remote recoveries: ${Number(values.cycles) * 3} completed`)
 ) {

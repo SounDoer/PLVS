@@ -248,7 +248,11 @@ export function RemoteDisplaySharing() {
             </span>
           ) : null}
           {status?.wireless ? (
-            <PairCode key={status.networkRevision} session={status.session} windows={!status.usbSupported} />
+            <PairCode
+              key={`${status.networkRevision}-${status.completedCodes}`}
+              session={status.session}
+              windows={!status.usbSupported}
+            />
           ) : null}
           <Switch
             aria-label="remote display"

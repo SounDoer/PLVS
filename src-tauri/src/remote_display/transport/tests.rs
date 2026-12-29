@@ -569,6 +569,47 @@ fn workbenches_share_one_identity_and_forget_survives_restart() {
   assert!(identity.devices().is_empty());
 }
 
+// A different process must invalidate a resident host even if no status
+// poll runs between moving away and moving back to the same Workbench.
+#[test]
+fn another_process_retires_a_round_trip_assignment_before_publish() {
+  const ROOT: &str = "PLVS_REMOTE_ROUND_TRIP_FIXTURE";
+  if let Some(root) = std::env::var_os(ROOT) {
+    let root = std::path::PathBuf::from(root);
+    assert!(root.join("disposable-remote-test").is_file());
+    for workspace in ["other", "default"] {
+      let host = Shared::new(Identity::for_workspace(&root, workspace).unwrap(), None).unwrap();
+      let generation = overview(&host).devices.remove(0).generation;
+      host
+        .status("assign", Some(&edit(&host, &generation)))
+        .unwrap();
+    }
+    return;
+  }
+  let (dir, host) = fixture();
+  std::fs::write(dir.path().join("disposable-remote-test"), []).unwrap();
+  let generation = enroll(&host);
+  let (client, mut rx) = Attachment::open(host.clone(), false, &generation).unwrap();
+  let revision = status(&host).revision;
+  let child = std::process::Command::new(std::env::current_exe().unwrap())
+    .arg("remote_display::transport::tests::another_process_retires_a_round_trip_assignment_before_publish")
+    .arg("--exact")
+    .env(ROOT, dir.path())
+    .output().unwrap();
+  assert!(child.status.success(), "{child:?}");
+  assert!(host
+    .publish(&revision, &[client.id], Some("stale".into()))
+    .is_none());
+  assert!(matches!(
+    rx.try_recv(),
+    Err(mpsc::error::TryRecvError::Disconnected)
+  ));
+  let current = overview(&host).devices.remove(0);
+  assert!(current.assigned);
+  assert_ne!(current.generation, generation);
+  assert!(Attachment::open(host, false, &current.generation).is_some());
+}
+
 #[cfg(windows)]
 #[test]
 fn windows_never_stores_a_plaintext_identity_or_replaces_an_unreadable_one() {

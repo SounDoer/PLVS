@@ -150,6 +150,19 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
           })
           .ok()?;
       }
+      // A scan by an existing peer refreshes its endpoint. Do not leave
+      // the scanned invitation usable by a second device.
+      if device.is_none()
+        && hello["probe"] != true
+        && state.invitation.as_ref().is_some_and(|code| {
+          hello["invite"]
+            .as_str()
+            .is_some_and(|token| bool::from(token.as_bytes().ct_eq(code.token.as_bytes())))
+        })
+      {
+        state.invitation = None;
+        state.completed_codes += 1;
+      }
       return Some(generation);
     }
     if hello["probe"] == true
@@ -241,6 +254,7 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     .ok()?;
   if device.is_none() {
     state.invitation = None;
+    state.completed_codes += 1;
   }
   Some(generation)
 }
@@ -272,6 +286,11 @@ impl Attachment {
       if state.closed || (!usb && !state.wireless_ready()) {
         return None;
       }
+      // A complete disconnect can fit between React polls. Rotate both
+      // reader and publisher even if the saved selection stayed the same.
+      state
+        .displays
+        .retain(|d| d.generation != generation || !d.peers.is_empty());
       if !state.displays.iter().any(|d| d.generation == generation) {
         let pair = state.identity.assigned(generation)?;
         let display = Display::new(pair, &state.identity.workspace);
@@ -366,7 +385,11 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     .map(|addr| addr.ip().to_string())
     .unwrap_or_default();
   let port = endpoint.map_or(0, |addr| addr.port());
-  let welcome = json!({"session":host.session,"revision":attachment.id,"name":if cfg!(windows) {"PC"} else {"Mac"},"address":address,"port":port,"personal":true});
+  let welcome = json!({
+    "session":host.session, "assignment":generation, "revision":attachment.id,
+    "name":if cfg!(windows) {"PC"} else {"Mac"},
+    "address":address, "port":port, "personal":true
+  });
   write(stream.get_mut(), welcome.to_string().as_bytes()).await?;
   let mut line_buf = Vec::new();
   timeout(IO, line(&mut stream, &mut line_buf)).await.ok()??;

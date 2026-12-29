@@ -20,13 +20,9 @@ export default function PersonalDisplay(props) {
   return (
     <>
       {status.approval ? <CableApproval key={status.approval} token={status.approval} /> : null}
-      {status.devices.map(({ generation, assigned, display }) =>
+      {status.devices.map(({ assigned, display }) =>
         assigned && display?.path ? (
-          <Session
-            key={generation}
-            status={{ ...display, session: generation, paired: true }}
-            {...props}
-          />
+          <Session key={display.connection} status={{ ...display, paired: assigned }} {...props} />
         ) : null
       )}
     </>
@@ -90,7 +86,7 @@ function Session({ status, presets, workspace, panelPresentation, sourceLabel, s
   if (!status.path || (id && !selected)) return null;
   return (
     <Reader
-      connection={status.session}
+      connection={status.connection}
       profiles={profiles}
       desktop={selected ? null : desktop}
       selected={selected?.view ?? null}

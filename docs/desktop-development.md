@@ -186,7 +186,9 @@ and independent Mac cable worker stay alive.
 The pairing code authorizes a device. Never share a
 screenshot of it. Forget Device revokes only that credential. Paired clients can probe
 availability over pinned TLS without creating a display or prompting for
-approval. Only the assigned Workbench can open a stream. A Mac can serve
+approval. Only the assigned Workbench can open a stream. Its encrypted
+welcome includes the opaque assignment ID. This allows automatic resume
+after restart while retaining explicit reconnect for legacy lease changes. A Mac can serve
 multiple authenticated cables. New USB enrollment requires one wired device.
 
 Only the paired publisher includes a Preset list. Its independent display reader

@@ -28,6 +28,15 @@ impl Remote {
   }
 
   async fn connect(&self, addr: SocketAddr, invite: &str) -> (TlsStream<TcpStream>, Value) {
+    self.handshake(addr, invite, false).await
+  }
+
+  async fn handshake(
+    &self,
+    addr: SocketAddr,
+    invite: &str,
+    probe: bool,
+  ) -> (TlsStream<TcpStream>, Value) {
     timeout(IO, async {
       let raw = TcpStream::connect(addr).await.unwrap();
       raw.set_nodelay(true).unwrap();
@@ -38,7 +47,7 @@ impl Remote {
         .unwrap();
       let cert = &stream.get_ref().1.peer_certificates().unwrap()[0];
       assert_eq!(STANDARD.encode(Sha256::digest(cert.as_ref())), self.pin);
-      let hello = json!({"protocol":1, "secret":self.secret, "layouts":true, "device":"iPad", "invite":invite});
+      let hello = json!({"protocol":1, "secret":self.secret, "layouts":true, "device":"iPad", "invite":invite, "probe":probe});
       stream
         .write_all(format!("{hello}\n").as_bytes())
         .await
@@ -61,6 +70,10 @@ impl Remote {
     let (mut stream, hello) = self.connect(addr, invite).await;
     assert_eq!(hello["session"], host.session);
     assert_eq!(hello["personal"], true);
+    assert!(overview(host)
+      .devices
+      .iter()
+      .any(|d| d.assigned && hello["assignment"] == d.generation));
     assert_eq!(hello["address"], addr.ip().to_string());
     assert_eq!(hello["port"], addr.port());
     stream.write_all(b"PLVS-USB-DISPLAY/1\n").await.unwrap();
@@ -318,6 +331,7 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
   for event in (0..cycles).flat_map(|_| ["offline", "wake", "disconnect"]) {
     let clear = client.live(&host, "clear").await;
     let old_id = client.id;
+    let old_connection = client.display(&host).connection;
     let revision = overview(&host).network_revision;
     let start = Instant::now();
     match event {
@@ -358,6 +372,7 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
     assert_eq!(status(&host).selected.as_deref(), Some("meter"));
     client = remote.attach(&host, endpoint(&host), "").await;
     assert!(client.id > old_id);
+    assert_ne!(old_connection, client.display(&host).connection);
     assert!(host.status("claimLive", Some(&clear)).is_err());
     client.frame(&host, 0).await;
     client.frame(&host, 1).await;
@@ -546,6 +561,26 @@ async fn simultaneous_devices_transfer_revoke_and_restore_independent_views() {
   let (one, mut x) = pair(&a).await;
   let (two, mut y) = pair(&a).await;
   let list = overview(&b).devices;
+  let before = x.display(&a);
+  let code = invite(&a);
+  assert_eq!(
+    one.handshake(endpoint(&a), &code, true).await.1,
+    json!({"available":true})
+  );
+  assert_eq!(
+    one.handshake(endpoint(&b), "", true).await.1,
+    json!({"available":false})
+  );
+  assert_eq!(
+    one.connect(endpoint(&a), &code).await.1["error"],
+    "Display Busy"
+  );
+  let stranger = Remote::new(&a, &json!({"pin":STANDARD.encode(a.pin)}));
+  assert_eq!(
+    stranger.connect(endpoint(&a), &code).await.1["error"],
+    "Pairing Declined"
+  );
+  assert_eq!(x.display(&a).connection, before.connection);
   assert_eq!(list[0].name, "iPad");
   assert_eq!(list[1].name, "iPad 2");
   assert!(list.iter().all(|p| p.elsewhere));

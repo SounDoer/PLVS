@@ -117,8 +117,14 @@ or disconnecting keeps the assignment. If the devices cannot connect, check that
 both can reach each other on the same network. Check local network permission
 on the phone or tablet, VPN settings and firewall access on the computer.
 Direct QR pairing still works when only service discovery is unavailable.
-If the saved address has also changed, forget the pairing on both devices
-and scan a new code.
+If the saved address has also changed, scan a fresh code from the assigned
+Workbench. A saved pairing keeps its assignment when scanned again.
+
+PLVS Remote remembers several computers. On launch it prefers a paired USB
+connection, then the last computer if available, then the only available
+computer. Choose one if several remain. After a drop it retries the selected
+computer only. Disconnect to pick a different computer, rename it or forget
+it. Use **Pair Using USB** to add another Mac by cable.
 
 Choose **Follow Desktop** or a saved Preset in the app. PLVS remembers this
 choice for each device and Workbench on this computer. The first connection

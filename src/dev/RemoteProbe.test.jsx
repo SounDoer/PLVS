@@ -138,7 +138,7 @@ it("keeps one reader while a paired display switches between a private Preset an
   const list = [single("spectrum")];
   const presentation = normalizePanelPresentation(null);
   const first = {
-    session: "mac",
+    connection: "first",
     revision: "a",
     path: "USB",
     selected: null,
@@ -213,8 +213,16 @@ it("keeps one reader while a paired display switches between a private Preset an
     expect(host.action).toHaveBeenLastCalledWith("fallback", "b");
 
     const both = scene(first);
-    const tablet = { generation: "tablet", assigned: true, display: first };
-    const phone = { generation: "phone", assigned: true, display: changed };
+    const tablet = {
+      generation: "tablet",
+      assigned: true,
+      display: { ...first, connection: "tablet" },
+    };
+    const phone = {
+      generation: "phone",
+      assigned: true,
+      display: { ...changed, connection: "phone" },
+    };
     host.status.mockReturnValue({ devices: [tablet, phone] });
     ui.rerender(both);
     await waitFor(() => expect(session.clients).toHaveLength(3));

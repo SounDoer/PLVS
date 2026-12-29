@@ -148,6 +148,10 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Refused                     | The Workbench declined a Live action from PLVS Remote                                                        | 操作被拒绝         |                             |
 | No Reply                    | PLVS Remote did not receive an action result before the timeout                                              | 未收到响应         |                             |
 | Follow Desktop              | Mirrors the selected Workbench's layout and Loudness Profile on a paired display or Hardware Display         | 跟随桌面端         |                             |
+| Paired Desktops             | Computers remembered by PLVS Remote                                                                          | 已配对的电脑       |                             |
+| Pair Using USB              | Pairs an additional Mac over a data cable                                                                    | 使用 USB 配对      |                             |
+| Rename Desktop              | Changes a computer’s local name in PLVS Remote                                                               | 重命名电脑         |                             |
+| Last Used                   | Most recently connected computer in PLVS Remote                                                              | 上次使用           |                             |
 | Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                                | 扫码配对           |                             |
 | Connecting                  | Remote Display is checking for a local network                                                               | 正在连接           |                             |
 | Offline                     | Remote Display has no available connection on Windows                                                        | 离线               |                             |
