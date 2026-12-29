@@ -234,6 +234,29 @@ it("keeps one reader while a paired display switches between a private Preset an
     ui.rerender(one);
     await waitFor(() => expect(follow.detach).toHaveBeenCalledTimes(1));
     expect(privateView.detach).not.toHaveBeenCalled();
+
+    // The saved view is not in memory on a fresh connection during a draft.
+    const reconnect = { ...changed, connection: "reconnected", revision: "reconnect" };
+    host.action.mockClear();
+    ui.rerender(scene(reconnect, true, []));
+    await waitFor(() => expect(session.clients).toHaveLength(4));
+    const resumed = session.clients[3];
+    expect(resumed.requests).toBeNull();
+    session.record(observation(4));
+    await act(async () => resumed.send(4));
+    await waitFor(() => expect(setups.at(-1)?.revision).toBe("reconnect"));
+    expect(setups.at(-1).setup.state.panelOrder).toEqual(["loudness"]);
+    expect(setups.at(-1).setup.remote).toMatchObject({ blocked: true, selected: null });
+    expect(host.action).not.toHaveBeenCalled();
+    ui.rerender(scene(reconnect));
+    await waitFor(() => expect(resumed.requests.spectrum).toHaveLength(1));
+    session.record(observation(5));
+    await act(async () => resumed.send(5));
+    await waitFor(() => expect(setups.at(-1).setup.remote.selected).toBe("spectrum"));
+    expect(setups.at(-1).setup.state.panelOrder).toEqual(["spectrum"]);
+    expect(host.action).not.toHaveBeenCalled();
+    expect(workspace).toEqual(single("loudness"));
+    expect(resumed.detach).not.toHaveBeenCalled();
   } finally {
     ui.unmount();
   }

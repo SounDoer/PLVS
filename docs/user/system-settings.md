@@ -133,9 +133,12 @@ it. Use **Pair Using USB** to add another Mac by cable.
 
 Choose **Follow Desktop** or a saved Preset in the app. PLVS remembers this
 choice for each device and Workbench on this computer. The first connection
-and a missing Preset on restore use **Follow Desktop**. Deleting the Preset
-during a session keeps its current layout as **Custom**. Drag a divider, switch
-tabs or enlarge a panel locally. These changes leave the desktop layout, transport
+and a missing Preset on restore use **Follow Desktop**. If a desktop editor
+blocks Preset changes on reconnect, the device temporarily follows the desktop.
+Closing the editor restores the saved Preset if it is still available.
+Deleting a Preset during a session keeps its current layout as **Custom**.
+Drag a divider, switch tabs or enlarge a panel locally. These changes leave
+the desktop layout, transport
 and saved Presets untouched. The Footer shows the connection before Source.
 Auto-hide Controls follows Desktop or the chosen Preset. Tap unused space to
 reveal the bars briefly. As on Desktop, the toolbar overlays the top of File

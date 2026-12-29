@@ -78,12 +78,14 @@ function Session({ status, presets, workspace, panelPresentation, sourceLabel, s
       revision,
       choices,
       blocked: !!blocked,
-      selected: id,
+      // A fresh reader temporarily follows Desktop until the Library is
+      // available. Keep the native selection untouched while editing.
+      selected: selected?.id ?? null,
       detached: !!selected && !selected.view.presetId,
     }),
-    [revision, choices, id, blocked, selected]
+    [revision, choices, blocked, selected]
   );
-  if (!status.path || (id && !selected)) return null;
+  if (!status.path || (id && !selected && !blocked)) return null;
   return (
     <Reader
       connection={status.connection}
