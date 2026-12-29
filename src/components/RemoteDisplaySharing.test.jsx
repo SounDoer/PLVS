@@ -319,7 +319,12 @@ it("pairs additional devices and edits only the selected assignment or alias", a
     waitFor(() =>
       expect(invoke).toHaveBeenLastCalledWith("remote_display", {
         action,
-        token: JSON.stringify({ session: "office", generation, alias }),
+        token: JSON.stringify({
+          session: "office",
+          generation,
+          alias,
+          expectedAlias: action === "rename" ? tablet.alias : undefined,
+        }),
       })
     );
   expect(screen.getByRole("button", { name: "pair remote display" })).toBeTruthy();

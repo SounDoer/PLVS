@@ -208,6 +208,8 @@ struct Edit {
   session: String,
   generation: String,
   alias: Option<String>,
+  #[serde(rename = "expectedAlias")]
+  expected_alias: Option<String>,
 }
 
 impl State {
@@ -262,6 +264,15 @@ impl State {
     }
     if action == "unassign" && !assigned {
       return Err("Device is assigned elsewhere".into());
+    }
+    // A Settings draft can go stale between the final poll and this locked write.
+    if action == "rename"
+      && edit
+        .expected_alias
+        .as_ref()
+        .is_some_and(|old| old != &self.identity.devices()[index].alias)
+    {
+      return Err("Device changed. Check its current name before renaming it again.".into());
     }
     let alias = edit.alias.as_deref().unwrap_or("").trim();
     if alias.encode_utf16().count() > 64 || alias.contains(char::is_control) {

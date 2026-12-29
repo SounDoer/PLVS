@@ -234,7 +234,14 @@ export function RemoteDisplaySharing() {
       }
       await remoteAction(
         action,
-        device ? JSON.stringify({ session, generation: device.generation, alias }) : session
+        device
+          ? JSON.stringify({
+              session,
+              generation: device.generation,
+              alias,
+              expectedAlias: action === "rename" ? device.alias : undefined,
+            })
+          : session
       );
     } catch (reason) {
       setError(String(reason));

@@ -743,9 +743,15 @@ async fn simultaneous_devices_transfer_revoke_and_restore_independent_views() {
   assert_eq!(list[1].name, "iPad 2");
   assert!(list.iter().all(|p| p.elsewhere));
   assert_eq!(one.connect(endpoint(&b), "").await.1["available"], false);
-  let alias = json!({"session":b.session,"generation":list[1].generation,"alias":"Desk"});
+  // Both workbenches finished their preflight before either saved a name.
+  let pending = json!({"session":a.session,"generation":list[1].generation,
+                       "expectedAlias":list[1].alias,"alias":"Stage"});
+  let alias = json!({"session":b.session,"generation":list[1].generation,
+                     "expectedAlias":list[1].alias,"alias":"Desk"});
   b.status("rename", Some(&alias.to_string())).unwrap();
+  assert!(a.status("rename", Some(&pending.to_string())).is_err());
   assert_eq!(overview(&a).devices[1].name, "Desk");
+  assert_eq!(overview(&b).devices[1].name, "Desk");
   choose(&a, &mut x, "levels").await;
   assert!(y.display(&a).selected.is_none());
   choose(&a, &mut y, "spectrum").await;

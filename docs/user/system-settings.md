@@ -90,8 +90,8 @@ Pair each device once per computer. Pairing checks the device in the current
 Workbench. All Workbenches on the computer share this list. Check a device
 marked **Other Workbench** to move it here, or uncheck it to keep it paired
 and **Unassigned**. Use **Rename Device** for a local label. Clear the label
-to restore the device name. If another Workbench changed the name while you
-were editing, check the new name before trying again. The **Forget Device**
+to restore the device name. If two Workbenches edit the same label, the first
+save wins. Check the new name before trying again. The **Forget Device**
 dialog follows the current name of the selected device.
 Duplicate names are numbered. Hover over a shortened
 name or focus it with Tab to see the full name. A pairing from
