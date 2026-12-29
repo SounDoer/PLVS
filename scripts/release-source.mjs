@@ -2,6 +2,7 @@
 import process from "node:process";
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
+import { createCaseComparison } from "./rehearsal-cases.mjs";
 import { latestStableTag } from "./release-tag.mjs";
 
 const repository = "SounDoer/PLVS";
@@ -75,33 +76,6 @@ function activePorts(git, range) {
   return ports;
 }
 
-// The drill uses a new, named case so a documentation-only diff or a test
-// dropped while resolving a cherry-pick cannot satisfy the exercise.
-function addedCases(git, from, to) {
-  const diff = git(
-    "diff",
-    "--no-renames",
-    "-U0",
-    from,
-    to,
-    "--",
-    "*.test.js",
-    "*.test.jsx",
-    "*.test.mjs",
-    "src-tauri/*.rs"
-  );
-  const cases = new Set();
-  for (const file of diff.split(/^\+\+\+ b\//m).slice(1)) {
-    const [path, ...lines] = file.split("\n");
-    const added = lines.map((line) => (line.startsWith("+") ? line.slice(1) : "")).join("\n");
-    const pattern = path.endsWith(".rs")
-      ? /^\s*#\[test\]\s+fn\s+(\w+)\s*\(/gm
-      : /^\s*(?:it|test)\(\s*["']([^"'\n]+)["']\s*,/gm;
-    for (const [, name] of added.matchAll(pattern)) cases.add(path + "\0" + name);
-  }
-  return cases;
-}
-
 function requireForwardPorts(git, from, to, main, rehearsal = false) {
   if (from === to) return;
   const ports = activePorts(git, from + ".." + main);
@@ -113,15 +87,18 @@ function requireForwardPorts(git, from, to, main, rehearsal = false) {
     requireCondition(ports.has(fix), "Missing main forward port for " + fix);
   }
   if (!rehearsal) return;
-  const patchCases = addedCases(git, from, to);
-  const mainCases = addedCases(git, from, main);
+  const addedCases = createCaseComparison(git);
+  const patchCases = addedCases(from, to);
+  const paths = new Set([...patchCases].map((name) => name.split("\0")[0]));
+  const mainCases = addedCases(from, main, { paths });
+  const introduction = { paths, introducing: true };
   for (const fix of fixes) {
     const port = ports.get(fix);
-    const tests = [...addedCases(git, fix + "^", fix)].filter(
+    const tests = [...addedCases(fix + "^", fix, introduction)].filter(
       (name) => patchCases.has(name) && mainCases.has(name)
     );
     if (!tests.length) continue;
-    const portCases = addedCases(git, port + "^", port);
+    const portCases = addedCases(port + "^", port, introduction);
     if (tests.some((name) => portCases.has(name))) return;
   }
   throw new Error("A named regression test must survive the rehearsal and its main forward port.");

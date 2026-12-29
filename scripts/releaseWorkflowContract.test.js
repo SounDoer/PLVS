@@ -302,11 +302,26 @@ describe("Immutable Release promotion", () => {
         step.run?.includes("node scripts/release-source.mjs")
       );
       expect(source).toBeGreaterThan(0);
-      expect(job.steps[source - 1].with).toMatchObject({
+      const checkout = job.steps.findIndex((step) => step.uses?.startsWith("actions/checkout@"));
+      expect(checkout).toBeGreaterThanOrEqual(0);
+      expect(job.steps[checkout].with).toMatchObject({
         ref: "${{ github.sha }}",
         "fetch-depth": 0,
         "persist-credentials": false,
       });
+      const setup = job.steps.slice(checkout + 1, source);
+      if (name === "validate" || name === "verify-rehearsal") {
+        expect(setup.map((step) => step.uses ?? step.run)).toEqual([
+          "actions/setup-node@v7",
+          "bash scripts/setup-ci-npm.sh",
+          "npm ci --ignore-scripts --no-audit --no-fund",
+        ]);
+        if (name === "validate") {
+          for (const step of setup) expect(step.if).toBe("inputs.mode == 'rehearsal'");
+        }
+      } else {
+        expect(source).toBe(checkout + 1);
+      }
     }
   });
 

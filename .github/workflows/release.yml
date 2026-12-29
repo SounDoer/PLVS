@@ -84,6 +84,16 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        if: inputs.mode == 'rehearsal'
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - if: inputs.mode == 'rehearsal'
+        run: bash scripts/setup-ci-npm.sh
+      - name: Install the trusted rehearsal parser
+        if: inputs.mode == 'rehearsal'
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Require a trusted source and patch history
         id: source
         run: |
@@ -594,6 +604,13 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - run: bash scripts/setup-ci-npm.sh
+      - name: Install the trusted rehearsal parser
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Recheck the protected candidate
         run: node scripts/release-source.mjs
       - name: Record the tested patch

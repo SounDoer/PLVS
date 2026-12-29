@@ -9,7 +9,7 @@ import { contentSnapshot } from "./release-content-review.mjs";
 import { updateAcceptanceChangesSinceLastTag } from "./update-acceptance-code-changed.mjs";
 
 const regression = 'it("handles device loss", () => { expect(recover()).toBe(true); });\n';
-function fixture(mode = "hotfix", stable = "1.0.0", withTest = true) {
+function fixture(mode = "hotfix", stable = "1.0.0", withTest = true, previousTest = "") {
   const cwd = mkdtempSync(join(tmpdir(), "plvs-repair-"));
   onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) =>
@@ -29,6 +29,7 @@ function fixture(mode = "hotfix", stable = "1.0.0", withTest = true) {
   const bump = (version) =>
     commit("package.json", JSON.stringify({ version }), "chore(release): prepare " + version);
   const tip = (branch) => git("update-ref", "refs/remotes/origin/" + branch, "HEAD");
+  if (previousTest) writeFileSync(join(cwd, "update.test.js"), previousTest);
   const base = bump(stable);
   git("tag", "v" + stable);
   const snapshot = commit("policy", "rehearsal enabled", "chore(release): add policy");
@@ -161,7 +162,14 @@ it("refuses a fix-only rehearsal even with a valid cherry-pick trailer", () => {
 
 it.each([
   ["update.test.js", regression],
-  ["src-tauri/src/worker_tests.rs", "#[test]\nfn recovers_device() { assert!(recover()); }\n"],
+  [
+    "src-tauri/src/worker_tests.rs",
+    String.raw`const QUOTE: char = '"';
+const PREFIX: &str = r"\\?\";
+#[test]
+fn recovers_device() { assert!(recover("device")); }
+`,
+  ],
 ])(
   "requires a separate regression commit in %s to survive on main",
   (path, body) => {
@@ -178,6 +186,44 @@ it.each([
     commit(path, "// removed", "chore(test): remove test");
     tip("main");
     expect(() => verify({ sha })).toThrow(/regression test/);
+  },
+  30000
+);
+
+it.each([
+  ["existing case with an async callback", regression.replace("() =>", "async () =>"), false],
+  ["only an updated title", regression.replace("handles", "recovers from"), false],
+  [
+    "literal apostrophe",
+    regression + 'it("doesn\'t lose the device", () => { expect(recover()).toBe(true); });',
+    true,
+  ],
+  [
+    "escaped apostrophe",
+    regression + "test('doesn\\'t lose the device', () => { expect(recover()).toBe(true); });",
+    true,
+  ],
+  [
+    "example inside a comment",
+    regression + "/*\n" + regression.replace("handles", "prevents") + "*/",
+    false,
+  ],
+])(
+  "checks the full rehearsal inventories for %s",
+  (_label, text, allowed) => {
+    const { git, verify, tip, branch, fix, commit } = fixture(
+      "rehearsal",
+      "1.0.0",
+      false,
+      regression
+    );
+    const sha = commit("update.test.js", text, "test(update): check device recovery");
+    tip(branch);
+    git("switch", "main");
+    git("cherry-pick", "-x", fix, sha);
+    tip("main");
+    if (allowed) expect(verify({ sha }).branch).toBe(branch);
+    else expect(() => verify({ sha })).toThrow(/regression test/);
   },
   30000
 );

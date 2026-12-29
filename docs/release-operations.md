@@ -61,9 +61,12 @@ source before draft creation and after approval. Restart on a moved source or ne
    number. This lets the first rehearsal run before any stable tag contains the new CI.
    Record its SHA. Advance main independently and branch `rehearsal/X.Y.Z` from the snapshot,
    using the next patch number. Include a small genuine fix and a new named regression
-   case in a fix or test commit. Use a plain literal `it(...)` or `test(...)` in a Vitest
-   file or a Rust `#[test]` function. Preserve the name and path through the forward port.
-   The gate checks this declaration in the source and port commits and both final trees.
+   case in a fix or test commit. Give it a unique name in its file. Use a plain `it(...)`
+   or `test(...)` call with a literal title and inline callback in a Vitest file, or a plain
+   Rust `#[test]` function. Preserve its name and path through the forward port. The gate
+   compares complete test inventories before and after each change. Both the original commit
+   and its port must increase the file's distinct case count, so keep removals separate.
+   Both final trees must retain the case. This source check cannot prove that a test ran.
    Verify the test actually fails before the fix and passes on both lines, and the independent
    main change is absent from the candidate. Prepare and review it as above.
 2. Bring the fix and test back to main with `-x`, run the regression and verify push CI there.
