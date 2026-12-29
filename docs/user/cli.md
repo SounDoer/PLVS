@@ -172,26 +172,31 @@ connection as `risky`. Other changes are `ordinary`. The CLI treats both alike.
 ### Display sharing and status
 
 Select the intended Workbench with `--instance`. Run `plvs-cli display inspect --json` to read
-its revision, Web and Remote sessions, pending USB request, active route and Hardware Display
-status. A stopped Remote service reports `paired: null`. The command returns no invitation,
-link or QR code. For multiple Workbenches, inspect each instance to locate the active share.
+its revision, Web and Remote sessions, pending USB request and Hardware Display status.
+While Remote is running, `remote.devices` lists each paired device's name, assignment,
+current route in this Workbench and opaque `device` selector. A stopped service returns an empty
+list and keeps its pairings. The command returns no invitation, link or QR code.
 
 Every action below takes `--expected-revision <n> --json`. Use only a session or request from
 the same Workbench. Inspect again after a refusal. Changes to a connection can occur between
 reads without a revision change.
 
-| Command                                   | Effect                                                                                                                                                                 |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `display start-web`                       | Share the Workbench with invited read-only browsers on the private network.                                                                                            |
-| `display stop-web --session <session>`    | Disconnect this audience and invalidate its invitation.                                                                                                                |
-| `display start-remote`                    | Enable USB and, when available, wireless access for PLVS Remote.                                                                                                       |
-| `display stop-remote --session <session>` | Disconnect Remote and keep the pairing.                                                                                                                                |
-| `display allow --request <request>`       | Accept this pending cable request. The paired device can view the Workbench and control Live, including Clear, over USB and Wi-Fi. Inspect again to verify connection. |
-| `display deny --request <request>`        | Decline this pending cable request. Generic UI cancellation cannot decide a cable request.                                                                             |
-| `display forget --session <session>`      | Stop Remote and revoke this device on both routes. Reconnection requires pairing again.                                                                                |
+| Command                                                | Effect                                                                                                                                                                 |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `display start-web`                                    | Share the Workbench with invited read-only browsers on the private network.                                                                                            |
+| `display stop-web --session <session>`                 | Disconnect this audience and invalidate its invitation.                                                                                                                |
+| `display start-remote`                                 | Enable wireless access where available and USB on macOS.                                                                                                               |
+| `display stop-remote --session <session>`              | Disconnect this Workbench’s devices and keep their pairings.                                                                                                           |
+| `display allow --request <request>`                    | Accept this pending cable request. The paired device can view the Workbench and control Live, including Clear, over USB and Wi-Fi. Inspect again to verify connection. |
+| `display deny --request <request>`                     | Decline this pending cable request. Generic UI cancellation cannot decide a cable request.                                                                             |
+| `display forget --session <session> --device <device>` | Revoke this device on this computer. Other devices stay paired and Remote keeps running.                                                                               |
 
-Remote actions require the macOS dev app. Check `capabilities` for available methods. Starting
-a service does not approve future devices. In MCP use `plvs_query` for `display.inspect` and
+Use the session and device selector from the same inspection. Reassigning a device
+invalidates its previous selector. Use Remote Display in Settings to assign or rename it.
+
+Remote actions require the Windows or macOS dev app. Only macOS supports USB decisions.
+Check `capabilities` for available methods. Starting a service does not approve future devices.
+In MCP use `plvs_query` for `display.inspect` and
 `plvs_change_risky` for sharing and pairing.
 
 ### Invitations and screen power

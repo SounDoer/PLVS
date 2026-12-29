@@ -268,11 +268,16 @@ refused by the shared concurrency limit is instead an application error with pub
 ## Display control and GUI coverage
 
 [Display commands](../user/cli.md#display-sharing-and-status) reuse the Settings services.
-Only the macOS dev app registers the native Remote service. Gate discovery and execution
-together. The current USB request identifies one pending decision. The native service consumes
-it under its state lock. Approval acknowledges the decision, and pairing completes separately.
+Windows and macOS dev apps register the native Remote service. Gate discovery and execution
+together. Only macOS exposes USB decisions. The current USB request identifies one pending
+decision. The native service consumes it under its state lock.
+Approval acknowledges the decision, and pairing completes separately.
 Keep both approval and denial out of generic navigation, including cancellation.
-Check session identity under the service lock before stopping or forgetting. Keep service objects, raw native errors and credentials out of normal responses.
+Check session identity under the service lock before stopping or forgetting. Project each
+device's current assignment generation as its opaque selector. Forget uses the same session
+and generation checks as Settings under the shared pairing transaction. A stale selector
+must fail even if the device has returned to its previous Workbench. Keep service objects,
+persistent device IDs, raw native errors and credentials out of normal responses.
 Only `display.webLink` and `display.issueRemote` return private invitation material. Validate
 sessions under the service lock and bind cancellation to a separate opaque ID. The session
 log records a fixed action name and frontend outcome for sharing, pairing, credential access,

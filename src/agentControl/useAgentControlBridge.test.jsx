@@ -67,7 +67,7 @@ describe("useAgentControlBridge", () => {
 
     const capabilities = await send(request("app.capabilities", {}, "catalog-capabilities"));
     const windowsMethods = runningAppCommandEntries
-      .filter((entry) => entry.featureGate !== "remoteDisplay")
+      .filter((entry) => !["remoteDisplay", "remoteUsb"].includes(entry.featureGate))
       .map(({ wireMethod }) => wireMethod);
     expect(capabilities.result.methods).toEqual(windowsMethods);
 

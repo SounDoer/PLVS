@@ -6719,7 +6719,7 @@
           }
         }
       },
-      "featureGate": "remoteDisplay"
+      "featureGate": "remoteUsb"
     },
     {
       "id": "display.deny",
@@ -6777,14 +6777,14 @@
           }
         }
       },
-      "featureGate": "remoteDisplay"
+      "featureGate": "remoteUsb"
     },
     {
       "id": "display.forget",
       "family": "display",
       "path": ["display", "forget"],
-      "usage": "plvs-cli display forget --session <session> --expected-revision <n> --json",
-      "summary": "Forget the paired device and stop the inspected Remote Display session.",
+      "usage": "plvs-cli display forget --session <session> --device <device> --expected-revision <n> --json",
+      "summary": "Revoke the selected pairing on this computer and keep Remote Display running.",
       "execution": "runningApp",
       "operation": "action",
       "wireMethod": "display.forget",
@@ -6798,6 +6798,14 @@
         {
           "name": "--session",
           "mapsTo": "session",
+          "required": true,
+          "value": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "--device",
+          "mapsTo": "device",
           "required": true,
           "value": {
             "type": "string"
@@ -6823,9 +6831,12 @@
       "wireParams": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["session", "expectedRevision"],
+        "required": ["session", "device", "expectedRevision"],
         "properties": {
           "session": {
+            "type": "string"
+          },
+          "device": {
             "type": "string"
           },
           "expectedRevision": {

@@ -7596,6 +7596,7 @@ mod tests {
       "quit|tray" => "tray".to_owned(),
       "no|yes" => "no".to_owned(),
       "on|off" => "on".to_owned(),
+      "device" => "pairing-generation".to_string(),
       "title" | "request" | "session" => "sample".to_string(),
       "main|workspace"
       | "main|workspace|dock"

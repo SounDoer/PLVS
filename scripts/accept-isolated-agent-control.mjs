@@ -205,8 +205,9 @@ export async function runIsolatedAgentControl({
     const first = before.workspace.panels[0];
     const display = invoke(["display", "inspect"]);
     assert.equal(display.web.running, false);
-    assert.equal(display.remote.available, process.platform === "darwin");
-    assert.equal(capabilities.methods.includes("display.allow"), display.remote.available);
+    assert.equal(display.remote.available, ["win32", "darwin"].includes(process.platform));
+    assert.equal(capabilities.methods.includes("display.forget"), display.remote.available);
+    assert.equal(capabilities.methods.includes("display.allow"), process.platform === "darwin");
     const title = "Dialogue L";
     const rename = [
       "panel",
@@ -272,7 +273,7 @@ export async function runIsolatedAgentControl({
       assert.match(wrongTool.error.message, /plvs_change_risky/);
       const rejected = await call("plvs_change_risky", "display.stopWeb", expired);
       assert.equal(rejected.error.code, "controlUnavailable");
-      if (display.remote.available) {
+      if (capabilities.methods.includes("display.allow")) {
         const request = { request: "expired", expectedRevision };
         const rejected = await call("plvs_change_risky", "display.allow", request);
         assert.equal(rejected.error.code, "controlUnavailable");

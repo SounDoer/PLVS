@@ -3556,7 +3556,7 @@ Approve only the pending USB pairing request.
 - Risk: `risky`
 - JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
 - Wire method: `display.allow`
-- Feature gate: `remoteDisplay`
+- Feature gate: `remoteUsb`
 
 ```text
 plvs-cli display allow --request <request> --expected-revision <n> --json
@@ -3583,7 +3583,7 @@ Decline only the pending USB pairing request.
 - Risk: `risky`
 - JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
 - Wire method: `display.deny`
-- Feature gate: `remoteDisplay`
+- Feature gate: `remoteUsb`
 
 ```text
 plvs-cli display deny --request <request> --expected-revision <n> --json
@@ -3603,7 +3603,7 @@ None.
 
 ## `display.forget`
 
-Forget the paired device and stop the inspected Remote Display session.
+Revoke the selected pairing on this computer and keep Remote Display running.
 
 - CLI path: `display forget`
 - Execution: `runningApp`; operation: `action`
@@ -3613,7 +3613,7 @@ Forget the paired device and stop the inspected Remote Display session.
 - Feature gate: `remoteDisplay`
 
 ```text
-plvs-cli display forget --session <session> --expected-revision <n> --json
+plvs-cli display forget --session <session> --device <device> --expected-revision <n> --json
 ```
 
 ### Positionals
@@ -3625,6 +3625,7 @@ None.
 | Name | Maps to | Required | Value |
 | --- | --- | --- | --- |
 | `--session` | `session` | yes | string |
+| `--device` | `device` | yes | string |
 | `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
 | `--json` | local only | yes | boolean |
 

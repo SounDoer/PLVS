@@ -318,8 +318,14 @@ export const guiActionOwners = {
     ["display.showRemoteQr+display.closeRemoteQr", "IconAction:pair remote display"],
     [
       "display.forget",
-      "IconAction:forget remote device:setForget",
+      "IconAction:forget *:onForget",
       "ConfirmDialog:Forget Remote Device?:change forget",
+    ],
+    [
+      "@remoteDevice",
+      "Checkbox:assign * to this workbench:change",
+      "input:device name for *:blur>blur",
+      "IconAction:rename *:setRenaming",
     ],
     ["display.startRemote+display.stopRemote", "Switch:remote display:change"],
   ],
@@ -904,5 +910,7 @@ export const exceptions = {
   "@preview": "Local presentation or sample content with no corresponding persistent change.",
   "@previewBuild": "A preview entry point without a running desktop command bridge.",
   "@primitive": "Shared presentation primitive. Classify the operation at the caller.",
+  "@remoteDevice":
+    "Gap: per-device Workbench assignment and local aliases are editable only in Settings.",
   "@receiver": "Guest tab selection and expansion belong to the receiving client.",
 };

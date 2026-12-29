@@ -14,9 +14,14 @@ function remoteStatus(status) {
     available: true,
     running: !!status,
     session: status?.session ?? null,
-    paired: status ? status.paired === true : null,
+    devices: (status?.devices ?? []).map(({ generation, name, assigned, elsewhere, display }) => ({
+      device: generation,
+      name,
+      assigned,
+      elsewhere,
+      route: display?.path ?? null,
+    })),
     request: status?.approval ?? null,
-    route: status?.path ?? null,
     wireless: status?.wireless === true,
     invitationId: status?.invitationId ?? null,
     expiresInSeconds: status?.expiresInSeconds ?? null,
@@ -111,11 +116,14 @@ async function change(ctx) {
   const { method, params } = ctx.request;
   assertExpectedRevision(ctx, "Workbench", { required: true });
   const web = method.endsWith("Web");
-  if (!web && !remoteDisplaySupported(ctx.snap.runtime)) {
+  const usb = method === "display.allow" || method === "display.deny";
+  if (!web && !remoteDisplaySupported(ctx.snap.runtime, usb)) {
     throw semanticFailure(
       "controlUnavailable",
       "$.method",
-      "Remote Display requires the macOS dev app.",
+      usb
+        ? "USB pairing requires the macOS dev app."
+        : "Remote Display requires the Windows or macOS dev app.",
       -32012
     );
   }
@@ -127,7 +135,9 @@ async function change(ctx) {
           remote: remoteStatus(
             await remoteDisplayControl(
               action,
-              params.request ?? params.invitationId ?? params.session
+              action === "forget"
+                ? JSON.stringify({ session: params.session, generation: params.device })
+                : (params.request ?? params.invitationId ?? params.session)
             )
           ),
         };

@@ -7,6 +7,7 @@ import { WorkspaceProvider } from "../workspace/WorkspaceContext.jsx";
 import { DockModulesEditor } from "../dock/editors/DockModulesEditor.jsx";
 import { CloseConfirmDialog } from "../components/CloseConfirmDialog.jsx";
 import { METHOD_TABLE } from "./handlers/index.js";
+import { exceptions } from "./guiActionOwners.js";
 import { commandEntryById } from "./commandManifest.js";
 import { settingsSurfaceControl } from "./settingsSurfaceCatalog.js";
 import { KEYBOARD_SHORTCUT_ACTIONS } from "../data/keyboardShortcutActions.js";
@@ -40,7 +41,9 @@ const actions = new Map(
     ["remote display:on", "display.stopRemote"],
     ["web display", "display.startWeb"],
     ["web display:on", "display.stopWeb"],
-    ["forget remote device", "display.forget"],
+    ["forget ipad", "display.forget"],
+    ["assign ipad to this workbench", "@remoteDevice"],
+    ["rename ipad", "@remoteDevice"],
     ["pair remote display", "display.showRemoteQr"],
     ["web display qr code", "display.showWebQr"],
     ["copy web display link", "display.copyWebLink"],
@@ -74,6 +77,10 @@ function inspectControls(root, table = METHOD_TABLE) {
     const key =
       ["remote display", "web display"].includes(label) && node.checked ? label + ":on" : label;
     const route = actions.get(key);
+    if (route === "@remoteDevice" && exceptions[route]) {
+      seen.add(key);
+      continue;
+    }
     const method = commandEntryById.get(route)?.wireMethod;
     if (!method || typeof table[method]?.run !== "function") unowned.push([label, route]);
     seen.add(key);
@@ -145,9 +152,10 @@ it("covers controls across Settings states", () => {
     screen: { on: true, connectionId: 7 },
     firmwareUpdate: { connectionId: 7 },
   });
-  const phone = vi
-    .spyOn(remote, "useRemoteStatus")
-    .mockReturnValue({ paired: true, wireless: true });
+  const phone = vi.spyOn(remote, "useRemoteStatus").mockReturnValue({
+    devices: [{ name: "iPad", assigned: true, generation: "one", alias: "" }],
+    wireless: true,
+  });
   const browser = vi.spyOn(web, "observeWebDisplay").mockImplementation((notify) => {
     notify({ available: true, running: true, url: "http://localhost/" });
     return () => {};
@@ -176,7 +184,7 @@ it("covers controls across Settings states", () => {
     ui.unmount();
   }
   check(<SettingsPanel {...props} />);
-  phone.mockReturnValue({ wireless: true, paired: false });
+  phone.mockReturnValue({ wireless: true, devices: [] });
   hardware.mockReturnValue({
     id: "connected",
     label: "Connected",

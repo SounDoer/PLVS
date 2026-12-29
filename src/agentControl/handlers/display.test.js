@@ -55,10 +55,10 @@ function fixture(platform = "macos", dev = true) {
 }
 
 it.each([
-  ["windows", true],
+  ["windows", false],
   ["linux", true],
   ["macos", false],
-])("omits and refuses Remote outside macOS dev (%s, %s)", async (platform, dev) => {
+])("omits and refuses Remote outside supported dev apps (%s, %s)", async (platform, dev) => {
   const { run, methods } = fixture(platform, dev);
   expect(methods.filter((id) => id.startsWith("display."))).toEqual([
     "display.inspect",
@@ -77,6 +77,20 @@ it.each([
   expect(invoke).not.toHaveBeenCalled();
 });
 
+it("offers wireless Remote on Windows dev and refuses both USB decisions", async () => {
+  const { run, methods } = fixture("windows");
+  expect(methods).toContain("display.startRemote");
+  expect(methods).toContain("display.issueRemote");
+  expect(methods).toContain("display.forget");
+  for (const method of ["display.allow", "display.deny"]) {
+    expect(methods).not.toContain(method);
+    await expect(run(method, { expectedRevision: 8, request: "pending" })).rejects.toMatchObject({
+      reason: "controlUnavailable",
+    });
+  }
+  expect(invoke).not.toHaveBeenCalled();
+});
+
 it("reports only current display status and never returns invitations or peer contents", async () => {
   const { run, settingsContext, methods } = fixture();
   expect(methods).toContain("display.allow");
@@ -85,10 +99,25 @@ it("reports only current display status and never returns invitations or peer co
       ? { available: true, running: true, session: "web", url: "private" }
       : {
           session: "remote",
-          paired: false,
+          devices: [
+            {
+              generation: "one",
+              name: "Tablet",
+              assigned: true,
+              elsewhere: false,
+              id: "private",
+              display: { path: "USB", controls: "private" },
+            },
+            {
+              generation: "two",
+              name: "Phone",
+              assigned: false,
+              elsewhere: true,
+              alias: "private",
+            },
+          ],
           approval: "active",
           wireless: true,
-          path: "USB",
           controls: { pending: "private" },
           request: "private",
           invitation: "private",
@@ -99,7 +128,14 @@ it("reports only current display status and never returns invitations or peer co
     revision: 8,
     workspaceId: "test",
     web: { running: true, session: "web" },
-    remote: { session: "remote", route: "USB", request: "active", paired: false },
+    remote: {
+      session: "remote",
+      request: "active",
+      devices: [
+        { device: "one", name: "Tablet", assigned: true, elsewhere: false, route: "USB" },
+        { device: "two", name: "Phone", assigned: false, elsewhere: true, route: null },
+      ],
+    },
     hardware: {
       firmware: { offered: true, phase: "download", progress: 37, downloading: true, busy: true },
     },
@@ -117,7 +153,7 @@ it("requires revision and the right selector for each risky action before dispat
     ["display.stopRemote", "stop", { session: "first" }],
     ["display.allow", "allow", { request: "pending" }],
     ["display.deny", "deny", { request: "pending" }],
-    ["display.forget", "forget", { session: "first" }],
+    ["display.forget", "forget", { session: "first", device: "two" }],
     ["display.startWeb", "start", {}],
     ["display.stopWeb", "stopSession", { session: "first" }],
     ["display.rotateWeb", "rotate", { session: "first" }],
@@ -148,6 +184,8 @@ it("requires revision and the right selector for each risky action before dispat
     const normalize = (params) =>
       normalizeAgentControlRequest({ jsonrpc: "2.0", id: "test", method, params });
     expect(normalize(params).ok).toBe(true);
+    if (action === "forget")
+      expect(normalize({ session: "first", expectedRevision: 8 }).ok).toBe(false);
     expect(normalize(fields).ok).toBe(false);
     expect(normalize({ ...params, invite: "x" }).ok).toBe(false);
     for (const key of Object.keys(fields))
@@ -164,7 +202,10 @@ it("requires revision and the right selector for each risky action before dispat
     else
       expect(invoke).toHaveBeenCalledWith("remote_display", {
         action,
-        token: Object.values(fields)[0] ?? null,
+        token:
+          action === "forget"
+            ? JSON.stringify({ session: "first", generation: "two" })
+            : (Object.values(fields)[0] ?? null),
       });
   }
 });

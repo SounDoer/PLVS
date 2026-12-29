@@ -29,9 +29,9 @@ import { WINDOW_OFFSET_MAX, WINDOW_SIZE_MAX, WINDOW_SIZE_MIN } from "./windowCon
  * }} AgentControlAnalysisContext
  */
 
-export function remoteDisplaySupported(runtime) {
+export function remoteDisplaySupported(runtime, usb = false) {
   return (
-    runtime?.platform === "macos" &&
+    (runtime?.platform === "macos" || (!usb && runtime?.platform === "windows")) &&
     globalThis.window?.__PLVS_INITIAL_STATE__?.developmentEventFixtures === true
   );
 }
@@ -39,6 +39,7 @@ export function remoteDisplaySupported(runtime) {
 function featureGateAvailable(featureGate, runtime) {
   const visual = runtime?.visual;
   if (featureGate === undefined) return true;
+  if (featureGate === "remoteUsb") return remoteDisplaySupported(runtime, true);
   if (featureGate === "remoteDisplay") return remoteDisplaySupported(runtime);
   if (featureGate === "sourceMixes")
     return ["windows", "macos", "linux"].includes(runtime.platform);
