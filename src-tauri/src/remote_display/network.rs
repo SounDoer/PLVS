@@ -2,6 +2,7 @@
 //! selected view and any active Mac cable connection outlive the listener.
 use super::{bonjour, transport, Shared};
 use std::{
+  io::ErrorKind,
   net::{Ipv4Addr, SocketAddr},
   sync::Arc,
   time::{Duration, Instant},
@@ -131,7 +132,15 @@ fn retire(shared: &Shared) {
   }
 }
 
-pub(super) async fn supervise(shared: Arc<Shared>, mut rx: watch::Receiver<Option<Network>>) {
+pub(super) async fn supervise(shared: Arc<Shared>, rx: watch::Receiver<Option<Network>>) {
+  supervise_with(shared, rx, TcpListener::accept).await;
+}
+
+pub(super) async fn supervise_with(
+  shared: Arc<Shared>,
+  mut rx: watch::Receiver<Option<Network>>,
+  mut accept: impl AsyncFnMut(&TcpListener) -> std::io::Result<(tokio::net::TcpStream, SocketAddr)>,
+) {
   let mut binding: Option<Binding> = None;
   let mut jobs = JoinSet::new();
   loop {
@@ -160,13 +169,26 @@ pub(super) async fn supervise(shared: Arc<Shared>, mut rx: watch::Receiver<Optio
         }
       }
       _ = jobs.join_next(), if !jobs.is_empty() => (),
-      accepted = async { binding.as_mut().unwrap().server.accept().await },
+      accepted = async { accept(&binding.as_mut().unwrap().server).await },
           if binding.is_some() && jobs.len() < 32 => {
-        let Ok((raw, peer)) = accepted else {
-          retire(&shared);
-          drop(binding.take());
-          jobs.shutdown().await;
-          continue;
+        let (raw, peer) = match accepted {
+          Ok(connection) => connection,
+          // A failed incoming connection does not invalidate this listener.
+          // Bound retries even if the OS repeatedly signals readiness.
+          Err(error) if matches!(error.kind(),
+            ErrorKind::ConnectionAborted | ErrorKind::ConnectionReset | ErrorKind::ConnectionRefused
+            | ErrorKind::Interrupted | ErrorKind::WouldBlock | ErrorKind::TimedOut
+            | ErrorKind::HostUnreachable | ErrorKind::NetworkUnreachable
+          ) => {
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            continue;
+          }
+          Err(_) => {
+            retire(&shared);
+            drop(binding.take());
+            jobs.shutdown().await;
+            continue;
+          }
         };
         let allowed = matches!(peer.ip(), std::net::IpAddr::V4(ip) if ip.is_private());
         #[cfg(test)]

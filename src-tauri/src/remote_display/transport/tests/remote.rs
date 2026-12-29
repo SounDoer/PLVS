@@ -176,6 +176,63 @@ fn address(code: &Value) -> SocketAddr {
   ))
 }
 
+#[tokio::test]
+async fn accept_error_preserves_readers_and_code_unless_listener_fails() {
+  use crate::remote_display::network::supervise_with;
+  use std::io::ErrorKind;
+  let dir = tempfile::tempdir().unwrap();
+  let host = Shared::new(Identity::open(dir.path()).unwrap(), None).unwrap();
+  let (tx, rx) = watch::channel(None);
+  let (inject, mut errors) = mpsc::channel(1);
+  let (sent, mut received) = mpsc::channel(1);
+  let server = tokio::spawn(supervise_with(host.clone(), rx, async move |listener| {
+    tokio::select! {
+      Some(kind) = errors.recv() => {
+        sent.try_send(()).unwrap();
+        Err(std::io::Error::from(kind))
+      }
+      result = listener.accept() => result,
+    }
+  }));
+  let lan = Network {
+    ip: Ipv4Addr::LOCALHOST,
+    interface: 1,
+    power: 0,
+  };
+  tx.send(Some(lan)).unwrap();
+  observe(&host, |s| s.wireless).await;
+  let (one, mut x) = pair(&host).await;
+  let (_, mut y) = pair(&host).await;
+  let code = host.status("invite", None).unwrap().invitation.unwrap();
+  let addr = address(&code);
+  inject.send(ErrorKind::ConnectionAborted).await.unwrap();
+  timeout(IO, received.recv()).await.unwrap().unwrap();
+  assert!(overview(&host).wireless);
+  x.frame(&host, 1).await;
+  y.frame(&host, 1).await;
+  let three = Remote::new(&host, &code);
+  let mut z = three
+    .attach(&host, addr, code["invite"].as_str().unwrap())
+    .await;
+  z.frame(&host, 0).await;
+  assert_eq!(overview(&host).network_revision, 1);
+  let old_code = invite(&host);
+  inject.send(ErrorKind::InvalidInput).await.unwrap();
+  timeout(IO, received.recv()).await.unwrap().unwrap();
+  observe(&host, |s| !s.wireless && s.expires_in_seconds.is_none()).await;
+  tx.send(Some(lan)).unwrap();
+  observe(&host, |s| s.network_revision == 2).await;
+  let stranger = Remote::new(&host, &code);
+  assert_eq!(
+    stranger.connect(endpoint(&host), &old_code).await.1["error"],
+    "Pairing Declined"
+  );
+  let mut resumed = one.attach(&host, endpoint(&host), "").await;
+  resumed.frame(&host, 0).await;
+  drop(tx);
+  server.await.unwrap();
+}
+
 #[cfg(windows)]
 #[tokio::test]
 async fn occupied_saved_port_preserves_pairing_and_uses_the_new_listener() {
