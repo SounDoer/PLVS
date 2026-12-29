@@ -131,6 +131,10 @@ impl Session {
       "scope":nonce(),"revision":current.revision,"ticket":json!(current.controls)["ticket"]}}),
       )
       .await;
+    self.pending_action(host, action).await
+  }
+
+  async fn pending_action(&self, host: &Shared, action: &str) -> String {
     let pending = timeout(IO, async {
       loop {
         let pending = json!(self.display(host).controls)["pending"].clone();
@@ -552,6 +556,51 @@ async fn choose(host: &Shared, client: &mut Session, name: &str) {
   assert_eq!(client.display(host).selected.as_deref(), Some(name));
 }
 
+// Keep the source and scope unchanged. The second reader's next dispatch
+// poll can happen after the first reader has finished its asynchronous action.
+async fn overlapping_live(host: &Shared, first: &mut Session, second: &mut Session) {
+  let token = first.live(host, "clear").await;
+  host.status("claimLive", Some(&token)).unwrap();
+  let current = second.display(host);
+  let ticket = json!(current.controls)["ticket"].clone();
+  let mut request = json!({"live":{"action":"stopLive","client":second.id,
+    "session":host.session,"scope":nonce(),"revision":current.revision,"ticket":ticket}});
+  second.report(request.clone()).await;
+  // Wait for receipt without claiming anything from the second reader.
+  timeout(IO, async {
+    loop {
+      let controls = json!(second.display(host).controls);
+      if controls["ticket"] != ticket || !controls["pending"].is_null() {
+        break;
+      }
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .unwrap();
+  host.status("liveAccepted", Some(&token)).unwrap();
+  let after = json!(second.display(host).controls);
+  assert!(
+    after["pending"].is_null(),
+    "overlapping Live action remained dispatchable"
+  );
+  assert_eq!(after["result"], json!({"ticket":ticket,"accepted":false}));
+  assert_ne!(after["ticket"], ticket);
+  // Replay the refused ticket, then send the same action with a fresh one.
+  let mut replay = request.clone();
+  replay["live"]["action"] = json!("clear");
+  second.report(replay).await;
+  request["live"]["ticket"] = after["ticket"].clone();
+  second.report(request).await;
+  let next = second.pending_action(host, "stopLive").await;
+  host.status("claimLive", Some(&next)).unwrap();
+  host.status("liveAccepted", Some(&next)).unwrap();
+  assert_eq!(
+    json!(second.display(host).controls)["result"],
+    json!({"ticket":after["ticket"],"accepted":true})
+  );
+}
+
 #[tokio::test]
 async fn simultaneous_devices_transfer_revoke_and_restore_independent_views() {
   let dir = tempfile::tempdir().unwrap();
@@ -606,6 +655,7 @@ async fn simultaneous_devices_transfer_revoke_and_restore_independent_views() {
   a.status("claimLive", Some(&second)).unwrap();
   assert_eq!(json!(y.display(&a).controls)["result"]["accepted"], false);
   a.status("liveAccepted", Some(&first)).unwrap();
+  overlapping_live(&a, &mut x, &mut y).await;
   let retired = x.live(&a, "clear").await;
   let stale = edit(&a, &list[0].generation);
   b.status("assign", Some(&edit(&b, &list[0].generation)))

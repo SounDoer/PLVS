@@ -66,6 +66,13 @@ impl Controls {
 }
 
 impl State {
+  fn live_busy(&self) -> bool {
+    self
+      .displays
+      .iter()
+      .any(|d| d.controls.pending.as_ref().is_some_and(|p| p.claimed))
+  }
+
   pub fn request_live(&mut self, command: Command) {
     let wireless = self.wireless_ready();
     let Ok(_guard) = self.sync() else {
@@ -74,6 +81,7 @@ impl State {
     if self.closed {
       return;
     }
+    let busy = self.live_busy();
     let Some(display) = self
       .displays
       .iter_mut()
@@ -90,6 +98,12 @@ impl State {
     {
       return;
     }
+    // A different reader might not poll until the in-flight action has
+    // finished. Consume only a validated command from the current attachment.
+    if busy {
+      display.controls.finish(false);
+      return;
+    }
     display.controls.pending = Some(Pending {
       token: nonce(),
       received: Instant::now(),
@@ -101,10 +115,7 @@ impl State {
 
   pub fn resolve_live(&mut self, action: &str, token: Option<&str>) -> Result<()> {
     let wireless = self.wireless_ready();
-    let busy = self
-      .displays
-      .iter()
-      .any(|d| d.controls.pending.as_ref().is_some_and(|p| p.claimed));
+    let busy = self.live_busy();
     let display = self
       .displays
       .iter_mut()
