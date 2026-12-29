@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { tabForTip } from "../testing/dwell.js";
 import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
 import { UiNavigationProvider, useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
 import { invoke } from "@tauri-apps/api/core";
@@ -205,6 +206,35 @@ it("requires a matching native claim from a connected paired host", async () => 
   expect(await remoteAction("claimLive", "old")).toBe(false);
   expect(await remoteAction("claimLive", "current")).toBe(true);
   expect(await remoteAction("claimLive", "current")).toBe(false);
+});
+
+it("reveals the full numbered name before revoking a device with a clipped label", async () => {
+  const name = "Recording Suite Monitor " + "W".repeat(40) + " 2";
+  vi.mocked(invoke).mockResolvedValue({
+    session: "office",
+    wireless: true,
+    devices: [{ ...tablet, name }],
+  });
+  await act(async () => {
+    await remoteAction("status");
+  });
+  const overflow = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(600);
+  const ui = render(<RemoteDisplaySharing />);
+  try {
+    const label = screen.getByText((_, node) => node.textContent === name);
+    tabForTip(label);
+    expect(screen.getByRole("tooltip").textContent).toBe(name);
+    fireEvent.click(screen.getByRole("button", { name: "forget " + name.toLowerCase() }));
+    expect(screen.getByRole("alertdialog").textContent).toContain(name);
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(invoke).not.toHaveBeenCalledWith(
+      "remote_display",
+      expect.objectContaining({ action: "forget" })
+    );
+  } finally {
+    ui.unmount();
+    overflow.mockRestore();
+  }
 });
 
 it("pairs additional devices and edits only the selected assignment or alias", async () => {

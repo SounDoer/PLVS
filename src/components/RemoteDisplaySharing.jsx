@@ -16,6 +16,7 @@ import {
 } from "./ui/dialog.jsx";
 import { LAYER_CONFIRMATION } from "./ui/layers.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.jsx";
+import { MiddleTruncatedText } from "./MiddleTruncatedText.jsx";
 import { ConfirmDialog } from "./ConfirmDialog.jsx";
 
 export function CableApproval({ token }) {
@@ -167,7 +168,7 @@ function DeviceRow({ device, pending, change, onForget }) {
         />
       ) : (
         <>
-          <span className="mx-2 min-w-0 flex-1 break-words">{name}</span>
+          <MiddleTruncatedText text={name} className="mx-2 min-w-0 flex-1" />
           <span className="mr-1 text-muted-foreground">
             {elsewhere ? "Other Workbench" : assigned ? (display?.path ?? "Offline") : "Unassigned"}
           </span>
@@ -294,7 +295,13 @@ export function RemoteDisplaySharing() {
           open
           onOpenChange={() => setForget(null)}
           title="Forget Remote Device?"
-          description={`Revoke access for ${forget.name} on this computer? Other devices stay paired. Remove the saved pairing in PLVS Remote before pairing again.`}
+          description={
+            <>
+              Revoke access for <bdi className="[overflow-wrap:anywhere]">{forget.name}</bdi> on
+              this computer? Other devices stay paired. Remove the saved pairing in PLVS Remote
+              before pairing again.
+            </>
+          }
           confirmLabel="Forget Device"
           onConfirm={() => change("forget", forget)}
         />

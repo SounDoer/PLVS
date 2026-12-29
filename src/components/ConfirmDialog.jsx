@@ -26,7 +26,7 @@ import { useEditorDraftDecision } from "../agentControl/EditorDraftContext.jsx";
  * @param {() => void} [props.onCancel]
  * @param {import("react").ReactNode} [props.children]
  * @param {string} props.title
- * @param {string} props.description
+ * @param {import("react").ReactNode} props.description
  * @param {string} props.confirmLabel   text of the destructive button
  * @param {string} [props.cancelLabel]  text of the dismissing button
  * @param {() => void} props.onConfirm  runs after the dialog closes itself

@@ -90,7 +90,8 @@ Pair each device once per computer. Pairing checks the device in the current
 Workbench. All Workbenches on the computer share this list. Check a device
 marked **Other Workbench** to move it here, or uncheck it to keep it paired
 and **Unassigned**. Use **Rename Device** for a local label. Clear the label
-to restore the device name. Duplicate names are numbered. A pairing from
+to restore the device name. Duplicate names are numbered. Hover over a shortened
+name or focus it with Tab to see the full name. A pairing from
 the single-device build goes to the first Workbench that enables sharing.
 
 Several devices can view the same Workbench at once. Each has the same Live
