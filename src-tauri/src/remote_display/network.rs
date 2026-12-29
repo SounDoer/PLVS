@@ -71,10 +71,12 @@ struct Binding {
 }
 
 impl Binding {
-  async fn bind(network: Network, pin: &[u8; 32]) -> Option<Self> {
+  async fn bind(network: Network, pin: &[u8; 32], previous: Option<SocketAddr>) -> Option<Self> {
     let bound_power = crate::audio::system_power::transitions();
     // The phone also tries its saved address when multicast is filtered.
-    let port = if cfg!(windows) {
+    let port = if let Some(saved) = previous.filter(|addr| addr.ip() == network.ip) {
+      saved.port()
+    } else if cfg!(windows) {
       0xc000 | u16::from_be_bytes([pin[0], pin[1]])
     } else {
       0
@@ -142,6 +144,8 @@ pub(super) async fn supervise_with(
   mut accept: impl AsyncFnMut(&TcpListener) -> std::io::Result<(tokio::net::TcpStream, SocketAddr)>,
 ) {
   let mut binding: Option<Binding> = None;
+  // Retain the last successful endpoint across missing samples during wake.
+  let mut previous = None;
   let mut jobs = JoinSet::new();
   loop {
     tokio::select! {
@@ -154,7 +158,7 @@ pub(super) async fn supervise_with(
           drop(binding.take());
           jobs.shutdown().await;
           if let Some(network) = sample {
-            binding = Binding::bind(network, &shared.pin).await;
+            binding = Binding::bind(network, &shared.pin, previous).await;
           }
         }
         let failed = binding.as_mut().is_some_and(|lan| !lan.advertise(&shared.pin));
@@ -164,6 +168,7 @@ pub(super) async fn supervise_with(
         state.discovery_failed = failed;
         if let Some(lan) = binding.as_ref().filter(|_| state.endpoint.is_none()) {
           state.network_revision += 1;
+          previous = Some(lan.endpoint);
           state.endpoint = Some(lan.endpoint);
           state.bound_power = Some(lan.bound_power);
         }

@@ -110,7 +110,9 @@ connection is still available. With both paths available on Mac, the app
 prefers USB and can resume over Wi-Fi when unplugged.
 
 After a network change or wake, PLVS checks the connection and keeps your
-pairing and selected view. A pairing code that was open closes when the
+pairing and selected view. A paired Remote may briefly wait while the network
+recovers. With the same IP address, PLVS tries to reuse the previous port
+while sharing stays on. A pairing code that was open closes when the
 connection changes. Open a fresh code to finish pairing. Turn off sharing
 before moving to an untrusted network. After sleep, start Live manually.
 

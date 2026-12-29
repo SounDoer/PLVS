@@ -132,10 +132,18 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   let mut prompt = None;
   {
     let mut state = host.state.lock().ok()?;
-    if state.closed || (device.is_none() && !state.wireless_ready()) {
+    if state.closed {
       return None;
     }
     let guard = state.sync().ok()?;
+    if device.is_none() && !state.wireless_ready() {
+      // The old listener may still accept connections just after wake.
+      // Authenticate saved peers without enrolling, editing or consuming a QR.
+      return state
+        .identity
+        .find(&digest)
+        .map(|pair| pair.generation.clone());
+    }
     if let Some(known) = state.identity.find(&digest) {
       let generation = known.generation.clone();
       if let Some(name) = name.filter(|name| *name != known.name && hello["probe"] != true) {
@@ -363,7 +371,7 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
   let assigned = {
     let mut state = host.state.lock().ok()?;
     let _guard = state.sync().ok()?;
-    state.identity.assigned(&generation).is_some()
+    (device.is_some() || state.wireless_ready()) && state.identity.assigned(&generation).is_some()
   };
   if hello["probe"] == true || !assigned {
     let reply = json!({"available":assigned});

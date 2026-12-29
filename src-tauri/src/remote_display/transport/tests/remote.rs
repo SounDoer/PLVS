@@ -233,7 +233,6 @@ async fn accept_error_preserves_readers_and_code_unless_listener_fails() {
   server.await.unwrap();
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn occupied_saved_port_preserves_pairing_and_uses_the_new_listener() {
   let dir = tempfile::tempdir().unwrap();
@@ -273,6 +272,57 @@ async fn occupied_saved_port_preserves_pairing_and_uses_the_new_listener() {
   resumed.frame(&host, 0).await;
   resumed.frame(&host, 1).await;
   drop(occupied);
+  // The original port is free again. A phone with filtered multicast
+  // still needs the fallback port learned in the last successful welcome.
+  let revision = overview(&host).network_revision;
+  tx.send(Some(Network { power: 1, ..lan })).unwrap();
+  observe(&host, |s| s.network_revision > revision).await;
+  assert_eq!(endpoint(&host), latest);
+  let mut awake = remote.attach(&host, latest, "").await;
+  awake.frame(&host, 0).await;
+  awake.frame(&host, 1).await;
+  drop(tx);
+  server.await.unwrap();
+}
+
+#[tokio::test]
+async fn waking_listener_distinguishes_a_saved_pairing_from_invalid_credentials() {
+  let dir = tempfile::tempdir().unwrap();
+  let (host, tx, server) = workbench(dir.path(), "studio").await;
+  let (remote, client) = pair(&host).await;
+  let code = host.status("invite", None).unwrap().invitation.unwrap();
+  let other = Remote::new(&host, &code);
+  let addr = address(&code);
+  host.state.lock().unwrap().bound_power = Some(u64::MAX);
+  assert_eq!(remote.connect(addr, "").await.1, json!({"available":false}));
+  assert_eq!(
+    remote.handshake(addr, "", true).await.1,
+    json!({"available":false})
+  );
+  assert_eq!(other.connect(addr, "").await.1["error"], "Pairing Declined");
+  assert_eq!(
+    other
+      .connect(addr, code["invite"].as_str().unwrap())
+      .await
+      .1["error"],
+    "Pairing Declined"
+  );
+  assert_eq!(overview(&host).devices.len(), 1);
+  tx.send(Some(Network {
+    ip: Ipv4Addr::LOCALHOST,
+    interface: 1,
+    power: 1,
+  }))
+  .unwrap();
+  observe(&host, |s| s.network_revision == 2 && s.wireless).await;
+  let mut resumed = remote.attach(&host, endpoint(&host), "").await;
+  assert_ne!(resumed.id, client.id);
+  resumed.frame(&host, 0).await;
+  resumed.frame(&host, 1).await;
+  assert_eq!(
+    other.connect(endpoint(&host), "").await.1["error"],
+    "Pairing Declined"
+  );
   drop(tx);
   server.await.unwrap();
 }
