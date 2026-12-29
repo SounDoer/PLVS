@@ -24,156 +24,157 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 
 ## Core concepts
 
-| Term                        | Meaning                                                                                              | Chinese            | Avoid                       |
-| --------------------------- | ---------------------------------------------------------------------------------------------------- | ------------------ | --------------------------- |
-| Workbench                   | One running PLVS measurement unit with its own Source, Workspace and measurement; several can run    | 工作台             | window, instance (CLI only) |
-| Main Workbench              | The Workbench that owns application-wide work such as updates                                        | 主工作台           |                             |
-| New Workbench               | Tray action that opens another Workbench                                                             | 新建工作台         |                             |
-| Locate                      | Tray action that reveals and briefly outlines the selected Workbench                                 | 定位               |                             |
-| Workspace                   | The panels in the window, their arrangement and each panel's settings                                | 工作区             | layout                      |
-| Preset                      | A saved Workspace that can be switched back to                                                       | 预设               | scene, saved layout         |
-| Add Preset                  | Saves the current layout as a new Preset                                                             | 添加预设           |                             |
-| Panel                       | One meter placed in the Workspace; the same meter can be added more than once                        | 面板               | module                      |
-| Pin Panel Size              | Locks a panel at its current size                                                                    | 固定面板大小       |                             |
-| Unpin and Add               | Releases the indicated panel size lock and adds the selected panel                                   | 取消固定并添加     |                             |
-| Close Panel                 | Closes the Workspace panel and all its tabs                                                          | 关闭面板           |                             |
-| Panels                      | The toolbar menu that adds, renames and removes panels                                               | 面板菜单           | Modules                     |
-| Reset Layout                | Restores the default panels, layout, and panel settings                                              | 重置布局           |                             |
-| Panel Settings              | A panel's own analysis and display options                                                           | 面板设置           |                             |
-| Split                       | Dividing the Workspace into side-by-side or stacked panels by dragging a panel to an edge            | 分屏               |                             |
-| Tab                         | A panel dropped onto another panel's title, sharing its space                                        | 标签页             |                             |
-| Source                      | What PLVS measures: system playback, a physical input, an application, or a file                     | 信号源             | device, input               |
-| Restore History             | Rebuild released File browsing history using the original source, track and analysis conditions      | 恢复浏览历史       |                             |
-| Choose Track                | Select one audio track for a queued File import; shares its Chinese form with Select Audio Track     | 选择音轨           |                             |
-| Cancel Batch                | Stop a File import batch and cancel its pending work                                                 | 取消批量分析       |                             |
-| Resume Batch                | Restart interrupted and pending File imports in queue order                                          | 继续批量分析       |                             |
-| Add to Queue                | Append a File import to the current analysis queue                                                   | 加入队列           |                             |
-| Select Audio Track          | The picker shown when opening a file containing more than one audio track                            | 选择音轨           |                             |
-| Summary Metrics             | The whole-file readings selected for the File Summary region                                         | 摘要指标           |                             |
-| Clear All Files             | Remove all File list entries and analysis results after confirmation                                 | 清空文件列表       |                             |
-| Export Statistics           | Write selected successful File results and their Profile evaluations to one CSV                      | 导出统计数据       |                             |
-| Sources                     | The toolbar menu that chooses the Source, in the window and in the Dock                              | 信号源菜单         | Device                      |
-| Mix                         | A saved Source that routes selected inputs and applications or a playback device for measurement     | 混合信号源         |                             |
-| Mixes                       | The group in Sources that lists saved Mixes                                                          | 混合信号源         |                             |
-| Add Mix                     | Opens the editor for a new Mix                                                                       | 添加混合信号源     |                             |
-| Mix Format                  | The channel layout that a Mix produces for measurement                                               | 混合格式           |                             |
-| Follow Output               | The Mix Format choice that follows the selected or system default playback device                    | 跟随输出           |                             |
-| Routing                     | Assignment of source channels to destinations within a Mix                                           | 路由               |                             |
-| Per-Channel Settings        | Inline Mix dropdowns for setting a destination for each source channel                               | 逐声道设置         |                             |
-| Automatic                   | The Source that follows the default system output                                                    | 自动               |                             |
-| Live                        | Metering the current signal as it arrives                                                            | 实时               |                             |
-| Snapshot                    | Every meter frozen at one moment chosen from history; capture continues behind it                    | 快照               | inspect mode, freeze        |
-| Return to Live              | Leaves a Snapshot and shows the current readings again                                               | 返回实时           |                             |
-| History                     | The retained past of a Live measurement that history charts scroll through                           | 历史               |                             |
-| History Length              | Live review duration (Off, 10, 30, 60, 120 or 240 minutes)                                           | 历史时长           | retention                   |
-| Layout Source               | How the report obtained the channel mapping used for loudness calculation                            | 布局来源           |                             |
-| Not Applicable              | A Profile metric excluded from the whole-file verdict                                                | 不适用             |                             |
-| File Mode                   | Measuring a local audio file instead of a live Source                                                | 文件模式           |                             |
-| File Summary                | The row above the panels with the file details and its whole-file readings                           | 文件摘要           |                             |
-| File Info                   | The details opened from the metadata below the file name; the name used in the user guide            | 文件信息           |                             |
-| Scrubbing                   | Moving through a file's timeline so every panel shows that position                                  | 拖动定位           | seeking                     |
-| Start / Stop                | Stop pauses Live capture; Start resumes it and continues the stopped measurement                     | 开始 / 停止        |                             |
-| Stopping…                   | Live capture is waiting for native shutdown                                                          | 正在停止…          |                             |
-| Clear                       | Discards the current measurement data and begins a fresh measurement                                 | 清空               | reset                       |
-| Clear Measurement           | The Audio Dropped action that runs the same measurement reset as Clear                               | 清空测量           |                             |
-| Dismiss                     | Quiets a status warning and keeps its details and measurement available                              | 收起               |                             |
-| Dismissed                   | Status label for a warning the user has dismissed                                                    | 已收起             |                             |
-| Loudness Profile            | A set of reference lines and warning thresholds for a delivery target                                | 响度配置           | target, spec                |
-| Dialogue Detection          | The on-device voice detector that Dialogue-Gated Loudness readouts depend on                         | 对白检测           |                             |
-| Live Dialogue Detection     | Enables speech detection during Live measurement                                                     | 实时对白检测       |                             |
-| Dialogue Detector           | Selects the speech detection engine shared by Live and File                                          | 对白检测器         |                             |
-| Troubleshooting             | Status link that opens the relevant troubleshooting topic in the user guide                          | 故障排查           |                             |
-| Status Notices              | The toolbar entry that lists current measurement warnings, errors and update state                   | 状态提示           | notifications               |
-| Audio Dropped               | The warning that some audio did not reach the analyzer                                               | 音频丢失           |                             |
-| Possible Audio Interruption | The Windows warning that the audio stream reported a break and some audio may be missing             | 音频可能中断       |                             |
-| Measurement Restarted       | Live started a fresh measurement after capture recovered or the default output changed               | 测量已重新开始     |                             |
-| Source Disconnected         | The warning shown when a selected audio device disconnects during Live capture                       | 信号源已断开       |                             |
-| Stopped for System Sleep    | Status shown when Live stopped because the computer went to sleep                                    | 已因系统睡眠停止   |                             |
-| Mix Source Unavailable      | The warning shown while an application or device in a Mix cannot be measured                         | 混合信号源暂不可用 |                             |
-| Incomplete Mix Measurement  | The warning that the current measurement includes intervals with unavailable Mix sources             | 混合测量不完整     |                             |
-| Toolbar                     | The row of controls along the top of the window: Start, Clear, Sources and the menus                 | 工具栏             |                             |
-| Footer                      | The bar along the bottom of the window showing the current Source, Loudness Profile and Preset       | 底栏               |                             |
-| Dock                        | A slim, always-on-top meter strip parked at the top or bottom edge of the screen                     | Dock               |                             |
-| Views                       | The toolbar menu for window presentation: Always on Top, Hide Window Frame, opacity, Dock placement  | 视图               | Focus View (CLI only)       |
-| Reset View Settings         | Restores the normal window's display settings                                                        | 重置视图设置       |                             |
-| Always on Top               | Keeps the PLVS window above other windows                                                            | 窗口置顶           | pin                         |
-| Hide Panel Headers          | Hides each panel's title, tabs and action row                                                        | 隐藏面板标题栏     | compact panels              |
-| Hide Axes & Labels          | Hides chart scales and channel and mode labels; readings stay visible                                | 隐藏坐标轴与标签   |                             |
-| Hide Window Frame           | Removes the system title bar and window frame                                                        | 隐藏窗口边框       | Hide Chrome, borderless     |
-| Auto-hide Controls          | Hides the toolbar and footer until the pointer reaches their edge of the window                      | 自动隐藏控件       |                             |
-| Surface Opacity             | Transparency of Workspace and panel fills, or of the Dock strip; text and data stay opaque           | 背景不透明度       |                             |
-| Glass                       | The translucent macOS window material                                                                | 毛玻璃             |                             |
-| Reserve Space               | Keeps other windows from covering the Dock strip by reserving its screen edge                        | 预留屏幕空间       |                             |
-| Above Full Screen           | Keeps the Dock strip above full-screen windows instead of stepping aside like the taskbar            | 全屏时置顶         |                             |
-| Theme                       | The colours of the interface and of every meter                                                      | 主题               | skin                        |
-| Theme Preview               | Shows a Theme on sample meters and controls while it is edited                                       | 主题预览           |                             |
-| Theme Colors                | Core and palette swatches available to copy in the color picker                                      | 主题色板           |                             |
-| Modified                    | Theme roles with a fixed color or an explicit reference                                              | 已修改             |                             |
-| Original                    | Theme as it was when the editor opened                                                               | 原始主题           |                             |
-| Visual Review               | Advisory checks for Theme readability and color separation                                           | 视觉检查           |                             |
-| Complete Setup              | Backup of the current Workbench configuration and shared Library                                     | 完整配置           |                             |
-| Import and Restart          | Applies the reviewed backup and restarts PLVS                                                        | 导入并重启         |                             |
-| Keep Current                | Keeps a collection that an older backup did not include                                              | 保留现有内容       |                             |
-| Replace…                    | Assigns an available source to an unavailable Mix member and keeps its routing                       | 替换…              |                             |
-| Saved Items                 | Settings for exporting and importing Loudness Profiles, Presets and Themes                           | 已保存条目         | library                     |
-| Sharesets                   | The website where users share Themes, Presets and Loudness Profiles                                  | Sharesets          |                             |
-| Item                        | One Loudness Profile, Preset or Theme, saved locally or shared on Sharesets                          | 条目               | project                     |
-| Quick Tour                  | The ten-step introduction offered after first launch and from Settings                               | 快速导览           | onboarding, tutorial        |
-| Settings                    | Application preferences                                                                              | 设置               |                             |
-| Interface Size              | Scales the whole interface                                                                           | 界面大小           |                             |
-| Close Behavior              | The Settings option for what closing the window does: ask, minimize to the tray or quit              | 关闭行为           |                             |
-| Close Action                | The action to take when confirming the current window close                                          | 关闭操作           |                             |
-| Remember This Choice        | Saves the selected Close Action as the default for future window closes                              | 记住此选择         |                             |
-| Portable                    | The Windows ZIP package that runs without installation                                               | 便携版             |                             |
-| Welcome to PLVS             | The first-launch choice of appearance, interface size, updates, and crash-report prompting           | 欢迎使用 PLVS      |                             |
-| Auto Check for Updates      | The Settings option that checks for updates at startup and every 12 hours                            | 自动检查更新       |                             |
-| Auto Download Updates       | The Settings option that downloads and verifies an update in the background                          | 自动下载更新       |                             |
-| Ask to Send Crash Reports   | The option to ask for permission to send a saved report after a crash                                | 发送崩溃报告前询问 |                             |
-| MCP Setup                   | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                  | MCP 设置           | connector, plugin           |
-| PLVS Remote                 | The iPhone and iPad companion for a paired desktop Workbench                                         | PLVS Remote        |                             |
-| Remote Display              | A paired Workbench display over USB or Wi-Fi                                                         | 远程显示屏         |                             |
-| Pending…                    | PLVS Remote is waiting for the Workbench to respond to a Live action                                 | 等待响应           |                             |
-| Refused                     | The Workbench declined a Live action from PLVS Remote                                                | 操作被拒绝         |                             |
-| No Reply                    | PLVS Remote did not receive an action result before the timeout                                      | 未收到响应         |                             |
-| Follow Desktop              | Mirrors the selected Workbench's layout and Loudness Profile on a paired display or Hardware Display | 跟随桌面           |                             |
-| Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                        | 扫码配对           |                             |
-| Forget Device               | Revokes the paired device's access on both transports                                                | 忘记设备           |                             |
-| Web Display                 | An optional read-only browser view of a Workbench on a trusted local network                         | 网页显示屏         |                             |
-| Enlarge Panel               | Gives one panel the full Web Display viewport without changing the Workbench                         | 放大面板           |                             |
-| Restore Layout              | Returns a Web Display viewer to the shared layout after enlarging a panel                            | 恢复布局           |                             |
-| Show QR Code                | Opens the QR code for the current Web Display invitation                                             | 显示二维码         |                             |
-| Stop Sharing                | Disconnects all Web Display viewers and invalidates the current link                                 | 停止分享           |                             |
-| Unsaved Layout              | Layout retained on the hardware screen after its saved Preset was deleted                            | 未保存的布局       |                             |
-| Hardware Display            | The metering screen PLVS drives over USB, and the Settings section that turns it on                  | 硬件显示屏         | device, monitor, screen     |
-| Display                     | The Hardware Display Settings row for controlling the backlight                                      | 显示屏             | Screen                      |
-| Turn Display Off            | Switches off the Hardware Display backlight while the USB connection stays active                    | 熄灭显示屏         | Turn Screen Off             |
-| Wake Display                | Switches the Hardware Display backlight on again                                                     | 唤醒显示屏         | Wake Screen                 |
-| Device                      | The selector in Hardware Display Settings for the connected or remembered USB display                | 设备               | Display                     |
-| Install Firmware            | Confirms an update to the selected USB display only                                                  | 安装固件           |                             |
-| Downloading Firmware…       | Shows progress as PLVS downloads the firmware package                                                | 正在下载固件…      |                             |
-| Updating Firmware…          | Shows progress as PLVS writes firmware to the selected display                                       | 正在更新固件…      |                             |
-| Restarting…                 | The display is restarting and PLVS is waiting to verify its version                                  | 正在重启…          |                             |
-| Firmware Check Failed       | PLVS could not check the catalog or read saved firmware information                                  | 固件检查失败       |                             |
-| Firmware Download Failed    | PLVS could not download or prepare a firmware package                                                | 固件下载失败       |                             |
-| Firmware Update Failed      | Installation or the subsequent restart check failed                                                  | 固件更新失败       |                             |
-| Firmware Cache Error        | PLVS could not finish managing saved firmware files                                                  | 固件缓存错误       |                             |
-| Saved Update Ready          | An earlier verified download remains available for review                                            | 已保存的更新已就绪 |                             |
-| PLVS Firmware Update        | Shows changes and the exact display that will receive the update                                     | PLVS 固件更新      |                             |
-| PLVS Firmware               | The software running on a supported Hardware Display                                                 | PLVS 固件          | PLVS Display Firmware       |
-| Firmware                    | The Settings row for checking and installing PLVS Firmware                                           | 固件               |                             |
-| View Update                 | The Settings action that opens the available or downloaded update's details                          | 查看更新           |                             |
-| View Update Details         | Opens the release notes, download progress and installation for an update                            | 查看更新详情       |                             |
-| What’s New                  | Update details heading showing the release notes range                                               | 更新内容           |                             |
-| Update and Restart          | Installs a ready update after confirmation and reopens PLVS                                          | 更新并重启         |                             |
-| Restart Required            | Status notice for a saved configuration waiting for PLVS to restart                                  | 需要重启           |                             |
-| Channel Layout Inferred     | Notice for a layout PLVS chose from the channel count because no usable mapping was available        | 声道布局为推断     |                             |
-| Channel Layout Unknown      | The warning that PLVS cannot identify the channel layout                                             | 声道布局未知       |                             |
-| Open Channels               | Opens the Live channel layout and roles in Sources from a Status notice                              | 打开声道设置       |                             |
-| Source Layout               | The channel layout reported for the selected audio track in File Info                                | 源声道布局         |                             |
-| Calculation Layout          | The channel layout used for loudness calculation in File Info                                        | 计算声道布局       |                             |
-| Unspecified                 | File Info value when the selected audio track reports no layout                                      | 未指定             |                             |
-| Restart PLVS                | Reopens PLVS to finish applying a saved configuration                                                | 重启 PLVS          |                             |
-| Skip This Time              | Declines the update offer for this launch and keeps the downloaded package                           | 本次跳过           |                             |
+| Term                        | Meaning                                                                                                  | Chinese            | Avoid                       |
+| --------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------ | --------------------------- |
+| Workbench                   | One running PLVS measurement unit with its own Source, Workspace and measurement; several can run        | 工作台             | window, instance (CLI only) |
+| Main Workbench              | The Workbench that owns application-wide work such as updates                                            | 主工作台           |                             |
+| New Workbench               | Tray action that opens another Workbench                                                                 | 新建工作台         |                             |
+| Locate                      | Tray action that reveals and briefly outlines the selected Workbench                                     | 定位               |                             |
+| Workspace                   | The panels in the window, their arrangement and each panel's settings                                    | 工作区             | layout                      |
+| Preset                      | A saved Workspace that can be switched back to                                                           | 预设               | scene, saved layout         |
+| Add Preset                  | Saves the current layout as a new Preset                                                                 | 添加预设           |                             |
+| Panel                       | One meter placed in the Workspace; the same meter can be added more than once                            | 面板               | module                      |
+| Pin Panel Size              | Locks a panel at its current size                                                                        | 固定面板大小       |                             |
+| Unpin and Add               | Releases the indicated panel size lock and adds the selected panel                                       | 取消固定并添加     |                             |
+| Close Panel                 | Closes the Workspace panel and all its tabs                                                              | 关闭面板           |                             |
+| Panels                      | The toolbar menu that adds, renames and removes panels                                                   | 面板菜单           | Modules                     |
+| Reset Layout                | Restores the default panels, layout, and panel settings                                                  | 重置布局           |                             |
+| Panel Settings              | A panel's own analysis and display options                                                               | 面板设置           |                             |
+| Split                       | Dividing the Workspace into side-by-side or stacked panels by dragging a panel to an edge                | 分屏               |                             |
+| Tab                         | A panel dropped onto another panel's title, sharing its space                                            | 标签页             |                             |
+| Source                      | What PLVS measures: system playback, a physical input, an application, or a file                         | 信号源             | device, input               |
+| Restore History             | Rebuild released File browsing history using the original source, track and analysis conditions          | 恢复浏览历史       |                             |
+| Choose Track                | Select one audio track for a queued File import; shares its Chinese form with Select Audio Track         | 选择音轨           |                             |
+| Cancel Batch                | Stop a File import batch and cancel its pending work                                                     | 取消批量分析       |                             |
+| Resume Batch                | Restart interrupted and pending File imports in queue order                                              | 继续批量分析       |                             |
+| Add to Queue                | Append a File import to the current analysis queue                                                       | 加入队列           |                             |
+| Select Audio Track          | The picker shown when opening a file containing more than one audio track                                | 选择音轨           |                             |
+| Summary Metrics             | The whole-file readings selected for the File Summary region                                             | 摘要指标           |                             |
+| Clear All Files             | Remove all File list entries and analysis results after confirmation                                     | 清空文件列表       |                             |
+| Export Statistics           | Write selected successful File results and their Profile evaluations to one CSV                          | 导出统计数据       |                             |
+| Sources                     | The toolbar menu that chooses the Source, in the window and in the Dock                                  | 信号源菜单         | Device                      |
+| Mix                         | A saved Source that routes selected inputs and applications or a playback device for measurement         | 混合信号源         |                             |
+| Mixes                       | The group in Sources that lists saved Mixes                                                              | 混合信号源         |                             |
+| Add Mix                     | Opens the editor for a new Mix                                                                           | 添加混合信号源     |                             |
+| Mix Format                  | The channel layout that a Mix produces for measurement                                                   | 混合格式           |                             |
+| Follow Output               | The Mix Format choice that follows the selected or system default playback device                        | 跟随输出           |                             |
+| Routing                     | Assignment of source channels to destinations within a Mix                                               | 路由               |                             |
+| Per-Channel Settings        | Inline Mix dropdowns for setting a destination for each source channel                                   | 逐声道设置         |                             |
+| Automatic                   | The Source that follows the default system output                                                        | 自动               |                             |
+| Live                        | Metering the current signal as it arrives                                                                | 实时               |                             |
+| Snapshot                    | Every meter frozen at one moment chosen from history; capture continues behind it                        | 快照               | inspect mode, freeze        |
+| Return to Live              | Leaves a Snapshot and shows the current readings again                                                   | 返回实时           |                             |
+| History                     | The retained past of a Live measurement that history charts scroll through                               | 历史               |                             |
+| History Length              | Live review duration (Off, 10, 30, 60, 120 or 240 minutes)                                               | 历史时长           | retention                   |
+| Layout Source               | How the report obtained the channel mapping used for loudness calculation                                | 布局来源           |                             |
+| Not Applicable              | A Profile metric excluded from the whole-file verdict                                                    | 不适用             |                             |
+| File Mode                   | Measuring a local audio file instead of a live Source                                                    | 文件模式           |                             |
+| File Summary                | The row above the panels with the file details and its whole-file readings                               | 文件摘要           |                             |
+| File Info                   | The details opened from the metadata below the file name; the name used in the user guide                | 文件信息           |                             |
+| Scrubbing                   | Moving through a file's timeline so every panel shows that position                                      | 拖动定位           | seeking                     |
+| Start / Stop                | Stop pauses Live capture; Start resumes it and continues the stopped measurement                         | 开始 / 停止        |                             |
+| Stopping…                   | Live capture is waiting for native shutdown                                                              | 正在停止…          |                             |
+| Clear                       | Discards the current measurement data and begins a fresh measurement                                     | 清空               | reset                       |
+| Clear Measurement           | The Audio Dropped action that runs the same measurement reset as Clear                                   | 清空测量           |                             |
+| Dismiss                     | Quiets a status warning and keeps its details and measurement available                                  | 收起               |                             |
+| Dismissed                   | Status label for a warning the user has dismissed                                                        | 已收起             |                             |
+| Loudness Profile            | A set of reference lines and warning thresholds for a delivery target                                    | 响度配置           | target, spec                |
+| Dialogue Detection          | The on-device voice detector that Dialogue-Gated Loudness readouts depend on                             | 对白检测           |                             |
+| Live Dialogue Detection     | Enables speech detection during Live measurement                                                         | 实时对白检测       |                             |
+| Dialogue Detector           | Selects the speech detection engine shared by Live and File                                              | 对白检测器         |                             |
+| Troubleshooting             | Status link that opens the relevant troubleshooting topic in the user guide                              | 故障排查           |                             |
+| Status Notices              | The toolbar entry that lists current measurement warnings, errors and update state                       | 状态提示           | notifications               |
+| Audio Dropped               | The warning that some audio did not reach the analyzer                                                   | 音频丢失           |                             |
+| Possible Audio Interruption | The Windows warning that the audio stream reported a break and some audio may be missing                 | 音频可能中断       |                             |
+| Measurement Restarted       | Live started a fresh measurement after capture recovered or the default output changed                   | 测量已重新开始     |                             |
+| Source Disconnected         | The warning shown when a selected audio device disconnects during Live capture                           | 信号源已断开       |                             |
+| Stopped for System Sleep    | Status shown when Live stopped because the computer went to sleep                                        | 已因系统睡眠停止   |                             |
+| Mix Source Unavailable      | The warning shown while an application or device in a Mix cannot be measured                             | 混合信号源暂不可用 |                             |
+| Incomplete Mix Measurement  | The warning that the current measurement includes intervals with unavailable Mix sources                 | 混合测量不完整     |                             |
+| Toolbar                     | The row of controls along the top of the window: Start, Clear, Sources and the menus                     | 工具栏             |                             |
+| Footer                      | The bar along the bottom of the window showing the current Source, Loudness Profile and Preset           | 底栏               |                             |
+| Dock                        | A slim, always-on-top meter strip parked at the top or bottom edge of the screen                         | Dock               |                             |
+| Views                       | The toolbar menu for window presentation: Always on Top, Hide Window Frame, opacity, Dock placement      | 视图               | Focus View (CLI only)       |
+| Reset View Settings         | Restores the normal window's display settings                                                            | 重置视图设置       |                             |
+| Always on Top               | Keeps the PLVS window above other windows                                                                | 窗口置顶           | pin                         |
+| Hide Panel Headers          | Hides each panel's title, tabs and action row                                                            | 隐藏面板标题栏     | compact panels              |
+| Hide Axes & Labels          | Hides chart scales and channel and mode labels; readings stay visible                                    | 隐藏坐标轴与标签   |                             |
+| Hide Window Frame           | Removes the system title bar and window frame                                                            | 隐藏窗口边框       | Hide Chrome, borderless     |
+| Auto-hide Controls          | Hides the toolbar and footer until the pointer reaches their edge of the window                          | 自动隐藏控件       |                             |
+| Surface Opacity             | Transparency of Workspace and panel fills, or of the Dock strip; text and data stay opaque               | 背景不透明度       |                             |
+| Glass                       | The translucent macOS window material                                                                    | 毛玻璃             |                             |
+| Reserve Space               | Keeps other windows from covering the Dock strip by reserving its screen edge                            | 预留屏幕空间       |                             |
+| Above Full Screen           | Keeps the Dock strip above full-screen windows instead of stepping aside like the taskbar                | 全屏时置顶         |                             |
+| Theme                       | The colours of the interface and of every meter                                                          | 主题               | skin                        |
+| Theme Preview               | Shows a Theme on sample meters and controls while it is edited                                           | 主题预览           |                             |
+| Theme Colors                | Core and palette swatches available to copy in the color picker                                          | 主题色板           |                             |
+| Modified                    | Theme roles with a fixed color or an explicit reference                                                  | 已修改             |                             |
+| Original                    | Theme as it was when the editor opened                                                                   | 原始主题           |                             |
+| Visual Review               | Advisory checks for Theme readability and color separation                                               | 视觉检查           |                             |
+| Complete Setup              | Backup of the current Workbench configuration and shared Library                                         | 完整配置           |                             |
+| Import and Restart          | Applies the reviewed backup and restarts PLVS                                                            | 导入并重启         |                             |
+| Keep Current                | Keeps a collection that an older backup did not include                                                  | 保留现有内容       |                             |
+| Replace…                    | Assigns an available source to an unavailable Mix member and keeps its routing                           | 替换…              |                             |
+| Saved Items                 | Settings for exporting and importing Loudness Profiles, Presets and Themes                               | 已保存条目         | library                     |
+| Sharesets                   | The website where users share Themes, Presets and Loudness Profiles                                      | Sharesets          |                             |
+| Item                        | One Loudness Profile, Preset or Theme, saved locally or shared on Sharesets                              | 条目               | project                     |
+| Quick Tour                  | The ten-step introduction offered after first launch and from Settings                                   | 快速导览           | onboarding, tutorial        |
+| Settings                    | Application preferences                                                                                  | 设置               |                             |
+| Interface Size              | Scales the whole interface                                                                               | 界面大小           |                             |
+| Close Behavior              | The Settings option for what closing the window does: ask, minimize to the tray or quit                  | 关闭行为           |                             |
+| Close Action                | The action to take when confirming the current window close                                              | 关闭操作           |                             |
+| Remember This Choice        | Saves the selected Close Action as the default for future window closes                                  | 记住此选择         |                             |
+| Portable                    | The Windows ZIP package that runs without installation                                                   | 便携版             |                             |
+| Welcome to PLVS             | The first-launch choice of appearance, interface size, updates, and crash-report prompting               | 欢迎使用 PLVS      |                             |
+| Auto Check for Updates      | The Settings option that checks for updates at startup and every 12 hours                                | 自动检查更新       |                             |
+| Auto Download Updates       | The Settings option that downloads and verifies an update in the background                              | 自动下载更新       |                             |
+| Ask to Send Crash Reports   | The option to ask for permission to send a saved report after a crash                                    | 发送崩溃报告前询问 |                             |
+| MCP Setup                   | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                      | MCP 设置           | connector, plugin           |
+| Desktop Display             | PLVS on the computer running the Workbench; labels shorten it to Desktop, as in Follow Desktop           | 桌面端             |                             |
+| Remote Display              | A paired iPhone or iPad showing a Workbench over USB or Wi-Fi, and the Settings section that turns it on | 远程显示屏         |                             |
+| Web Display                 | An optional read-only browser view of a Workbench on a trusted local network                             | 网页显示屏         |                             |
+| Hardware Display            | The metering screen PLVS drives over USB, and the Settings section that turns it on                      | 硬件显示屏         | device, monitor, screen     |
+| PLVS Remote                 | The iPhone and iPad app that connects as a Remote Display                                                | PLVS Remote        |                             |
+| Pending…                    | PLVS Remote is waiting for the Workbench to respond to a Live action                                     | 等待响应           |                             |
+| Refused                     | The Workbench declined a Live action from PLVS Remote                                                    | 操作被拒绝         |                             |
+| No Reply                    | PLVS Remote did not receive an action result before the timeout                                          | 未收到响应         |                             |
+| Follow Desktop              | Mirrors the selected Workbench's layout and Loudness Profile on a paired display or Hardware Display     | 跟随桌面端         |                             |
+| Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                            | 扫码配对           |                             |
+| Forget Device               | Revokes the paired device's access on both transports                                                    | 忘记设备           |                             |
+| Enlarge Panel               | Gives one panel the full Web Display viewport without changing the Workbench                             | 放大面板           |                             |
+| Restore Layout              | Returns a Web Display viewer to the shared layout after enlarging a panel                                | 恢复布局           |                             |
+| Show QR Code                | Opens the QR code for the current Web Display invitation                                                 | 显示二维码         |                             |
+| Stop Sharing                | Disconnects all Web Display viewers and invalidates the current link                                     | 停止分享           |                             |
+| Unsaved Layout              | Layout retained on the hardware screen after its saved Preset was deleted                                | 未保存的布局       |                             |
+| Display                     | The Hardware Display Settings row for controlling the backlight                                          | 显示屏             | Screen                      |
+| Turn Display Off            | Switches off the Hardware Display backlight while the USB connection stays active                        | 熄灭显示屏         | Turn Screen Off             |
+| Wake Display                | Switches the Hardware Display backlight on again                                                         | 唤醒显示屏         | Wake Screen                 |
+| Device                      | The selector in Hardware Display Settings for the connected or remembered USB display                    | 设备               | Display                     |
+| Install Firmware            | Confirms an update to the selected USB display only                                                      | 安装固件           |                             |
+| Downloading Firmware…       | Shows progress as PLVS downloads the firmware package                                                    | 正在下载固件…      |                             |
+| Updating Firmware…          | Shows progress as PLVS writes firmware to the selected display                                           | 正在更新固件…      |                             |
+| Restarting…                 | The display is restarting and PLVS is waiting to verify its version                                      | 正在重启…          |                             |
+| Firmware Check Failed       | PLVS could not check the catalog or read saved firmware information                                      | 固件检查失败       |                             |
+| Firmware Download Failed    | PLVS could not download or prepare a firmware package                                                    | 固件下载失败       |                             |
+| Firmware Update Failed      | Installation or the subsequent restart check failed                                                      | 固件更新失败       |                             |
+| Firmware Cache Error        | PLVS could not finish managing saved firmware files                                                      | 固件缓存错误       |                             |
+| Saved Update Ready          | An earlier verified download remains available for review                                                | 已保存的更新已就绪 |                             |
+| PLVS Firmware Update        | Shows changes and the exact display that will receive the update                                         | PLVS 固件更新      |                             |
+| PLVS Firmware               | The software running on a supported Hardware Display                                                     | PLVS 固件          | PLVS Display Firmware       |
+| Firmware                    | The Settings row for checking and installing PLVS Firmware                                               | 固件               |                             |
+| View Update                 | The Settings action that opens the available or downloaded update's details                              | 查看更新           |                             |
+| View Update Details         | Opens the release notes, download progress and installation for an update                                | 查看更新详情       |                             |
+| What’s New                  | Update details heading showing the release notes range                                                   | 更新内容           |                             |
+| Update and Restart          | Installs a ready update after confirmation and reopens PLVS                                              | 更新并重启         |                             |
+| Restart Required            | Status notice for a saved configuration waiting for PLVS to restart                                      | 需要重启           |                             |
+| Channel Layout Inferred     | Notice for a layout PLVS chose from the channel count because no usable mapping was available            | 声道布局为推断     |                             |
+| Channel Layout Unknown      | The warning that PLVS cannot identify the channel layout                                                 | 声道布局未知       |                             |
+| Open Channels               | Opens the Live channel layout and roles in Sources from a Status notice                                  | 打开声道设置       |                             |
+| Source Layout               | The channel layout reported for the selected audio track in File Info                                    | 源声道布局         |                             |
+| Calculation Layout          | The channel layout used for loudness calculation in File Info                                            | 计算声道布局       |                             |
+| Unspecified                 | File Info value when the selected audio track reports no layout                                          | 未指定             |                             |
+| Restart PLVS                | Reopens PLVS to finish applying a saved configuration                                                    | 重启 PLVS          |                             |
+| Skip This Time              | Declines the update offer for this launch and keeps the downloaded package                               | 本次跳过           |                             |
 
 **Selected Application Unavailable**（所选应用暂不可用） appears in Sources, the Tray and Status
 when the selected application cannot currently be captured.
