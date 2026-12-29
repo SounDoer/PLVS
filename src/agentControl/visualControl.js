@@ -8,6 +8,7 @@ export const VISUAL_SCREENSHOT_TARGET_KINDS = Object.freeze([
   "dockHeader",
   "dockEditor",
   "dockUpdate",
+  "dockImport",
   "dockSettings",
   "tray",
   "hardwareDisplay",

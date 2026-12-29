@@ -256,7 +256,6 @@ impl Server {
     }
   }
 
-  #[allow(dead_code)] // Diagnostics: read by tests until page statistics reach Settings.
   pub fn client_count(&self) -> usize {
     self.shared.clients.lock().map(|c| c.len()).unwrap_or(0)
   }

@@ -1,7 +1,9 @@
+import { useUiNavigationTarget } from "../uiNavigation/uiTargetRegistry.js";
 import { displayModelName } from "../hardwareDisplay/hardwareDisplay.js";
 import { targetId } from "../hardwareDisplay/firmware/controller.js";
 import { firmwareErrorLabel } from "../hardwareDisplay/firmware/useFirmwareUpdates.js";
-import { useEffect, useState } from "react";
+import { randomUuid } from "../lib/randomUuid.js";
+import { useEffect, useMemo, useState } from "react";
 import { useAppLifecycle } from "../hooks/AppLifecycleContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDock } from "../dock/DockContext.jsx";
@@ -34,7 +36,12 @@ const DETAILS_FIXTURES = {
 const DEFAULT_SETUP_DRAFT = Object.freeze({ autoCheck: true, autoDownload: false });
 
 export function UpdateSurfaces({ currentVersion }) {
-  const { updateControls: updates, firmwareControls, crashReportSetting } = useAppLifecycle();
+  const {
+    updateControls: updates,
+    firmwareControls,
+    crashReportSetting,
+    windowVisible,
+  } = useAppLifecycle();
   const settings = useAppSettings();
   const { docked, dockEdge, dockSuspended, exitDockRestoringAttributes } = useDock();
   const coordinator = useCoordinatorRole();
@@ -140,12 +147,22 @@ export function UpdateSurfaces({ currentVersion }) {
     return updates.confirmInstall(id);
   };
   const cancel = showFirmware ? firmwareControls.dismiss : updates.dismissDetails;
+  // Only the host knows when a review has been hidden and shown again.
+  const reviewTarget =
+    showFirmware && (docked ? !dockSuspended : windowVisible) ? payload.targetId : null;
+  const review = useMemo(
+    () =>
+      reviewTarget
+        ? { target: reviewTarget, form: docked ? "dock" : "normal", id: randomUuid() }
+        : null,
+    [reviewTarget, docked]
+  );
   const dockWindow = useDockUpdateWindow({
     onGeometry: setUpdateGeometry,
     active: docked && !dockSuspended && Boolean(payload.key),
     prepare: docked && (Boolean(payload.key) || updates.updateInfo.hasUpdate === true),
     edge: dockEdge,
-    payload,
+    payload: docked && review ? { ...payload, reviewId: review.id } : payload,
     onAction: ({ type, payload }) => {
       if (type === "update-confirm") void confirm(payload.targetId);
       if (type === "update-dismiss") cancel();
@@ -169,6 +186,8 @@ export function UpdateSurfaces({ currentVersion }) {
       if (type === "update-preferences-save") void save();
     },
   });
+  const presented = review && (!docked || dockWindow.presented);
+  useUiNavigationTarget(presented ? "firmwareReview" : null, presented ? review : null);
   useEffect(() => {
     if (docked && payload.key && dockWindow.error) {
       // Preserve the owner's draft/target and expose it through the normal host if the

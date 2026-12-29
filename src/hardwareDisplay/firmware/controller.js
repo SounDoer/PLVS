@@ -46,7 +46,7 @@ function operationFailure(error, fallback) {
   );
 }
 
-/** One controller per driving Workbench. Only a local confirmation can call install. */
+/** One controller per driving Workbench. Both review paths use the same target-bound confirmation. */
 export function createFirmwareController(api) {
   let state = idle(null);
   let preferences = normalizeUpdatePreferences(null);
@@ -83,13 +83,13 @@ export function createFirmwareController(api) {
     );
   }
 
-  async function stage() {
+  async function stage(automatic = true) {
     const { device, offer } = state;
     if (
       !device ||
       offer?.status !== "available" ||
       offer.ready ||
-      !preferences.autoDownload ||
+      (automatic && !preferences.autoDownload) ||
       state.phase !== "idle" ||
       state.busy
     )
@@ -97,7 +97,7 @@ export function createFirmwareController(api) {
     const token = ++generation;
     publish({ phase: "download", progress: null, ...noError });
     try {
-      await api.stageDisplayFirmware({ ...connection(device), id: offer.id, automatic: true });
+      await api.stageDisplayFirmware({ ...connection(device), id: offer.id, automatic });
       if (token !== generation) return;
       seen.add(offer.id);
       publish({ offer: { ...offer, ready: true }, phase: "idle", progress: null });
@@ -261,6 +261,19 @@ export function createFirmwareController(api) {
       return false;
     if (action === "check" && state.phase === "idle" && !state.details) {
       void check();
+      return true;
+    }
+    if (action === "stage") {
+      if (
+        !id ||
+        id !== state.offer?.id ||
+        state.offer.status !== "available" ||
+        state.offer.ready ||
+        state.phase !== "idle" ||
+        state.details
+      )
+        return false;
+      void stage(false);
       return true;
     }
     if (action !== "details" || !id || id !== state.offer?.id || state.phase === "checking")

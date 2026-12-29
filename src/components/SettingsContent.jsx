@@ -45,6 +45,7 @@ import { UI_SETTINGS_SECTIONS, createUiNavigationError } from "@/uiNavigation/ui
 import { useDropdownNavigation } from "@/uiNavigation/useDropdownNavigation.js";
 import { IconAction } from "@/components/ui/icon-action";
 import { MCP_SETUP_COPY_TARGET } from "../agentControl/settingsSurfaceCatalog.js";
+import { AGENT_CONTROL_PROMPT_STARTER } from "../agentControl/promptStarter.js";
 import { writeClipboardText } from "../ipc/clipboard.js";
 import { requestScreenPower } from "../hardwareDisplay/connection/screenPower.js";
 import { firmwareInstallBusy } from "../ipc/hardwareDisplay.js";
@@ -104,8 +105,6 @@ ${json}`;
 }
 
 // Serves terminal agents (plvs-cli) and chat apps (the PLVS MCP tools) alike.
-const AGENT_CONTROL_PROMPT_STARTER =
-  "Use PLVS’s built-in Agent Control: the PLVS MCP tools if they are connected, otherwise the `plvs-cli` command. First inspect the available capabilities and current app state, then help me...";
 
 // Both Settings frames own the horizontal inset, including for messages and footer links.
 const BODY_CLASS = "flex flex-col gap-2 text-[length:var(--ui-font-m)]";

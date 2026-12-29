@@ -6838,6 +6838,962 @@
       "featureGate": "remoteDisplay"
     },
     {
+      "id": "desktop.closeChoice",
+      "family": "desktop",
+      "path": ["desktop", "close-choice"],
+      "usage": "plvs-cli desktop close-choice --surface-id <surface-id> --choice <quit|tray> --remember <no|yes> --expected-ui-generation <n> --expected-revision <n> --json",
+      "summary": "Apply quit or tray to the current close dialog. Remember accepts yes or no.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "desktop.closeChoice",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--surface-id",
+          "mapsTo": "surfaceId",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--choice",
+          "mapsTo": "choice",
+          "required": true,
+          "value": { "type": "string", "enum": ["quit", "tray"] }
+        },
+        {
+          "name": "--remember",
+          "mapsTo": "remember",
+          "required": true,
+          "value": { "type": "string", "enum": ["no", "yes"] }
+        },
+        {
+          "name": "--expected-ui-generation",
+          "mapsTo": "expectedUiGeneration",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["surfaceId", "choice", "remember", "expectedUiGeneration", "expectedRevision"],
+        "properties": {
+          "surfaceId": { "type": "string" },
+          "choice": { "type": "string", "enum": ["quit", "tray"] },
+          "remember": { "type": "string", "enum": ["no", "yes"] },
+          "expectedUiGeneration": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "desktop.saveAndQuit",
+      "family": "desktop",
+      "path": ["desktop", "save-and-quit"],
+      "usage": "plvs-cli desktop save-and-quit --surface-id <surface-id> --name <name> --expected-ui-generation <n> --expected-revision <n> --json",
+      "summary": "Save the retiring Workbench as a Preset and quit from its close dialog.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "desktop.saveAndQuit",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--surface-id",
+          "mapsTo": "surfaceId",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        { "name": "--name", "mapsTo": "name", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--expected-ui-generation",
+          "mapsTo": "expectedUiGeneration",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["surfaceId", "name", "expectedUiGeneration", "expectedRevision"],
+        "properties": {
+          "surfaceId": { "type": "string" },
+          "name": { "type": "string" },
+          "expectedUiGeneration": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "desktop.showMissing",
+      "family": "desktop",
+      "path": ["desktop", "show-missing"],
+      "usage": "plvs-cli desktop show-missing --expected-revision <n> --json",
+      "summary": "Add missing profile metrics to Workspace and Dock Stats.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "desktop.showMissing",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["expectedRevision"],
+        "properties": {
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "desktop.retryAutostart",
+      "family": "desktop",
+      "path": ["desktop", "retry-autostart"],
+      "usage": "plvs-cli desktop retry-autostart --expected-revision <n> --json",
+      "summary": "Retry the existing Open at Login preference after a failure.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "desktop.retryAutostart",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["expectedRevision"],
+        "properties": {
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "desktop.copyPrompt",
+      "family": "desktop",
+      "path": ["desktop", "copy-prompt"],
+      "usage": "plvs-cli desktop copy-prompt --expected-revision <n> --json",
+      "summary": "Copy the Agent Control Prompt Starter to the clipboard.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "desktop.copyPrompt",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["expectedRevision"],
+        "properties": {
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "panel.add",
+      "family": "panel",
+      "path": ["panel", "add"],
+      "usage": "plvs-cli panel add --module-id <module-id> --expected-revision <n> --json",
+      "summary": "Add a panel using automatic Workspace placement.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "panel.add",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--module-id",
+          "mapsTo": "moduleId",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["moduleId", "expectedRevision"],
+        "properties": {
+          "moduleId": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "panel.confirmPlacement",
+      "family": "panel",
+      "path": ["panel", "confirm-placement"],
+      "usage": "plvs-cli panel confirm-placement --placement <id> --expected-revision <n> --json",
+      "summary": "Unpin and add only for the current placement notice.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "panel.confirmPlacement",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--placement",
+          "mapsTo": "placement",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["placement", "expectedRevision"],
+        "properties": {
+          "placement": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "display.screenPower",
+      "family": "display",
+      "path": ["display", "screen-power"],
+      "usage": "plvs-cli display screen-power --connection <id> --power <on|off> --expected-revision <n> --json",
+      "summary": "Set the connected screen to on or off.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.screenPower",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--connection",
+          "mapsTo": "connection",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--power",
+          "mapsTo": "power",
+          "required": true,
+          "value": { "type": "string", "enum": ["on", "off"] }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["connection", "power", "expectedRevision"],
+        "properties": {
+          "connection": { "type": "string" },
+          "power": { "type": "string", "enum": ["on", "off"] },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "display.webLink",
+      "family": "display",
+      "path": ["display", "web-link"],
+      "usage": "plvs-cli display web-link --session <session> --expected-revision <n> --json",
+      "summary": "Return the private Web Display invitation URL.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.webLink",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "display.copyWebLink",
+      "family": "display",
+      "path": ["display", "copy-web-link"],
+      "usage": "plvs-cli display copy-web-link --session <session> --expected-revision <n> --json",
+      "summary": "Copy the private Web Display invitation to the clipboard.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.copyWebLink",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "display.rotateWeb",
+      "family": "display",
+      "path": ["display", "rotate-web"],
+      "usage": "plvs-cli display rotate-web --session <session> --expected-revision <n> --json",
+      "summary": "Disconnect viewers and replace the current Web Display invitation.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.rotateWeb",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "display.showWebQr",
+      "family": "display",
+      "path": ["display", "show-web-qr"],
+      "usage": "plvs-cli display show-web-qr --session <session> --expected-ui-generation <n> --expected-revision <n> --json",
+      "summary": "Show the current Web Display code in open Settings.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.showWebQr",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-ui-generation",
+          "mapsTo": "expectedUiGeneration",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedUiGeneration", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "expectedUiGeneration": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "display.closeWebQr",
+      "family": "display",
+      "path": ["display", "close-web-qr"],
+      "usage": "plvs-cli display close-web-qr --session <session> --expected-ui-generation <n> --expected-revision <n> --json",
+      "summary": "Close the current Web Display code in open Settings.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.closeWebQr",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-ui-generation",
+          "mapsTo": "expectedUiGeneration",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedUiGeneration", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "expectedUiGeneration": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "display.showRemoteQr",
+      "family": "display",
+      "path": ["display", "show-remote-qr"],
+      "usage": "plvs-cli display show-remote-qr --session <session> --expected-ui-generation <n> --expected-revision <n> --json",
+      "summary": "Show a pairing code in open Settings.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.showRemoteQr",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-ui-generation",
+          "mapsTo": "expectedUiGeneration",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedUiGeneration", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "expectedUiGeneration": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
+      "id": "display.closeRemoteQr",
+      "family": "display",
+      "path": ["display", "close-remote-qr"],
+      "usage": "plvs-cli display close-remote-qr --session <session> --expected-ui-generation <n> --expected-revision <n> --json",
+      "summary": "Close the current pairing code in open Settings.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.closeRemoteQr",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-ui-generation",
+          "mapsTo": "expectedUiGeneration",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedUiGeneration", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "expectedUiGeneration": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
+      "id": "display.issueRemote",
+      "family": "display",
+      "path": ["display", "issue-remote"],
+      "usage": "plvs-cli display issue-remote --session <session> --expected-revision <n> --json",
+      "summary": "Return a new private two-minute Remote pairing invitation.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.issueRemote",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedRevision"],
+        "properties": {
+          "session": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
+      "id": "display.revokeRemote",
+      "family": "display",
+      "path": ["display", "revoke-remote"],
+      "usage": "plvs-cli display revoke-remote --invitation-id <id> --expected-revision <n> --json",
+      "summary": "Revoke the specified unclaimed Remote invitation.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.revokeRemote",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--invitation-id",
+          "mapsTo": "invitationId",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["invitationId", "expectedRevision"],
+        "properties": {
+          "invitationId": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
+      "id": "firmware.inspect",
+      "family": "firmware",
+      "path": ["firmware", "inspect"],
+      "usage": "plvs-cli firmware inspect --json",
+      "summary": "Inspect firmware, offer, progress and recovery on the driving Workbench.",
+      "execution": "runningApp",
+      "operation": "query",
+      "wireMethod": "firmware.inspect",
+      "json": "required",
+      "expectedRevision": "none",
+      "dryRun": false,
+      "outputFile": "none",
+      "positionals": [],
+      "options": [{ "name": "--json", "required": true, "value": { "type": "boolean" } }],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [],
+        "properties": {}
+      }
+    },
+    {
+      "id": "firmware.check",
+      "family": "firmware",
+      "path": ["firmware", "check"],
+      "usage": "plvs-cli firmware check --connection <id> --expected-revision <n> --json",
+      "summary": "Check for an official update on the current display connection.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "firmware.check",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--connection",
+          "mapsTo": "connection",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["connection", "expectedRevision"],
+        "properties": {
+          "connection": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "firmware.stage",
+      "family": "firmware",
+      "path": ["firmware", "stage"],
+      "usage": "plvs-cli firmware stage --target <id> --expected-revision <n> --json",
+      "summary": "Download and verify the current official firmware offer without installing.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "firmware.stage",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        { "name": "--target", "mapsTo": "target", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "expectedRevision"],
+        "properties": {
+          "target": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "firmware.review",
+      "family": "firmware",
+      "path": ["firmware", "review"],
+      "usage": "plvs-cli firmware review --target <id> --expected-revision <n> --json",
+      "summary": "Open the existing details for the specified firmware offer.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "firmware.review",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        { "name": "--target", "mapsTo": "target", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "expectedRevision"],
+        "properties": {
+          "target": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "firmware.install",
+      "family": "firmware",
+      "path": ["firmware", "install"],
+      "usage": "plvs-cli firmware install --target <id> --version <version> --expected-revision <n> --json",
+      "summary": "Confirm installation of the reviewed firmware on this connection.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "firmware.install",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        { "name": "--target", "mapsTo": "target", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--version",
+          "mapsTo": "version",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "version", "expectedRevision"],
+        "properties": {
+          "target": { "type": "string" },
+          "version": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "firmware.retry",
+      "family": "firmware",
+      "path": ["firmware", "retry"],
+      "usage": "plvs-cli firmware retry --target <id> --version <version> --expected-revision <n> --json",
+      "summary": "Retry installation for the reviewed failed offer on the same connection.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "firmware.retry",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        { "name": "--target", "mapsTo": "target", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--version",
+          "mapsTo": "version",
+          "required": true,
+          "value": { "type": "string" }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "version", "expectedRevision"],
+        "properties": {
+          "target": { "type": "string" },
+          "version": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
+      "id": "firmware.dismiss",
+      "family": "firmware",
+      "path": ["firmware", "dismiss"],
+      "usage": "plvs-cli firmware dismiss --target <id> --expected-revision <n> --json",
+      "summary": "Dismiss this firmware review or failure.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "firmware.dismiss",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "ordinary",
+      "positionals": [],
+      "options": [
+        { "name": "--target", "mapsTo": "target", "required": true, "value": { "type": "string" } },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        },
+        { "name": "--json", "required": true, "value": { "type": "boolean" } }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["target", "expectedRevision"],
+        "properties": {
+          "target": { "type": "string" },
+          "expectedRevision": { "type": "integer", "minimum": 0, "maximum": 9007199254740991 }
+        }
+      }
+    },
+    {
       "id": "device.list",
       "family": "device",
       "path": ["device", "list"],
@@ -9036,7 +9992,7 @@
       "id": "visual.screenshot",
       "family": "visual",
       "path": ["visual", "screenshot"],
-      "usage": "plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <panel-id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file> --json",
+      "usage": "plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-import|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <panel-id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file> --json",
       "summary": "Capture a PLVS surface screenshot.",
       "execution": "runningApp",
       "operation": "action",
@@ -9061,6 +10017,7 @@
               "dock-header",
               "dock-editor",
               "dock-update",
+              "dock-import",
               "dock-settings",
               "tray",
               "hardware-display"

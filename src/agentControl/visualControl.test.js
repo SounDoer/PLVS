@@ -43,6 +43,7 @@ describe("visual control contract", () => {
       "dockHeader",
       "dockEditor",
       "dockUpdate",
+      "dockImport",
       "dockSettings",
       "tray",
       "hardwareDisplay",

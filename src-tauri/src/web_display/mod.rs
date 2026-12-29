@@ -67,6 +67,7 @@ pub(crate) fn lan_address() -> Result<SocketAddr, String> {
 pub struct Sharing {
   available: bool,
   running: bool,
+  viewers: usize,
   url: Option<String>,
   session: Option<String>,
 }
@@ -87,7 +88,7 @@ pub fn web_display_sharing(
   let status = state.share(&action, session.as_deref(), || {
     start(window.app_handle(), lan_address()?, true)
   })?;
-  if action != "status" {
+  if !matches!(action.as_str(), "status" | "readSession") {
     let _ = window.emit("web-display-changed", ());
   }
   Ok(status)
@@ -110,6 +111,17 @@ impl WebDisplay {
           *running = Some(open()?);
         }
       }
+      "rotate" | "readSession" => {
+        if session.is_none() || running.as_ref().map(Server::session) != session {
+          return Err("Web Display session changed".into());
+        }
+        if action == "rotate" {
+          // Keep the existing listener and viewers on a failed replacement.
+          if let Some(previous) = running.replace(open()?) {
+            previous.stop();
+          }
+        }
+      }
       "stop" | "stopSession" => {
         if action == "stopSession"
           && (session.is_none() || running.as_ref().map(Server::session) != session)
@@ -125,6 +137,7 @@ impl WebDisplay {
     Ok(Sharing {
       available: true,
       running: running.is_some(),
+      viewers: running.as_ref().map_or(0, Server::client_count),
       url: running.as_ref().map(Server::invitation),
       session: running.as_ref().map(|server| server.session().to_owned()),
     })
@@ -205,20 +218,19 @@ mod tests {
     let off = state.share("status", None, unexpected).unwrap();
     assert!(off.available && !off.running && off.url.is_none());
     assert!(state.share("invalid", None, unexpected).is_err());
-    let on = state
-      .share("start", None, || {
-        Server::start(
-          ServerConfig {
-            bind: (Ipv4Addr::LOCALHOST, 0).into(),
-            max_clients: MAX_PAGES,
-            require_invite: true,
-            page_stats: false,
-          },
-          Arc::new(|_| None),
-        )
-        .map_err(|e| e.to_string())
-      })
-      .unwrap();
+    let open = || {
+      Server::start(
+        ServerConfig {
+          bind: (Ipv4Addr::LOCALHOST, 0).into(),
+          max_clients: MAX_PAGES,
+          require_invite: true,
+          page_stats: false,
+        },
+        Arc::new(|_| None),
+      )
+      .map_err(|e| e.to_string())
+    };
+    let on = state.share("start", None, open).unwrap();
     assert!(on.available && on.running);
     assert!(on.url.as_ref().unwrap().contains('#'));
     assert_eq!(state.share("status", None, unexpected).unwrap().url, on.url);
@@ -228,6 +240,25 @@ mod tests {
       .is_err());
     assert!(state.share("stopSession", None, unexpected).is_err());
     assert_eq!(state.share("status", None, unexpected).unwrap().url, on.url);
+    assert_eq!(on.viewers, 0);
+    assert!(state.share("rotate", Some("stale"), unexpected).is_err());
+    assert!(state.share("readSession", None, unexpected).is_err());
+    assert!(state
+      .share("rotate", on.session.as_deref(), || Err("offline".into()))
+      .is_err());
+    assert_eq!(
+      state
+        .share("readSession", on.session.as_deref(), unexpected)
+        .unwrap()
+        .url,
+      on.url
+    );
+    let replacement = state.share("rotate", on.session.as_deref(), open).unwrap();
+    assert_ne!(on.url, replacement.url);
+    assert!(state
+      .share("readSession", on.session.as_deref(), unexpected)
+      .is_err());
+    let on = replacement;
     let stopped = state
       .share("stopSession", on.session.as_deref(), unexpected)
       .unwrap();

@@ -1,3 +1,4 @@
+import { randomUuid } from "../lib/randomUuid.js";
 import {
   captureDisplayScreenshot,
   getHardwareDisplayInfo,
@@ -87,7 +88,7 @@ import {
  * Agent Control as a component, so it can sit inside the domain providers and read them itself.
  * It builds every area from the owning domain and takes nothing from its parent.
  */
-export function AgentControlBridge() {
+export function AgentControlBridge({ loudnessProfileStats = null } = {}) {
   const { runtime, enabled, platformCapabilities, setRecordingState } = useAgentControlState();
   const { visualRuntimeRef, getAccessoryTargets } = useDockAccessories();
   const editorDraft = useEditorDraftRegistry();
@@ -547,6 +548,8 @@ export function AgentControlBridge() {
     resetWorkspace,
     setPanelControlsForPanel,
     renamePanel,
+    addPanel,
+    confirmPinnedAdd,
     waitForWorkspacePersistenceEnqueue,
   } = useWorkspaceStore();
   const {
@@ -575,6 +578,14 @@ export function AgentControlBridge() {
     settings.hardwareDisplay ?? DEFAULT_HARDWARE_DISPLAY
   );
   const hardwareDisplayStatus = ownHardwareDisplayStatus ?? hardwareDisplayOverview.status;
+  const screenConnection = useMemo(
+    () =>
+      ownHardwareDisplayStatus?.screen?.connectionId != null &&
+      ownHardwareDisplayStatus?.display?.id
+        ? randomUuid()
+        : null,
+    [ownHardwareDisplayStatus?.display?.id, ownHardwareDisplayStatus?.screen?.connectionId]
+  );
   const firmwareSummary = ownHardwareDisplayStatus
     ? firmwareControls?.summary
     : hardwareDisplayStatus?.firmwareSummary;
@@ -883,7 +894,11 @@ export function AgentControlBridge() {
       platformCapabilities,
       getRuntime: () => visualRuntimeRef.current,
       settle: (target, options) => {
-        if (["dockHeader", "dockEditor", "dockUpdate", "dockSettings"].includes(target.kind)) {
+        if (
+          ["dockHeader", "dockEditor", "dockUpdate", "dockImport", "dockSettings"].includes(
+            target.kind
+          )
+        ) {
           return settleDockAccessory(target, visualRuntimeRef.current, options);
         }
         if (windowVisibleRef.current === false) throw { reason: "windowHidden" };
@@ -935,6 +950,16 @@ export function AgentControlBridge() {
     replaceWorkspace,
     resetWorkspace,
     setPanelControlsForPanel,
+    desktopActions: {
+      addPanel,
+      confirmPinnedAdd,
+      docked,
+      stats: loudnessProfileStats,
+      retryAutostart: settings.autostartReady === false ? settings.retryAutostart : null,
+      screenConnection,
+      screen: ownHardwareDisplayStatus,
+      firmware: firmwareControls,
+    },
     renamePanel,
     waitForWorkspacePersistenceEnqueue,
     settings: agentControlSettings,

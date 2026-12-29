@@ -427,3 +427,153 @@ describe("driving Workbench firmware updates", () => {
     expect(firmwareStatus(c.read()).action).toBe("firmware");
   });
 });
+
+describe("Agent Control firmware delegation", () => {
+  async function fixture() {
+    const { controller, api } = setup();
+    controller.connect(device);
+    await settle();
+    const { firmwareHandlers } = await import("../../agentControl/handlers/firmware.js");
+    let visible = true;
+    let covered = false;
+    let generation = 1;
+    let presentation = 1;
+    const live = () => ({
+      desktopActions: { firmware: controller },
+      uiNavigation: {
+        inspectUi: () => ({
+          window: { form: "normal", visible },
+          uiGeneration: generation,
+          surfaces: [{ kind: "update" }, ...(covered ? [{ kind: "confirmation" }] : [])],
+        }),
+        activeControl: () => ({
+          form: "normal",
+          id: presentation,
+          target: targetId(controller.read().failure ?? controller.read()),
+        }),
+      },
+    });
+    async function run(action, params = {}) {
+      const method = "firmware." + action;
+      return (
+        await firmwareHandlers[method].run(
+          /** @type {any} */ ({
+            live,
+            clock: { current: () => 3 },
+            requestId: "test",
+            request: { method, params: { expectedRevision: 3, ...params } },
+          })
+        )
+      ).result;
+    }
+    const inspect = () => run("inspect");
+    const { connection } = await inspect();
+    return {
+      controller,
+      api,
+      inspect,
+      run,
+      connection,
+      cover: (next) => {
+        covered = next;
+        generation++;
+      },
+      show: (next) => {
+        visible = next;
+        presentation++;
+      },
+    };
+  }
+  it("checks and verifies manually, binds each confirmation to its review and rejects stale retries", async () => {
+    const { api, controller, inspect, run, connection } = await fixture();
+    const refused = { reason: "controlUnavailable" };
+    await expect(run("check", { connection: "wrong" })).rejects.toMatchObject(refused);
+    expect(api.checkDisplayFirmware).not.toHaveBeenCalled();
+    await run("check", { connection });
+    await settle();
+    const first = await inspect();
+    expect(first.offer).toMatchObject({ version: offer.version, ready: false });
+    expect(JSON.stringify(first)).not.toContain(offer.id);
+    await run("stage", { target: first.target });
+    await settle();
+    expect(api.stageDisplayFirmware).toHaveBeenCalledWith({
+      connectionId: 3,
+      displayId: "A",
+      id: offer.id,
+      automatic: false,
+    });
+    const staged = await inspect();
+    expect(staged.offer.ready).toBe(true);
+    await expect(
+      run("install", { target: staged.target, version: offer.version })
+    ).rejects.toMatchObject(refused);
+    await run("review", { target: staged.target });
+    const reviewed = await inspect();
+    const confirm = { target: reviewed.target, version: offer.version };
+    await expect(run("install", { ...confirm, version: "0.1.1" })).rejects.toMatchObject(refused);
+    await expect(run("install", { ...confirm, target: staged.target })).rejects.toMatchObject(
+      refused
+    );
+    await expect(run("retry", confirm)).rejects.toMatchObject(refused);
+    expect(api.installDisplayFirmware).not.toHaveBeenCalled();
+    const pending = deferred();
+    api.installDisplayFirmware.mockReturnValueOnce(pending.promise);
+    expect(await run("install", confirm)).toMatchObject({ accepted: true });
+    controller.progress({ connectionId: 3, id: offer.id, phase: "reboot", progress: 88 });
+    expect(await inspect()).toMatchObject({ phase: "reboot", progress: 88, busy: true });
+    await expect(run("install", confirm)).rejects.toMatchObject(refused);
+    pending.reject(new Error("private path"));
+    await settle();
+    const failed = await inspect();
+    expect(failed.errorStage).toBe("install");
+    expect(JSON.stringify(failed)).not.toContain("private");
+    await expect(run("retry", confirm)).rejects.toMatchObject(refused);
+    await run("retry", { target: failed.target, version: offer.version });
+    await settle();
+    expect(api.installDisplayFirmware).toHaveBeenCalledTimes(2);
+    expect(await inspect()).toMatchObject({ installed: offer.version, busy: false, target: null });
+  });
+  it("refuses a covered review and invalidates all old targets on reconnect", async () => {
+    const { controller, inspect, api, run, connection, cover, show } = await fixture();
+    await run("check", { connection });
+    await settle();
+    await run("review", { target: (await inspect()).target });
+    await run("dismiss", { target: (await inspect()).target });
+    await run("review", { target: (await inspect()).target });
+    const { target } = await inspect();
+    const refused = { reason: "controlUnavailable" };
+    cover(true);
+    expect(await inspect()).toMatchObject({ reviewing: false, target: null });
+    cover(false);
+    await expect(run("install", { target, version: offer.version })).rejects.toMatchObject(refused);
+    const beforeHide = await inspect();
+    expect(beforeHide.reviewing).toBe(true);
+    show(false);
+    expect(await inspect()).toMatchObject({ reviewing: false, target: null });
+    await expect(
+      run("install", { target: beforeHide.target, version: offer.version })
+    ).rejects.toMatchObject(refused);
+    show(true);
+    const reopened = await inspect();
+    expect(reopened.target).not.toBe(beforeHide.target);
+    expect(reopened.reviewing).toBe(true);
+    cover(true);
+    cover(false);
+    await expect(
+      run("install", { target: reopened.target, version: offer.version })
+    ).rejects.toMatchObject(refused);
+    await expect(run("install", { target, version: offer.version })).rejects.toMatchObject({
+      reason: "controlUnavailable",
+    });
+    controller.connect({ ...device, connectionId: 4 });
+    await settle();
+    expect((await inspect()).connection).not.toBe(connection);
+    await expect(run("check", { connection })).rejects.toMatchObject({
+      reason: "controlUnavailable",
+    });
+    await expect(run("install", { target, version: offer.version })).rejects.toMatchObject({
+      reason: "controlUnavailable",
+    });
+    expect(api.installDisplayFirmware).not.toHaveBeenCalled();
+  });
+});

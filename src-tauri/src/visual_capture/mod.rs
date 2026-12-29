@@ -239,6 +239,7 @@ pub async fn visual_capture_screenshot(
       | "dock-header"
       | "dock-editor"
       | "dock-update"
+      | "dock-import"
       | "dock-settings"
       | "dock-authoring"
       | "tray-workbench"

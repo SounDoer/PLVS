@@ -486,6 +486,7 @@ export function DockAccessoriesProvider({ children }) {
           "main",
           ...(dockAccessoryVisibility.headerVisible ? ["dockHeader"] : []),
           ...(dockAccessoryVisibility.editorVisible ? ["dockEditor"] : []),
+          ...(importGeometry?.visible ? ["dockImport"] : []),
           ...(updateGeometry?.visible ? ["dockUpdate"] : []),
           ...(settingsGeometry?.visible ? ["dockSettings"] : []),
         ]

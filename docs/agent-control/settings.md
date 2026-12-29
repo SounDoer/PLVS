@@ -100,13 +100,17 @@ Hardware Display starts disabled and is available in stable, dev and preview.
 Use the `hardware-display` section of Settings to select a device. Check
 `availability.hardwareDisplay` before making changes. An installation blocks
 conflicting changes even from a different Workbench. Status can open update
-details. Installing PLVS Firmware requires a separate user confirmation in the
-driving Workbench. Desktop update commands do not install firmware.
+details. Installing PLVS Firmware requires confirmation in the driving Workbench
+through the dialog or a [targeted risky action](../user/cli.md#hardware-display-firmware). Desktop update commands do not install firmware.
 
 `display.inspect` reports the driving Workspace ID in `hardware.owner` and the current
 connection's `hardware.firmware` summary when available. It includes offer, check, download,
 busy and failure flags, phase and optional progress in percent. A connection mismatch yields
-null. Firmware details and retry use the current [Status action](ui.md#status-actions-fixed-help-destinations-and-mcp-setup).
+null. The dedicated `firmware.inspect` projection uses the local controller and omits serials,
+native errors and package IDs. Bind a connection handle to the device and a target handle
+to each controller state object. Reinspect after checking, staging, review and failure.
+Use the same native reservation, official package verification and reconnect checks as
+the install button. A detached failure cannot confirm the current device.
 Inspecting a display does not check for new releases or initiate a transfer.
 
 ## Updates and crash reports

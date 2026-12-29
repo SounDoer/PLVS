@@ -173,6 +173,30 @@ async fn interrupted_approval_does_not_deny_the_next_cable_request() {
 }
 
 #[tokio::test]
+async fn private_invitation_is_session_bound_and_revocable_without_returning_the_secret_again() {
+  let (_dir, host) = fixture();
+  assert!(host.status("issue", Some("stale")).is_err());
+  assert!(host.status("showCode", Some("stale")).is_err());
+  let result = host.status("issue", Some(&host.session)).unwrap();
+  let payload = result.invitation.unwrap();
+  let secret = payload["invite"].as_str().unwrap();
+  let id = result.invitation_id.unwrap();
+  assert_ne!(secret, id);
+  assert!(matches!(result.expires_in_seconds, Some(1..=120)));
+  assert!(!serde_json::to_string(&status(&host))
+    .unwrap()
+    .contains(secret));
+  assert!(host.status("issue", Some(&host.session)).is_err());
+  assert!(host.status("revoke", Some("stale")).is_err());
+  host.status("revoke", Some(&id)).unwrap();
+  assert!(host.status("revoke", Some(&id)).is_err());
+  let mut client = connect(&host, 1, secret).await;
+  assert_eq!(packet(&mut client).await["error"], "Pairing Declined");
+  invite(&host);
+  assert!(host.status("issue", Some(&host.session)).is_err());
+}
+
+#[tokio::test]
 async fn expired_dismissed_and_interrupted_invitations_never_grant_access() {
   let (_dir, host) = fixture();
   let expired = invite(&host);

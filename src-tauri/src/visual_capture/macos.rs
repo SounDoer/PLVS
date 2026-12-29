@@ -72,6 +72,7 @@ impl VisualCapturePlatform for MacOsPlatform {
           "dockHeader",
           "dockEditor",
           "dockUpdate",
+          "dockImport",
           "dockSettings",
           "tray",
         ],
@@ -171,6 +172,7 @@ async fn capture_webview_screenshot(
             "dock-header"
               | "dock-editor"
               | "dock-update"
+              | "dock-import"
               | "dock-settings"
               | "dock-authoring"
               | "tray-workbench"
@@ -273,7 +275,8 @@ mod tests {
   fn macos_capabilities_expose_measured_source_window_and_dock_recording() {
     let capabilities = MacOsPlatform.capabilities();
     assert!(capabilities.screenshot.available);
-    assert_eq!(capabilities.screenshot.targets.len(), 8);
+    assert_eq!(capabilities.screenshot.targets.len(), 9);
+    assert!(capabilities.screenshot.targets.contains(&"dockImport"));
     assert!(capabilities.screenshot.targets.contains(&"tray"));
     assert!(capabilities.recording.available);
     assert_eq!(

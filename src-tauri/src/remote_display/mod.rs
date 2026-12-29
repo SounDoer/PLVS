@@ -64,6 +64,7 @@ struct Shared {
 }
 
 struct Invitation {
+  agent_id: Option<String>,
   token: String,
   expires: Instant,
   claimed: bool,
@@ -110,6 +111,8 @@ pub struct Status {
   wireless: bool,
   paired: bool,
   approval: Option<String>,
+  invitation_id: Option<String>,
+  expires_in_seconds: Option<u64>,
   path: Option<&'static str>,
   selected: Option<String>,
   request: Option<Request>,
@@ -160,11 +163,30 @@ impl Shared {
     let mut invitation = None;
     match action {
       "status" | "start" => (),
-      "invite" if self.port != 0 && state.identity.paired().is_none() => {
+      "issue" | "showCode"
+        if token != Some(self.session.as_str())
+          || state
+            .invitation
+            .as_ref()
+            .is_some_and(|i| i.expires > Instant::now()) =>
+      {
+        return Err("Remote invitation unavailable".into())
+      }
+      "revoke"
+        if token.is_some()
+          && state
+            .invitation
+            .as_ref()
+            .is_some_and(|i| i.agent_id.as_deref() == token && i.expires > Instant::now()) =>
+      {
+        state.invitation = None;
+      }
+      "invite" | "issue" | "showCode" if self.port != 0 && state.identity.paired().is_none() => {
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).map_err(|_| "Cannot create invitation")?;
         let value = URL_SAFE_NO_PAD.encode(bytes);
         state.invitation = Some(Invitation {
+          agent_id: (action == "issue").then(nonce),
           token: value.clone(),
           expires: Instant::now() + Duration::from_secs(120),
           claimed: false,
@@ -217,7 +239,11 @@ impl Shared {
       }
       _ => return Err("Remote Display action unavailable".into()),
     }
+    let now = Instant::now();
+    let active = state.invitation.as_ref().filter(|code| code.expires > now);
     Ok(Status {
+      invitation_id: active.and_then(|i| i.agent_id.clone()),
+      expires_in_seconds: active.map(|i| (i.expires - now).as_millis().div_ceil(1000) as u64),
       session: self.session.clone(),
       revision: state.revision.clone(),
       wireless: self.port != 0,
@@ -287,7 +313,7 @@ impl Manager {
         _bonjour: registration,
       });
     }
-    if matches!(action, "allow" | "deny") && host.is_none() {
+    if matches!(action, "allow" | "deny" | "issue" | "revoke") && host.is_none() {
       return Err("USB request expired".into());
     }
     if matches!(action, "stop" | "forget") {

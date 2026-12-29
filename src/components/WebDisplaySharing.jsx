@@ -1,3 +1,4 @@
+import { useUiNavigationTarget } from "../uiNavigation/UiNavigationContext.jsx";
 import { useState, useEffect } from "react";
 import { QrCode } from "lucide-react";
 import { SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
@@ -43,8 +44,15 @@ function InvitationCode({ url }) {
   );
 }
 
-function Invitation({ url }) {
+function Invitation({ url, session }) {
   const [open, setOpen] = useState(false);
+  useUiNavigationTarget("webQr", {
+    setQr: ({ session: expected, show }) => {
+      if (!session || session !== expected || typeof show !== "boolean")
+        throw new Error("Web Display session changed.");
+      setOpen(show);
+    },
+  });
   return (
     <>
       <Popover open={open} onOpenChange={setOpen}>
@@ -93,7 +101,7 @@ export function WebDisplaySharing() {
     <>
       <SettingsRow labelNode={<SettingsLabelWithTip label="Web Display" tip={WEB_DISPLAY_TIP} />}>
         <div className="flex items-center gap-1">
-          {running && url ? <Invitation key={url} url={url} /> : null}
+          {running && url ? <Invitation key={url} url={url} session={status.session} /> : null}
           <HoverTip
             tip={running ? "Stop Sharing" : SHARE_WARNING}
             side="top"

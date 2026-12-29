@@ -27,8 +27,9 @@ export function DockUpdateApp() {
     return () => observer?.disconnect();
   }, [action, key]);
   useEffect(() => {
-    if (key) void action("update-ready", { key });
-  }, [action, key]);
+    if (key)
+      void action("update-ready", { key, ...(payload.reviewId && { reviewId: payload.reviewId }) });
+  }, [action, key, payload?.reviewId]);
   useEffect(() => {
     const escape = (event) => {
       if (event.key === "Escape" && payload?.kind === "details" && !payload?.busy) {

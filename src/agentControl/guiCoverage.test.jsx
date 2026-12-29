@@ -1,6 +1,11 @@
 /** @vitest-environment jsdom */
+import { DragProvider } from "../workspace/DragContext.jsx";
 import { expect, it, vi, afterEach } from "vitest";
-import { render } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { ModulesPopoverContent } from "../workspace/WorkspaceToolbar.jsx";
+import { WorkspaceProvider } from "../workspace/WorkspaceContext.jsx";
+import { DockModulesEditor } from "../dock/editors/DockModulesEditor.jsx";
+import { CloseConfirmDialog } from "../components/CloseConfirmDialog.jsx";
 import { METHOD_TABLE } from "./handlers/index.js";
 import { commandEntryById } from "./commandManifest.js";
 import { settingsSurfaceControl } from "./settingsSurfaceCatalog.js";
@@ -17,7 +22,7 @@ afterEach(() => {
 });
 
 // The GUI is the input. A button with no target must still have an owner.
-// Keep gaps explicit until the corresponding operation is available.
+// Exceptions live in the source inventory. Rendered operations require real handlers.
 const actions = new Map(
   /** @type {[string,string][]} */ ([
     ["Close settings", "ui.close"],
@@ -27,23 +32,23 @@ const actions = new Map(
       [label + " works outside PLVS", "settings.update"],
       ["Reset " + label + " shortcut settings", "settings.update"],
     ]),
-    ["retry open at login", "gap:autostart initialization"],
+    ["retry open at login", "desktop.retryAutostart"],
     ["Open FireRedVAD official link", "ui.action"],
-    ["copy agent control prompt starter", "gap:copy prompt"],
+    ["copy agent control prompt starter", "desktop.copyPrompt"],
     ["Quick Tour", "ui.quickTour.start"],
     ["remote display", "display.startRemote"],
     ["remote display:on", "display.stopRemote"],
     ["web display", "display.startWeb"],
     ["web display:on", "display.stopWeb"],
     ["forget remote device", "display.forget"],
-    ["pair remote display", "restricted:invitation"],
-    ["web display qr code", "restricted:invitation"],
-    ["copy web display link", "restricted:invitation"],
-    ["Turn Display Off", "tray.activate"],
-    ["Wake Display", "tray.activate"],
-    ["Check", "gap:manual firmware lookup"],
-    ["Try Again", "gap:firmware retry without active Status"],
-    ["View Update", "ui.action"],
+    ["pair remote display", "display.showRemoteQr"],
+    ["web display qr code", "display.showWebQr"],
+    ["copy web display link", "display.copyWebLink"],
+    ["Turn Display Off", "display.screenPower"],
+    ["Wake Display", "display.screenPower"],
+    ["Check", "firmware.check"],
+    ["Try Again", "firmware.check"],
+    ["View Update", "firmware.review"],
     ["Deny", "display.deny"],
     ["Allow", "display.allow"],
   ])
@@ -69,11 +74,8 @@ function inspectControls(root, table = METHOD_TABLE) {
     const key =
       ["remote display", "web display"].includes(label) && node.checked ? label + ":on" : label;
     const route = actions.get(key);
-    if (
-      !route ||
-      (!(commandEntryById.has(route) && table[route]?.run) && !/^(gap|restricted):.+/.test(route))
-    )
-      unowned.push([label, route]);
+    const method = commandEntryById.get(route)?.wireMethod;
+    if (!method || typeof table[method]?.run !== "function") unowned.push([label, route]);
     seen.add(key);
   }
   return { unowned, seen };
@@ -89,7 +91,9 @@ it("rejects a new unregistered button even without a pointer target", () => {
   button.textContent = "Allow";
   expect(inspectControls(root, {}).unowned).toEqual([["Allow", "display.allow"]]);
   button.textContent = "copy web display link";
-  expect(inspectControls(root, {}).unowned).toEqual([]);
+  expect(inspectControls(root, {}).unowned).toEqual([
+    ["copy web display link", "display.copyWebLink"],
+  ]);
 });
 
 it("covers controls across Settings states", () => {
@@ -196,4 +200,67 @@ it("covers controls across Settings states", () => {
   );
   check(<CableApproval token="test" />);
   expect([...actions.keys()].filter((name) => !seen.has(name))).toEqual([]);
+});
+
+// The same label can mean different commands. Exercise the actual per-surface
+// affordances including local drafts, uncommitted deletes and disabled actions.
+it.each(["Workspace", "Dock"])(
+  "keeps %s panel actions discoverable through edit and add states",
+  (surface) => {
+    const dock = surface === "Dock";
+    const button = (name) => screen.getByRole("button", { name });
+    const available = (name, method) => {
+      expect(button(name)).toBeTruthy();
+      expect(typeof METHOD_TABLE[commandEntryById.get(method).wireMethod]?.run).toBe("function");
+    };
+    render(
+      dock ? (
+        <DockModulesEditor
+          panels={undefined}
+          onHover={vi.fn()}
+          modules={["level", "spectrum"]}
+          onAdd={vi.fn()}
+          onReset={vi.fn()}
+          onRemove={vi.fn()}
+          onRename={vi.fn()}
+          onOpenSettings={vi.fn()}
+          onReorder={vi.fn()}
+        />
+      ) : (
+        <WorkspaceProvider>
+          <DragProvider onDrop={vi.fn()}>
+            <ModulesPopoverContent />
+          </DragProvider>
+        </WorkspaceProvider>
+      )
+    );
+    const edit = dock ? "dock.layout.apply" : "panel.rename";
+    available("Reset layout", dock ? "dock.layout.reset" : "workspace.reset");
+    available("Rename Level Meter", edit);
+    fireEvent.click(button("Rename Level Meter"));
+    available("Save Level Meter name", edit);
+    fireEvent.click(button("Cancel Level Meter rename"));
+    fireEvent.click(button("Delete Level Meter"));
+    available("Confirm delete Level Meter", dock ? "dock.layout.apply" : "workspace.applyLayout");
+    fireEvent.click(button("Cancel delete Level Meter"));
+    available("Add Panel", "ui.show.addPanel");
+    fireEvent.click(button("Add Panel"));
+    available("Loudness", dock ? "dock.layout.apply" : "panel.add");
+  }
+);
+it("distinguishes a retiring Workbench from a remembered close choice", () => {
+  const props = {
+    open: true,
+    onCancel: vi.fn(),
+    onConfirm: vi.fn(),
+    onRetry: vi.fn(),
+    onSaveAndQuit: vi.fn(),
+  };
+  const { rerender } = render(<CloseConfirmDialog {...props} />);
+  expect(screen.getByLabelText("remember this choice")).toBeTruthy();
+  rerender(<CloseConfirmDialog {...props} multiple />);
+  expect(screen.queryByLabelText("remember this choice")).toBeNull();
+  fireEvent.click(screen.getByText("Save as Preset…"));
+  expect(screen.getByLabelText("New preset name")).toBeTruthy();
+  expect(screen.getByRole("button", { name: "Save and Quit" }).hasAttribute("disabled")).toBe(true);
 });

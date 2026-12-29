@@ -2,6 +2,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { BlockingEditorsProvider, useBlockingEditors } from "../hooks/BlockingEditorsContext.jsx";
+import { UiSurfaceRegistryContext } from "../uiNavigation/uiTargetRegistry.js";
 import { UpdateSurfaces } from "./UpdateSurfaces.jsx";
 
 const mock = vi.hoisted(() => ({
@@ -18,6 +19,9 @@ const mock = vi.hoisted(() => ({
   crashReportSetting: { enabled: true, setEnabled: vi.fn() },
   dockOptions: null,
   docked: false,
+  suspended: false,
+  visible: true,
+  presented: false,
   windowError: null,
   exitDock: vi.fn(async () => ({ ok: true })),
   registry: null,
@@ -37,6 +41,7 @@ vi.mock("../uiNavigation/UiNavigationContext.jsx", () => ({
 }));
 vi.mock("../hooks/AppLifecycleContext.jsx", () => ({
   useAppLifecycle: () => ({
+    windowVisible: mock.visible,
     crashReportSetting: mock.crashReportSetting,
     firmwareControls: mock.firmwareControls,
     updateControls: mock.updateControls ?? {
@@ -53,6 +58,7 @@ vi.mock("../settings/SettingsContext.jsx", () => ({ useAppSettings: () => mock.s
 vi.mock("../dock/DockContext.jsx", () => ({
   useDock: () => ({
     docked: mock.docked,
+    dockSuspended: mock.suspended,
     dockEdge: "bottom",
     exitDockRestoringAttributes: mock.exitDock,
   }),
@@ -63,7 +69,7 @@ vi.mock("../dock/DockAccessoriesContext.jsx", () => ({
 vi.mock("../dock/useDockUpdateWindow.js", () => ({
   useDockUpdateWindow: (options) => {
     mock.dockOptions = options;
-    return { error: mock.windowError };
+    return { error: mock.windowError, presented: mock.presented };
   },
 }));
 function Harness() {
@@ -83,6 +89,8 @@ beforeEach(() => {
   mock.docked = false;
   mock.settings.interfaceSize = "default";
   mock.windowError = null;
+  mock.suspended = false;
+  mock.presented = false;
   mock.exitDock.mockClear();
   mock.updateControls = null;
   mock.firmwareControls = null;
@@ -109,12 +117,47 @@ describe("firmware confirmation in Dock", () => {
     const confirm = vi.fn(),
       dismiss = vi.fn();
     mock.firmwareControls = { state, confirm, dismiss };
+    const targets = new Map();
+    const registry = {
+      registerUiTarget(key, ref) {
+        targets.set(key, ref);
+        return () => {
+          targets.delete(key);
+        };
+      },
+    };
     const ui = () => (
-      <BlockingEditorsProvider>
-        <Harness />
-      </BlockingEditorsProvider>
+      <UiSurfaceRegistryContext.Provider value={registry}>
+        <BlockingEditorsProvider>
+          <Harness />
+        </BlockingEditorsProvider>
+      </UiSurfaceRegistryContext.Provider>
     );
     const view = render(ui());
+    expect(targets.has("firmwareReview")).toBe(false);
+    mock.presented = true;
+    view.rerender(ui());
+    expect(targets.get("firmwareReview").current.target).toBe("firmware:9:signed");
+    mock.suspended = true;
+    view.rerender(ui());
+    expect(targets.has("firmwareReview")).toBe(false);
+    mock.suspended = false;
+    mock.docked = false;
+    mock.visible = false;
+    view.rerender(ui());
+    expect(targets.has("firmwareReview")).toBe(false);
+    mock.visible = true;
+    view.rerender(ui());
+    const first = targets.get("firmwareReview").current;
+    expect(first.form).toBe("normal");
+    mock.visible = false;
+    view.rerender(ui());
+    expect(targets.has("firmwareReview")).toBe(false);
+    mock.visible = true;
+    view.rerender(ui());
+    expect(targets.get("firmwareReview").current.id).not.toBe(first.id);
+    mock.docked = true;
+    view.rerender(ui());
     const payload = mock.dockOptions.payload;
     expect(payload).toMatchObject({
       kind: "details",

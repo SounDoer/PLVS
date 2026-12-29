@@ -351,39 +351,135 @@ describe("Status projection", () => {
 });
 
 // Check the producer independently of which conditional branches fixtures happen to exercise.
-function statusIds(source) {
+function walk(node, visit) {
+  if (!node || typeof node !== "object") return;
+  visit(node);
+  for (const child of Object.values(node)) walk(child, visit);
+}
+
+const program = (source) => parse(source, { sourceType: "module", plugins: ["jsx"] }).program;
+const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
+
+// Keep each decision attached to its parent. A known action on a new item
+// also needs review. Placement has its own target and must not get a generic one.
+const statusRoutes = new Map([
+  ["configuration-restart:restart-configuration", "ui.action"],
+  ["channel-layout:channels", "ui.action"],
+  ["channel-layout-inferred:channels", "ui.action"],
+  ["firmware:firmware", "ui.action"],
+  ["firmware:check-firmware", "ui.action"],
+  ["update:update", "ui.action"],
+  ["update:check-update", "ui.action"],
+  ["panel-placement:unpin-add", "panel.confirmPlacement"],
+]);
+
+function statusInventory(sources, dynamic) {
   const ids = new Set();
-  function visit(node) {
-    if (!node || typeof node !== "object") return;
-    if (
-      node?.type === "CallExpression" &&
-      node.callee.object?.name === "items" &&
-      ["push", "unshift"].includes(node.callee.property?.name)
+  const routes = new Set();
+  const dispatched = new Set();
+  function action(id, value, allowForward) {
+    if (value.type === "ConditionalExpression") {
+      action(id, value.consequent, allowForward);
+      action(id, value.alternate, allowForward);
+    } else if (value.type === "LogicalExpression" && value.operator === "??") {
+      action(id, value.left, allowForward);
+      action(id, value.right, allowForward);
+    } else if (
+      allowForward &&
+      value.type === "MemberExpression" &&
+      value.object.name === id &&
+      value.property.name === "action" &&
+      dynamic.has(id)
     ) {
+      const producer = dynamic.get(id);
+      if (!producer) throw new Error("Missing Status producer for " + id);
+      collect(id, producer, false);
+    } else if (value.type === "StringLiteral") {
+      const key = id + ":" + value.value;
+      if (!statusRoutes.has(key)) throw new Error("Unknown Status decision " + key);
+      routes.add(key);
+    } else throw new Error("Unclassified Status decision for " + id);
+  }
+  function collect(id, root, allowForward = true) {
+    walk(root, (node) => {
+      if (node.type !== "ObjectProperty" || (node.key.name ?? node.key.value) !== "action") return;
+      action(id, node.value, allowForward);
+    });
+  }
+  for (const source of sources)
+    walk(program(source), (node) => {
+      if (node.type === "VariableDeclarator" && node.id.name === "runStatusAction") {
+        walk(node.init, (branch) => {
+          if (
+            branch.type === "BinaryExpression" &&
+            branch.operator === "===" &&
+            branch.left.name === "action" &&
+            branch.right.type === "StringLiteral"
+          )
+            dispatched.add(branch.right.value);
+        });
+      }
+      if (
+        node.type !== "CallExpression" ||
+        node.callee.object?.name !== "items" ||
+        !["push", "unshift"].includes(node.callee.property?.name)
+      )
+        return;
       for (const item of node.arguments) {
         const id = item.properties?.find((field) => field.key?.name === "id")?.value;
         if (id?.type !== "StringLiteral") throw new Error("Unclassified status producer");
+        if (!UI_STATUS_IDS.includes(id.value)) throw new Error("Unknown status: " + id.value);
         ids.add(id.value);
+        collect(id.value, item);
       }
-    }
-    for (const child of Object.values(node)) visit(child);
-  }
-  visit(parse(source, { sourceType: "module", plugins: ["jsx"] }).program);
-  return ids;
+    });
+  return { ids, routes, dispatched };
 }
 
-it("rejects unknown Status producers and stale public entries", () => {
-  const declared = new Set(UI_STATUS_IDS);
-  const check = (source) => {
-    const ids = statusIds(source);
-    for (const id of ids) if (!declared.has(id)) throw new Error("Unknown status: " + id);
-    return ids;
-  };
+it("rejects new Status decisions even with a known parent and unchanged shared button", () => {
+  const check = (source) => statusInventory([source], new Map());
   expect(() => check('items.push({id:"unregistered"})')).toThrow("Unknown status: unregistered");
-  const found = new Set();
-  for (const path of ["../lib/appStatus.js", "../dock/DockAccessoriesContext.jsx"]) {
-    const source = readFileSync(new URL(path, import.meta.url), "utf8");
-    for (const id of check(source)) found.add(id);
+  expect(() => check('items.push({id:"notice",...(enabled && {action:"channels"})})')).toThrow(
+    "Unknown Status decision notice:channels"
+  );
+  expect(() => check('items.push({id:"notice",action:calculateAction()})')).toThrow(
+    "Unclassified Status decision"
+  );
+  const next = program('const offer={action:ready?"firmware":"flash"}');
+  expect(() =>
+    statusInventory(
+      ['items.push({id:"firmware",action:firmware.action})'],
+      new Map([["firmware", next]])
+    )
+  ).toThrow("Unknown Status decision firmware:flash");
+});
+
+it("classifies both Status producers, dynamic offers, dispatch branches and public targets", async () => {
+  function fn(path, name) {
+    for (const node of program(read(path)).body) {
+      if (node.type !== "ExportNamedDeclaration") continue;
+      const declaration = node.declaration;
+      if (declaration?.type === "FunctionDeclaration" && declaration.id?.name === name)
+        return declaration;
+    }
+    throw new Error("Missing Status producer " + name);
   }
-  expect(found).toEqual(declared);
+  const { ids, routes, dispatched } = statusInventory(
+    [read("../lib/appStatus.js"), read("../dock/DockAccessoriesContext.jsx")],
+    new Map([
+      ["firmware", fn("../hardwareDisplay/firmware/useFirmwareUpdates.js", "firmwareStatus")],
+      ["update", fn("../dock/dockUpdateStatus.js", "dockUpdateStatus")],
+    ])
+  );
+  expect(ids).toEqual(new Set(UI_STATUS_IDS));
+  expect(routes).toEqual(new Set(statusRoutes.keys()));
+  const { commandEntryById } = await import("../agentControl/commandManifest.js");
+  const { METHOD_TABLE } = await import("../agentControl/handlers/index.js");
+  for (const [key, route] of statusRoutes) {
+    const [id, action] = key.split(":");
+    expect(dispatched.has(action), key).toBe(true);
+    expect(typeof METHOD_TABLE[commandEntryById.get(route).wireMethod]?.run).toBe("function");
+    const [result] = projectUiStatus([{ id, action }]);
+    expect(result.actionTarget).toBe(route === "ui.action" ? "status-action:" + key : undefined);
+  }
 });

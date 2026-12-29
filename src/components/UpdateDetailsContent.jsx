@@ -55,7 +55,9 @@ export function updateDetailsChoices({
   openExternalUrl,
 }) {
   if (firmware)
-    return { none: "Firmware installation needs direct confirmation for the connected display." };
+    return {
+      none: "Firmware installation requires the dedicated command for this reviewed display and version.",
+    };
   return [
     { id: "cancel", label: "Cancel", run: onCancel },
     {

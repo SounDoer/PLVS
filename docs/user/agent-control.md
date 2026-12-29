@@ -43,7 +43,7 @@ Changes come in two tools so your chat app can treat them differently:
 
 - **Ordinary changes**, such as choosing a Loudness Profile, adjusting a panel or switching a
   device, can be undone in PLVS. Many chat apps let you always allow them.
-- **Risky changes** include sharing a Workbench, approving or forgetting a Remote device, deleting or importing
+- **Risky changes** include sharing a Workbench, returning or copying invitations, approving or forgetting a Remote device, installing signed display firmware, deleting or importing
   Presets, Themes or Loudness Profiles, overwriting a Preset, resetting or importing the
   configuration, resetting a layout or held readings, clearing measurements or File results,
   discarding an editor draft, answering a dialog, installing an update, or quitting. The chat app
@@ -54,7 +54,8 @@ A chat agent can be misled by content it reads elsewhere, such as a web page, in
 change you did not intend. Read the confirmation before allowing a risky change.
 
 Everything PLVS protects from the command line stays protected: the **Agent Control** switch only
-you can turn on, open editors that refuse scene changes, and choices only you can make.
+you can turn on, open editors that refuse scene changes, and system permission prompts.
+A private invitation returned to a client may remain in its history.
 
 Long operations are waited for in steps of up to 45 seconds. Exports and File reports can appear
 in the conversation. To create a Statistics CSV or keep a copy of a completed recording, ask the

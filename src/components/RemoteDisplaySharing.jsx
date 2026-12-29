@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { QrCode, Unlink } from "lucide-react";
 import { remoteAction, useRemoteStatus } from "../ipc/remoteDisplay.js";
-import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
+import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
 import { Button } from "./ui/button.jsx";
 import { IconAction } from "./ui/icon-action.jsx";
@@ -20,18 +20,17 @@ import { ConfirmDialog } from "./ConfirmDialog.jsx";
 export function CableApproval({ token }) {
   const answer = (allow) => remoteAction(allow ? "allow" : "deny", token).catch(console.error);
   const dismiss = () => answer(false);
-  // Generic dialog actions can only cancel. Approval requires the current USB request ID.
+  // Both cable decisions require an audited display action bound to the current request.
   useUiSurface({
     active: true,
     kind: "confirmation",
     origin: "nested",
     developmentFixture: { none: "USB approval requires a pending request from a wired device." },
     blocking: true,
-    dismissible: true,
+    dismissible: false,
     target: { phase: "decision" },
-    supportedActions: ["cancel"],
-    onCancel: dismiss,
-    choices: [{ id: "cancel", label: "Deny", run: dismiss }],
+    supportedActions: [],
+    choices: { none: "Both cable decisions require the current USB request ID." },
   });
   return (
     <Dialog
@@ -57,8 +56,13 @@ export function CableApproval({ token }) {
   );
 }
 
-function PairCode() {
+function PairCode({ session }) {
   const [open, setOpen] = useState(false);
+  useUiNavigationTarget("remoteQr", {
+    session,
+    open: !!open,
+    setOpen: (show) => setOpen(show ? session : false),
+  });
   const [code, setCode] = useState(null);
   useEffect(() => {
     if (!open) return;
@@ -69,7 +73,10 @@ function PairCode() {
     };
     async function load() {
       try {
-        invitation = await remoteAction("invite");
+        invitation =
+          typeof open === "string"
+            ? await remoteAction("showCode", open)
+            : await remoteAction("invite");
         if (cancelled) {
           dismiss();
           return;
@@ -92,7 +99,7 @@ function PairCode() {
     };
   }, [open]);
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={!!open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <IconAction aria-label="pair remote display" tip="Pair Using QR Code">
           <QrCode aria-hidden />
@@ -159,7 +166,7 @@ export function RemoteDisplaySharing() {
               <Unlink aria-hidden />
             </IconAction>
           ) : status?.wireless ? (
-            <PairCode />
+            <PairCode session={status.session} />
           ) : null}
           <Switch
             aria-label="remote display"

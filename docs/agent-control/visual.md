@@ -29,7 +29,7 @@ artifact. `recording.unavailable` is `null` while recording is available; otherw
   currently painted there. An absent or hidden target returns `targetUnavailable`.
 - `workspace` is the rendered workspace inside the main WebView. It is unavailable in Dock form.
 - `panel` is one currently rendered Panel body selected by `--panel-id`; hidden inactive tabs fail.
-- `dock-header`, `dock-editor`, `dock-update`, and `dock-settings` are the complete client areas of those accessory WebViews. They
+- `dock-header`, `dock-editor`, `dock-update`, `dock-import`, and `dock-settings` are the complete client areas of those accessory WebViews. They
   are screenshot-only and must currently exist, be ready, and be visible.
 - `tray` is the visible Tray panel and its picker on Windows and macOS. Use the revision and UI
   generation from `tray inspect` for optional guards. See [Tray Control](tray.md).

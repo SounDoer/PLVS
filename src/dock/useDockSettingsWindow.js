@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { closeDecision } from "../lib/closeDecision.js";
 import { isLinux } from "../lib/platform.js";
 import { flushSync } from "react-dom";
 import { invoke } from "@tauri-apps/api/core";
@@ -132,6 +133,54 @@ export function useDockSettingsWindow(options) {
         );
       }
       for (const key of snapshot.targets ?? []) {
+        if (
+          key === "closeChoice" &&
+          surface === "dock-authoring" &&
+          current.view === "closeConfirmation"
+        ) {
+          const dialog = snapshot.surfaces?.find((s) => s.descriptor.kind === "closeConfirmation");
+          if (!dialog || !Number.isSafeInteger(snapshot.closeGeneration)) continue;
+          registrations.current.push(
+            registry.registerUiTarget(key, {
+              current: {
+                prepare(params) {
+                  const owner = latest.current;
+                  if (
+                    remoteRegistry.current !== snapshot ||
+                    readySession.current !== snapshot.session ||
+                    !owner.enabled ||
+                    !owner.active ||
+                    owner.session !== snapshot.session ||
+                    owner.view !== "closeConfirmation" ||
+                    owner.model.busy ||
+                    owner.model.error ||
+                    dialog.id !== params.surfaceId
+                  )
+                    return null;
+                  const decision = closeDecision(params, owner.model);
+                  if (!decision) return null;
+                  return () =>
+                    requestUi("surface", dialog.id, "closeChoice", {
+                      session: snapshot.session,
+                      generation: snapshot.closeGeneration,
+                      decision,
+                    });
+                },
+              },
+            })
+          );
+          continue;
+        }
+        if (key === "webQr" && surface === "dock-settings") {
+          registrations.current.push(
+            registry.registerUiTarget(key, {
+              current: {
+                setQr: (target) => requestUi("target", key, "setQr", target),
+              },
+            })
+          );
+          continue;
+        }
         if (key === MCP_SETUP_COPY_TARGET && surface === "dock-settings") {
           registrations.current.push(
             registry.registerUiTarget(key, {

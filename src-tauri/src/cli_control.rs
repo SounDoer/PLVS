@@ -587,12 +587,18 @@ pub fn parse_control_args(args: &[String]) -> Result<ControlCommand, String> {
     [command, rest @ ..] if command == "view" => return parse_view_args(rest),
     [command, rest @ ..] if command == "module" => return parse_module_args(rest),
     [family, action, ..]
-      if family == "display"
-        || (family == "panel" && matches!(action.as_str(), "rename" | "reset-title")) =>
+      if matches!(family.as_str(), "display" | "desktop" | "firmware")
+        || (family == "panel"
+          && matches!(
+            action.as_str(),
+            "rename" | "reset-title" | "add" | "confirm-placement"
+          )) =>
     {
       return parse_required_options(args)
     }
-    [family] if family == "display" => return Ok(ControlCommand::FamilyHelp(family.clone())),
+    [family] if matches!(family.as_str(), "display" | "desktop" | "firmware") => {
+      return Ok(ControlCommand::FamilyHelp(family.clone()))
+    }
     [command, rest @ ..] if command == "panel" => return parse_panel_args(rest),
     [command, rest @ ..] if command == "axis" => return parse_axis_args(rest),
     [command, rest @ ..] if command == "preset" => return parse_preset_args(rest),
@@ -2025,13 +2031,14 @@ fn parse_visual_args(args: &[String]) -> Result<ControlCommand, String> {
     Some("panel") => "panel",
     Some("dock-header") => "dockHeader",
     Some("dock-editor") => "dockEditor",
+    Some("dock-import") => "dockImport",
     Some("dock-update") => "dockUpdate",
     Some("dock-settings") => "dockSettings",
     Some("tray") => "tray",
     Some("hardware-display") => "hardwareDisplay",
     Some(value) => {
       return Err(format!(
-        "Unknown visual screenshot target: {value}. Expected main, workspace, panel, dock-header, dock-editor, dock-update, dock-settings, tray, or hardware-display."
+        "Unknown visual screenshot target: {value}. Expected main, workspace, panel, dock-header, dock-editor, dock-update, dock-import, dock-settings, tray, or hardware-display."
       ))
     }
     None if target_id.is_some() => "named",
@@ -3429,15 +3436,30 @@ fn parse_required_options(args: &[String]) -> Result<ControlCommand, String> {
     if flag == "--json" {
       continue;
     }
-    if flag == "--expected-revision" {
+    if matches!(
+      flag.as_str(),
+      "--expected-revision" | "--expected-ui-generation"
+    ) {
       params.insert(
-        "expectedRevision".into(),
+        if flag == "--expected-revision" {
+          "expectedRevision"
+        } else {
+          "expectedUiGeneration"
+        }
+        .into(),
         parse_ui_safe_integer(rest.next(), flag)?.into(),
       );
     } else {
       let value = rest
         .next()
         .filter(|v| !v.trim().is_empty() && !v.starts_with("--"))
+        .filter(|v| {
+          option
+            .value
+            .enum_values
+            .as_ref()
+            .is_none_or(|values| values.iter().any(|item| item.as_str() == Some(v.as_str())))
+        })
         .ok_or_else(|| entry.usage.clone())?;
       params.insert(
         option.maps_to.clone().ok_or("Missing parameter mapping.")?,
@@ -7571,10 +7593,13 @@ mod tests {
       "theme|loudness-profile|mix" => "mix".to_string(),
       "create|edit|customize|duplicate" | "create|edit" => "create".to_string(),
       "id" => "stats".to_string(),
+      "quit|tray" => "tray".to_owned(),
+      "no|yes" => "no".to_owned(),
+      "on|off" => "on".to_owned(),
       "title" | "request" | "session" => "sample".to_string(),
       "main|workspace"
       | "main|workspace|dock"
-      | "main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray" => {
+      | "main|workspace|panel|dock-header|dock-editor|dock-update|dock-import|dock-settings|tray" => {
         "main".to_string()
       }
       "n" => "0".to_string(),
@@ -10700,6 +10725,7 @@ mod tests {
       ("workspace", "workspace"),
       ("dock-header", "dockHeader"),
       ("dock-editor", "dockEditor"),
+      ("dock-import", "dockImport"),
       ("dock-update", "dockUpdate"),
       ("dock-settings", "dockSettings"),
       ("tray", "tray"),

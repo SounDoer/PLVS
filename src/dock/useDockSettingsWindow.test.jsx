@@ -88,47 +88,56 @@ function setup(surface = "dock-settings", initialView = "settings") {
       onDismiss: () => setOpen(false),
       onMixSurface,
       model:
-        view === "mix"
+        view === "closeConfirmation"
           ? {
-              draft: {
-                id: null,
-                name: mixName,
-                format: "5.1",
-                members: [mixApplication],
-                inputs: [],
-              },
-              draftGeneration: 0,
-              applications: [mixApplication],
-              inputs: [],
-              outputs: [],
-              rename: setMixName,
-              setRoutes,
-              cancel: () => setOpen(false),
+              open: true,
+              multiple: true,
+              onConfirm: reset,
+              onSaveAndQuit: exported,
+              onCancel: () => setOpen(false),
+              onRetry: vi.fn(),
             }
-          : view === "feedback"
-            ? { content: "", email: "", status: "idle", onClose: () => setOpen(false) }
-            : {
-                onOpenFeedback: () => setView("feedback"),
-                settingsOpen: open,
-                setSettingsOpen: setOpen,
-                appearance: "system",
-                setAppearanceMode: vi.fn(),
-                fixedThemeSelectValue: "plvs-dark",
-                setFixedThemeIdFromPicker: vi.fn(),
-                channelCount: 0,
-                channelLabelTokens: [],
-                channelLabelHasOverride: false,
-                selectedLayoutId: null,
-                setChannelLayout: vi.fn(),
-                setChannelLabelToken: vi.fn(),
-                resetChannelLabels: vi.fn(),
-                appVersion: "0.24.1",
-                autostartReady: true,
-                autostartEnabled,
-                setAutostartEnabled,
-                onExportConfiguration: exported,
-                onResetConfiguration: reset,
-              },
+          : view === "mix"
+            ? {
+                draft: {
+                  id: null,
+                  name: mixName,
+                  format: "5.1",
+                  members: [mixApplication],
+                  inputs: [],
+                },
+                draftGeneration: 0,
+                applications: [mixApplication],
+                inputs: [],
+                outputs: [],
+                rename: setMixName,
+                setRoutes,
+                cancel: () => setOpen(false),
+              }
+            : view === "feedback"
+              ? { content: "", email: "", status: "idle", onClose: () => setOpen(false) }
+              : {
+                  onOpenFeedback: () => setView("feedback"),
+                  settingsOpen: open,
+                  setSettingsOpen: setOpen,
+                  appearance: "system",
+                  setAppearanceMode: vi.fn(),
+                  fixedThemeSelectValue: "plvs-dark",
+                  setFixedThemeIdFromPicker: vi.fn(),
+                  channelCount: 0,
+                  channelLabelTokens: [],
+                  channelLabelHasOverride: false,
+                  selectedLayoutId: null,
+                  setChannelLayout: vi.fn(),
+                  setChannelLabelToken: vi.fn(),
+                  resetChannelLabels: vi.fn(),
+                  appVersion: "0.24.1",
+                  autostartReady: true,
+                  autostartEnabled,
+                  setAutostartEnabled,
+                  onExportConfiguration: exported,
+                  onResetConfiguration: reset,
+                },
     });
     return <button onClick={() => setOpen(true)}>Open Test Settings</button>;
   }
@@ -148,6 +157,7 @@ function setup(surface = "dock-settings", initialView = "settings") {
     setRoutes,
     mixApplication,
     readUi: () => navigation.inspectUi(),
+    closeControl: () => navigation.activeControl("closeChoice"),
     decideMix: (choice) => {
       const inspection = navigation.inspectUi();
       const editor = inspection.surfaces.find(({ kind }) => kind === "sourceMixEditor");
@@ -162,6 +172,35 @@ function setup(surface = "dock-settings", initialView = "settings") {
 }
 
 describe("Settings owner and accessory integration", () => {
+  it.each(["tray", "save"])(
+    "binds the Dock close command to its visible authoring session for %s",
+    async (choice) => {
+      const view = setup("dock-authoring", "closeConfirmation");
+      fireEvent.click(screen.getByText("Open Test Settings"));
+      await waitFor(() => expect(view.closeControl()?.prepare).toBeTypeOf("function"));
+      const surfaceId = view.readUi().topSurfaceId;
+      const control = view.closeControl();
+      expect(control.prepare({ surfaceId: "old", name: "Test" })).toBeNull();
+      expect(control.prepare({ surfaceId, choice: "quit", remember: "yes" })).toBeNull();
+      const send = control.prepare(
+        choice === "tray" ? { surfaceId, choice, remember: "no" } : { surfaceId, name: "  Mix  " }
+      );
+      let done;
+      await act(async () => {
+        done = send();
+      });
+      await waitFor(() =>
+        expect(choice === "tray" ? view.reset : view.exported).toHaveBeenCalledOnce()
+      );
+      await done;
+      if (choice === "tray") expect(view.reset).toHaveBeenCalledWith("tray", false);
+      else expect(view.exported).toHaveBeenCalledWith("Mix");
+      fireEvent.click(screen.getByText("Save as Preset…"));
+      await waitFor(() => expect(view.closeControl()).toBeUndefined());
+      expect(control.prepare({ surfaceId, name: "Replacement" })).toBeNull();
+    }
+  );
+
   it("presents the shared Mix editor and routes its UI and actions through main", async () => {
     const view = setup("dock-authoring", "mix");
     fireEvent.click(screen.getByRole("button", { name: "Open Test Settings" }));

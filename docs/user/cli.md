@@ -166,7 +166,7 @@ This is the layout value returned by `inspect` when the Workspace is empty.
 Dock Panels editor. The Workspace reset preview includes the default panel controls, pins,
 panel axes, and shared axis ranges.
 
-The command catalog marks sharing, pairing, destructive actions and operations that end the
+The command catalog marks sharing, pairing, private invitations, firmware installation, destructive actions and operations that end the
 connection as `risky`. Other changes are `ordinary`. The CLI treats both alike.
 
 ### Display sharing and status
@@ -187,12 +187,79 @@ reads without a revision change.
 | `display start-remote`                    | Enable USB and, when available, wireless access for PLVS Remote.                                                                                                       |
 | `display stop-remote --session <session>` | Disconnect Remote and keep the pairing.                                                                                                                                |
 | `display allow --request <request>`       | Accept this pending cable request. The paired device can view the Workbench and control Live, including Clear, over USB and Wi-Fi. Inspect again to verify connection. |
-| `display deny --request <request>`        | Decline this pending cable request.                                                                                                                                    |
+| `display deny --request <request>`        | Decline this pending cable request. Generic UI cancellation cannot decide a cable request.                                                                             |
 | `display forget --session <session>`      | Stop Remote and revoke this device on both routes. Reconnection requires pairing again.                                                                                |
 
 Remote actions require the macOS dev app. Check `capabilities` for available methods. Starting
 a service does not approve future devices. In MCP use `plvs_query` for `display.inspect` and
 `plvs_change_risky` for sharing and pairing.
+
+### Invitations and screen power
+
+Use `display inspect` for the Web viewer count, Remote invitation lifetime in seconds and
+the opaque hardware connection handle. Each action requires `--expected-revision <n> --json`.
+Invitation actions use the risky MCP tool. Open Settings in the main window before showing
+or closing a code. Include `--expected-ui-generation <n>` from `ui inspect` for these four actions.
+
+| Command                                                                  | Effect                                                                                                                   |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| `display show-web-qr` or `close-web-qr` with `--session <session>`       | Show or hide the existing Web code. Hiding it keeps the link valid.                                                      |
+| `display show-remote-qr` or `close-remote-qr` with `--session <session>` | Show or dismiss a two-minute pairing code. Closing it cancels the pending invitation.                                    |
+| `display copy-web-link --session <session>`                              | Write the current private link to the system clipboard.                                                                  |
+| `display web-link --session <session>`                                   | Return the private URL including the fragment.                                                                           |
+| `display rotate-web --session <session>`                                 | Disconnect existing viewers and replace the link. Inspect again for the new session.                                     |
+| `display issue-remote --session <session>`                               | Return a fresh single-use pairing invitation and an independent cancellation ID. An existing valid code blocks issuance. |
+| `display revoke-remote --invitation-id <id>`                             | Cancel that command-issued invitation before pairing finishes. To revoke a paired device use `display forget`.           |
+| `display screen-power --connection <id> --power <on\|off>`               | Set the backlight from the driving Workbench using `hardware.connection`.                                                |
+
+Anyone holding a valid invitation with network access can join within its scope. Remote
+pairing allows Live control. Keep explicit results private. Terminal output, chat history,
+clipboard managers and screenshots can retain them. A QR action acknowledges a request to
+open the popover. Verify pairing separately using `display inspect`.
+
+### Desktop actions
+
+Pass `--expected-revision <n> --json` to each command. Use `desktop show-missing` to fill in
+missing Loudness Profile metrics across Workspace and Dock Stats. Use `desktop copy-prompt`
+to copy the Prompt Starter or `desktop retry-autostart` to retry a failed Open at Login
+initialization. Inspect Settings again to verify the outcome.
+
+`panel add --module-id <module-id>` uses the same automatic placement as Add Panel in
+the undocked Workspace. If pins prevent placement, inspect `workspace.placement` for the
+affected panels. Use `panel confirm-placement --placement <id>` only for that notice.
+A layout change can invalidate it or require a fresh decision.
+
+For an open close dialog, also supply `--surface-id <surface-id>` and
+`--expected-ui-generation <n>` from `ui inspect`. Use
+`desktop close-choice --choice <quit|tray> --remember <no|yes>` or
+`desktop save-and-quit --name <name>`. Retiring one of several Workbenches removes
+its local settings. This choice cannot be remembered. Save and Quit creates a Preset
+first. These commands acknowledge the request before closing. Inspect again if the window
+remains open. In either the desktop or Dock dialog, cancel an unfinished name entry
+before submitting a new choice, even if switching to Tray has hidden the field.
+
+### Hardware Display firmware
+
+On the driving Workbench, run `firmware inspect --json` before each action. It reports the
+current model, version, offer, minimum desktop version when applicable, notes, transfer
+phase, progress, failure stage and opaque handles. All actions require
+`--expected-revision <n> --json`. Use the current handle even when the version is unchanged.
+
+1. Run `firmware check --connection <id>`. This respects existing automatic download preferences.
+2. Optionally run `firmware stage --target <id>` to download and verify the offered package.
+3. Run `firmware review --target <id>` to open the existing details. Wait for the review to be visible and on top, including in Dock. Inspect again and wait for
+   `reviewing: true` with a current target. Hiding the window, opening another dialog over
+   the review or reopening the offer invalidates the previous confirmation target.
+4. Confirm the exact offer with `firmware install --target <id> --version <version>`.
+   Keep the display connected and the computer awake. Poll inspection through reboot.
+   Acceptance means the request started. Check the returned version before reporting success.
+5. After failure use `firmware retry --target <id> --version <version>` only for the current
+   attached review. Use `firmware dismiss --target <id>` to dismiss an idle review or failure.
+   A disconnected failure can only be dismissed. Inspect after any interruption.
+
+Install and retry require the risky MCP tool. The official update path verifies the package,
+model and connection. These commands accept no file, arbitrary version or download address.
+See [Hardware Display](hardware-display.md#update-plvs-firmware) for recovery and device checks.
 
 ### MCP server
 
@@ -453,8 +520,8 @@ the current `dismissTarget`, revision and UI generation. Dismissal preserves the
 A repeat or a target for an earlier warning is refused.
 
 Use `--section hardware-display` to open Hardware Display settings in the main window
-or Dock. Opening this section leaves the switch unchanged. Installing firmware
-requires confirmation in PLVS.
+or Dock. Opening this section leaves the switch unchanged. Confirm a firmware installation
+in the dialog or with the dedicated [firmware command](#hardware-display-firmware).
 
 Run `ui targets --json` and look for entries with `kind: "scroll"`. Each reports the
 window, supported axes and current range. Common targets include `scroll:settings`,
@@ -562,7 +629,7 @@ desktop visible behind transparent surfaces:
 
 ```powershell
 plvs-cli visual describe --json
-plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file.png> --json
+plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-import|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file.png> --json
 plvs-cli visual recording start --target <main|workspace|dock> [--audio <none|measured-source>] [--cursor <none|visible>] [--indicator <visible|hidden>] [--fps <15|30|60>] [--max-duration-seconds <1..1800>] [--expected-revision <n>] --json
 plvs-cli visual recording inspect <recording-id> --json
 plvs-cli visual recording wait <recording-id> [--timeout-ms <100..300000>] [--out <file.mp4>] --json

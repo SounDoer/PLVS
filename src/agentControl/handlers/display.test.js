@@ -1,4 +1,5 @@
 /** @vitest-environment jsdom */
+import * as clipboard from "../../ipc/clipboard.js";
 import { afterEach, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { buildAgentControlCapabilities } from "../appSnapshot.js";
@@ -34,7 +35,7 @@ function fixture(platform = "macos", dev = true) {
       message: "private",
     },
   };
-  const state = { runtime, settingsContext };
+  const state = { runtime, settingsContext, desktopActions: null, uiNavigation: null };
   const run = (method, params = {}) =>
     displayHandlers[method].run(
       /** @type {any} */ ({
@@ -45,7 +46,12 @@ function fixture(platform = "macos", dev = true) {
         requestId: "one",
       })
     );
-  return { run, settingsContext, methods: buildAgentControlCapabilities(runtime, 8).methods };
+  return {
+    run,
+    state,
+    settingsContext,
+    methods: buildAgentControlCapabilities(runtime, 8).methods,
+  };
 }
 
 it.each([
@@ -58,6 +64,12 @@ it.each([
     "display.inspect",
     "display.startWeb",
     "display.stopWeb",
+    "display.screenPower",
+    "display.webLink",
+    "display.copyWebLink",
+    "display.rotateWeb",
+    "display.showWebQr",
+    "display.closeWebQr",
   ]);
   await expect(run("display.startRemote", { expectedRevision: 8 })).rejects.toMatchObject({
     reason: "controlUnavailable",
@@ -108,13 +120,26 @@ it("requires revision and the right selector for each risky action before dispat
     ["display.forget", "forget", { session: "first" }],
     ["display.startWeb", "start", {}],
     ["display.stopWeb", "stopSession", { session: "first" }],
+    ["display.rotateWeb", "rotate", { session: "first" }],
+    ["display.revokeRemote", "revoke", { invitationId: "first" }],
   ];
   expect(
     commandEntriesForFamily("display")
       .filter((entry) => entry.risk === "risky")
       .map((entry) => entry.id)
       .sort()
-  ).toEqual(cases.map((row) => row[0]).sort());
+  ).toEqual(
+    [
+      ...cases.map((row) => row[0]),
+      "display.issueRemote",
+      "display.webLink",
+      "display.copyWebLink",
+      "display.showWebQr",
+      "display.closeWebQr",
+      "display.showRemoteQr",
+      "display.closeRemoteQr",
+    ].sort()
+  );
   for (const [method, action, fields] of cases) {
     vi.mocked(invoke)
       .mockReset()
@@ -159,4 +184,80 @@ it("preserves busy ownership and suppresses raw errors", async () => {
   expect(result.remote.available).toBe(false);
   expect(result.web.available).toBe(false);
   expect(JSON.stringify(result)).not.toContain("private");
+});
+
+it("returns credentials only on explicit requests, keeps copies private and binds screen power", async () => {
+  const { run, state } = fixture();
+  const params = { session: "test", expectedRevision: 8 };
+  const write = vi.spyOn(clipboard, "writeClipboardText").mockResolvedValue(undefined);
+  vi.mocked(invoke).mockImplementation(async (name) =>
+    name === "web_display_sharing"
+      ? { session: "test", url: "private-url", viewers: 3 }
+      : name === "remote_display"
+        ? {
+            session: "test",
+            invitationId: "handle",
+            expiresInSeconds: 120,
+            invitation: { invite: "private-code" },
+          }
+        : undefined
+  );
+  try {
+    const { result } = await run("display.inspect");
+    expect(result.web.viewers).toBe(3);
+    expect(result.remote.expiresInSeconds).toBe(120);
+    expect(JSON.stringify(result)).not.toContain("private");
+    expect((await run("display.webLink", params)).result.url).toBe("private-url");
+    expect((await run("display.issueRemote", params)).result.invitation.invite).toBe(
+      "private-code"
+    );
+    expect(JSON.stringify(await run("display.copyWebLink", params))).not.toContain("private");
+    expect(write).toHaveBeenCalledWith("private-url");
+    await expect(run("display.webLink", { ...params, session: "wrong" })).rejects.toMatchObject({
+      reason: "controlUnavailable",
+    });
+    state.desktopActions = {
+      screenConnection: "current",
+      screen: { display: { id: "unit" }, screen: { connectionId: 7 } },
+    };
+    const power = { connection: "old", power: "off", expectedRevision: 8 };
+    await expect(run("display.screenPower", power)).rejects.toMatchObject({
+      reason: "controlUnavailable",
+    });
+    await run("display.screenPower", { ...power, connection: "current" });
+    expect(invoke).toHaveBeenLastCalledWith("hardware_display_set_screen_on", {
+      displayId: "unit",
+      connectionId: 7,
+      on: false,
+    });
+  } finally {
+    write.mockRestore();
+  }
+});
+
+it.each(["Web", "Remote"])("opens and closes only the current %s Settings code", async (kind) => {
+  const { run, state } = fixture();
+  const control = {
+    session: "test",
+    open: false,
+    setOpen: vi.fn((show) => {
+      control.open = show;
+    }),
+    setQr: ({ show }) => control.setOpen(show),
+  };
+  const inspectUi = () => ({ uiGeneration: 5, surfaces: [{ kind: "settings" }] });
+  state.uiNavigation = { inspectUi, activeControl: () => control };
+  vi.mocked(invoke).mockResolvedValue({ session: "test" });
+  const params = { session: "test", expectedRevision: 8, expectedUiGeneration: 5 };
+  const show = "display.show" + kind + "Qr";
+  await expect(run(show, { ...params, expectedUiGeneration: 4 })).rejects.toMatchObject({
+    reason: "uiGenerationConflict",
+  });
+  await expect(run(show, { ...params, session: "stale" })).rejects.toMatchObject({
+    reason: "controlUnavailable",
+  });
+  expect(control.setOpen).not.toHaveBeenCalled();
+  await run(show, params);
+  await run("display.close" + kind + "Qr", params);
+  expect(control.setOpen.mock.calls).toEqual([[true], [false]]);
 });

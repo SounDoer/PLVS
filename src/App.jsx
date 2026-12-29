@@ -567,7 +567,7 @@ function AppContent() {
 
   return (
     <>
-      <AgentControlBridge />
+      <AgentControlBridge loudnessProfileStats={loudnessProfileStats} />
       {window.__PLVS_INITIAL_STATE__?.developmentEventFixtures === true && (
         <Suspense fallback={null}>
           <RemoteProbe presets={presets} />

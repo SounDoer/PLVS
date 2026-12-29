@@ -1,3 +1,4 @@
+import { closeDecision } from "../lib/closeDecision.js";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -9,7 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
-import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
+import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 
 const ROW_LABEL_CLASS = "text-[length:var(--ui-font-m)] font-normal text-muted-foreground";
 
@@ -71,6 +72,21 @@ export function CloseConfirmDialog({
     setDontAsk(false);
     onCancel();
   }
+
+  // Switching to Tray hides the field without abandoning the unfinished name.
+  useUiNavigationTarget(open && !busy && !error && presetName === null ? "closeChoice" : null, {
+    prepare(params) {
+      if (!open || busy || error || presetName !== null) return null;
+      const decision = closeDecision(params, { multiple, onSaveAndQuit });
+      if (!decision) return null;
+      return () => {
+        if (decision.name !== undefined) return onSaveAndQuit(decision.name);
+        setAction("quit");
+        setDontAsk(false);
+        return onConfirm(decision.choice, decision.remember === "yes");
+      };
+    },
+  });
 
   useUiSurface({
     active: open,

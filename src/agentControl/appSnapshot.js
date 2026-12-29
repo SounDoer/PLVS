@@ -1,3 +1,4 @@
+import { randomUuid } from "../lib/randomUuid.js";
 import { SPECTRUM_READOUT_PEAK_COUNT, SPECTRUM_READOUT_RESOLUTIONS } from "./spectrumReadout.js";
 import { getPanelControls } from "../workspace/panelControlInstances.js";
 import { resolvePanelDisplayName } from "../workspace/panelInstances.js";
@@ -331,6 +332,9 @@ export function buildAgentControlSnapshot({
       spectralWaveform: analysisContext.spectralWaveformActive === true ? "active" : "notRequested",
     },
     workspace: {
+      ...(workspace.placementNotice?.moduleId && {
+        placement: placementRequest(workspace.placementNotice),
+      }),
       layout: serializeWorkspaceLayout(workspace),
       panels: workspace.panelOrder.map((panelId) =>
         buildAgentControlPanelSnapshot({
@@ -368,4 +372,11 @@ export function readAgentControlRuntime() {
     dockCapabilities: injected.dockCapabilities,
     windowPositionAvailable: injected.windowPositionAvailable,
   };
+}
+
+const placements = new WeakMap();
+export function placementRequest(notice) {
+  if (!notice?.moduleId) return null;
+  if (!placements.has(notice)) placements.set(notice, randomUuid());
+  return { placement: placements.get(notice), moduleId: notice.moduleId, panels: [...notice.ids] };
 }

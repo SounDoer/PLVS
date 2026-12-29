@@ -57,6 +57,7 @@ export const SCREENSHOT_TARGETS = new Set([
   "dock-header",
   "dock-editor",
   "dock-update",
+  "dock-import",
   "dock-settings",
   "tray",
   "hardware-display",

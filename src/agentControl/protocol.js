@@ -26,15 +26,24 @@ import {
 } from "./spectrumReadout.js";
 import { TOOLBAR_MENUS, UI_SETTINGS_SECTIONS } from "../uiNavigation/uiNavigationModel.js";
 
-const titleAndDisplayActions = new Map(
-  [...commandEntriesForFamily("display"), ...commandEntriesForFamily("panel")]
+const requiredOptionActions = new Map(
+  [
+    ...commandEntriesForFamily("display"),
+    ...commandEntriesForFamily("desktop"),
+    ...commandEntriesForFamily("firmware"),
+    ...commandEntriesForFamily("panel"),
+  ]
     .filter(
       ({ id }) =>
         (id.startsWith("display.") && id !== "display.inspect") ||
+        id.startsWith("desktop.") ||
+        (id.startsWith("firmware.") && id !== "firmware.inspect") ||
+        id === "panel.add" ||
+        id === "panel.confirmPlacement" ||
         id === "panel.rename" ||
         id === "panel.resetTitle"
     )
-    .map((entry) => [entry.wireMethod, entry.wireParams.required])
+    .map((entry) => [entry.wireMethod, entry.wireParams])
 );
 
 const REQUEST_FIELDS = new Set(["jsonrpc", "id", "method", "params"]);
@@ -185,15 +194,23 @@ export function normalizeAgentControlRequest(input) {
     return invalidParams("$.params", "Request params must be a plain JSON object.");
   }
 
-  const simpleAction = titleAndDisplayActions.get(input.method);
+  const simpleAction = requiredOptionActions.get(input.method);
   if (simpleAction) {
-    const extra = unknownField(input.params, new Set(simpleAction));
+    const extra = unknownField(input.params, new Set(simpleAction.required));
     if (extra) return invalidParams(`$.params.${extra}`, "Unexpected action parameter.");
     const revisionError = validateExpectedRevision(input.params);
     if (revisionError) return revisionError;
-    for (const field of simpleAction) {
+    for (const field of simpleAction.required) {
       if (field === "expectedRevision") continue;
+      if (field === "expectedUiGeneration") {
+        const error = validateExpectedUiGeneration(input.params);
+        if (error) return error;
+        continue;
+      }
       const value = input.params[field];
+      const choices = simpleAction.properties[field].enum;
+      if (choices && !choices.includes(value))
+        return invalidParams(`$.params.${field}`, `Expected one of ${choices.join(", ")}.`);
       if (typeof value !== "string" || !value.trim())
         return invalidParams(`$.params.${field}`, "Expected a non-empty string.");
     }
@@ -968,6 +985,7 @@ export function normalizeAgentControlRequest(input) {
     input.method === "settings.describe" ||
     input.method === "settings.inspect" ||
     input.method === "display.inspect" ||
+    input.method === "firmware.inspect" ||
     isDeviceQuery(input.method) ||
     input.method === "transport.inspect" ||
     input.method === "dock.describe" ||

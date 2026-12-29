@@ -1,3 +1,5 @@
+import { firmwareHandlers } from "./firmware.js";
+import { desktopHandlers } from "./desktop.js";
 import { displayHandlers } from "./display.js";
 import { developmentFixtureHandlers } from "./developmentFixture.js";
 import { developmentPerformanceHandlers } from "./developmentPerformance.js";
@@ -36,6 +38,8 @@ import { gestureHandlers } from "./gestures.js";
  */
 export const METHOD_TABLE = Object.freeze({
   ...appHandlers,
+  ...firmwareHandlers,
+  ...desktopHandlers,
   ...displayHandlers,
   ...moduleHandlers,
   ...settingsHandlers,

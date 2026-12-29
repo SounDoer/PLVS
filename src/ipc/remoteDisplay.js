@@ -35,6 +35,13 @@ function enqueue(action, token, returnStatus) {
         state = status;
         for (const listener of listeners) listener();
       }
+      if (action === "issue" && returnStatus && invitation) {
+        return {
+          invitation,
+          invitationId: status.invitationId,
+          expiresInSeconds: status.expiresInSeconds,
+        };
+      }
       if (returnStatus) return status;
       if (action === "claimLive") {
         const claim = status?.controls?.pending;

@@ -712,6 +712,8 @@ export function UiNavigationProvider({
       }),
     [enqueueAction, getRevision, waitForSurface, waitForSurfaceAbsent]
   );
+  // Dedicated commands reach only their mounted controls. No arbitrary target dispatch.
+  const activeControl = useCallback((key) => targetsRef.current.get(key)?.current, []);
   const inspectUi = useCallback(
     () =>
       projectUiInspection(stateRef.current, {
@@ -741,6 +743,7 @@ export function UiNavigationProvider({
     () => ({
       uiGeneration: state.uiGeneration,
       inspectUi,
+      activeControl,
       runNamedAction,
       showSettings,
       showPanelSettings,
@@ -769,6 +772,7 @@ export function UiNavigationProvider({
       cancelSurface,
       decideSurface,
       inspectUi,
+      activeControl,
       runNamedAction,
       showPanelSettings,
       showThemeEditor,

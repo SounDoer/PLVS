@@ -134,6 +134,30 @@ Manifest version `1`. Entries are shown in stable presentation order.
 | `display.allow` | `display allow` | runningApp / action | required | no | none | risky |
 | `display.deny` | `display deny` | runningApp / action | required | no | none | risky |
 | `display.forget` | `display forget` | runningApp / action | required | no | none | risky |
+| `desktop.closeChoice` | `desktop close-choice` | runningApp / action | required | no | none | risky |
+| `desktop.saveAndQuit` | `desktop save-and-quit` | runningApp / action | required | no | none | risky |
+| `desktop.showMissing` | `desktop show-missing` | runningApp / action | required | no | none | ordinary |
+| `desktop.retryAutostart` | `desktop retry-autostart` | runningApp / action | required | no | none | risky |
+| `desktop.copyPrompt` | `desktop copy-prompt` | runningApp / action | required | no | none | ordinary |
+| `panel.add` | `panel add` | runningApp / action | required | no | none | ordinary |
+| `panel.confirmPlacement` | `panel confirm-placement` | runningApp / action | required | no | none | risky |
+| `display.screenPower` | `display screen-power` | runningApp / action | required | no | none | ordinary |
+| `display.webLink` | `display web-link` | runningApp / action | required | no | none | risky |
+| `display.copyWebLink` | `display copy-web-link` | runningApp / action | required | no | none | risky |
+| `display.rotateWeb` | `display rotate-web` | runningApp / action | required | no | none | risky |
+| `display.showWebQr` | `display show-web-qr` | runningApp / action | required | no | none | risky |
+| `display.closeWebQr` | `display close-web-qr` | runningApp / action | required | no | none | risky |
+| `display.showRemoteQr` | `display show-remote-qr` | runningApp / action | required | no | none | risky |
+| `display.closeRemoteQr` | `display close-remote-qr` | runningApp / action | required | no | none | risky |
+| `display.issueRemote` | `display issue-remote` | runningApp / action | required | no | none | risky |
+| `display.revokeRemote` | `display revoke-remote` | runningApp / action | required | no | none | risky |
+| `firmware.inspect` | `firmware inspect` | runningApp / query | none | no | none |  |
+| `firmware.check` | `firmware check` | runningApp / action | required | no | none | ordinary |
+| `firmware.stage` | `firmware stage` | runningApp / action | required | no | none | ordinary |
+| `firmware.review` | `firmware review` | runningApp / action | required | no | none | ordinary |
+| `firmware.install` | `firmware install` | runningApp / action | required | no | none | risky |
+| `firmware.retry` | `firmware retry` | runningApp / action | required | no | none | risky |
+| `firmware.dismiss` | `firmware dismiss` | runningApp / action | required | no | none | ordinary |
 | `device.list` | `device list` | runningApp / query | none | no | none |  |
 | `device.inspect` | `device inspect` | runningApp / query | none | no | none |  |
 | `device.select` | `device select` | runningApp / mutation | required | yes | none | ordinary |
@@ -3604,6 +3628,640 @@ None.
 | `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
 | `--json` | local only | yes | boolean |
 
+## `desktop.closeChoice`
+
+Apply quit or tray to the current close dialog. Remember accepts yes or no.
+
+- CLI path: `desktop close-choice`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `desktop.closeChoice`
+
+```text
+plvs-cli desktop close-choice --surface-id <surface-id> --choice <quit|tray> --remember <no|yes> --expected-ui-generation <n> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--surface-id` | `surfaceId` | yes | string |
+| `--choice` | `choice` | yes | string; one of "quit", "tray" |
+| `--remember` | `remember` | yes | string; one of "no", "yes" |
+| `--expected-ui-generation` | `expectedUiGeneration` | yes | integer; 0 to 9007199254740991 |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `desktop.saveAndQuit`
+
+Save the retiring Workbench as a Preset and quit from its close dialog.
+
+- CLI path: `desktop save-and-quit`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `desktop.saveAndQuit`
+
+```text
+plvs-cli desktop save-and-quit --surface-id <surface-id> --name <name> --expected-ui-generation <n> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--surface-id` | `surfaceId` | yes | string |
+| `--name` | `name` | yes | string |
+| `--expected-ui-generation` | `expectedUiGeneration` | yes | integer; 0 to 9007199254740991 |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `desktop.showMissing`
+
+Add missing profile metrics to Workspace and Dock Stats.
+
+- CLI path: `desktop show-missing`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `desktop.showMissing`
+
+```text
+plvs-cli desktop show-missing --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `desktop.retryAutostart`
+
+Retry the existing Open at Login preference after a failure.
+
+- CLI path: `desktop retry-autostart`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `desktop.retryAutostart`
+
+```text
+plvs-cli desktop retry-autostart --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `desktop.copyPrompt`
+
+Copy the Agent Control Prompt Starter to the clipboard.
+
+- CLI path: `desktop copy-prompt`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `desktop.copyPrompt`
+
+```text
+plvs-cli desktop copy-prompt --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `panel.add`
+
+Add a panel using automatic Workspace placement.
+
+- CLI path: `panel add`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `panel.add`
+
+```text
+plvs-cli panel add --module-id <module-id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--module-id` | `moduleId` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `panel.confirmPlacement`
+
+Unpin and add only for the current placement notice.
+
+- CLI path: `panel confirm-placement`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `panel.confirmPlacement`
+
+```text
+plvs-cli panel confirm-placement --placement <id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--placement` | `placement` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.screenPower`
+
+Set the connected screen to on or off.
+
+- CLI path: `display screen-power`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.screenPower`
+
+```text
+plvs-cli display screen-power --connection <id> --power <on|off> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--connection` | `connection` | yes | string |
+| `--power` | `power` | yes | string; one of "on", "off" |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.webLink`
+
+Return the private Web Display invitation URL.
+
+- CLI path: `display web-link`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.webLink`
+
+```text
+plvs-cli display web-link --session <session> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.copyWebLink`
+
+Copy the private Web Display invitation to the clipboard.
+
+- CLI path: `display copy-web-link`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.copyWebLink`
+
+```text
+plvs-cli display copy-web-link --session <session> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.rotateWeb`
+
+Disconnect viewers and replace the current Web Display invitation.
+
+- CLI path: `display rotate-web`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.rotateWeb`
+
+```text
+plvs-cli display rotate-web --session <session> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.showWebQr`
+
+Show the current Web Display code in open Settings.
+
+- CLI path: `display show-web-qr`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.showWebQr`
+
+```text
+plvs-cli display show-web-qr --session <session> --expected-ui-generation <n> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-ui-generation` | `expectedUiGeneration` | yes | integer; 0 to 9007199254740991 |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.closeWebQr`
+
+Close the current Web Display code in open Settings.
+
+- CLI path: `display close-web-qr`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.closeWebQr`
+
+```text
+plvs-cli display close-web-qr --session <session> --expected-ui-generation <n> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-ui-generation` | `expectedUiGeneration` | yes | integer; 0 to 9007199254740991 |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.showRemoteQr`
+
+Show a pairing code in open Settings.
+
+- CLI path: `display show-remote-qr`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.showRemoteQr`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display show-remote-qr --session <session> --expected-ui-generation <n> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-ui-generation` | `expectedUiGeneration` | yes | integer; 0 to 9007199254740991 |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.closeRemoteQr`
+
+Close the current pairing code in open Settings.
+
+- CLI path: `display close-remote-qr`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.closeRemoteQr`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display close-remote-qr --session <session> --expected-ui-generation <n> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-ui-generation` | `expectedUiGeneration` | yes | integer; 0 to 9007199254740991 |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.issueRemote`
+
+Return a new private two-minute Remote pairing invitation.
+
+- CLI path: `display issue-remote`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.issueRemote`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display issue-remote --session <session> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.revokeRemote`
+
+Revoke the specified unclaimed Remote invitation.
+
+- CLI path: `display revoke-remote`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.revokeRemote`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display revoke-remote --invitation-id <id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--invitation-id` | `invitationId` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `firmware.inspect`
+
+Inspect firmware, offer, progress and recovery on the driving Workbench.
+
+- CLI path: `firmware inspect`
+- Execution: `runningApp`; operation: `query`
+- JSON: `required`; expected revision: `none`; dry-run: `false`; output file: `none`
+- Wire method: `firmware.inspect`
+
+```text
+plvs-cli firmware inspect --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--json` | local only | yes | boolean |
+
+## `firmware.check`
+
+Check for an official update on the current display connection.
+
+- CLI path: `firmware check`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `firmware.check`
+
+```text
+plvs-cli firmware check --connection <id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--connection` | `connection` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `firmware.stage`
+
+Download and verify the current official firmware offer without installing.
+
+- CLI path: `firmware stage`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `firmware.stage`
+
+```text
+plvs-cli firmware stage --target <id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--target` | `target` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `firmware.review`
+
+Open the existing details for the specified firmware offer.
+
+- CLI path: `firmware review`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `firmware.review`
+
+```text
+plvs-cli firmware review --target <id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--target` | `target` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `firmware.install`
+
+Confirm installation of the reviewed firmware on this connection.
+
+- CLI path: `firmware install`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `firmware.install`
+
+```text
+plvs-cli firmware install --target <id> --version <version> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--target` | `target` | yes | string |
+| `--version` | `version` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `firmware.retry`
+
+Retry installation for the reviewed failed offer on the same connection.
+
+- CLI path: `firmware retry`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `firmware.retry`
+
+```text
+plvs-cli firmware retry --target <id> --version <version> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--target` | `target` | yes | string |
+| `--version` | `version` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `firmware.dismiss`
+
+Dismiss this firmware review or failure.
+
+- CLI path: `firmware dismiss`
+- Execution: `runningApp`; operation: `action`
+- Risk: `ordinary`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `firmware.dismiss`
+
+```text
+plvs-cli firmware dismiss --target <id> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--target` | `target` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
 ## `device.list`
 
 List audio capture devices.
@@ -4650,7 +5308,7 @@ Capture a PLVS surface screenshot.
 - Schema references: `visual.target`, `agentControl.revision`
 
 ```text
-plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <panel-id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file> --json
+plvs-cli visual screenshot <--target <main|workspace|panel|dock-header|dock-editor|dock-update|dock-import|dock-settings|tray|hardware-display> | --target-id <target-id>> [--panel-id <panel-id>] [--expected-revision <n>] [--expected-ui-generation <n>] --out <file> --json
 ```
 
 ### Positionals
@@ -4661,7 +5319,7 @@ None.
 
 | Name | Maps to | Required | Value |
 | --- | --- | --- | --- |
-| `--target` | `target.kind` | no | string; one of "main", "workspace", "panel", "dock-header", "dock-editor", "dock-update", "dock-settings", "tray", "hardware-display" |
+| `--target` | `target.kind` | no | string; one of "main", "workspace", "panel", "dock-header", "dock-editor", "dock-update", "dock-import", "dock-settings", "tray", "hardware-display" |
 | `--target-id` | `target.targetId` | no | string |
 | `--panel-id` | `target.panelId` | no | string |
 | `--expected-revision` | `expectedRevision` | no | integer; 0 to inf |

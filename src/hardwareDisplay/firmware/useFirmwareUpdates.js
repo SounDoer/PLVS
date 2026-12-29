@@ -64,6 +64,7 @@ export function useFirmwareUpdates(status, preferences, installationSupported, e
   return useMemo(
     () => ({
       state,
+      read: controller.read,
       summary: firmwareSummary(state),
       status: firmwareStatus(state),
       confirm: controller.confirm,

@@ -256,6 +256,18 @@ export async function runIsolatedAgentControl({
       assert.equal(status.result.remote.available, display.remote.available);
       const expectedRevision = status.result.revision;
       const expired = { session: "not-a-session", expectedRevision };
+      const firmware = await call("plvs_query", "firmware.inspect");
+      assert.equal(firmware.result.available, false);
+      const unreviewed = { target: "stale", version: "0.1.0", expectedRevision };
+      for (const [command, params] of [
+        ["display.webLink", expired],
+        ["firmware.install", unreviewed],
+      ]) {
+        const ordinary = await call("plvs_change", command, params);
+        assert.match(ordinary.error.message, /plvs_change_risky/);
+        const risky = await call("plvs_change_risky", command, params);
+        assert.equal(risky.error.code, "controlUnavailable");
+      }
       const wrongTool = await call("plvs_change", "display.stopWeb", expired);
       assert.match(wrongTool.error.message, /plvs_change_risky/);
       const rejected = await call("plvs_change_risky", "display.stopWeb", expired);
@@ -295,6 +307,24 @@ export async function runIsolatedAgentControl({
         String(uiGeneration),
       ];
     };
+    const added = invoke([
+      "panel",
+      "add",
+      "--module-id",
+      "spectrum",
+      "--expected-revision",
+      String(restored.revision),
+    ]);
+    assert.equal(added.added, true);
+    const expanded = await restart();
+    assert.ok(
+      expanded.workspace.panels.some(
+        (panel) => panel.id === added.panelId && panel.moduleId === "spectrum"
+      )
+    );
+    evidence.steps.push(
+      "verify automatic placement after restart and refuse stale invitations and firmware targets"
+    );
     const { fixtureId } = invoke(["dev", "fixture", "establish", "status.summary", ...tokens()]);
     invoke(["ui", "show", "toolbar-menu", "--menu", "status", ...tokens()]);
     const warning = () => ui().status.find((item) => item.id === "audio-drop");

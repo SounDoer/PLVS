@@ -18,6 +18,7 @@ const WINDOW_LABELS = Object.freeze({
   panel: "main",
   dockHeader: "dock-header",
   dockEditor: "dock-editor",
+  dockImport: "dock-import",
   dockUpdate: "dock-update",
   dockSettings: "dock-settings",
   tray: "tray-workbench",

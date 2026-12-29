@@ -1,6 +1,9 @@
 import { remoteDisplaySupported } from "../appSnapshot.js";
 import { semanticFailure } from "../bridge/failures.js";
-import { assertExpectedRevision } from "./shared.js";
+import { flushSync } from "react-dom";
+import { writeClipboardText } from "../../ipc/clipboard.js";
+import { requestScreenPower } from "../../hardwareDisplay/connection/screenPower.js";
+import { assertExpectedRevision, unavailable, visibleControl } from "./shared.js";
 import { remoteDisplayControl } from "../../ipc/remoteDisplay.js";
 import { webDisplaySharing } from "../../ipc/webDisplayProbe.js";
 
@@ -15,6 +18,8 @@ function remoteStatus(status) {
     request: status?.approval ?? null,
     route: status?.path ?? null,
     wireless: status?.wireless === true,
+    invitationId: status?.invitationId ?? null,
+    expiresInSeconds: status?.expiresInSeconds ?? null,
   };
 }
 
@@ -22,6 +27,7 @@ function webStatus(status) {
   return {
     available: status.available === true,
     running: status.running === true,
+    viewers: status.viewers ?? 0,
     session: status.session ?? null,
   };
 }
@@ -80,12 +86,17 @@ async function inspect(ctx) {
       workspaceId: context.workspaceId,
       web,
       remote,
-      hardware: hardwareStatus(context),
+      hardware: {
+        ...hardwareStatus(context),
+        connection: ctx.live().desktopActions?.screenConnection ?? null,
+      },
     },
   };
 }
 
 const actions = {
+  "display.rotateWeb": "rotate",
+  "display.revokeRemote": "revoke",
   "display.startWeb": "start",
   "display.stopWeb": "stopSession",
   "display.startRemote": "start",
@@ -114,7 +125,10 @@ async function change(ctx) {
       ? { web: webStatus(await webDisplaySharing(action, params.session)) }
       : {
           remote: remoteStatus(
-            await remoteDisplayControl(action, params.request ?? params.session)
+            await remoteDisplayControl(
+              action,
+              params.request ?? params.invitationId ?? params.session
+            )
           ),
         };
     return { requestId: ctx.requestId, result: { revision: ctx.clock.current(), ...result } };
@@ -131,8 +145,90 @@ async function change(ctx) {
   }
 }
 
+async function invitation(ctx) {
+  const { method, params } = ctx.request;
+  assertExpectedRevision(ctx, "Workbench", { required: true });
+  const remote = method.includes("Remote");
+  if (remote && !remoteDisplaySupported(ctx.snap.runtime)) return unavailable();
+  const reply = (result) => ({
+    requestId: ctx.requestId,
+    result: { revision: ctx.clock.current(), ...result },
+  });
+  if (method.endsWith("Qr")) {
+    const key = remote ? "remoteQr" : "webQr";
+    visibleControl(ctx, "settings", key);
+    const status = await (
+      remote ? remoteDisplayControl("status") : webDisplaySharing("readSession", params.session)
+    ).catch(() => null);
+    assertExpectedRevision(ctx, "Workbench", { required: true });
+    const control = visibleControl(ctx, "settings", key);
+    if (status?.session !== params.session || (remote && control.session !== params.session))
+      return unavailable();
+    const open = method.startsWith("display.show");
+    if (remote && open && !control.open && status.invitationId)
+      return unavailable("Revoke the active invitation first.");
+    if (!remote) {
+      try {
+        await control.setQr({ session: params.session, show: open });
+      } catch {
+        return unavailable();
+      }
+    } else if (control.open !== open) flushSync(() => control.setOpen(open));
+    return reply({ open });
+  }
+  try {
+    if (remote) {
+      const result = await remoteDisplayControl("issue", params.session);
+      if (!result?.invitation || !result.invitationId) return unavailable();
+      return reply({
+        invitation: result.invitation,
+        invitationId: result.invitationId,
+        expiresInSeconds: result.expiresInSeconds,
+      });
+    }
+    const status = await webDisplaySharing("readSession", params.session);
+    if (!status?.url || status.session !== params.session) return unavailable();
+    if (method === "display.webLink") return reply({ url: status.url });
+    await writeClipboardText(status.url);
+    return reply({ copied: true });
+  } catch {
+    return unavailable("Invitation unavailable. Inspect the sharing session again.");
+  }
+}
+
+async function screenPower(ctx) {
+  assertExpectedRevision(ctx, "Workbench", { required: true });
+  const { connection, power } = ctx.request.params;
+  const actions = ctx.live().desktopActions;
+  const { display, screen } = actions?.screen ?? {};
+  if (
+    !screen ||
+    !display?.id ||
+    !actions.screenConnection ||
+    connection !== actions.screenConnection ||
+    !["on", "off"].includes(power)
+  )
+    return unavailable();
+  await requestScreenPower(
+    { displayId: display.id, connectionId: screen.connectionId, on: power === "on" },
+    null
+  ).catch(() => unavailable());
+  return {
+    requestId: ctx.requestId,
+    result: { revision: ctx.clock.current(), screenOn: power === "on" },
+  };
+}
+
 /** @type {Record<string, import("../bridge/types.js").HandlerEntry>} */
 export const displayHandlers = {
   "display.inspect": { run: inspect },
+  "display.screenPower": { run: screenPower },
+  "display.webLink": { run: invitation },
+  "display.copyWebLink": { run: invitation },
+  "display.issueRemote": { run: invitation },
+  "display.showWebQr": { run: invitation },
+  "display.closeWebQr": { run: invitation },
+  "display.showRemoteQr": { run: invitation },
+  "display.closeRemoteQr": { run: invitation },
   ...Object.fromEntries(Object.keys(actions).map((method) => [method, { run: change }])),
 };

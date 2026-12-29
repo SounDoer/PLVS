@@ -39,6 +39,7 @@ impl VisualCapturePlatform for LinuxPlatform {
           "dockHeader",
           "dockEditor",
           "dockUpdate",
+          "dockImport",
           "dockSettings",
         ],
       },

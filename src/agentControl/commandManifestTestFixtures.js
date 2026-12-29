@@ -35,11 +35,13 @@ function sampleForProperty(entry, name, schema) {
     section: "appearance",
     surfaceId: `ui-${"a".repeat(16)}`,
     target:
-      entry.id === "ui.action"
-        ? "help:docs"
-        : ["ui.scroll", "ui.reveal", "ui.locate", "pointer.move"].includes(entry.id)
-          ? "toolbar:presets"
-          : { kind: "main" },
+      entry.family === "firmware"
+        ? "review"
+        : entry.id === "ui.action"
+          ? "help:docs"
+          : ["ui.scroll", "ui.reveal", "ui.locate", "pointer.move"].includes(entry.id)
+            ? "toolbar:presets"
+            : { kind: "main" },
     themeId: "custom-1",
     themeIds: [],
     timeoutMs: 100,

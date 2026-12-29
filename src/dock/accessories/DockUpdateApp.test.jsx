@@ -20,6 +20,20 @@ beforeEach(() => {
   };
 });
 describe("Dock update details", () => {
+  it("acknowledges each presentation of the same review", () => {
+    client.payload.reviewId = "one";
+    const view = render(<DockUpdateApp />);
+    expect(client.action).toHaveBeenCalledWith("update-ready", {
+      key: "details:a",
+      reviewId: "one",
+    });
+    client.payload = { ...client.payload, reviewId: "two" };
+    view.rerender(<DockUpdateApp />);
+    expect(client.action).toHaveBeenCalledWith("update-ready", {
+      key: "details:a",
+      reviewId: "two",
+    });
+  });
   it("shows the welcome preferences and sends changes through the owner without dismissing", () => {
     HTMLElement.prototype.scrollIntoView = vi.fn();
     client.payload = {

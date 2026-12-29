@@ -231,3 +231,10 @@ Spectrum, Stereo Map, Polar Level and Level Meter use `maxHold` with `off`, `dec
 - Request identity: channel pair, speed, and octave smoothing. Modes and Energy Fade Strength share
   the same data; Color Blend does not change it either.
 - Frequency axis: read-only here.
+
+## Automatic placement
+
+`panel.add` measures the undocked Workspace and uses the Add Panel reducer. A blocked
+placement returns an opaque ID tied to the pending notice. `panel.confirmPlacement`
+rechecks the notice and current geometry before unpinning. Inspect again after refusal.
+`desktop.showMissing` delegates to the shared Workspace and Dock Stats action.

@@ -25,6 +25,9 @@ export function useDockUpdateWindow({
   const latest = useRef({ payload, onAction });
   const revision = useRef(0);
   const [contentSize, setContentSize] = useState({ key: null, height: 240 });
+  // Native visibility and the accessory's rendered review must agree.
+  const [shownReview, setShownReview] = useState(null);
+  const [renderedReview, setRenderedReview] = useState(null);
   const [readyKey, setReadyKey] = useState(null);
   const [error, setError] = useState(null);
   const [prepared, setPrepared] = useState(false);
@@ -57,8 +60,14 @@ export function useDockUpdateWindow({
         const action = normalizeAccessoryAction(raw);
         if (!action || action.surface !== "dock-update") return;
         if (action.payload.key !== latest.current.payload.key) return;
-        if (action.type === "update-ready") setReadyKey(action.payload.key);
-        else if (action.type === "update-resize") {
+        if (action.type === "update-ready") {
+          setReadyKey(action.payload.key);
+          if (
+            action.payload.reviewId &&
+            action.payload.reviewId === latest.current.payload.reviewId
+          )
+            setRenderedReview(action.payload.reviewId);
+        } else if (action.type === "update-resize") {
           const { key, height } = action.payload;
           if (Number.isFinite(height) && height > 0) {
             setContentSize({ key, height: Math.min(2000, Math.ceil(height)) });
@@ -125,7 +134,10 @@ export function useDockUpdateWindow({
       headerHeight,
     })
       .then((rect) => {
-        if (!cancelled)
+        if (!cancelled) {
+          setShownReview(
+            rect && active && readyKey === payload.key ? (payload.reviewId ?? null) : null
+          );
           onGeometry(
             rect
               ? {
@@ -135,6 +147,7 @@ export function useDockUpdateWindow({
                 }
               : null
           );
+        }
       })
       .catch((error) => {
         if (!cancelled) setError(String(error));
@@ -142,6 +155,26 @@ export function useDockUpdateWindow({
     return () => {
       cancelled = true;
     };
-  }, [active, edge, payload.key, readyKey, contentSize, contentWidth, headerHeight, onGeometry]);
-  return { error };
+  }, [
+    payload.reviewId,
+    active,
+    edge,
+    payload.key,
+    readyKey,
+    contentSize,
+    contentWidth,
+    headerHeight,
+    onGeometry,
+  ]);
+  return {
+    error,
+    presented: Boolean(
+      active &&
+      payload.reviewId &&
+      !error &&
+      renderedReview === payload.reviewId &&
+      shownReview === payload.reviewId &&
+      readyKey === payload.key
+    ),
+  };
 }

@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
+import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
+import { UiNavigationProvider, useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
 import { invoke } from "@tauri-apps/api/core";
 import qr from "qrcode";
 import { CableApproval, RemoteDisplaySharing } from "./RemoteDisplaySharing.jsx";
@@ -46,6 +48,38 @@ it("keeps the single-use code out of status and retires it when Settings closes"
       action: "dismiss",
       token: "fixture",
     })
+  );
+});
+
+it("keeps both USB decisions out of generic navigation without changing local Escape", async () => {
+  vi.mocked(invoke).mockClear().mockResolvedValue(null);
+  let navigation;
+  function Approval() {
+    navigation = useUiNavigation();
+    return <CableApproval token="pending" />;
+  }
+  render(
+    <BlockingEditorsProvider>
+      <UiNavigationProvider>
+        <Approval />
+      </UiNavigationProvider>
+    </BlockingEditorsProvider>
+  );
+  const { topSurfaceId, uiGeneration, surfaces } = navigation.inspectUi();
+  const params = {
+    surfaceId: topSurfaceId,
+    expectedUiGeneration: uiGeneration,
+    expectedRevision: null,
+  };
+  expect(surfaces.at(-1).supportedActions).toEqual([]);
+  expect(surfaces.at(-1).choices ?? []).toEqual([]);
+  await expect(navigation.cancelSurface(params)).rejects.toMatchObject({
+    reason: "uiActionUnavailable",
+  });
+  expect(invoke).not.toHaveBeenCalled();
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("remote_display", { action: "deny", token: "pending" })
   );
 });
 

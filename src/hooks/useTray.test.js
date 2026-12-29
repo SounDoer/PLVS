@@ -1375,6 +1375,54 @@ describe("useTray", () => {
     expect(nativeEnabled).toBe(true);
   });
 
+  it.each(["linux", "windows", "macos"])(
+    "projects all dynamic Tray branches in the %s model",
+    async (platform) => {
+      vi.mocked(isMacOS).mockReturnValue(platform === "macos");
+      vi.mocked(isWindows).mockReturnValue(platform === "windows");
+      window.__PLVS_INITIAL_STATE__ = { instanceId: "owner" };
+      const { result } = renderHook(() =>
+        useTray({
+          ...defaultProps,
+          audioOutputs: [{ id: "out", label: "Same" }],
+          audioInputs: [{ id: "in", label: "Same" }],
+          presets: { ...defaultProps.presets, list: [{ id: "x", name: "Same" }] },
+          updateMenu: { text: "Check for Updates…", enabled: true, action: vi.fn() },
+          loudnessProfile: {
+            list: [{ id: "p", name: "Same" }],
+            active: "off",
+            blocked: false,
+            select: vi.fn(),
+          },
+        })
+      );
+      await act(async () => {});
+      const { items } = await result.current.read();
+      expect(result.current.customPanel).toBe(platform !== "linux");
+      const leaves = (nodes) =>
+        nodes.flatMap((item) =>
+          item.items ? leaves(item.items) : item.kind === "separator" ? [] : [item.key]
+        );
+      expect(leaves(items).sort()).toEqual(
+        [
+          "workbench:owner:window",
+          "workbench:owner:transport",
+          "workbench:owner:source:default",
+          "workbench:owner:source:source:in",
+          "workbench:owner:source:source:out",
+          "workbench:owner:loudness-profile:off",
+          "workbench:owner:loudness-profile:p",
+          "workbench:owner:preset:x",
+          "workbench:owner:settings",
+          "app:hardware-display:enabled",
+          "app:new-workbench",
+          "app:update",
+          "app:quit",
+        ].sort()
+      );
+    }
+  );
+
   it("keeps the custom Source picker browsable while guarding device changes", async () => {
     vi.mocked(isWindows).mockReturnValue(true);
     const onSelectSource = vi.fn().mockResolvedValue(true);

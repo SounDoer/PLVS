@@ -25,6 +25,30 @@ export function assertExpectedRevision(ctx, subject, { required = false, details
   return currentRevision;
 }
 
+export function unavailable(
+  message = "This action is unavailable. Inspect the current state before acting."
+) {
+  throw semanticFailure("controlUnavailable", "$.params", message, -32012);
+}
+
+export function visibleControl(ctx, kind, key) {
+  const navigation = ctx.live().uiNavigation;
+  const ui = navigation?.inspectUi?.();
+  if (!ui) return unavailable();
+  const { surfaceId, expectedUiGeneration } = ctx.request.params;
+  if (ui.uiGeneration !== expectedUiGeneration)
+    throw semanticFailure(
+      "uiGenerationConflict",
+      "$.params.expectedUiGeneration",
+      "Inspect the visible controls again.",
+      -32012
+    );
+  const top = ui.surfaces.filter((s) => s.kind !== "status").at(-1);
+  if (top?.kind !== kind || top.busy || (surfaceId && top.surfaceId !== surfaceId))
+    return unavailable();
+  return navigation.activeControl?.(key) ?? unavailable();
+}
+
 export function panelResultPreset(presets, changed) {
   const activeId = typeof presets?.activeId === "string" ? presets.activeId : null;
   return {

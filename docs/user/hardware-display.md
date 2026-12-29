@@ -80,6 +80,9 @@ this model. **Up to Date** means no newer version is available.
 - If PLVS itself needs an update, install that first. Come back to
   **Firmware** after PLVS restarts. Each installation requires confirmation.
 
+When Agent Control is enabled, a client may confirm a specific reviewed offer with the
+[firmware commands](cli.md#hardware-display-firmware). Installation and retry use the risky MCP tool.
+
 Check the model, full serial number and versions in the dialog, then choose
 **Install Firmware**. PLVS downloads the package if needed and checks it
 again before writing. A previously verified download can install offline.

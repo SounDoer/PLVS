@@ -53,9 +53,11 @@ export async function settleDockAccessory(target, runtime, options) {
         ? "dock-header"
         : target.kind === "dockSettings"
           ? (geometry.windowLabel ?? "dock-settings")
-          : target.kind === "dockUpdate"
-            ? "dock-update"
-            : "dock-editor",
+          : target.kind === "dockImport"
+            ? "dock-import"
+            : target.kind === "dockUpdate"
+              ? "dock-update"
+              : "dock-editor",
     rect: { x: 0, y: 0, ...viewport },
     viewport,
     devicePixelRatio: geometry.devicePixelRatio || window.devicePixelRatio || 1,

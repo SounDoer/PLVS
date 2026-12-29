@@ -163,7 +163,7 @@ Use it with the Status menu open. The identifier includes the specific warning o
 A replacement, a repeated dismissal or an active Mix outage cannot be dismissed with that
 target. A dismissed entry remains marked `dismissed` while other notices keep Status open.
 The action never invokes Clear Measurement. Firmware entries report their phase and offer
-the current details or retry action. Installation requires the user in PLVS.
+the current details or retry action. Installation requires the dedicated reviewed target or the install button.
 
 Panel placement reports the warning kind and keeps the pending unpin confirmation in the window.
 
@@ -424,3 +424,10 @@ and exact pixel-comparison workflow. Other exceptional states need a new closed,
 fixture and contract tests; they must not introduce selectors, arbitrary input, or React/store
 mutation. The isolated sharesets-preview renderer may continue to use Playwright because it renders
 a browser preview application, not the running PLVS workbench.
+
+## Targeted desktop actions
+
+The [desktop commands](../user/cli.md#desktop-actions) bind close choices to the active
+dialog and revalidate after response delivery. The QR actions require the current
+Settings surface, UI generation and sharing session. Dock Settings forwards only the Web
+session handle and requested visibility. Never serialize the invitation on this channel.

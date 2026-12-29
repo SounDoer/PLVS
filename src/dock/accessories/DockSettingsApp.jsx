@@ -228,9 +228,11 @@ function SettingsSession({ surface, payload, model, send: sendToMain, onError })
   const targets = useRef(new Map());
   const decisions = useRef(new Map());
   const scheduled = useRef(false);
+  const closeGeneration = useRef(0);
   const report = useCallback(() => {
     if (scheduled.current) return;
     scheduled.current = true;
+    closeGeneration.current++;
     queueMicrotask(() => {
       scheduled.current = false;
       void send("settings-registry", {
@@ -240,6 +242,7 @@ function SettingsSession({ surface, payload, model, send: sendToMain, onError })
             descriptor: value.descriptor,
           })),
           targets: [...targets.current.keys()],
+          closeGeneration: closeGeneration.current,
           decisions: [...decisions.current].map(([id, value]) => ({
             id,
             editorKind: value.editorKind,
@@ -342,6 +345,23 @@ function SettingsSession({ surface, payload, model, send: sendToMain, onError })
           throw new Error("The requested Settings control is unavailable.");
         await controller[request.method](request.target);
       } else if (request.kind === "surface") {
+        if (request.method === "closeChoice") {
+          const { session, generation, decision } = request.target;
+          const dialog = surfaces.current.get(request.key);
+          if (
+            surface !== "dock-authoring" ||
+            payload.view !== "closeConfirmation" ||
+            payload.session !== session ||
+            closeGeneration.current !== generation ||
+            dialog?.descriptor.kind !== "closeConfirmation" ||
+            dialog.descriptor.busy
+          )
+            throw new Error("The close confirmation changed.");
+          const deliver = targets.current.get("closeChoice")?.current.prepare(decision);
+          if (!deliver) throw new Error("The close action is unavailable.");
+          closeGeneration.current++;
+          return deliver();
+        }
         const actions = surfaces.current.get(request.key)?.actions.current;
         if (request.method === "decide") {
           const choice = actions?.choices?.find((item) => item.id === request.target.choice);
@@ -371,7 +391,7 @@ function SettingsSession({ surface, payload, model, send: sendToMain, onError })
           },
         })
     );
-  }, [payload.navigation, send]);
+  }, [payload.navigation, payload.session, payload.view, surface, send]);
   useEffect(() => {
     const onPaste = (event) => {
       const target = event.target;

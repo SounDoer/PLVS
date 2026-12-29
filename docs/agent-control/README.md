@@ -50,10 +50,11 @@ Three places divide the work, and nothing is said in two of them:
 Panel Control is three hand-written lists of the same fields -- the schema, the read mapping and the
 patch planner -- layered on one flat control record. Nothing in the app makes them agree, and a
 control added to `src/lib/panelControls.js` and rendered in Panel Settings needs no Agent Control
-change to look finished. Seven guards make that omission fail instead:
+change to look finished. These guards detect omissions in the control and command contracts.
 
 | Guard                                              | Fails when                                                                                                                                                              |
 | -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/agentControl/guiActionInventory.test.js`      | A GUI declaration has no owner, uses a missing command or handler, or leaves a stale classification.                                                                    |
 | `src/agentControl/panelControlCoverage.test.js`    | A panel control is neither exposed by Panel or Axis Control nor listed as deliberately internal.                                                                        |
 | `src/agentControl/panelControlContract.test.js`    | A module in `MODULE_CATALOG` has no branch in describe / read / patch / reset, or the three field lists disagree.                                                       |
 | `src/agentControl/settingsControlContract.test.js` | Settings read / describe / patch disagree, or an option list stops matching the app's own.                                                                              |
@@ -270,9 +271,13 @@ refused by the shared concurrency limit is instead an application error with pub
 Only the macOS dev app registers the native Remote service. Gate discovery and execution
 together. The current USB request identifies one pending decision. The native service consumes
 it under its state lock. Approval acknowledges the decision, and pairing completes separately.
-Check session identity under the service lock before stopping or forgetting. Never return the
-service object, a raw native error or invitation data. Use the existing session logs for the
-fixed action name and frontend outcome of sharing, pairing, configuration import and reset.
+Keep both approval and denial out of generic navigation, including cancellation.
+Check session identity under the service lock before stopping or forgetting. Keep service objects, raw native errors and credentials out of normal responses.
+Only `display.webLink` and `display.issueRemote` return private invitation material. Validate
+sessions under the service lock and bind cancellation to a separate opaque ID. The session
+log records a fixed action name and frontend outcome for sharing, pairing, credential access,
+installation, retry, close decisions, unpinning, login retry, configuration import and reset.
+An accepted transfer or closing request does not prove completion.
 Dry runs are excluded. An absent outcome cannot establish success after an interrupted request.
 
 Run `npm run acceptance:agent-control -- --scenario panel-title` with the dev binaries built
@@ -280,13 +285,28 @@ for the same checkout. It uses an isolated profile, exercises CLI and MCP across
 checks refusals with sharing off and dismisses a synthetic Status warning. Verify positive
 pairing and cable handover separately with an authorized device.
 
-`guiCoverage.test.jsx` starts from rendered Settings and USB approval controls. Classify
-a new control through the Settings catalog or attach a concrete command or reason to the
-test's action map. Exercise new conditional states so exceptions cannot outlive the control.
-`uiNavigationModel.test.js` compares literal Status IDs at the two producers with the public
-projection. Extend it for new construction patterns and add a case for each new decision.
-These guards cover the mounted states and known producers. They cannot discover a new window
-or prove a device, input gesture or external service works.
+### Classify GUI operations
+
+Run `npx vitest run src/agentControl/gui src/hooks/useTray.test.js src/uiNavigation/uiNavigationModel.test.js`.
+These checks also run in the normal test suite. They need no paired device or native tray.
+
+1. `guiActionInventory.test.js` scans desktop JSX and tray item declarations before consulting
+   the manifest. For each new signature in `guiActionOwners.js`, identify the outcome and list
+   the required command IDs joined by `+`, or bind a specific exception with a reason.
+   Classify shared controls at the caller. Keep a separate row or repeated key for each occurrence.
+   Review changed signatures even if only a label or callback changed. Unclassified actions,
+   stale rows, unknown or unused exceptions and missing command handlers fail the suite.
+2. Extend discovery for new control wrappers, spread-only interactions or menu construction
+   patterns. Add a mounted case for new conditional states. `guiCoverage.test.jsx` exercises
+   Settings, USB approval, Workspace and Dock panel menus and close decisions.
+   `useTray.test.js` checks dynamic menu identities on simulated platforms.
+3. `uiNavigationModel.test.js` compares literal Status IDs and their decisions with the public
+   projection, including firmware and update producers. Classify each ID and action pair,
+   check its dispatch branch and exercise the decision. Extend the scan for new construction patterns.
+
+A signature describes a declaration. It cannot establish callback semantics, enumerate every
+data-driven option or verify native behavior. Exercise the owning command and record unavailable
+platform or device acceptance separately.
 
 ## Hardware Display updates
 
@@ -294,6 +314,9 @@ Hardware Display is available in all desktop identities and starts disabled.
 The setting remains `hardwareDisplay` and the runtime projection remains
 `runtime.hardwareDisplay`. The desktop update command family targets PLVS.
 Status may also show a firmware offer. Opening its details does not authorize
-writing a display. The install button requires user confirmation and has no
-Agent Control action. Reject device changes before mutating settings while an
+writing a display. The dedicated risky install and retry actions require a fresh reviewed
+target and exact version. Tie the review handle to the controller state, visible presentation
+and UI generation. In Dock require both native visibility and an acknowledgement from the
+accessory for this presentation, even when the offer ID repeats.
+Keep generic dialog decisions disabled for firmware. Reject device changes before mutating settings while an
 installation owns the USB connection.
