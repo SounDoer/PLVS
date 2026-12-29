@@ -13,13 +13,15 @@ it("packs only exact spectrum rows and keeps short channel readings at double pr
   bins[7] = -Infinity;
   const dbList = bins.subarray(2, 98);
   const encode = () => encodePacket({ dbList });
-  expect(decodePacket(encode()).dbList).toEqual([...dbList]);
+  expect(decodePacket(encode()).dbList).toStrictEqual(dbList);
   const compact = encode().length;
   for (const value of [NaN, Infinity, -0, -13.4567, 328]) {
     dbList[50] = value;
     expect(encode().length).toBeGreaterThan(compact);
-    expect(decodePacket(encode()).dbList).toEqual([...dbList]);
+    expect(decodePacket(encode()).dbList).toStrictEqual(dbList);
   }
+  const short = [1 / 3, -Infinity];
+  expect(decodePacket(encodePacket({ dbList: short })).dbList).toStrictEqual(short);
   const peakDb = Array.from({ length: 12 }, (_, i) => Math.sin(i));
   expect(encodePacket({ peakDb }).length).toBeLessThan(JSON.stringify({ peakDb }).length);
   expect(decodePacket(encodePacket({ peakDb })).peakDb).toEqual(peakDb);

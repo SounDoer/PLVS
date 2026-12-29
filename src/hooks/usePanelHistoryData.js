@@ -193,6 +193,9 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
 
   const liveTimeTicks = buildHistoryTimeAxisLabels(liveAxis.offsetSec, liveAxis.spanSec);
 
+  // A memoized gesture can keep its render's history alive once the sample
+  // count stops changing. Read-only displays only need the viewport for drawing.
+  const gestureViewport = historyData?.readOnly ? null : viewport;
   const interaction = useHistoryInteraction({
     orientation:
       moduleId === "spectrogram" && controls?.spectrogramMode !== "heatmap"
@@ -203,11 +206,11 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
     minWindowSec: HISTORY_MIN_WINDOW_SEC,
     maxWindowSec: historyMaxWindowSec,
     defaultWindowSec: UI_PREFERENCES.modules.loudness.history.defaultWindowSec,
-    totalSamples,
-    visibleSamples: viewport.visibleSamples,
-    maxOffsetSamples: viewport.maxOffsetSamples,
-    effectiveOffsetSamples: viewport.effectiveOffsetSamples,
-    effectiveOffsetSec: viewport.effectiveOffsetSec,
+    totalSamples: gestureViewport ? totalSamples : 0,
+    visibleSamples: gestureViewport?.visibleSamples,
+    maxOffsetSamples: gestureViewport?.maxOffsetSamples,
+    effectiveOffsetSamples: gestureViewport?.effectiveOffsetSamples,
+    effectiveOffsetSec: gestureViewport?.effectiveOffsetSec,
     setSelectedOffset: historyData?.setSelectedOffset,
     selectSnapshot: historyData?.selectSnapshot ? selectTimelineSnapshot : undefined,
     selectSnapshotAtFraction:
@@ -216,8 +219,8 @@ export function usePanelHistoryData(moduleId, axisViewportData = null, controls 
         : fileHistory?.length && historyData?.selectSnapshot
           ? selectMediaSnapshot
           : null,
-    setHistoryOffsetSec,
-    setHistoryWindowSec,
+    setHistoryOffsetSec: gestureViewport ? setHistoryOffsetSec : undefined,
+    setHistoryWindowSec: gestureViewport ? setHistoryWindowSec : undefined,
     setHistoryHudUntilTs,
     setHistoryHudHold,
   });

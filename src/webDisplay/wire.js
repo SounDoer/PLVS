@@ -94,13 +94,20 @@ export function encodePacket(packet) {
 }
 
 export function decodePacket(text) {
-  return JSON.parse(text, (_, value) => {
-    if (typeof value?.$cdb === "string")
-      return Array.from(new Int16Array(unpack(value.$cdb)), (code) =>
-        Math.fround(decodeCentiDb(code))
-      );
+  return JSON.parse(text, (key, value) => {
+    // Spectrogram retains many rows. Keep packed levels at their decoded
+    // Float32 precision without expanding each row into a JS number array.
+    const levels = key === "dbList" || key === "dbListB";
+    if (typeof value?.$cdb === "string") {
+      const codes = new Int16Array(unpack(value.$cdb));
+      if (levels) return Float32Array.from(codes, decodeCentiDb);
+      return Array.from(codes, (code) => Math.fround(decodeCentiDb(code)));
+    }
     if (typeof value?.$f64 === "string") return Array.from(new Float64Array(unpack(value.$f64)));
-    if (typeof value?.$f32 === "string") return Array.from(new Float32Array(unpack(value.$f32)));
+    if (typeof value?.$f32 === "string") {
+      const floats = new Float32Array(unpack(value.$f32));
+      return levels ? floats : Array.from(floats);
+    }
     return typeof value?.$db === "string" ? Number(value.$db) : value;
   });
 }

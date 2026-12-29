@@ -289,6 +289,30 @@ describe("usePanelHistoryData", () => {
     expect(result.current).toBeNull();
   });
 
+  it("keeps read-only gestures independent of incoming history as the window fills and rolls", () => {
+    let data = historyData({ readOnly: true, selectedOffset: -1 });
+    const { result, rerender } = renderHook(() => usePanelHistoryData("spectrogram"), {
+      wrapper: ({ children }) => <HistoryDataProvider value={data}>{children}</HistoryDataProvider>,
+    });
+    const first = result.current;
+    for (const start of [0, 1]) {
+      const histSourceList = Array.from({ length: 1001 }, (_, i) => ({
+        timestampMs: (start + i) * 100,
+      }));
+      data = { ...data, histSourceList };
+      rerender();
+      expect(result.current.histSourceList.at(-1).timestampMs).toBe((start + 1000) * 100);
+      expect(result.current.totalSamples).toBe(1001);
+      expect(result.current.historyChartInteractive).toBe(false);
+      expect(result.current.historyTimeAxisHandlers.onPointerDown).toBe(
+        first.historyTimeAxisHandlers.onPointerDown
+      );
+      expect(result.current.onHistoryWheel).toBe(first.onHistoryWheel);
+      result.current.onHistoryWheel({ deltaY: 1 });
+      expect(data.setHistoryWindowSec).not.toHaveBeenCalled();
+    }
+  });
+
   it("writes a timeline panel's effective time viewport through the axis adapter", () => {
     const setAxisViewportValue = vi.fn();
     const axisViewportData = {

@@ -1038,6 +1038,8 @@ it("sends the same spectral history bytes for packed and expanded rows, includin
   }
   const view = createViewReceiver()(publish(f).wire);
   const received = view.historyData.getSpectrogramSnapsForKey(f.setup.panels[0].key);
+  expect(received.rowAt(0).dbList).toBeInstanceOf(Float32Array);
+  expect(received.rowAt(2).dbListB).toBeInstanceOf(Float32Array);
   expect(received.rowAt(0).dbList[0]).toBe(-Infinity);
   expect(received.rowAt(2).dbListB[5]).toBeNaN();
 });
