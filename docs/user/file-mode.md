@@ -249,8 +249,8 @@ decoded channels 1 and 2; mono duplicates channel 1 in both.
 
 ### Maximum locations
 
-File analysis opts into location tracking; Live keeps it disabled and exposes no new measurement
-fields. `summary.maximaLocations` contains `samplePeakMax`, `truePeakMax`, `mMaxWindowEnd`, and
+File analysis records where each maximum occurs in the audio track. Live does not record these
+positions. `summary.maximaLocations` contains `samplePeakMax`, `truePeakMax`, `mMaxWindowEnd`, and
 `stMaxWindowEnd`. Every available location has `framePosition` and `timeSeconds`, relative to the
 start of the decoded audio track at its analysis sample rate. Global peak locations also carry
 zero-based `channelIndex`. Each `channelPeaks` entry has `samplePeakMaxLocation` and

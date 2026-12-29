@@ -14,14 +14,16 @@
 ## What is PLVS?
 
 PLVS (reads as _"plus"_) is a **read-only desktop companion** for **sound designers and mix
-engineers** on Windows, macOS, and Linux. It keeps your audio's level, shape, and movement in view while you
-work — no DAW routing, no virtual cables, no plugin slots. PLVS **does not process, route, or modify
-audio**.
+engineers** on Windows, macOS, and Linux. It shows your audio's level, shape, and movement
+without changing what you hear. It can monitor system playback without a plug-in. On Windows,
+ASIO and exclusive-mode playback bypass the system mixer. See
+[DAW playback on Windows](docs/user/signal-source.md#daw-playback-on-windows) for capture options.
 
 - **Level Meter, Loudness, Stats, Spectrum, Spectrogram, Vectorscope, Stereo Map, Waveform, and Spatial Scope** in
   one arrangeable workspace
 - **System output, individual applications, physical inputs, and saved Live Mixes** with
-  configurable channel mapping for metering
+  configurable channel mapping for metering. [Application capture](docs/user/signal-source.md#application)
+  on Windows requires build 20348 or later.
 - **Loudness** following ITU-R BS.1770 / EBU R128, with your own **Loudness Profiles** and optional
   **dialogue-gated** readouts
 - **Multichannel** from mono through 9.1.6
@@ -34,7 +36,8 @@ audio**.
 - **Multiple workbenches** for metering several Sources side by side, sharing one Library
 - **[Sharesets Catalogue](https://plvs.soundoer.com/sharesets/)** with curated Themes, Presets, and Loudness Profiles
 - **Agent Control** through `plvs-cli` or a desktop chat app that supports local MCP servers
-- **Private**: audio stays on your device, with no telemetry by default
+- **Privacy** — audio analysis runs locally, with no default telemetry.
+  [What you can share](docs/user/faq.md#does-plvs-send-my-audio-anywhere)
 
 Read the **[User Guide](docs/user/README.md)**, also published at
 [plvs.soundoer.com/docs](https://plvs.soundoer.com/docs/).

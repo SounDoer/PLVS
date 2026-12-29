@@ -1,68 +1,43 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-12-27",
+  "reviewedOn": "2026-12-29",
   "effectiveDate": "2026-12-28",
-  "previousEffectiveDate": "2026-12-10",
-  "dateDecision": "updated",
+  "previousEffectiveDate": "2026-12-28",
+  "dateDecision": "retained",
   "previousPolicy": {
-    "commit": "2d651ac1aaa0954c2c926f3f0ec26503ea82c3c8",
-    "contentSha256": "bf32e8206064d86daf08567f998ef0b221923ec3a3b9bed9c19a3d53c71fbca9"
+    "commit": "dc8b13c62cb1fc1b3aca9a61f1689debe7682278",
+    "contentSha256": "9639dfc125fc4b7fa67120e683e4e59716f8d588b6d7dea157a6a61faeb648a6"
   },
-  "contentSha256": "9639dfc125fc4b7fa67120e683e4e59716f8d588b6d7dea157a6a61faeb648a6",
-  "changeSummary": "Describe local Live history, USB display selection and readings, firmware requests, offline packages and optional diagnostics. Explain cleanup of historical logs, retired workspace journals and inactive desktop update packages. Describe optional direct browser sharing, the visible history, unencrypted invitations, revocation and local connection logs.",
-  "dateRationale": "The first stable release with optional Web Display lets users share measurements directly with other devices on their network. Its planned rollout starts on December 28. Neither earlier candidate went live. The published policy took effect on December 10.",
-  "scope": "PLVS 0.30.0 local candidate against the live December 10 policy at 2d651ac1. Covers local storage, USB, GitHub, feedback, crash reports and user-initiated Web Display in all identities.",
+  "contentSha256": "ce2083728ed0a9cf647b5925e163a31b718c2252fcf274a9d02e73e7d34e04a1",
+  "changeSummary": "Clarify the labels and measurements sent to connected displays, Web Display links returned to chat apps and audio in local screen recordings.",
+  "dateRationale": "The clarification describes optional direct sharing and local recording under the existing policy. This documentation change adds no collection, recipient or service request.",
+  "scope": "Review of display sharing, Agent Control and the website subscription form against the December 28 policy published with Desktop 0.30.0. Dashboard fields depend on firmware support.",
   "evidence": [
     {
-      "source": "src/hardwareDisplay/firmware/controller.js and src/components/UpdatePreferencesControls.jsx",
-      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
-      "notes": "Shared explicit preferences govern automatic work on an eligible connection. A manual check and separate installation confirmation remain available."
+      "source": "src/webDisplay/projectView.js and src/webDisplay/publisher.js",
+      "revision": "e2c1335ccc0a7db924d034ebb4fcb7eb840abf94",
+      "notes": "The viewer receives the profile reference and rules along with layout, chart and meter data. The personal display dashboard is separate."
     },
     {
-      "source": "src-tauri/src/hardware_display/firmware.rs, firmware_cache.rs and firmware_catalog.rs",
-      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
-      "notes": "The fixed GitHub catalog and per-model package URLs contain no serial. Signed bytes are checked again offline. The private ledger caps hashed check keys at 16. Automatic cleanup preserves explicitly requested downloads."
+      "source": "src/hardwareDisplay/protocol/dashboard.js and src/hardwareDisplay/HardwareDisplayBridge.jsx",
+      "revision": "e2c1335ccc0a7db924d034ebb4fcb7eb840abf94",
+      "notes": "A compatible USB dashboard receives source, profile and preset labels and can receive a file name, media details, warning state and whole-file metrics."
     },
     {
-      "source": "src-tauri/src/hardware_display/diagnostics.rs, src-tauri/src/feedback_diagnostics.rs and src/components/FeedbackDialog.jsx",
-      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
-      "notes": "An opt-in Feedback attachment includes bounded hardware fields and a preview. Hardware identifiers and raw USB data are excluded. Hardware tracing stays separate."
+      "source": "src/agentControl/handlers/display.js and docs/user/cli.md",
+      "revision": "e2c1335ccc0a7db924d034ebb4fcb7eb840abf94",
+      "notes": "A caller can request an active Web Display invitation. Returning a link through MCP can leave a copy in chat history."
     },
     {
-      "source": "src-tauri/src/persistence/bootstrap.rs, src-tauri/src/hardware_display/firmware.rs and firmware_cache.rs",
-      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
-      "notes": "New stores defer automatic requests until a choice is made. Existing choices persist. Legacy stores missing the key enable only checks. Firmware stores up to 16 local timestamps keyed by a hash of the model, USB serial and version."
+      "source": "src/agentControl/handlers/visual.js, src-tauri/src/cli_mcp.rs and docs/user/cli.md",
+      "revision": "e2c1335ccc0a7db924d034ebb4fcb7eb840abf94",
+      "notes": "Live recording selects measured audio when available. File recording is silent. MCP can save a completed recording locally without returning its media bytes."
     },
     {
-      "source": "src-tauri/src/engine/history_file.rs, src/hardwareDisplay/hardwareDisplay.js and src-tauri/src/web_display/mod.rs",
-      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
-      "notes": "Live history uses a temporary file. PLVS remembers USB display identifiers locally and sends a selected view over USB. Web Display was restricted to Dev at this revision. See the later local review below."
-    },
-    {
-      "source": "src-tauri/src/lib.rs, log_retention.rs, feedback_diagnostics/retention.rs and update_cache/retention.rs",
-      "revision": "4117d4e92e94cd14eefb531f1ea451c8cbcfffdd",
-      "notes": "Log rotation is per run. Startup trims inactive historical runs to 14 days, 50 runs and 50 MB with active and crash protections. It removes retired journals and can remove packages in other inactive locations after 90 days."
-    },
-    {
-      "source": "https://plvs.soundoer.com/publication.json and PLVS-Website",
-      "revision": "5051902378e5f41ffb8248ea471fd03fb924dd3b",
-      "notes": "The public marker points to policy 2d651ac1. The desktop release adds no service backend or analytics change."
-    },
-    {
-      "source": "src-tauri/src/web_display/mod.rs",
-      "revision": "Git blob ad87054343e1ce22a0e05aac5cb017caad386041 on top of 8d0d2cac",
-      "notes": "All desktop identities start with no share. Only a Settings start binds the private IPv4 listener with invitations required. Dev keeps separate optional diagnostics. Stopping retires the listener and invitation."
-    },
-    {
-      "source": "src-tauri/src/web_display/server.rs, src/webDisplay/projectView.js, src/components/WebDisplaySharing.jsx and src/ipc/webDisplayConnection.js",
-      "revision": "8d0d2cacd4c8064279a483a639ea114e6d01b423",
-      "notes": "The guest receives shared tabs, labels, charts and measurement history directly, including rolling data with Snapshot history off. Link and data use unencrypted local connections. A viewer can forward the invitation. The desktop logs disconnect reasons and delivery statistics without measurement values or the link. Browser timing reports require the diagnostic hello flag. No forwarding to a PLVS service."
-    },
-    {
-      "source": "https://plvs.soundoer.com/publication.json, src-tauri/src/lib.rs, src-tauri/src/web_display/mod.rs and server.rs",
-      "revision": "3c16d9bc2d69267891f3843a7b659b27f385a923",
-      "notes": "The live marker still identifies policy 2d651ac1 and site source 5051902. Stable Web Display requires a user invitation, limits sharing to four browser connections and excludes dev timing reports. The paired Remote Display service is compiled only for the macOS dev identity. The policy wording and destinations are unchanged from the December 27 review."
+      "source": "PLVS-Website/website/index.html and website/index.test.js",
+      "revision": "3c9f3e79814268df73d5ff3a6192a2043216bdc9",
+      "notes": "The form keeps its controls disabled until the POST handler is ready. This prevents an email address from entering the page URL if scripting is unavailable. The service, JSON fields and user action are unchanged. The test uses a simulated request."
     }
   ],
-  "limitations": "Offline clients cannot learn of withdrawal until refresh. This review covers changed client requests and local retention. It does not independently audit unchanged provider or mailbox settings. Confirm the activation date if distribution moves. No public deployment or live service change was made. Viewer copies and forwarding are outside the host’s control."
+  "limitations": "Source review only. No devices, chat providers, service settings or mailbox retention were tested. Recheck the final candidate, supported firmware and any public Remote capabilities before publication."
 }

@@ -197,6 +197,7 @@ whether it came from a Shareset, and the action you tried.
 ## Send diagnostics
 
 If the issue persists, reproduce it, open **Feedback** in PLVS, and select
-**Attach Diagnostics**. Include your operating system and PLVS version, the
+**Attach Diagnostics**. Use **View Diagnostics** to check the attachment before sending.
+Log messages can include device names. Include your operating system and PLVS version, the
 device or application you selected in **Sources**, and what you were doing
 when the message appeared.

@@ -60,6 +60,8 @@ A private invitation returned to a client may remain in its history.
 Long operations are waited for in steps of up to 45 seconds. Exports and File reports can appear
 in the conversation. To create a Statistics CSV or keep a copy of a completed recording, ask the
 client to save it. For example, ask it to save the MP4 to Downloads after the recording finishes.
+When available, a Live recording includes the measured audio by default. Ask for a silent
+recording to omit it. File recordings are silent.
 Exports create new files under your home or Downloads folder. Give a full path, such as
 `~/Documents/mix-report.md`, to choose where an export goes.
 
@@ -70,8 +72,10 @@ Exports create new files under your home or Downloads folder. Give a full path, 
 The MCP connection runs locally. Your chat app may send what the tools return to its own service
 as part of the conversation. Results can include PLVS state and settings, measurement readings,
 File reports and analysis results, exported Presets, Themes, Loudness Profiles and configuration,
-file paths, and screenshots. Audio samples are never returned. PLVS keeps the most recent chat
-app name and time in memory for the Settings status. See the
+file paths, and screenshots. If you allow the client to retrieve a Web Display link, anyone
+with that link and network access can view the shared Workbench until you turn sharing off
+or replace the link. Screen recordings stay on your computer. MCP returns no audio samples.
+PLVS keeps the most recent chat app name and time in memory for the Settings status. See the
 [Privacy Policy](https://plvs.soundoer.com/privacy/) and your chat app's privacy terms.
 
 <span id="command-line"></span>

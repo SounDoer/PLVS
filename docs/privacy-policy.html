@@ -24,8 +24,10 @@
     <p>
       Hardware Display starts off. When enabled, PLVS scans for compatible USB displays. PLVS saves
       the USB serial number locally to remember each display and its settings. It sends
-      the selected view, labels and meter readings to the connected display over USB. The display
-      can send touch controls back to PLVS.
+      the selected view, labels and meter readings directly to the connected display over USB.
+      Depending on the view and firmware, labels can include the audio source, Loudness Profile
+      and Preset names. A File Summary can show the file name, media details, warnings and
+      whole-file readings. The display can send touch controls back to PLVS.
     </p>
   </section>
 
@@ -34,10 +36,10 @@
     <p>
       Web Display starts off. If you turn it on, your computer sends a read-only view directly to
       browsers that join using the link. This includes all tabs in the shared Workbench, custom
-      titles, channel labels, meter readings, waveform summaries, charts and visible measurement
-      history. Even with History Length off, rolling charts can show up to one minute from before a
-      viewer joined. PLVS does not send a playable audio stream or the source audio file to the
-      browser.
+      titles, channel labels, Loudness Profile reference and rules, meter readings, waveform
+      summaries, charts and visible measurement history. Even with History Length off, rolling
+      charts can show up to one minute from before a viewer joined. PLVS does not send a playable
+      audio stream or the source audio file to the browser.
     </p>
     <p>
       Use a trusted private network. The link and data travel unencrypted. Anyone who can reach your
@@ -60,10 +62,17 @@
       If you enable Agent Control and register PLVS as a local MCP server in a desktop chat app,
       PLVS returns the results of the chat app's tool requests over a local connection. Results may
       include settings, measurement readings, analysis reports, exported configuration and library
-      items, file paths, and screenshots. Audio samples and source audio files stay on your device.
+      items, file paths, and screenshots. If you allow the chat app to retrieve a Web Display
+      link, the link may remain in the conversation. Anyone with the link and network access
+      can view the shared Workbench while the link is valid.
     </p>
     <p>
-      Your chat app may send those results to its own provider as part of the conversation. That
+      Agent Control can record the PLVS window to a local MP4. Live recordings include the
+      measured audio by default when available. You can request a silent recording. File mode
+      recordings are silent. PLVS does not return audio samples or the recording itself over MCP.
+    </p>
+    <p>
+      Your chat app may send tool results to its own provider as part of the conversation. That
       provider's privacy terms govern its use, retention, and deletion of the results. PLVS keeps
       only the most recent chat app name and time in memory for the Settings status. Turning off
       Agent Control stops further chat app access to the running PLVS.

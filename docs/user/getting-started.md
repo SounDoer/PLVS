@@ -17,9 +17,10 @@ Download the package for your platform from
 ## Windows
 
 Run the installer, or extract the portable ZIP and launch `plvs.exe`. Keep all extracted portable
-files together. Both builds use the WebView2 runtime that ships with Windows.
+files together. Both builds require the Microsoft Edge WebView2 Runtime.
 
-PLVS isn't code-signed yet, so Windows SmartScreen may warn on first run — choose **More info**, then
+PLVS isn't code-signed yet, so Windows SmartScreen may warn on first run. Check that you
+downloaded the package from the official PLVS release before choosing **More info** and
 **Run anyway**.
 
 ## macOS
@@ -28,6 +29,10 @@ Open the DMG and drag PLVS into Applications. Official macOS builds are signed w
 Developer ID and notarized by Apple, so Gatekeeper can verify them normally. If Gatekeeper reports
 that an official download is damaged or cannot be verified, delete it and download the DMG again
 from the PLVS GitHub Releases page instead of bypassing the warning.
+
+When you start monitoring, macOS may ask for system audio recording access for playback
+or microphone access for a microphone or line input. If you denied access, open **System
+Settings → Privacy & Security**, allow PLVS to use the selected source, then try **Start** again.
 
 ## Linux
 
@@ -160,3 +165,10 @@ your current working session. Windows Portable copies use **Download Manually** 
 they never run the installed-app updater. Installed stable Linux packages use the same verified
 download and confirmation flow; Ubuntu supplies the administrator authentication dialog for the
 APT installation. Preview builds do not check for updates.
+
+## What to Try Next
+
+- [Monitor system playback, an application or an input](signal-source.md).
+- [Analyze a local file](file-mode.md) and export a report.
+- [Share read-only meters with a browser](system-settings.md#web-display) on a trusted network.
+- [Connect a supported USB display](hardware-display.md) with separately installed PLVS Firmware.

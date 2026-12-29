@@ -24,7 +24,8 @@ measure. See [Signal Source](signal-source.md#encoded-and-spatial-audio).
 ## Can I export the metered data, like CSV?
 
 [File Mode](file-mode.md#statistics-csv) exports whole-file statistics for selected results as CSV.
-It also exports individual analysis reports. Live measurements and time series stay in PLVS.
+It also exports individual analysis reports. CSV export does not include Live measurements
+or time series. [Agent Control](agent-control.md) can read current Live measurements.
 
 ## Are the dialogue readouts certified?
 
@@ -58,9 +59,19 @@ unaltered download. See [Getting Started](getting-started.md) for installation d
 
 ## Does PLVS send my audio anywhere?
 
-No. All audio and metering data stays on your device, and there's no default telemetry. Update checks
-are automatic. Feedback diagnostics and locally saved crash reports are sent only after you explicitly
-choose to send them, and audio samples are never attached.
+PLVS analyzes audio on your computer. It never uploads audio or measurements to PLVS servers.
+The desktop app has no default telemetry.
+
+- Turn on [Web Display](system-settings.md#web-display) to share read-only meters and visible
+  history with browsers on a trusted network. The link and readings travel unencrypted.
+- Turn on [Hardware Display](hardware-display.md) to send readings and labels directly to a
+  connected USB screen. Neither display receives a playable audio stream.
+- If you enable [Agent Control](agent-control.md#what-leaves-your-computer), a chat app can
+  read measurements and screenshots and may send them to its provider. A Live screen recording
+  can include audio in the local MP4.
+
+Update checks follow your preferences. Feedback and crash reports require a Send action.
+PLVS never attaches audio samples to them.
 
 The [Privacy Policy](https://plvs.soundoer.com/privacy/) explains the data in each request, where it
 is processed, how long it is kept and how to request deletion.
