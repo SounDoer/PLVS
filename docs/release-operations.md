@@ -10,6 +10,12 @@ conventions remain in [CONTRIBUTING.md](../CONTRIBUTING.md).
 Record the exact reviewed `websiteSourceSha` from PLVS-Website. The release dispatch passes this
 commit to the website workflow alongside the published stable tag.
 
+Compare `website/assets/app-icon.svg` at that website commit with the candidate's
+`src-tauri/app-icon.svg`. The Press Kit reads the website copy for all three colors.
+After publication, check `siteSourceSha` in `publication.json` against the reviewed commit
+and verify the color, black and white SVG and PNG files in the published-site Press Kit
+before distributing it.
+
 Every stable desktop release requires `docs/release-content-review.json`. This is the latest
 review record; git retains previous records. Ordinary development CI does not require a fresh
 record. Both `release:preflight` and the remote Release validation job enforce it before builds.

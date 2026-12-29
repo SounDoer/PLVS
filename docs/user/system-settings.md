@@ -158,6 +158,7 @@ links are separate.
 
 Web Display starts off each time you open a Workbench. To share its meters with a phone,
 tablet or computer, open **Settings** in that Workbench and turn on **Web Display**.
+The browser tab shows the PLVS icon and the title **PLVS Web Display**.
 PLVS serves the view directly to the browser. It does not stream audio or send the source file.
 Select the QR icon to scan the code or use the copy icon to share the browser link. Press Esc
 or click outside the code to hide it while sharing continues. Up to four browsers

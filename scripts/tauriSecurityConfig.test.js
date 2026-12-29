@@ -137,9 +137,21 @@ describe("Tauri security configuration", () => {
     expect(buildScript).toContain('app_manifest(include_str!("windows-app-manifest.xml"))');
   });
 
-  it("uses the PLVS icon for the Windows installer and uninstaller", () => {
-    expect(tauriWindowsConfig.bundle.windows.nsis.installerIcon).toBe("icons/icon.ico");
-    expect(tauriWindowsConfig.bundle.windows.nsis.uninstallerIcon).toBe("icons/icon.ico");
+  it("matches Windows installer and uninstaller icons to the app identity", () => {
+    const dev = JSON.parse(readFileSync("src-tauri/tauri.dev.conf.json", "utf8"));
+    for (const [overlay, expected] of [
+      [tauriConfig, "icons/icon.ico"],
+      [tauriPreviewConfig, "icons/icon.ico"],
+      [dev, "icons/dev/icon.ico"],
+    ]) {
+      const nsis = {
+        ...tauriWindowsConfig.bundle.windows.nsis,
+        ...overlay.bundle.windows?.nsis,
+      };
+      expect(overlay.bundle.icon ?? tauriConfig.bundle.icon).toContain(expected);
+      expect(nsis.installerIcon).toBe(expected);
+      expect(nsis.uninstallerIcon).toBe(expected);
+    }
   });
 
   it("keeps desktop shortcut creation opt-in on the NSIS finish page", () => {

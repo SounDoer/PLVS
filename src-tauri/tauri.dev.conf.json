@@ -4,6 +4,12 @@
   "identifier": "com.soundoer.plvs.dev",
   "bundle": {
     "macOS": { "infoPlist": "Info.dev.plist" },
+    "windows": {
+      "nsis": {
+        "installerIcon": "icons/dev/icon.ico",
+        "uninstallerIcon": "icons/dev/icon.ico"
+      }
+    },
     "icon": [
       "icons/dev/32x32.png",
       "icons/dev/128x128.png",
