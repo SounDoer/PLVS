@@ -237,6 +237,76 @@ it("reveals the full numbered name before revoking a device with a clipped label
   }
 });
 
+async function publishNames(alias) {
+  vi.mocked(invoke).mockResolvedValue({
+    session: "office",
+    wireless: true,
+    devices: [
+      { ...tablet, name: alias, alias },
+      { ...tablet, generation: "two", name: "Phone" },
+    ],
+  });
+  await act(async () => {
+    await remoteAction("status");
+  });
+}
+
+it("keeps Forget on the same device and displays its latest name across Workbenches", async () => {
+  await publishNames("Desk");
+  const ui = render(<RemoteDisplaySharing />);
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "forget desk" }));
+    await publishNames("Control Room");
+    const confirmation = screen.getByRole("alertdialog");
+    expect(confirmation.textContent).toContain("Control Room");
+    expect(confirmation.textContent).not.toContain("Desk");
+    fireEvent.click(screen.getByRole("button", { name: "Forget Device" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenLastCalledWith("remote_display", {
+        action: "forget",
+        token: JSON.stringify({ session: "office", generation: "one" }),
+      })
+    );
+  } finally {
+    ui.unmount();
+  }
+});
+
+it.each(["blur", "edit", "before poll", "cancel"])(
+  "preserves a newer alias on %s in the original Workbench",
+  async (mode) => {
+    await publishNames("Desk");
+    const ui = render(<RemoteDisplaySharing />);
+    try {
+      fireEvent.click(screen.getByRole("button", { name: "rename desk" }));
+      const input = screen.getByRole("textbox");
+      if (mode !== "blur") fireEvent.change(input, { target: { value: "Local" } });
+      if (mode === "before poll") {
+        vi.mocked(invoke).mockResolvedValue({
+          session: "office",
+          wireless: true,
+          devices: [{ ...tablet, alias: "Control Room", name: "Control Room" }],
+        });
+      } else await publishNames("Control Room");
+      vi.mocked(invoke).mockClear();
+      await act(async () => {
+        if (mode === "cancel") fireEvent.keyDown(input, { key: "Escape" });
+        else input.blur();
+      });
+      expect(invoke).not.toHaveBeenCalledWith(
+        "remote_display",
+        expect.objectContaining({ action: "rename" })
+      );
+      expect(screen.getByRole("button", { name: "rename control room" })).toBeTruthy();
+      if (mode === "edit" || mode === "before poll")
+        expect(screen.getByRole("alert").textContent).toMatch(/changed/i);
+      else expect(screen.queryByRole("alert")).toBeNull();
+    } finally {
+      ui.unmount();
+    }
+  }
+);
+
 it("pairs additional devices and edits only the selected assignment or alias", async () => {
   const phone = { name: "iPhone", assigned: false, elsewhere: true, generation: "two", alias: "" };
   const status = { session: "office", wireless: true, devices: [tablet, phone] };

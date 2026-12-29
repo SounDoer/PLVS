@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Pencil, QrCode, Unlink } from "lucide-react";
-import { remoteAction, useRemoteStatus } from "../ipc/remoteDisplay.js";
+import { remoteAction, remoteDisplayControl, useRemoteStatus } from "../ipc/remoteDisplay.js";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
 import { Checkbox } from "./ui/checkbox.jsx";
@@ -132,7 +132,8 @@ function PairCode({ session, windows }) {
 }
 
 function DeviceRow({ device, pending, change, onForget }) {
-  const [renaming, setRenaming] = useState(false);
+  // Compare the draft with the value at focus, not a later poll from a peer.
+  const [renaming, setRenaming] = useState(null);
   const { assigned, elsewhere, name, alias, display } = device;
   const label = name.toLowerCase();
   return (
@@ -148,7 +149,7 @@ function DeviceRow({ device, pending, change, onForget }) {
           className="plvs-input mx-2 min-w-0 flex-1"
           aria-label={`device name for ${label}`}
           autoFocus
-          defaultValue={alias}
+          defaultValue={renaming.alias}
           placeholder={name}
           maxLength={64}
           onKeyDown={(event) => {
@@ -156,14 +157,14 @@ function DeviceRow({ device, pending, change, onForget }) {
             if (event.key === "Enter") event.currentTarget.blur();
             if (event.key === "Escape") {
               event.stopPropagation();
-              event.currentTarget.value = alias;
+              event.currentTarget.value = renaming.alias;
               event.currentTarget.blur();
             }
           }}
           onBlur={(event) => {
-            setRenaming(false);
+            setRenaming(null);
             const value = event.currentTarget.value.trim();
-            if (value !== alias) change("rename", device, value);
+            if (value !== renaming.alias && value !== alias) change("rename", renaming, value);
           }}
         />
       ) : (
@@ -176,7 +177,7 @@ function DeviceRow({ device, pending, change, onForget }) {
             aria-label={`rename ${label}`}
             tip="Rename Device"
             disabled={pending}
-            onClick={() => setRenaming(true)}
+            onClick={() => setRenaming({ generation: device.generation, alias })}
           >
             <Pencil aria-hidden />
           </IconAction>
@@ -197,10 +198,14 @@ function DeviceRow({ device, pending, change, onForget }) {
 export function RemoteDisplaySharing() {
   const status = useRemoteStatus();
   const [pending, setPending] = useState(false);
-  const [forget, setForget] = useState(null);
+  const [forgetTarget, setForget] = useState(null);
   const [error, setError] = useState("");
   if (status === undefined) return null;
   const devices = status?.devices ?? [];
+  const forget =
+    forgetTarget && status?.session === forgetTarget.session
+      ? devices.find((device) => device.generation === forgetTarget.generation)
+      : null;
   const connected = devices.filter((device) => device.display?.path);
   const waiting = status?.networkPending;
   const offline = status && !waiting && !status.wireless && !status.usbSupported;
@@ -218,6 +223,15 @@ export function RemoteDisplaySharing() {
     setError("");
     try {
       const session = status?.session;
+      if (action === "rename") {
+        // A second Workbench can save between the last poll and blur.
+        const latest = await remoteDisplayControl("status");
+        const current = latest?.devices?.find((item) => item.generation === device.generation);
+        if (latest?.session !== session || !current || current.alias !== device.alias) {
+          setError("Device changed. Check its current name before renaming it again.");
+          return;
+        }
+      }
       await remoteAction(
         action,
         device ? JSON.stringify({ session, generation: device.generation, alias }) : session
@@ -265,11 +279,11 @@ export function RemoteDisplaySharing() {
       </SettingsRow>
       {devices.map((device) => (
         <DeviceRow
-          key={device.generation}
+          key={`${status.session}:${device.generation}`}
           device={device}
           pending={pending}
           change={change}
-          onForget={setForget}
+          onForget={({ generation }) => setForget({ generation, session: status.session })}
         />
       ))}
       {offline ? (
@@ -290,7 +304,7 @@ export function RemoteDisplaySharing() {
           {error}
         </p>
       ) : null}
-      {forget && devices.some((device) => device.generation === forget.generation) ? (
+      {forget ? (
         <ConfirmDialog
           open
           onOpenChange={() => setForget(null)}

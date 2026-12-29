@@ -90,7 +90,10 @@ Pair each device once per computer. Pairing checks the device in the current
 Workbench. All Workbenches on the computer share this list. Check a device
 marked **Other Workbench** to move it here, or uncheck it to keep it paired
 and **Unassigned**. Use **Rename Device** for a local label. Clear the label
-to restore the device name. Duplicate names are numbered. Hover over a shortened
+to restore the device name. If another Workbench changed the name while you
+were editing, check the new name before trying again. The **Forget Device**
+dialog follows the current name of the selected device.
+Duplicate names are numbered. Hover over a shortened
 name or focus it with Tab to see the full name. A pairing from
 the single-device build goes to the first Workbench that enables sharing.
 
@@ -138,8 +141,8 @@ blocks Preset changes on reconnect, the device temporarily follows the desktop.
 Closing the editor restores the saved Preset if it is still available.
 Deleting a Preset during a session keeps its current layout as **Custom**.
 Drag a divider, switch tabs or enlarge a panel locally. These changes leave
-the desktop layout, transport
-and saved Presets untouched. The Footer shows the connection before Source.
+the desktop layout, transport and saved Presets untouched. The Footer shows
+the connection before Source.
 Auto-hide Controls follows Desktop or the chosen Preset. Tap unused space to
 reveal the bars briefly. As on Desktop, the toolbar overlays the top of File
 Summary without moving the plots. The full summary is visible again when
