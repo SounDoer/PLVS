@@ -70,6 +70,7 @@ impl State {
     if uuid::Uuid::parse_str(&command.scope).is_err()
       || self.closed
       || self.identity.paired().is_none()
+      || !self.active_peer_ready()
       || self.peers.last().map(|p| p.id) != Some(command.client)
       || self.revision != command.revision
       || self.request.is_some()
@@ -89,7 +90,7 @@ impl State {
 
   pub fn resolve_live(&mut self, action: &str, token: Option<&str>) -> Result<()> {
     // Switching attachments replaces Controls under this same lock.
-    if self.closed || self.identity.paired().is_none() || self.peers.is_empty() {
+    if self.closed || self.identity.paired().is_none() || !self.active_peer_ready() {
       return Err("Remote Display disconnected".into());
     }
     let request = self

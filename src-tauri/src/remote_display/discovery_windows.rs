@@ -4,14 +4,15 @@ use std::{ffi::c_void, net::SocketAddr, ptr};
 use tokio::sync::oneshot;
 use windows_sys::Win32::{
   Foundation::DNS_REQUEST_PENDING,
-  NetworkManagement::{Dns::*, IpHelper::GetBestInterface},
+  NetworkManagement::Dns::*,
   System::SystemInformation::{ComputerNameDnsHostname, GetComputerNameExW},
 };
 
 pub(super) struct Registration {
   // Dropping the receiver withdraws an existing record. A registration
   // completing after Stop will drop its record in the callback instead.
-  _ready: oneshot::Receiver<Result<Published, u32>>,
+  ready: oneshot::Receiver<Result<Published, u32>>,
+  published: Option<Published>,
 }
 
 struct Instance(*mut DNS_SERVICE_INSTANCE);
@@ -42,14 +43,26 @@ impl Drop for Published {
 }
 
 impl Registration {
-  pub fn start(label: &str, endpoint: SocketAddr) -> Option<Self> {
+  pub fn failed(&mut self) -> bool {
+    if self.published.is_some() {
+      return false;
+    }
+    match self.ready.try_recv() {
+      Ok(Ok(record)) => {
+        self.published = Some(record);
+        false
+      }
+      Err(oneshot::error::TryRecvError::Empty) => false,
+      _ => true,
+    }
+  }
+
+  pub fn start(label: &str, endpoint: SocketAddr, interface: u32) -> Option<Self> {
     let SocketAddr::V4(address) = endpoint else {
       return None;
     };
-    let mut interface = 0;
     let ip = u32::from_ne_bytes(address.ip().octets());
-    // SAFETY: the address is in network byte order and the output is writable.
-    if unsafe { GetBestInterface(ip, &mut interface) } != 0 || interface == 0 {
+    if interface == 0 {
       return None;
     }
     let name: Vec<u16> = format!("{label}._plvs-remote._tcp.local\0")
@@ -92,7 +105,10 @@ impl Registration {
       return None;
     }
     let (send, receive) = oneshot::channel();
-    submit(service, interface, Some(send)).then_some(Self { _ready: receive })
+    submit(service, interface, Some(send)).then_some(Self {
+      ready: receive,
+      published: None,
+    })
   }
 }
 
@@ -164,11 +180,12 @@ unsafe extern "system" fn complete(
 #[ignore = "requires a private IPv4 interface with Windows mDNS enabled"]
 async fn windows_registers_the_paired_service_label_and_port() {
   use std::time::Duration;
-  let mut endpoint = crate::web_display::lan_address().unwrap();
-  endpoint.set_port(49871);
+  let network = super::network::current().expect("No physical private IPv4 network");
+  let endpoint = SocketAddr::from((network.ip, 49871));
   let name = format!("PLVS-{:016x}", uuid::Uuid::new_v4().as_u128() as u64);
-  let registration = Registration::start(&name, endpoint).expect("DNS-SD registration failed");
-  let published = tokio::time::timeout(Duration::from_secs(8), registration._ready)
+  let registration =
+    Registration::start(&name, endpoint, network.interface).expect("DNS-SD registration failed");
+  let published = tokio::time::timeout(Duration::from_secs(8), registration.ready)
     .await
     .unwrap()
     .unwrap()

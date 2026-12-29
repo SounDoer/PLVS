@@ -56,7 +56,7 @@ export function CableApproval({ token }) {
   );
 }
 
-function PairCode({ session }) {
+function PairCode({ session, windows }) {
   const [open, setOpen] = useState(false);
   useUiNavigationTarget("remoteQr", {
     session,
@@ -118,6 +118,12 @@ function PairCode({ session }) {
             ? "Could not create a code. Close and try again."
             : "Scan within two minutes. Pairing allows Live control, including Clear, and shows source names and file summaries. Keep this code private."}
         </p>
+        {windows && code ? (
+          <p className="mt-2 text-[length:var(--ui-font-m)] text-muted-foreground">
+            If scanning does not connect, check that both devices share a network and Windows
+            Firewall allows PLVS Dev on your trusted private network.
+          </p>
+        ) : null}
       </PopoverContent>
     </Popover>
   );
@@ -129,14 +135,17 @@ export function RemoteDisplaySharing() {
   const [forget, setForget] = useState(false);
   const [error, setError] = useState("");
   if (status === undefined) return null;
-  const offline = status && !status.wireless && !status.usbSupported;
-  const idleLabel = status?.wireless
-    ? status.paired
-      ? "Paired"
-      : "Connect"
-    : offline
-      ? "Offline"
-      : "USB Only";
+  const waiting = status?.networkPending;
+  const offline = status && !waiting && !status.wireless && !status.usbSupported;
+  const idleLabel = waiting
+    ? "Connecting"
+    : status?.wireless
+      ? status.paired
+        ? "Paired"
+        : "Connect"
+      : offline
+        ? "Offline"
+        : "USB Only";
   async function change(action) {
     setPending(true);
     setError("");
@@ -173,7 +182,7 @@ export function RemoteDisplaySharing() {
               <Unlink aria-hidden />
             </IconAction>
           ) : status?.wireless ? (
-            <PairCode session={status.session} />
+            <PairCode key={status.networkRevision} session={status.session} windows={!status.usbSupported} />
           ) : null}
           <Switch
             aria-label="remote display"
@@ -185,7 +194,15 @@ export function RemoteDisplaySharing() {
       </SettingsRow>
       {offline ? (
         <p role="alert" className="text-[length:var(--ui-font-m)] text-muted-foreground">
-          Connect to a private IPv4 network, then turn Remote Display off and on again.
+          Connect to a private IPv4 network over Ethernet or Wi-Fi. PLVS retries automatically.
+        </p>
+      ) : null}
+      {status?.discoveryFailed && !status.path ? (
+        <p role="alert" className="text-[length:var(--ui-font-m)] text-muted-foreground">
+          Local discovery is unavailable. PLVS will retry.{" "}
+          {status.paired
+            ? "Remote can still try the saved address."
+            : "You can still pair using the QR code."}
         </p>
       ) : null}
       {error ? (

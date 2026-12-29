@@ -149,6 +149,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | No Reply                    | PLVS Remote did not receive an action result before the timeout                                              | 未收到响应         |                             |
 | Follow Desktop              | Mirrors the selected Workbench's layout and Loudness Profile on a paired display or Hardware Display         | 跟随桌面端         |                             |
 | Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                                | 扫码配对           |                             |
+| Connecting                  | Remote Display is checking for a local network                                                               | 正在连接           |                             |
 | Offline                     | Remote Display has no available connection on Windows                                                        | 离线               |                             |
 | Forget Device               | Revokes the paired device's access on all supported connections                                              | 忘记设备           |                             |
 | Forget Desktop              | Removes the saved desktop pairing from PLVS Remote                                                           | 忘记桌面端         |                             |

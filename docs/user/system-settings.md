@@ -88,15 +88,25 @@ Use Web Display for a read-only guest.
 
 Windows uses Wi-Fi pairing without Apple Devices, iTunes or a separate Bonjour
 installation. If Windows Firewall prompts you, allow PLVS Dev only on a trusted
-private network. **Offline** means PLVS could not start its network listener.
+private network. PLVS picks one active physical Ethernet or Wi-Fi adapter.
+A VPN or virtual adapter alone will not enable sharing. **Offline** means
+PLVS could not start its network listener. It tries again automatically.
 You can still forget a paired device. On Mac, **USB Only** means the cable
 connection is still available. With both paths available on Mac, the app
 prefers USB and can resume over Wi-Fi when unplugged.
 
-After changing networks, turn sharing off and on again. The app tries the
-saved address and local service discovery. A new sharing session may require
-**Reconnect**. If a VPN or network isolation blocks discovery and the saved
-address no longer works, forget the pairing on both devices and scan a new code.
+After a network change or wake, PLVS checks the connection and keeps your
+pairing and selected view. A pairing code that was open closes when the
+connection changes. Open a fresh code to finish pairing. Turn off sharing
+before moving to an untrusted network. After sleep, start Live manually.
+
+Remote tries the saved address and local service discovery. A new Workbench
+session may require **Reconnect**. If the devices cannot connect, check that
+both can reach each other on the same network. Check local network permission
+on the phone or tablet, VPN settings and firewall access on the computer.
+Direct QR pairing still works when only service discovery is unavailable.
+If the saved address has also changed, forget the pairing on both devices
+and scan a new code.
 
 Choose **Follow Desktop** or a saved Preset in the app. Drag a divider, switch
 tabs or enlarge a panel locally. These changes leave the desktop layout, transport

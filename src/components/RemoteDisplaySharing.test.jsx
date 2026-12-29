@@ -83,6 +83,55 @@ it("keeps both USB decisions out of generic navigation without changing local Es
   );
 });
 
+it("retires a visible code on a network change and still offers direct pairing when discovery fails", async () => {
+  const status = { session: "same", usbSupported: false, paired: false };
+  const online = { ...status, wireless: true, networkRevision: 1 };
+  const moved = { ...online, networkRevision: 2, discoveryFailed: true };
+  vi.mocked(invoke)
+    .mockResolvedValueOnce({ ...status, networkPending: true })
+    .mockResolvedValueOnce(online)
+    .mockResolvedValueOnce({ ...online, invitation: { invite: "retired" } })
+    .mockResolvedValueOnce(moved)
+    .mockResolvedValueOnce(moved)
+    .mockResolvedValueOnce({ ...moved, invitation: { invite: "fresh" } })
+    .mockResolvedValueOnce(null);
+  const ui = render(<RemoteDisplaySharing />);
+  const refresh = () =>
+    act(async () => {
+      await remoteAction("status");
+    });
+  await refresh();
+  expect(screen.getByRole("status").textContent).toBe("Connecting");
+  expect(screen.queryByRole("alert")).toBeNull();
+  await refresh();
+  const pair = () => fireEvent.click(screen.getByRole("button", { name: "pair remote display" }));
+  pair();
+  await screen.findByAltText("PLVS Remote pairing code");
+  expect(screen.getByText(/Windows Firewall/)).toBeTruthy();
+  await refresh();
+  expect(screen.queryByAltText("PLVS Remote pairing code")).toBeNull();
+  expect(screen.getByRole("alert").textContent).toContain("still pair");
+  await waitFor(() =>
+    expect(invoke).toHaveBeenLastCalledWith("remote_display", {
+      action: "dismiss",
+      token: "retired",
+    })
+  );
+  pair();
+  await screen.findByAltText("PLVS Remote pairing code");
+  expect(qr.toDataURL).toHaveBeenLastCalledWith(
+    JSON.stringify({ invite: "fresh" }),
+    expect.anything()
+  );
+  ui.unmount();
+  await waitFor(() =>
+    expect(invoke).toHaveBeenLastCalledWith("remote_display", {
+      action: "dismiss",
+      token: "fresh",
+    })
+  );
+});
+
 it("binds each USB decision to the prompt the user actually saw", async () => {
   vi.mocked(invoke).mockResolvedValue(null);
   const ui = render(<CableApproval token="one" />);

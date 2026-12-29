@@ -6,7 +6,6 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
-  net::TcpListener,
   sync::Arc,
   time::{Duration, Instant},
 };
@@ -16,44 +15,14 @@ use tokio::{
     AsyncBufRead, AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
   },
   sync::{mpsc, oneshot},
-  task::JoinSet,
   time::{sleep, timeout},
 };
 
 const IO: Duration = Duration::from_secs(8);
 const LINE: u64 = 4096;
 
-pub(super) async fn run(shared: Arc<Shared>, listener: Option<TcpListener>) {
-  let mut jobs = JoinSet::new();
-  #[cfg(target_os = "macos")]
-  jobs.spawn(cable_loop(shared.clone()));
-  if let Some(listener) = listener {
-    if listener.set_nonblocking(true).is_ok() {
-      if let Ok(server) = tokio::net::TcpListener::from_std(listener) {
-        loop {
-          tokio::select! {
-            accepted = server.accept(), if jobs.len() < 5 => match accepted {
-              Ok((raw, peer)) => {
-                if !matches!(peer.ip(), std::net::IpAddr::V4(ip) if ip.is_private()) {
-                  continue;
-                }
-                let _ = raw.set_nodelay(true);
-                let host = shared.clone();
-                jobs.spawn(async move { serve(host, raw, None).await; });
-              },
-              Err(_) => sleep(Duration::from_millis(250)).await,
-            },
-            _ = jobs.join_next(), if !jobs.is_empty() => (),
-          }
-        }
-      }
-    }
-  }
-  while jobs.join_next().await.is_some() {}
-}
-
 #[cfg(target_os = "macos")]
-async fn cable_loop(shared: Arc<Shared>) {
+pub(super) async fn cable_loop(shared: Arc<Shared>) {
   loop {
     sleep(Duration::from_millis(400)).await;
     let Ok(Some(devices)) = timeout(IO, cable::inventory()).await else {
@@ -125,7 +94,7 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   let mut prompt = None;
   {
     let mut state = host.state.lock().ok()?;
-    if state.closed {
+    if state.closed || (device.is_none() && !state.wireless_ready()) {
       return None;
     }
     if let Some(known) = state.identity.paired() {
@@ -193,6 +162,9 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     return None;
   }
   if device.is_none() {
+    if !state.wireless_ready() {
+      return None;
+    }
     let code = state.invitation.as_ref()?;
     let token = hello.get("invite")?.as_str()?;
     if !code.claimed
@@ -231,7 +203,10 @@ impl Attachment {
     let (send, receive) = mpsc::channel(2);
     let id = {
       let mut state = host.state.lock().ok()?;
-      if state.closed || state.peers.iter().any(|p| p.usb || !usb) {
+      if state.closed
+        || (!usb && !state.wireless_ready())
+        || state.peers.iter().any(|p| p.usb || !usb)
+      {
         return None;
       }
       state.next = state.next.checked_add(1)?;
@@ -252,6 +227,7 @@ impl Attachment {
     };
     let mut state = self.host.state.lock().ok()?;
     if !state.closed
+      && state.active_peer_ready()
       && state.peers.last()?.id == self.id
       && state.revision == request.get("revision")?.as_str()?
       && state.request.is_none()
@@ -267,7 +243,7 @@ impl Attachment {
   }
 }
 
-async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
+pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
   host: Arc<Shared>,
   raw: S,
   device: Option<Device>,
@@ -286,7 +262,12 @@ async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     write(stream.get_mut(), br#"{"error":"Display Busy"}"#).await?;
     return None;
   };
-  let welcome = json!({"session":host.session,"revision":attachment.id,"name":"PLVS","address":host.address,"port":host.port,"personal":true});
+  let endpoint = host.state.lock().ok()?.endpoint;
+  let address = endpoint
+    .map(|addr| addr.ip().to_string())
+    .unwrap_or_default();
+  let port = endpoint.map_or(0, |addr| addr.port());
+  let welcome = json!({"session":host.session,"revision":attachment.id,"name":"PLVS","address":address,"port":port,"personal":true});
   write(stream.get_mut(), welcome.to_string().as_bytes()).await?;
   let mut line_buf = Vec::new();
   timeout(IO, line(&mut stream, &mut line_buf)).await.ok()??;

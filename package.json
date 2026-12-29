@@ -71,6 +71,7 @@
     "test:coverage": "vitest run --coverage",
     "test:mutations": "node scripts/test-mutations.mjs",
     "test:quality": "node scripts/test-quality.mjs",
+    "test:remote": "node scripts/test-remote.mjs",
     "test:marketing": "node scripts/test-quality.mjs --marketing && vitest run --config scripts/marketing/vitest.config.js",
     "test:watch": "vitest",
     "format": "prettier --write \"src/**/*.{js,jsx,css,json}\"",

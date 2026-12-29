@@ -42,6 +42,7 @@ dev-identity = [
   "windows-sys/Win32_System_Memory", "plvs-firmware-verifier/development",
   "dep:rcgen", "dep:plist", "dep:tokio-rustls", "dep:uuid",
   "tokio/net", "tokio/io-util", "tokio/sync",
+  "windows-sys/Win32_NetworkManagement_Ndis", "windows-sys/Win32_Networking_WinSock",
   "windows-sys/Win32_NetworkManagement_Dns", "windows-sys/Win32_NetworkManagement_IpHelper",
   "windows-sys/Win32_Security_Cryptography", "windows-sys/Win32_System_SystemInformation",
 ]

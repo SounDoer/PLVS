@@ -4,6 +4,7 @@ mod bonjour;
 mod cable;
 mod identity;
 mod live;
+mod network;
 mod transport;
 
 use crate::web_display::server::Audience;
@@ -16,7 +17,7 @@ use live::Controls;
 use serde::Serialize;
 use std::{
   io,
-  net::TcpListener,
+  net::SocketAddr,
   path::PathBuf,
   sync::{Arc, Mutex},
   time::{Duration, Instant},
@@ -46,7 +47,6 @@ impl Manager {
 struct Host {
   shared: Arc<Shared>,
   job: tauri::async_runtime::JoinHandle<()>,
-  _bonjour: Option<bonjour::Registration>,
 }
 impl Drop for Host {
   fn drop(&mut self) {
@@ -59,8 +59,6 @@ struct Shared {
   tls: TlsAcceptor,
   pin: [u8; 32],
   session: String,
-  address: String,
-  port: u16,
   state: Mutex<State>,
 }
 
@@ -79,6 +77,11 @@ struct Approval {
 
 struct State {
   identity: Identity,
+  endpoint: Option<SocketAddr>,
+  bound_power: Option<u64>,
+  network_revision: u64,
+  network_pending: bool,
+  discovery_failed: bool,
   closed: bool,
   invitation: Option<Invitation>,
   approval: Option<Approval>,
@@ -89,6 +92,24 @@ struct State {
   selected: Option<String>,
   request: Option<Request>,
   controls: Controls,
+}
+
+impl State {
+  // A suspended runtime can resume an IPC claim or a pairing handshake
+  // before the background network sampler has had a chance to run.
+  fn wireless_ready(&self) -> bool {
+    self.endpoint.is_some()
+      && self
+        .bound_power
+        .is_none_or(|at_bind| at_bind == crate::audio::system_power::transitions())
+  }
+
+  fn active_peer_ready(&self) -> bool {
+    self
+      .peers
+      .last()
+      .is_some_and(|peer| peer.usb || self.wireless_ready())
+  }
 }
 
 struct Peer {
@@ -110,6 +131,9 @@ pub struct Status {
   session: String,
   revision: String,
   wireless: bool,
+  network_revision: u64,
+  network_pending: bool,
+  discovery_failed: bool,
   usb_supported: bool,
   paired: bool,
   approval: Option<String>,
@@ -124,15 +148,18 @@ pub struct Status {
 }
 
 impl Shared {
-  fn new(identity: Identity, address: String, port: u16) -> io::Result<Arc<Self>> {
+  fn new(identity: Identity, endpoint: Option<SocketAddr>) -> io::Result<Arc<Self>> {
     Ok(Arc::new(Self {
       tls: identity.tls()?,
       pin: identity.pin(),
       session: nonce(),
-      address,
-      port,
       state: Mutex::new(State {
         identity,
+        endpoint,
+        bound_power: None,
+        network_revision: 0,
+        network_pending: endpoint.is_none(),
+        discovery_failed: false,
         closed: false,
         invitation: None,
         approval: None,
@@ -183,7 +210,8 @@ impl Shared {
       {
         state.invitation = None;
       }
-      "invite" | "issue" | "showCode" if self.port != 0 && state.identity.paired().is_none() => {
+      "invite" | "issue" | "showCode" if state.wireless_ready() && state.identity.paired().is_none() => {
+        let endpoint = state.endpoint.ok_or("No local network")?;
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).map_err(|_| "Cannot create invitation")?;
         let value = URL_SAFE_NO_PAD.encode(bytes);
@@ -194,7 +222,7 @@ impl Shared {
           claimed: false,
         });
         invitation = Some(
-          serde_json::json!({"address": self.address, "port":self.port, "pin":STANDARD.encode(self.pin),"invite":value}),
+          serde_json::json!({"address": endpoint.ip(), "port":endpoint.port(), "pin":STANDARD.encode(self.pin),"invite":value}),
         );
       }
       "dismiss" => {
@@ -232,7 +260,10 @@ impl Shared {
           .filter(|r| Some(r.token.as_str()) == token)
           .cloned()
         {
-          if action == "accept" && state.peers.iter().any(|p| p.id == req.client) {
+          if action == "accept"
+            && state.active_peer_ready()
+            && state.peers.last().is_some_and(|p| p.id == req.client)
+          {
             state.selected = req.preset;
           }
           state.request = None;
@@ -248,7 +279,10 @@ impl Shared {
       expires_in_seconds: active.map(|i| (i.expires - now).as_millis().div_ceil(1000) as u64),
       session: self.session.clone(),
       revision: state.revision.clone(),
-      wireless: self.port != 0,
+      wireless: state.wireless_ready(),
+      network_revision: state.network_revision,
+      network_pending: state.network_pending,
+      discovery_failed: state.discovery_failed,
       usb_supported: cfg!(target_os = "macos"),
       paired: state.identity.paired().is_some(),
       approval: state.approval.as_ref().map(|a| a.id.clone()),
@@ -293,48 +327,14 @@ impl Shared {
   }
 }
 
-fn listen(identity: &Identity) -> Option<TcpListener> {
-  let addr = crate::web_display::lan_address().ok()?;
-  // Remote remembers the last endpoint. Prefer a stable dynamic-range port
-  // per Windows identity so reconnects also work on networks filtering mDNS.
-  // If it is busy, let Windows choose a free port for QR and discovery.
-  if cfg!(windows) {
-    let pin = identity.pin();
-    let mut preferred = addr;
-    preferred.set_port(0xc000 | u16::from_be_bytes([pin[0], pin[1]]));
-    if let Ok(listener) = TcpListener::bind(preferred) {
-      return Some(listener);
-    }
-  }
-  TcpListener::bind(addr).ok()
-}
-
 impl Manager {
   fn control(&self, action: &str, token: Option<&str>) -> Result<Option<Status>> {
     let mut host = self.host.lock().map_err(|_| "Remote Display unavailable")?;
     if action == "start" && host.is_none() {
       let identity = Identity::open(&self.root).map_err(|e| e.to_string())?;
-      let listener = listen(&identity);
-      let endpoint = listener.as_ref().and_then(|l| l.local_addr().ok());
-      let shared = Shared::new(
-        identity,
-        endpoint.map(|a| a.ip().to_string()).unwrap_or_default(),
-        endpoint.map_or(0, |a| a.port()),
-      )
-      .map_err(|e| e.to_string())?;
-      let registration = endpoint.and_then(|a| {
-        let label = format!(
-          "PLVS-{:016x}",
-          u64::from_be_bytes(shared.pin[..8].try_into().ok()?)
-        );
-        bonjour::Registration::start(&label, a)
-      });
-      let job = tauri::async_runtime::spawn(transport::run(shared.clone(), listener));
-      *host = Some(Host {
-        shared,
-        job,
-        _bonjour: registration,
-      });
+      let shared = Shared::new(identity, None).map_err(|e| e.to_string())?;
+      let job = tauri::async_runtime::spawn(network::run(shared.clone()));
+      *host = Some(Host { shared, job });
     }
     if matches!(action, "allow" | "deny" | "issue" | "revoke") && host.is_none() {
       return Err("USB request expired".into());

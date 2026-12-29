@@ -35,7 +35,11 @@ pub(super) struct Registration(*mut c_void);
 unsafe impl Send for Registration {}
 
 impl Registration {
-  pub fn start(label: &str, endpoint: std::net::SocketAddr) -> Option<Self> {
+  pub fn failed(&mut self) -> bool {
+    false
+  }
+
+  pub fn start(label: &str, endpoint: std::net::SocketAddr, interface: u32) -> Option<Self> {
     let mut service = ptr::null_mut();
     let name = CString::new(label).ok()?;
     // SAFETY: Bonjour copies the C strings before returning. A null callback
@@ -44,7 +48,7 @@ impl Registration {
       DNSServiceRegister(
         &mut service,
         0,
-        0,
+        interface,
         name.as_ptr(),
         c"_plvs-remote._tcp".as_ptr(),
         c"local.".as_ptr(),

@@ -168,6 +168,16 @@ a short-lived invitation with a direct endpoint. The certificate-derived
 service label lets a paired device rediscover the host via Bonjour on macOS
 or the Windows DNS-SD API. Windows also prefers the same port on restart in
 case multicast is unavailable. All connections use pinned TLS.
+While sharing is enabled, a background worker checks the LAN and the system
+power transition count every three seconds. On Windows, prefer the routed
+private IPv4 address on an active physical Ethernet or Wi-Fi interface.
+Otherwise choose the eligible interface with the lowest IPv4 metric.
+Bind only one address and request DNS-SD on that interface. Retry failed
+registrations independently so a discovery error cannot end a working stream.
+A change of address, interface or power state retires wireless peers and
+invitations before rebinding. The Workbench lease, selected view, pairing
+and independent Mac cable worker stay alive.
+
 The pairing code authorizes a device. Never share a
 screenshot of it. Forget Device revokes the credential and ends the session.
 
@@ -191,6 +201,16 @@ Never replay commands or implement Start and Stop as a toggle.
 Run `cargo test --manifest-path src-tauri/Cargo.toml --lib --features dev-identity remote_display::`
 for the self-contained checks on either platform. The ignored paired-client
 check needs an external Apple test client and a replay fixture.
+
+Run `npm run test:remote` on macOS or Windows to run the self-contained
+suite and verify that the automated Remote client actually ran. Use
+`npm run test:remote -- --seconds 120` for a two-minute synthetic stream.
+The client uses real TCP and TLS on loopback, a temporary pairing directory
+and injected network observations. It verifies the invitation, certificate,
+frame receipts, Preset selection, Live claims, interruption and recovery.
+It does not open the microphone, publish a service, exercise the React
+dispatch path or require the mobile app.
+
 On Windows, run the following on a trusted private IPv4 network with multicast
 DNS enabled. These opt-in tests announce a temporary service and exercise a
 local TLS client against an isolated Workbench host.

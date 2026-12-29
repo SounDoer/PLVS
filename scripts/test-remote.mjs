@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+// The Remote host is compiled only for dev-identity on these two platforms.
+// Cargo otherwise accepts a filter with zero matching tests.
+import { spawnSync } from "node:child_process";
+import { parseArgs } from "node:util";
+
+if (!["win32", "darwin"].includes(process.platform)) {
+  throw new Error("Remote Display tests require Windows or macOS.");
+}
+const { values } = parseArgs({ options: { seconds: { type: "string", default: "0" } } });
+if (!/^\d+$/.test(values.seconds) || Number(values.seconds) > 0xffffffff) {
+  throw new Error("Expected --seconds followed by a nonnegative whole number.");
+}
+
+const result = spawnSync(
+  "cargo",
+  [
+    "test",
+    "--locked",
+    "--manifest-path",
+    "src-tauri/Cargo.toml",
+    "-p",
+    "plvs",
+    "--lib",
+    "--features",
+    "dev-identity",
+    "remote_display::",
+    "--",
+    "--test-threads=1",
+    "--show-output",
+    "--color=never",
+  ],
+  {
+    env: { ...process.env, PLVS_REMOTE_SOAK_SECONDS: values.seconds },
+    stdio: ["ignore", "pipe", "inherit"],
+    encoding: "utf8",
+  }
+);
+if (result.error) throw result.error;
+process.stdout.write(result.stdout);
+if (result.status !== 0) process.exit(result.status ?? 1);
+if (
+  !result.stdout.includes(
+    "::remote_recovers_after_network_loss_wake_and_abrupt_disconnect ... ok"
+  ) ||
+  !result.stdout.includes("Remote stream:")
+) {
+  throw new Error("The automated Remote client did not run successfully.");
+}
