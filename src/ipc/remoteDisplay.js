@@ -44,12 +44,11 @@ function enqueue(action, token, returnStatus) {
       }
       if (returnStatus) return status;
       if (action === "claimLive") {
-        const claim = status?.controls?.pending;
         return (
-          claim?.claimed === true &&
-          claim.token === token &&
-          !!status.path &&
-          status.paired === true
+          status?.devices?.some(({ assigned, display }) => {
+            const claim = display?.controls?.pending;
+            return assigned && !!display?.path && claim?.claimed === true && claim.token === token;
+          }) ?? false
         );
       }
       return invitation;

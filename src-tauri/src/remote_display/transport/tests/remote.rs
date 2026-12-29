@@ -38,7 +38,7 @@ impl Remote {
         .unwrap();
       let cert = &stream.get_ref().1.peer_certificates().unwrap()[0];
       assert_eq!(STANDARD.encode(Sha256::digest(cert.as_ref())), self.pin);
-      let hello = json!({"protocol":1, "secret":self.secret, "layouts":true, "invite":invite});
+      let hello = json!({"protocol":1, "secret":self.secret, "layouts":true, "device":"iPad", "invite":invite});
       stream
         .write_all(format!("{hello}\n").as_bytes())
         .await
@@ -73,6 +73,17 @@ impl Remote {
 }
 
 impl Session {
+  fn display(&self, host: &Shared) -> Display {
+    let mut state = host.state.lock().unwrap();
+    let _guard = state.sync().unwrap();
+    state
+      .displays
+      .iter()
+      .find(|d| d.peers.iter().any(|p| p.id == self.id))
+      .unwrap()
+      .clone()
+  }
+
   async fn report(&mut self, value: Value) {
     self
       .stream
@@ -83,7 +94,7 @@ impl Session {
   }
 
   async fn frame(&mut self, host: &Shared, index: u64) {
-    let current = status(host);
+    let current = self.display(host);
     let mut frame = json!({"frame":{"index":index}});
     if index == 0 {
       frame["config"] =
@@ -100,14 +111,24 @@ impl Session {
   }
 
   async fn live(&mut self, host: &Shared, action: &str) -> String {
-    let current = status(host);
+    let current = self.display(host);
     self
       .report(
-        json!({"live":{"action":action, "client":self.id, "session":current.session,
+        json!({"live":{"action":action, "client":self.id, "session":host.session,
       "scope":nonce(),"revision":current.revision,"ticket":json!(current.controls)["ticket"]}}),
       )
       .await;
-    let pending = pending_live(host).await;
+    let pending = timeout(IO, async {
+      loop {
+        let pending = json!(self.display(host).controls)["pending"].clone();
+        if !pending.is_null() {
+          break pending;
+        }
+        tokio::task::yield_now().await;
+      }
+    })
+    .await
+    .unwrap();
     assert_eq!(pending["action"], action);
     pending["token"].as_str().unwrap().to_owned()
   }
@@ -115,7 +136,7 @@ impl Session {
 
 async fn observe(host: &Shared, ready: impl Fn(&crate::remote_display::Status) -> bool) {
   timeout(Duration::from_secs(3), async {
-    while !ready(&status(host)) {
+    while !ready(&overview(host)) {
       sleep(Duration::from_millis(5)).await;
     }
   })
@@ -185,7 +206,8 @@ async fn occupied_saved_port_preserves_pairing_and_uses_the_new_listener() {
 #[tokio::test]
 async fn wireless_rebinding_keeps_the_active_cable_and_its_request() {
   let (_dir, host) = fixture();
-  let (usb, mut frames) = Attachment::open(host.clone(), true).unwrap();
+  let generation = enroll(&host);
+  let (usb, mut frames) = Attachment::open(host.clone(), true, &generation).unwrap();
   let revision = status(&host).revision;
   usb
     .select(&json!({"preset":"on-cable","revision":revision}))
@@ -203,7 +225,8 @@ async fn wireless_rebinding_keeps_the_active_cable_and_its_request() {
   tx.send(None).unwrap();
   observe(&host, |s| !s.wireless).await;
   assert_eq!(status(&host).path, Some("USB"));
-  let result = host.status("accept", Some(&token)).unwrap();
+  host.status("accept", Some(&token)).unwrap();
+  let result = status(&host);
   assert_eq!(result.selected.as_deref(), Some("on-cable"));
   host
     .publish(&result.revision, &[usb.id], Some("next".into()))
@@ -256,7 +279,10 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
   client
     .report(json!({"select":{"preset":"meter","revision":status(&host).revision}}))
     .await;
-  observe(&host, |s| s.request.is_some()).await;
+  observe(&host, |s| {
+    s.devices[0].display.as_ref().unwrap().request.is_some()
+  })
+  .await;
   let request = status(&host).request.unwrap();
   host.status("accept", Some(&request.token)).unwrap();
   client.frame(&host, 0).await;
@@ -292,12 +318,19 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
   for event in (0..cycles).flat_map(|_| ["offline", "wake", "disconnect"]) {
     let clear = client.live(&host, "clear").await;
     let old_id = client.id;
-    let revision = status(&host).network_revision;
+    let revision = overview(&host).network_revision;
     let start = Instant::now();
     match event {
       "offline" => {
         tx.send(None).unwrap();
-        observe(&host, |s| !s.wireless && s.path.is_none()).await;
+        observe(&host, |s| {
+          !s.wireless
+            && s
+              .devices
+              .iter()
+              .all(|d| d.display.as_ref().is_none_or(|v| v.path.is_none()))
+        })
+        .await;
         assert!(host.status("invite", None).is_err());
         lan.ip = Ipv4Addr::LOCALHOST;
         tx.send(Some(lan)).unwrap();
@@ -313,7 +346,12 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
       _ => drop(client),
     }
     observe(&host, |s| {
-      s.wireless && s.path.is_none() && (event == "disconnect" || s.network_revision > revision)
+      s.wireless
+        && s
+          .devices
+          .iter()
+          .all(|d| d.display.as_ref().is_none_or(|v| v.path.is_none()))
+        && (event == "disconnect" || s.network_revision > revision)
     })
     .await;
     assert!(host.status("claimLive", Some(&clear)).is_err());
@@ -326,13 +364,16 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
     let stop = client.live(&host, "stopLive").await;
     host.status("claimLive", Some(&stop)).unwrap();
     let refused = host.status("liveRefused", Some(&stop)).unwrap();
-    assert_eq!(json!(refused.controls)["result"]["accepted"], false);
+    assert_eq!(
+      json!(refused.devices[0].display.as_ref().unwrap().controls)["result"]["accepted"],
+      false
+    );
     completed += 1;
     longest = longest.max(start.elapsed());
   }
   drop(tx);
   server.await.unwrap();
-  assert!(!status(&host).wireless);
+  assert!(!overview(&host).wireless);
   assert!(status(&host).path.is_none());
   assert_eq!(completed, u64::from(cycles) * 3);
   eprintln!("Remote recoveries: {completed} completed, longest test interval {longest:?}");
@@ -345,7 +386,7 @@ async fn remote_recovers_after_network_loss_wake_and_abrupt_disconnect() {
 async fn windows_lan_pair_reopen_and_revoke() {
   use crate::remote_display::Manager;
   let dir = tempfile::tempdir().unwrap();
-  let manager = Manager::new(dir.path().to_owned());
+  let manager = Manager::new(dir.path().to_owned(), "default".into());
   let mut saved = None;
   for attempt in 0..3 {
     let status = manager.control("start", None).unwrap().unwrap();
@@ -356,7 +397,7 @@ async fn windows_lan_pair_reopen_and_revoke() {
     })
     .await
     .expect("No private LAN listener");
-    assert_eq!(status.paired, attempt == 1);
+    assert_eq!(!status.devices.is_empty(), attempt == 1);
     let host = manager
       .host
       .lock()
@@ -389,7 +430,11 @@ async fn windows_lan_pair_reopen_and_revoke() {
     } else {
       let mut client = remote.attach(&host, addr, &invite).await;
       assert_eq!(
-        manager.control("status", None).unwrap().unwrap().path,
+        manager.control("status", None).unwrap().unwrap().devices[0]
+          .display
+          .as_ref()
+          .unwrap()
+          .path,
         Some("Wi-Fi")
       );
       client.frame(&host, 0).await;
@@ -414,15 +459,21 @@ async fn windows_lan_pair_reopen_and_revoke() {
         .share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ)
         .open(&path)
         .unwrap();
-      assert!(manager.control("forget", Some(&status.session)).is_err());
+      let token = edit(&host, &status.devices[0].generation);
+      assert!(manager.control("forget", Some(&token)).is_err());
       let unchanged = manager.control("status", None).unwrap().unwrap();
-      assert!(unchanged.paired);
-      assert_eq!(unchanged.path, Some("Wi-Fi"));
+      assert!(!unchanged.devices.is_empty());
+      assert_eq!(
+        unchanged.devices[0].display.as_ref().unwrap().path,
+        Some("Wi-Fi")
+      );
       assert_eq!(std::fs::read(path).unwrap(), before);
       drop(held);
+      let after = manager.control("forget", Some(&token)).unwrap().unwrap();
+      assert!(after.devices.is_empty());
     }
     assert!(manager
-      .control(action, Some(&status.session))
+      .control("stop", Some(&status.session))
       .unwrap()
       .is_none());
     let weak = Arc::downgrade(&host);
@@ -436,4 +487,141 @@ async fn windows_lan_pair_reopen_and_revoke() {
     .await
     .unwrap();
   }
+}
+
+async fn workbench(
+  root: &std::path::Path,
+  workspace: &str,
+) -> (
+  Arc<Shared>,
+  watch::Sender<Option<Network>>,
+  tokio::task::JoinHandle<()>,
+) {
+  let host = Shared::new(Identity::for_workspace(root, workspace).unwrap(), None).unwrap();
+  let (tx, rx) = watch::channel(None);
+  let server = tokio::spawn(supervise(host.clone(), rx));
+  tx.send(Some(Network {
+    ip: Ipv4Addr::LOCALHOST,
+    interface: 1,
+    power: 0,
+  }))
+  .unwrap();
+  observe(&host, |s| s.wireless).await;
+  (host, tx, server)
+}
+
+async fn pair(host: &Shared) -> (Remote, Session) {
+  let code = host.status("invite", None).unwrap().invitation.unwrap();
+  let remote = Remote::new(host, &code);
+  let mut client = remote
+    .attach(host, address(&code), code["invite"].as_str().unwrap())
+    .await;
+  client.frame(host, 0).await;
+  (remote, client)
+}
+
+async fn choose(host: &Shared, client: &mut Session, name: &str) {
+  let rev = client.display(host).revision;
+  client
+    .report(json!({"select":{"preset":name,"revision":rev}}))
+    .await;
+  observe(host, |s| {
+    s.devices
+      .iter()
+      .any(|d| d.display.as_ref().is_some_and(|v| v.request.is_some()))
+  })
+  .await;
+  let token = client.display(host).request.unwrap().token;
+  host.status("accept", Some(&token)).unwrap();
+  client.frame(host, 0).await;
+  assert_eq!(client.display(host).selected.as_deref(), Some(name));
+}
+
+#[tokio::test]
+async fn simultaneous_devices_transfer_revoke_and_restore_independent_views() {
+  let dir = tempfile::tempdir().unwrap();
+  let (a, ta, ja) = workbench(dir.path(), "studio").await;
+  let (b, tb, jb) = workbench(dir.path(), "office").await;
+  assert_eq!(a.pin, b.pin);
+  let (one, mut x) = pair(&a).await;
+  let (two, mut y) = pair(&a).await;
+  let list = overview(&b).devices;
+  assert_eq!(list[0].name, "iPad");
+  assert_eq!(list[1].name, "iPad 2");
+  assert!(list.iter().all(|p| p.elsewhere));
+  assert_eq!(one.connect(endpoint(&b), "").await.1["available"], false);
+  let alias = json!({"session":b.session,"generation":list[1].generation,"alias":"Desk"});
+  b.status("rename", Some(&alias.to_string())).unwrap();
+  assert_eq!(overview(&a).devices[1].name, "Desk");
+  choose(&a, &mut x, "levels").await;
+  assert!(y.display(&a).selected.is_none());
+  choose(&a, &mut y, "spectrum").await;
+  let old = x.display(&a).revision;
+  assert_eq!(x.display(&a).selected.as_deref(), Some("levels"));
+  assert_ne!(old, y.display(&a).revision);
+  // Even a publisher passing both IDs reaches only its own audience.
+  assert!(
+    matches!(a.publish(&old,&[x.id,y.id],Some("{}".into())),Some(Audience::Ready(ids)) if ids == [x.id])
+  );
+  assert_eq!(packet(&mut x.stream).await, json!({}));
+  x.report(json!({"count":1})).await;
+  y.frame(&a, 1).await;
+  let (first, second) = tokio::join!(x.live(&a, "clear"), y.live(&a, "stopLive"));
+  a.status("claimLive", Some(&first)).unwrap();
+  a.status("claimLive", Some(&second)).unwrap();
+  assert_eq!(json!(y.display(&a).controls)["result"]["accepted"], false);
+  a.status("liveAccepted", Some(&first)).unwrap();
+  let retired = x.live(&a, "clear").await;
+  let stale = edit(&a, &list[0].generation);
+  b.status("assign", Some(&edit(&b, &list[0].generation)))
+    .unwrap();
+  assert!(a.status("claimLive", Some(&retired)).is_err());
+  assert!(a.status("forget", Some(&stale)).is_err());
+  assert!(a.publish(&old, &[x.id], Some("{}".into())).is_none());
+  assert_eq!(one.connect(endpoint(&a), "").await.1["available"], false);
+  let mut moved = one.attach(&b, endpoint(&b), "").await;
+  assert!(moved.display(&b).selected.is_none());
+  moved.frame(&b, 0).await;
+  choose(&b, &mut moved, "office-view").await;
+  let unassign = edit(&b, &overview(&b).devices[0].generation);
+  b.status("unassign", Some(&unassign)).unwrap();
+  for host in [&a, &b] {
+    assert_eq!(one.connect(endpoint(host), "").await.1["available"], false);
+  }
+  a.status(
+    "assign",
+    Some(&edit(&a, &overview(&a).devices[0].generation)),
+  )
+  .unwrap();
+  let mut back = one.attach(&a, endpoint(&a), "").await;
+  assert_eq!(back.display(&a).selected.as_deref(), Some("levels"));
+  back.frame(&a, 0).await;
+  let pending = y.live(&a, "clear").await;
+  b.status("forget", Some(&edit(&b, &list[1].generation)))
+    .unwrap();
+  assert!(a.status("claimLive", Some(&pending)).is_err());
+  assert_eq!(
+    two.connect(endpoint(&a), "").await.1["error"],
+    "Pairing Declined"
+  );
+  back.frame(&a, 2).await;
+  drop((ta, tb));
+  ja.await.unwrap();
+  jb.await.unwrap();
+  drop((a, b));
+  let (a, tx, job) = workbench(dir.path(), "studio").await;
+  assert_eq!(overview(&a).devices.len(), 1);
+  assert_eq!(
+    two.connect(endpoint(&a), "").await.1["error"],
+    "Pairing Declined"
+  );
+  let mut resumed = one.attach(&a, endpoint(&a), "").await;
+  assert_eq!(resumed.display(&a).selected.as_deref(), Some("levels"));
+  resumed.frame(&a, 0).await;
+  resumed.frame(&a, 1).await;
+  let revision = resumed.display(&a).revision;
+  a.status("fallback", Some(&revision)).unwrap();
+  assert!(resumed.display(&a).selected.is_none());
+  drop(tx);
+  job.await.unwrap();
 }

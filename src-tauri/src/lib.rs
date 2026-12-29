@@ -614,7 +614,10 @@ pub fn run() {
         feature = "dev-identity",
         any(target_os = "macos", target_os = "windows")
       ))]
-      app.manage(remote_display::Manager::new(app_data_dir.clone()));
+      app.manage(remote_display::Manager::new(
+        app_data_dir.clone(),
+        workspace_id.clone(),
+      ));
       #[cfg(feature = "dev-identity")]
       if isolated_app_data.is_some() {
         remote_probe::start(app.handle());

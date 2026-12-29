@@ -1,6 +1,6 @@
 use super::{
   cable::{self, Device},
-  nonce, Approval, Peer, Request, Shared,
+  nonce, Approval, Display, Pairing, Peer, Request, Shared,
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use serde_json::{json, Value};
@@ -23,27 +23,51 @@ const LINE: u64 = 4096;
 
 #[cfg(target_os = "macos")]
 pub(super) async fn cable_loop(shared: Arc<Shared>) {
+  let mut tasks = tokio::task::JoinSet::new();
+  let mut active: Vec<(Device, tokio::task::AbortHandle)> = vec![];
   loop {
     sleep(Duration::from_millis(400)).await;
+    while tasks.try_join_next().is_some() {}
     let Ok(Some(devices)) = timeout(IO, cable::inventory()).await else {
       continue;
     };
-    let device = {
+    active.retain(|(device, task)| {
+      if !devices.contains(device) {
+        task.abort();
+      }
+      !task.is_finished()
+    });
+    let declined = {
       let Ok(mut state) = shared.state.lock() else {
         return;
       };
       if state.closed {
         return;
       }
-      cable::candidate(&devices, &mut state.declined)
-    };
-    let Some(device) = device else {
-      continue;
-    };
-    if let Ok(Some(mut raw)) = timeout(IO, cable::open(&device)).await {
-      if matches!(timeout(IO, raw.write_all(&shared.pin)).await, Ok(Ok(()))) {
-        serve(shared.clone(), raw, Some(device)).await;
+      if state
+        .approval
+        .as_ref()
+        .is_some_and(|a| !devices.contains(&a.device))
+      {
+        state.approval = None;
       }
+      let _ = cable::candidate(&devices, &mut state.declined);
+      state.declined.clone()
+    };
+    for device in devices {
+      if declined.as_ref() == Some(&device) || active.iter().any(|(d, _)| *d == device) {
+        continue;
+      }
+      let host = shared.clone();
+      let cable = device.clone();
+      let task = tasks.spawn(async move {
+        if let Ok(Some(mut raw)) = timeout(IO, cable::open(&cable)).await {
+          if matches!(timeout(IO, raw.write_all(&host.pin)).await, Ok(Ok(()))) {
+            serve(host, raw, Some(cable)).await;
+          }
+        }
+      });
+      active.push((device, task));
     }
   }
 }
@@ -81,7 +105,7 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   stream: &mut BufReader<S>,
   device: Option<&Device>,
   hello: &Value,
-) -> Option<()> {
+) -> Option<String> {
   if hello.get("protocol")?.as_u64() != Some(1) {
     return None;
   }
@@ -91,14 +115,48 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     .try_into()
     .ok()?;
   let digest: [u8; 32] = Sha256::digest(secret).into();
+  let name = hello["device"]
+    .as_str()
+    .map(str::trim)
+    .filter(|s| !s.is_empty() && s.len() <= 256 && !s.contains(char::is_control));
+  // Wired enrollment still needs one identifiable physical attachment.
+  // An existing pairing is authenticated independently of inventory order.
+  #[cfg(all(target_os = "macos", not(test)))]
+  let unique = if let Some(cable) = device {
+    timeout(IO, cable::attached()).await.ok().flatten().as_ref() == Some(cable)
+  } else {
+    false
+  };
+  #[cfg(any(windows, test))]
+  let unique = true;
   let mut prompt = None;
   {
     let mut state = host.state.lock().ok()?;
     if state.closed || (device.is_none() && !state.wireless_ready()) {
       return None;
     }
-    if let Some(known) = state.identity.paired() {
-      return bool::from(known.ct_eq(&digest)).then_some(());
+    let guard = state.sync().ok()?;
+    if let Some(known) = state.identity.find(&digest) {
+      let generation = known.generation.clone();
+      if let Some(name) = name.filter(|name| *name != known.name && hello["probe"] != true) {
+        state
+          .identity
+          .update(&guard, |pairs| {
+            let pair = pairs
+              .iter_mut()
+              .find(|p| p.generation == generation)
+              .unwrap();
+            pair.name = name.to_owned();
+          })
+          .ok()?;
+      }
+      return Some(generation);
+    }
+    if hello["probe"] == true
+      || hello["enroll"] == false
+      || (device.is_some() && (!unique || state.approval.is_some()))
+    {
+      return None;
     }
     if let Some(device) = device {
       let (send, recv) = oneshot::channel();
@@ -158,7 +216,8 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     return None;
   }
   let mut state = host.state.lock().ok()?;
-  if state.closed || state.identity.paired().is_some() {
+  let guard = state.sync().ok()?;
+  if state.closed || state.identity.find(&digest).is_some() {
     return None;
   }
   if device.is_none() {
@@ -174,10 +233,16 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
       return None;
     }
   }
-  state.identity.store(Some(digest)).ok()?;
-  state.invitation = None;
-  state.approval = None;
-  Some(())
+  let item = Pairing::new(digest, &state.identity.workspace, name.unwrap_or("Remote"));
+  let generation = item.generation.clone();
+  state
+    .identity
+    .update(&guard, |pairs| pairs.push(item))
+    .ok()?;
+  if device.is_none() {
+    state.invitation = None;
+  }
+  Some(generation)
 }
 
 struct Attachment {
@@ -187,33 +252,44 @@ struct Attachment {
 impl Drop for Attachment {
   fn drop(&mut self) {
     if let Ok(mut state) = self.host.state.lock() {
-      if state.peers.last().is_some_and(|p| p.id == self.id) {
-        state.controls = super::Controls::new();
-      }
-      state.peers.retain(|p| p.id != self.id);
-      if state.request.as_ref().is_some_and(|r| r.client == self.id) {
-        state.request = None;
+      for display in &mut state.displays {
+        display.retire(|p| p.id != self.id);
       }
     }
   }
 }
 
 impl Attachment {
-  fn open(host: Arc<Shared>, usb: bool) -> Option<(Self, mpsc::Receiver<Arc<str>>)> {
+  fn open(
+    host: Arc<Shared>,
+    usb: bool,
+    generation: &str,
+  ) -> Option<(Self, mpsc::Receiver<Arc<str>>)> {
     let (send, receive) = mpsc::channel(2);
     let id = {
       let mut state = host.state.lock().ok()?;
-      if state.closed
-        || (!usb && !state.wireless_ready())
-        || state.peers.iter().any(|p| p.usb || !usb)
-      {
+      let _guard = state.sync().ok()?;
+      if state.closed || (!usb && !state.wireless_ready()) {
         return None;
+      }
+      if !state.displays.iter().any(|d| d.generation == generation) {
+        let pair = state.identity.assigned(generation)?;
+        let display = Display::new(pair, &state.identity.workspace);
+        state.displays.push(display);
       }
       state.next = state.next.checked_add(1)?;
       let id = state.next;
-      state.request = None;
-      state.controls = super::Controls::new();
-      state.peers.push(Peer { id, usb, send });
+      let display = state
+        .displays
+        .iter_mut()
+        .find(|d| d.generation == generation)?;
+      if display.peers.iter().any(|p| p.usb || !usb) {
+        return None;
+      }
+      display.request = None;
+      display.controls = super::Controls::new();
+      display.path = Some(if usb { "USB" } else { "Wi-Fi" });
+      display.peers.push(Peer { id, usb, send });
       id
     };
     Some((Self { host, id }, receive))
@@ -226,14 +302,24 @@ impl Attachment {
       _ => return None,
     };
     let mut state = self.host.state.lock().ok()?;
-    if !state.closed
-      && state.active_peer_ready()
-      && state.peers.last()?.id == self.id
-      && state.revision == request.get("revision")?.as_str()?
-      && state.request.is_none()
-      && !state.live_pending()
+    let _guard = state.sync().ok()?;
+    let wireless = state.wireless_ready();
+    if state.closed {
+      return None;
+    }
+    let Some(display) = state
+      .displays
+      .iter_mut()
+      .find(|d| d.peers.last().is_some_and(|p| p.id == self.id))
+    else {
+      return Some(());
+    };
+    if display.ready(wireless)
+      && display.revision == request.get("revision")?.as_str()?
+      && display.request.is_none()
+      && !display.controls.live_pending()
     {
-      state.request = Some(Request {
+      display.request = Some(Request {
         client: self.id,
         token: nonce(),
         preset,
@@ -251,14 +337,27 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
   let tls = timeout(IO, host.tls.accept(raw)).await.ok()?.ok()?;
   let mut stream = BufReader::new(tls);
   let hello = message(&mut stream).await?;
-  if authorize(&host, &mut stream, device.as_ref(), &hello)
-    .await
-    .is_none()
-  {
+  let Some(generation) = authorize(&host, &mut stream, device.as_ref(), &hello).await else {
     write(stream.get_mut(), br#"{"error":"Pairing Declined"}"#).await?;
     return None;
+  };
+  let assigned = {
+    let mut state = host.state.lock().ok()?;
+    let _guard = state.sync().ok()?;
+    state.identity.assigned(&generation).is_some()
+  };
+  if hello["probe"] == true || !assigned {
+    let reply = json!({"available":assigned});
+    write(stream.get_mut(), reply.to_string().as_bytes()).await?;
+    if device.is_some() && !assigned {
+      // Let the assigned Workbench open its own cable connection.
+      sleep(Duration::from_secs(2)).await;
+    }
+    return None;
   }
-  let Some((attachment, mut receiver)) = Attachment::open(host.clone(), device.is_some()) else {
+  let Some((attachment, mut receiver)) =
+    Attachment::open(host.clone(), device.is_some(), &generation)
+  else {
     write(stream.get_mut(), br#"{"error":"Display Busy"}"#).await?;
     return None;
   };
@@ -267,7 +366,7 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     .map(|addr| addr.ip().to_string())
     .unwrap_or_default();
   let port = endpoint.map_or(0, |addr| addr.port());
-  let welcome = json!({"session":host.session,"revision":attachment.id,"name":"PLVS","address":address,"port":port,"personal":true});
+  let welcome = json!({"session":host.session,"revision":attachment.id,"name":if cfg!(windows) {"PC"} else {"Mac"},"address":address,"port":port,"personal":true});
   write(stream.get_mut(), welcome.to_string().as_bytes()).await?;
   let mut line_buf = Vec::new();
   timeout(IO, line(&mut stream, &mut line_buf)).await.ok()??;
@@ -281,7 +380,15 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     tokio::select! {
       _ = sleep(Duration::from_secs(12)) => return None,
       data = receiver.recv(), if pending < 10 => {
-        write(stream.get_mut(), data?.as_bytes()).await?;
+        let data = data?;
+        {
+          let mut state = host.state.lock().ok()?;
+          let _guard = state.sync().ok()?;
+          if !state.displays.iter().any(|d|d.peers.iter().any(|p|p.id == attachment.id)) {
+            return None;
+          }
+        }
+        write(stream.get_mut(), data.as_bytes()).await?;
         pending += 1;
       }
       result = line(&mut stream, &mut line_buf) => {
@@ -294,7 +401,7 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
             host.state.lock().ok()?.request_live(command);
           }
         } else if let Some(request) = report.get("select") {
-          attachment.select(request)?;
+          if baseline_received { attachment.select(request)?; }
         } else {
           let count = usize::try_from(report.get("count")?.as_u64()?).ok()?;
           if count == 0 || count > pending {

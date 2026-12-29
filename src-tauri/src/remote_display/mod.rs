@@ -12,7 +12,7 @@ use base64::{
   engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD},
   Engine,
 };
-use identity::Identity;
+use identity::{Identity, Pairing, Transaction};
 use live::Controls;
 use serde::Serialize;
 use std::{
@@ -33,12 +33,14 @@ fn nonce() -> String {
 
 pub struct Manager {
   root: PathBuf,
+  workspace: String,
   host: Mutex<Option<Host>>,
 }
 impl Manager {
-  pub fn new(root: PathBuf) -> Self {
+  pub fn new(root: PathBuf, workspace: String) -> Self {
     Self {
       root,
+      workspace,
       host: Mutex::new(None),
     }
   }
@@ -87,14 +89,64 @@ struct State {
   approval: Option<Approval>,
   declined: Option<cable::Device>,
   next: u64,
+  displays: Vec<Display>,
+}
+
+#[derive(Clone, Serialize)]
+struct Display {
+  #[serde(skip)]
+  generation: String,
+  #[serde(skip)]
   peers: Vec<Peer>,
+  path: Option<&'static str>,
   revision: String,
   selected: Option<String>,
   request: Option<Request>,
   controls: Controls,
 }
 
+impl Display {
+  fn new(pair: &Pairing, workspace: &str) -> Self {
+    Self {
+      generation: pair.generation.clone(),
+      peers: vec![],
+      path: None,
+      revision: nonce(),
+      selected: pair.selections.get(workspace).cloned(),
+      request: None,
+      controls: Controls::new(),
+    }
+  }
+
+  fn retire(&mut self, keep: impl Fn(&Peer) -> bool) {
+    let current = self.peers.last().map(|p| p.id);
+    self.peers.retain(keep);
+    if self.peers.last().map(|p| p.id) != current {
+      self.controls = Controls::new();
+      self.request = None;
+      self.path = self
+        .peers
+        .last()
+        .map(|p| if p.usb { "USB" } else { "Wi-Fi" });
+    }
+  }
+
+  fn ready(&self, wireless: bool) -> bool {
+    self.peers.last().is_some_and(|p| p.usb || wireless)
+  }
+}
+
 impl State {
+  fn sync(&mut self) -> io::Result<Transaction> {
+    let guard = self
+      .identity
+      .refresh()
+      .inspect_err(|_| self.displays.clear())?;
+    self
+      .displays
+      .retain(|d| self.identity.assigned(&d.generation).is_some());
+    Ok(guard)
+  }
   // A suspended runtime can resume an IPC claim or a pairing handshake
   // before the background network sampler has had a chance to run.
   fn wireless_ready(&self) -> bool {
@@ -103,15 +155,9 @@ impl State {
         .bound_power
         .is_none_or(|at_bind| at_bind == crate::audio::system_power::transitions())
   }
-
-  fn active_peer_ready(&self) -> bool {
-    self
-      .peers
-      .last()
-      .is_some_and(|peer| peer.usb || self.wireless_ready())
-  }
 }
 
+#[derive(Clone)]
 struct Peer {
   id: u64,
   usb: bool,
@@ -129,22 +175,149 @@ struct Request {
 #[serde(rename_all = "camelCase")]
 pub struct Status {
   session: String,
-  revision: String,
   wireless: bool,
   network_revision: u64,
   network_pending: bool,
   discovery_failed: bool,
   usb_supported: bool,
-  paired: bool,
+  devices: Vec<DeviceStatus>,
   approval: Option<String>,
   invitation_id: Option<String>,
   expires_in_seconds: Option<u64>,
-  path: Option<&'static str>,
-  selected: Option<String>,
-  request: Option<Request>,
-  controls: Controls,
   #[serde(skip_serializing_if = "Option::is_none")]
   invitation: Option<serde_json::Value>,
+}
+
+#[derive(Serialize)]
+struct DeviceStatus {
+  id: String,
+  generation: String,
+  name: String,
+  alias: String,
+  assigned: bool,
+  elsewhere: bool,
+  display: Option<Display>,
+}
+
+#[derive(serde::Deserialize)]
+struct Edit {
+  session: String,
+  generation: String,
+  alias: Option<String>,
+}
+
+impl State {
+  fn devices(&self) -> Vec<DeviceStatus> {
+    let mut used = std::collections::HashSet::new();
+    self
+      .identity
+      .devices()
+      .iter()
+      .map(|item| {
+        let mut name = item.label().to_owned();
+        for n in 2.. {
+          if used.insert(name.clone()) {
+            break;
+          }
+          name = format!("{} {n}", item.label());
+        }
+        let assigned = item.assignment.as_ref() == Some(&self.identity.workspace);
+        DeviceStatus {
+          id: item.id.clone(),
+          generation: item.generation.clone(),
+          name,
+          alias: item.alias.clone(),
+          assigned,
+          elsewhere: !assigned && item.assignment.is_some(),
+          display: self
+            .displays
+            .iter()
+            .find(|d| d.generation == item.generation)
+            .map(|d| {
+              let mut snapshot = d.clone();
+              snapshot.peers.clear();
+              snapshot
+            }),
+        }
+      })
+      .collect()
+  }
+
+  fn edit(&mut self, guard: &Transaction, action: &str, edit: Edit) -> Result<()> {
+    let index = self
+      .identity
+      .devices()
+      .iter()
+      .position(|p| p.generation == edit.generation)
+      .ok_or("Device changed. Check the pairing and try again.")?;
+    let workspace = self.identity.workspace.clone();
+    if action == "unassign"
+      && self.identity.devices()[index].assignment.as_ref() != Some(&workspace)
+    {
+      return Err("Device is assigned elsewhere".into());
+    }
+    let alias = edit.alias.as_deref().unwrap_or("").trim();
+    if alias.len() > 256 || alias.contains(char::is_control) {
+      return Err("Invalid device name".into());
+    }
+    self
+      .identity
+      .update(guard, |pairs| match action {
+        "forget" => {
+          pairs.remove(index);
+        }
+        "rename" => pairs[index].alias = alias.into(),
+        _ => {
+          pairs[index].generation = nonce();
+          pairs[index].assignment = (action == "assign").then_some(workspace);
+        }
+      })
+      .map_err(|e| e.to_string())?;
+    self
+      .displays
+      .retain(|d| self.identity.assigned(&d.generation).is_some());
+    Ok(())
+  }
+
+  fn select(&mut self, guard: &Transaction, action: &str, token: Option<&str>) -> Result<()> {
+    let wireless = self.wireless_ready();
+    let Some(display) = self.displays.iter_mut().find(|d| {
+      if action == "fallback" {
+        return Some(d.revision.as_str()) == token && d.request.is_none();
+      }
+      d.request
+        .as_ref()
+        .is_some_and(|r| Some(r.token.as_str()) == token)
+    }) else {
+      return Ok(());
+    };
+    let request = display.request.take();
+    let accept = action == "fallback"
+      || (action == "accept"
+        && display.ready(wireless)
+        && display.peers.last().map(|p| p.id) == request.as_ref().map(|r| r.client));
+    display.revision = nonce();
+    if accept {
+      let selected = request.and_then(|r| r.preset);
+      let workspace = self.identity.workspace.clone();
+      self
+        .identity
+        .update(guard, |pairs| {
+          let item = pairs
+            .iter_mut()
+            .find(|p| p.generation == display.generation)
+            .unwrap();
+          if let Some(id) = &selected {
+            item.selections.insert(workspace, id.clone());
+          } else {
+            item.selections.remove(&workspace);
+          }
+        })
+        .map_err(|e| e.to_string())?;
+      display.selected = selected;
+    }
+    Ok(())
+  }
 }
 
 impl Shared {
@@ -165,11 +338,7 @@ impl Shared {
         approval: None,
         declined: None,
         next: 0,
-        peers: vec![],
-        revision: nonce(),
-        selected: None,
-        request: None,
-        controls: Controls::new(),
+        displays: vec![],
       }),
     }))
   }
@@ -179,8 +348,7 @@ impl Shared {
       state.closed = true;
       state.approval = None;
       state.invitation = None;
-      state.request = None;
-      state.peers.clear();
+      state.displays.clear();
     }
   }
 
@@ -189,6 +357,7 @@ impl Shared {
       .state
       .lock()
       .map_err(|_| "Remote Display unavailable")?;
+    let guard = state.sync().map_err(|e| e.to_string())?;
     let mut invitation = None;
     match action {
       "status" | "start" => (),
@@ -210,7 +379,7 @@ impl Shared {
       {
         state.invitation = None;
       }
-      "invite" | "issue" | "showCode" if state.wireless_ready() && state.identity.paired().is_none() => {
+      "invite" | "issue" | "showCode" if state.wireless_ready() => {
         let endpoint = state.endpoint.ok_or("No local network")?;
         let mut bytes = [0u8; 32];
         getrandom::fill(&mut bytes).map_err(|_| "Cannot create invitation")?;
@@ -253,22 +422,13 @@ impl Shared {
         }
       }
       "claimLive" | "liveAccepted" | "liveRefused" => state.resolve_live(action, token)?,
-      "accept" | "reject" => {
-        if let Some(req) = state
-          .request
-          .as_ref()
-          .filter(|r| Some(r.token.as_str()) == token)
-          .cloned()
-        {
-          if action == "accept"
-            && state.active_peer_ready()
-            && state.peers.last().is_some_and(|p| p.id == req.client)
-          {
-            state.selected = req.preset;
-          }
-          state.request = None;
-          state.revision = nonce();
+      "accept" | "reject" | "fallback" => state.select(&guard, action, token)?,
+      "forget" | "assign" | "unassign" | "rename" => {
+        let edit: Edit = serde_json::from_str(token.unwrap_or("")).map_err(|_| "Invalid device")?;
+        if edit.session != self.session {
+          return Err("Remote Display session changed".into());
         }
+        state.edit(&guard, action, edit)?;
       }
       _ => return Err("Remote Display action unavailable".into()),
     }
@@ -278,35 +438,29 @@ impl Shared {
       invitation_id: active.and_then(|i| i.agent_id.clone()),
       expires_in_seconds: active.map(|i| (i.expires - now).as_millis().div_ceil(1000) as u64),
       session: self.session.clone(),
-      revision: state.revision.clone(),
+
       wireless: state.wireless_ready(),
       network_revision: state.network_revision,
       network_pending: state.network_pending,
       discovery_failed: state.discovery_failed,
       usb_supported: cfg!(target_os = "macos"),
-      paired: state.identity.paired().is_some(),
+      devices: state.devices(),
       approval: state.approval.as_ref().map(|a| a.id.clone()),
-      path: state
-        .peers
-        .iter()
-        .max_by_key(|p| p.usb)
-        .map(|p| if p.usb { "USB" } else { "Wi-Fi" }),
-      selected: state.selected.clone(),
-      request: state.request.clone(),
-      controls: state.controls.clone(),
       invitation,
     })
   }
 
   fn publish(&self, revision: &str, clients: &[u64], packet: Option<String>) -> Option<Audience> {
-    let state = self.state.lock().ok()?;
-    if state.closed || state.revision != revision {
+    let mut state = self.state.lock().ok()?;
+    let _guard = state.sync().ok()?;
+    let display = state.displays.iter().find(|d| d.revision == revision)?;
+    if state.closed || !display.ready(state.wireless_ready()) {
       return None;
     }
     let mut deferred = vec![];
     let mut ids = vec![];
     let data = packet.map(Arc::<str>::from);
-    for peer in &state.peers {
+    for peer in &display.peers {
       if let Some(data) = data.as_ref().filter(|_| clients.contains(&peer.id)) {
         match peer.send.try_send(data.clone()) {
           Ok(()) => (),
@@ -331,30 +485,23 @@ impl Manager {
   fn control(&self, action: &str, token: Option<&str>) -> Result<Option<Status>> {
     let mut host = self.host.lock().map_err(|_| "Remote Display unavailable")?;
     if action == "start" && host.is_none() {
-      let identity = Identity::open(&self.root).map_err(|e| e.to_string())?;
+      let identity =
+        Identity::for_workspace(&self.root, &self.workspace).map_err(|e| e.to_string())?;
       let shared = Shared::new(identity, None).map_err(|e| e.to_string())?;
       let job = tauri::async_runtime::spawn(network::run(shared.clone()));
       *host = Some(Host { shared, job });
     }
-    if matches!(action, "allow" | "deny" | "issue" | "revoke") && host.is_none() {
-      return Err("USB request expired".into());
+    if matches!(
+      action,
+      "allow" | "deny" | "issue" | "revoke" | "forget" | "showCode"
+    ) && host.is_none()
+    {
+      return Err("Remote Display stopped".into());
     }
-    if matches!(action, "stop" | "forget") {
+    if action == "stop" {
       let current = host.as_ref().ok_or("Remote Display stopped")?;
       if token != Some(&current.shared.session) {
         return Err("Remote Display session changed".into());
-      }
-      if action == "forget" {
-        let mut state = current
-          .shared
-          .state
-          .lock()
-          .map_err(|_| "Remote Display unavailable")?;
-        if state.identity.paired().is_none() {
-          return Err("No paired device".into());
-        }
-        state.identity.store(None).map_err(|e| e.to_string())?;
-        state.closed = true;
       }
       *host = None;
     }

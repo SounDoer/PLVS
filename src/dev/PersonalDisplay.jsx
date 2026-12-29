@@ -20,7 +20,15 @@ export default function PersonalDisplay(props) {
   return (
     <>
       {status.approval ? <CableApproval key={status.approval} token={status.approval} /> : null}
-      <Session key={status.session} status={status} {...props} />
+      {status.devices.map(({ generation, assigned, display }) =>
+        assigned && display?.path ? (
+          <Session
+            key={generation}
+            status={{ ...display, session: generation, paired: true }}
+            {...props}
+          />
+        ) : null
+      )}
     </>
   );
 }
@@ -56,6 +64,11 @@ function Session({ status, presets, workspace, panelPresentation, sourceLabel, s
     return { id, view: selectDisplayPreset(id, { list, profiles }) };
   }, [remembered, id, list, profiles, blocked, choices]);
   if (remembered !== selected) setRemembered(selected);
+  useEffect(() => {
+    if (id && !blocked && !selected && !request) {
+      remoteAction("fallback", revision).catch(console.error);
+    }
+  }, [id, blocked, selected, request, revision]);
   const desktop = useMemo(
     () => ({ workspace, panelPresentation, profileDocument }),
     [workspace, panelPresentation, profileDocument]

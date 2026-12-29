@@ -159,13 +159,18 @@ Run `npm run desktop:dev` or build the optimized Mac app with
 Settings. It requires neither Web Display nor a relay or diagnostic port. Stable
 and preview builds do not register these commands.
 
-The host leases one pairing directory per app data root. It retains a local TLS
-identity and a digest of the approved device credential. Windows encrypts this
+Workbenches share a TLS identity in the app data root. The private record
+holds each credential digest, local alias, reported device name, assignment
+and Preset IDs keyed by persistent Workspace ID. The legacy digest migrates
+on first enable. A shared lock excludes older hosts. A short exclusive lock
+orders access across processes. A change stamp invalidates cached records
+before atomic replacement. Every transfer rotates the assignment identifier
+so a round trip between polls still retires old publishers and claims. Windows encrypts this
 record with current-user DPAPI before writing it. macOS uses private files.
 Only macOS starts the cable worker, which uses the system USB multiplexing
 service and excludes network devices. Wi-Fi uses a private IPv4 listener and
 a short-lived invitation with a direct endpoint. The certificate-derived
-service label lets a paired device rediscover the host via Bonjour on macOS
+service label has a port suffix for concurrent listeners. Discovery uses Bonjour on macOS
 or the Windows DNS-SD API. Windows also prefers the same port on restart in
 case multicast is unavailable. All connections use pinned TLS.
 While sharing is enabled, a background worker checks the LAN and the system
@@ -175,11 +180,14 @@ Otherwise choose the eligible interface with the lowest IPv4 metric.
 Bind only one address and request DNS-SD on that interface. Retry failed
 registrations independently so a discovery error cannot end a working stream.
 A change of address, interface or power state retires wireless peers and
-invitations before rebinding. The Workbench lease, selected view, pairing
+invitations before rebinding. The sharing session, selected views, pairings
 and independent Mac cable worker stay alive.
 
 The pairing code authorizes a device. Never share a
-screenshot of it. Forget Device revokes the credential and ends the session.
+screenshot of it. Forget Device revokes only that credential. Paired clients can probe
+availability over pinned TLS without creating a display or prompting for
+approval. Only the assigned Workbench can open a stream. A Mac can serve
+multiple authenticated cables. New USB enrollment requires one wired device.
 
 Only the paired publisher includes a Preset list. Its independent display reader
 uses the same settings and analysis inputs as Hardware Display. A return to Follow
@@ -189,8 +197,9 @@ source, effective Profile and Preset, display settings and a read-only File
 Summary projection. Keep paths, reports and raw errors out of that projection.
 The Web audience receives none of these personal fields.
 
-The host accepts a revision-bound Preset selection or one explicit Live action
-at a time. The sharing session identifies the leased Workbench. Each attachment
+Each device has its own revision, publisher, backpressure and Live tickets.
+A Workbench allows one claimed Live action at a time and refuses contention.
+The sharing session identifies the running Workbench. Each attachment
 must acknowledge a baseline. Switching peers retires outstanding tickets. Rust
 checks the session, peer, revision and single-use ticket before the Workbench
 claims the request. React checks the current source, measurement, lifecycle,
@@ -213,6 +222,8 @@ request. The reported interval includes test synchronization and receipts.
 The client uses real TCP and TLS on loopback, a temporary pairing directory
 and injected network observations. It verifies the invitation, certificate,
 frame receipts, Preset selection, Live claims, interruption and recovery.
+It also exercises two peers with different layouts, transfer between two
+listeners sharing a directory, revocation, migration and restart.
 It does not open the microphone, publish a service, exercise the React
 dispatch path or require the mobile app.
 

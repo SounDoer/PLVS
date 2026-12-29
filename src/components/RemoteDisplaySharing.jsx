@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { QrCode, Unlink } from "lucide-react";
+import { Pencil, QrCode, Unlink } from "lucide-react";
 import { remoteAction, useRemoteStatus } from "../ipc/remoteDisplay.js";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
+import { Checkbox } from "./ui/checkbox.jsx";
 import { Button } from "./ui/button.jsx";
 import { IconAction } from "./ui/icon-action.jsx";
 import { Switch } from "./ui/switch.jsx";
@@ -129,28 +130,97 @@ function PairCode({ session, windows }) {
   );
 }
 
+function DeviceRow({ device, pending, change, onForget }) {
+  const [renaming, setRenaming] = useState(false);
+  const { assigned, elsewhere, name, alias, display } = device;
+  const label = name.toLowerCase();
+  return (
+    <div className="flex min-h-[var(--ui-height-m)] items-center text-[length:var(--ui-font-m)]">
+      <Checkbox
+        aria-label={`assign ${label} to this workbench`}
+        checked={assigned}
+        disabled={pending}
+        onChange={(event) => change(event.target.checked ? "assign" : "unassign", device)}
+      />
+      {renaming ? (
+        <input
+          className="plvs-input mx-2 min-w-0 flex-1"
+          aria-label={`device name for ${label}`}
+          autoFocus
+          defaultValue={alias}
+          placeholder={name}
+          maxLength={64}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return;
+            if (event.key === "Enter") event.currentTarget.blur();
+            if (event.key === "Escape") {
+              event.stopPropagation();
+              event.currentTarget.value = alias;
+              event.currentTarget.blur();
+            }
+          }}
+          onBlur={(event) => {
+            setRenaming(false);
+            const value = event.currentTarget.value.trim();
+            if (value !== alias) change("rename", device, value);
+          }}
+        />
+      ) : (
+        <>
+          <span className="mx-2 min-w-0 flex-1 break-words">{name}</span>
+          <span className="mr-1 text-muted-foreground">
+            {elsewhere ? "Other Workbench" : assigned ? (display?.path ?? "Offline") : "Unassigned"}
+          </span>
+          <IconAction
+            aria-label={`rename ${label}`}
+            tip="Rename Device"
+            disabled={pending}
+            onClick={() => setRenaming(true)}
+          >
+            <Pencil aria-hidden />
+          </IconAction>
+        </>
+      )}
+      <IconAction
+        aria-label={`forget ${label}`}
+        tip="Forget Device"
+        disabled={pending}
+        onClick={() => onForget(device)}
+      >
+        <Unlink aria-hidden />
+      </IconAction>
+    </div>
+  );
+}
+
 export function RemoteDisplaySharing() {
   const status = useRemoteStatus();
   const [pending, setPending] = useState(false);
-  const [forget, setForget] = useState(false);
+  const [forget, setForget] = useState(null);
   const [error, setError] = useState("");
   if (status === undefined) return null;
+  const devices = status?.devices ?? [];
+  const connected = devices.filter((device) => device.display?.path);
   const waiting = status?.networkPending;
   const offline = status && !waiting && !status.wireless && !status.usbSupported;
   const idleLabel = waiting
     ? "Connecting"
     : status?.wireless
-      ? status.paired
+      ? devices.length
         ? "Paired"
         : "Connect"
       : offline
         ? "Offline"
         : "USB Only";
-  async function change(action) {
+  async function change(action, device = null, alias = undefined) {
     setPending(true);
     setError("");
     try {
-      await remoteAction(action, status?.session);
+      const session = status?.session;
+      await remoteAction(
+        action,
+        device ? JSON.stringify({ session, generation: device.generation, alias }) : session
+      );
     } catch (reason) {
       setError(String(reason));
     } finally {
@@ -163,25 +233,21 @@ export function RemoteDisplaySharing() {
         labelNode={
           <SettingsLabelWithTip
             label="Remote Display"
-            tip="Pair one iPhone or iPad with this Workbench. The paired device can view file summaries, choose a Preset and start, stop or clear Live measurements."
+            tip="Check a device to move it to this Workbench. Each assigned device can view file summaries, choose a Preset and start, stop or clear Live measurements."
           />
         }
       >
         <div className="flex items-center gap-1">
           {status ? (
             <span role="status" className="text-muted-foreground">
-              {status.path ?? idleLabel}
+              {connected.length === 1
+                ? connected[0].display.path
+                : connected.length
+                  ? `${connected.length} Connected`
+                  : idleLabel}
             </span>
           ) : null}
-          {status?.paired ? (
-            <IconAction
-              aria-label="forget remote device"
-              tip="Forget Device"
-              onClick={() => setForget(true)}
-            >
-              <Unlink aria-hidden />
-            </IconAction>
-          ) : status?.wireless ? (
+          {status?.wireless ? (
             <PairCode key={status.networkRevision} session={status.session} windows={!status.usbSupported} />
           ) : null}
           <Switch
@@ -192,15 +258,24 @@ export function RemoteDisplaySharing() {
           />
         </div>
       </SettingsRow>
+      {devices.map((device) => (
+        <DeviceRow
+          key={device.generation}
+          device={device}
+          pending={pending}
+          change={change}
+          onForget={setForget}
+        />
+      ))}
       {offline ? (
         <p role="alert" className="text-[length:var(--ui-font-m)] text-muted-foreground">
           Connect to a private IPv4 network over Ethernet or Wi-Fi. PLVS retries automatically.
         </p>
       ) : null}
-      {status?.discoveryFailed && !status.path ? (
+      {status?.discoveryFailed && !connected.length ? (
         <p role="alert" className="text-[length:var(--ui-font-m)] text-muted-foreground">
           Local discovery is unavailable. PLVS will retry.{" "}
-          {status.paired
+          {devices.length
             ? "Remote can still try the saved address."
             : "You can still pair using the QR code."}
         </p>
@@ -210,14 +285,14 @@ export function RemoteDisplaySharing() {
           {error}
         </p>
       ) : null}
-      {forget && status?.paired ? (
+      {forget && devices.some((device) => device.generation === forget.generation) ? (
         <ConfirmDialog
           open
-          onOpenChange={setForget}
+          onOpenChange={() => setForget(null)}
           title="Forget Remote Device?"
-          description="This stops Remote Display and revokes the device’s access. Remove the saved pairing in PLVS Remote before pairing again."
+          description={`Revoke access for ${forget.name} on this computer? Other devices stay paired. Remove the saved pairing in PLVS Remote before pairing again.`}
           confirmLabel="Forget Device"
-          onConfirm={() => change("forget")}
+          onConfirm={() => change("forget", forget)}
         />
       ) : null}
     </>

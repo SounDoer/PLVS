@@ -1,4 +1,4 @@
-//! Connect only to a unique wired device. Never use usbmux network sync.
+//! Require a unique cable for enrollment. Paired devices can stream concurrently. Never use usbmux network sync.
 #[cfg(target_os = "macos")]
 use plist::{Dictionary, Value};
 #[cfg(target_os = "macos")]
@@ -102,7 +102,7 @@ pub(super) async fn open(device: &Device) -> Option<UnixStream> {
   let result = value.as_dictionary()?;
   if result.get("MessageType")?.as_string()? != "Result"
     || result.get("Number")?.as_unsigned_integer()? != 0
-    || attached().await.as_ref() != Some(device)
+    || !inventory().await?.contains(device)
   {
     return None;
   }

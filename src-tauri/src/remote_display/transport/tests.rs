@@ -14,8 +14,28 @@ fn fixture() -> (tempfile::TempDir, Arc<Shared>) {
     Shared::new(identity, Some("127.0.0.1:9999".parse().unwrap())).unwrap(),
   )
 }
-fn status(host: &Shared) -> super::super::Status {
+fn overview(host: &Shared) -> super::super::Status {
   host.status("status", None).unwrap()
+}
+
+fn status(host: &Shared) -> Display {
+  overview(host).devices.remove(0).display.unwrap()
+}
+
+fn enroll(host: &Shared) -> String {
+  let mut state = host.state.lock().unwrap();
+  let guard = state.sync().unwrap();
+  let item = Pairing::new([7; 32], &state.identity.workspace, "iPhone");
+  let generation = item.generation.clone();
+  state
+    .identity
+    .update(&guard, |pairs| pairs.push(item))
+    .unwrap();
+  generation
+}
+
+fn edit(host: &Shared, generation: &str) -> String {
+  json!({"session":host.session,"generation":generation}).to_string()
 }
 
 async fn connect(host: &Arc<Shared>, key: u8, invite: &str) -> Client {
@@ -111,41 +131,52 @@ fn usb_approval_is_single_use_and_bound_to_the_current_request() {
 }
 
 #[test]
-fn stopping_preserves_pairing_and_forgetting_only_revokes_the_current_session() {
+fn stopping_preserves_pairings_and_forgetting_requires_the_current_session_and_generation() {
   use super::super::{Host, Manager};
   let (dir, shared) = fixture();
-  let manager = Manager::new(dir.path().to_owned());
+  let manager = Manager::new(dir.path().to_owned(), "default".into());
   let install = |shared: Arc<Shared>| {
     *manager.host.lock().unwrap() = Some(Host {
       shared,
       job: tauri::async_runtime::spawn(std::future::pending()),
-      _bonjour: None,
     });
   };
-  shared
-    .state
-    .lock()
-    .unwrap()
-    .identity
-    .store(Some([1; 32]))
-    .unwrap();
+  let generation = enroll(&shared);
+  let stale = edit(&shared, &generation);
   let first = shared.session.clone();
   install(shared);
   manager.control("stop", Some(&first)).unwrap();
   assert!(manager.control("allow", Some("old")).is_err());
   let second = Shared::new(
     Identity::open(dir.path()).unwrap(),
-    "127.0.0.1".into(),
-    9999,
+    Some("127.0.0.1:9999".parse().unwrap()),
   )
   .unwrap();
-  let current = second.session.clone();
-  install(second);
-  assert!(manager.control("forget", Some(&first)).is_err());
+  let current = edit(&second, &generation);
+  let other = Pairing::new([8; 32], "default", "iPad");
+  let remaining = other.generation.clone();
+  {
+    let mut state = second.state.lock().unwrap();
+    let guard = state.sync().unwrap();
+    state
+      .identity
+      .update(&guard, |pairs| pairs.push(other))
+      .unwrap();
+  }
+  install(second.clone());
+  for invalid in [&first, &stale, &second.session, &edit(&second, "stale")] {
+    assert!(manager.control("forget", Some(invalid)).is_err());
+  }
   assert!(manager.control("stop", Some(&first)).is_err());
-  assert!(manager.control("status", None).unwrap().unwrap().paired);
-  manager.control("forget", Some(&current)).unwrap();
-  assert!(Identity::open(dir.path()).unwrap().paired().is_none());
+  assert_eq!(overview(&second).devices.len(), 2);
+  let result = manager.control("forget", Some(&current)).unwrap().unwrap();
+  assert_eq!(result.devices.len(), 1);
+  assert_eq!(result.devices[0].generation, remaining);
+  assert!(manager.control("forget", Some(&current)).is_err());
+  assert!(Identity::open(dir.path())
+    .unwrap()
+    .assigned(&remaining)
+    .is_some());
 }
 
 #[tokio::test]
@@ -158,7 +189,7 @@ async fn interrupted_approval_does_not_deny_the_next_cable_request() {
     let (result, ()) = tokio::join!(
       authorize(&host, &mut stream, Some(&device), &hello),
       async {
-        let token = status(&host).approval.unwrap();
+        let token = overview(&host).approval.unwrap();
         if deny {
           host.status("deny", Some(&token)).unwrap();
         } else {
@@ -167,7 +198,7 @@ async fn interrupted_approval_does_not_deny_the_next_cable_request() {
       }
     );
     assert!(result.is_none());
-    assert!(status(&host).approval.is_none());
+    assert!(overview(&host).approval.is_none());
     let mut state = host.state.lock().unwrap();
     assert_eq!(
       cable::candidate(std::slice::from_ref(&device), &mut state.declined).is_none(),
@@ -187,7 +218,7 @@ async fn private_invitation_is_session_bound_and_revocable_without_returning_the
   let id = result.invitation_id.unwrap();
   assert_ne!(secret, id);
   assert!(matches!(result.expires_in_seconds, Some(1..=120)));
-  assert!(!serde_json::to_string(&status(&host))
+  assert!(!serde_json::to_string(&overview(&host))
     .unwrap()
     .contains(secret));
   assert!(host.status("issue", Some(&host.session)).is_err());
@@ -243,7 +274,7 @@ async fn expired_dismissed_and_interrupted_invitations_never_grant_access() {
   drop(abandoned);
   let mut retry = connect(&host, 1, &token).await;
   assert_eq!(packet(&mut retry).await["error"], "Pairing Declined");
-  assert!(!status(&host).paired);
+  assert!(overview(&host).devices.is_empty());
 }
 
 #[tokio::test]
@@ -306,7 +337,9 @@ async fn paired_tls_stream_accepts_only_the_current_display_revision_and_require
 #[tokio::test]
 async fn only_a_paired_current_attachment_can_claim_a_live_action_once() {
   let (_dir, host) = fixture();
-  let (wifi, _rx) = Attachment::open(host.clone(), false).unwrap();
+  assert!(Attachment::open(host.clone(), false, "unpaired").is_none());
+  let generation = enroll(&host);
+  let (wifi, _rx) = Attachment::open(host.clone(), false, &generation).unwrap();
   let live = |client| {
     json!({
       "client": client, "session": host.session, "revision": status(&host).revision,
@@ -325,19 +358,10 @@ async fn only_a_paired_current_attachment_can_claim_a_live_action_once() {
       .as_str()
       .map(str::to_owned)
   };
-  submit(live(wifi.id));
-  assert!(pending().is_none());
-  host
-    .state
-    .lock()
-    .unwrap()
-    .identity
-    .store(Some([7; 32]))
-    .unwrap();
   let first = live(wifi.id);
   submit(first.clone());
   let retired = pending().unwrap();
-  let (usb, _rx) = Attachment::open(host.clone(), true).unwrap();
+  let (usb, _rx) = Attachment::open(host.clone(), true, &generation).unwrap();
   assert!(host.status("claimLive", Some(&retired)).is_err());
   submit(first);
   submit(live(wifi.id));
@@ -351,7 +375,7 @@ async fn only_a_paired_current_attachment_can_claim_a_live_action_once() {
   assert!(host.status("claimLive", Some(&token)).is_err());
   let result = host.status("liveAccepted", Some(&token)).unwrap();
   assert_eq!(
-    json!(result.controls)["result"],
+    json!(result.devices[0].display.as_ref().unwrap().controls)["result"],
     json!({"ticket":current["ticket"],"accepted":true})
   );
   submit(current);
@@ -362,7 +386,9 @@ async fn only_a_paired_current_attachment_can_claim_a_live_action_once() {
   assert!(host.status("claimLive", Some(&lost)).is_err());
   submit(live(wifi.id));
   let revoked = pending().unwrap();
-  host.state.lock().unwrap().identity.store(None).unwrap();
+  host
+    .status("forget", Some(&edit(&host, &generation)))
+    .unwrap();
   assert!(host.status("claimLive", Some(&revoked)).is_err());
 }
 
@@ -404,7 +430,10 @@ async fn live_commands_require_the_correct_session_client_revision_and_baseline_
   let token = request["token"].as_str();
   host.status("claimLive", token).unwrap();
   let done = host.status("liveRefused", token).unwrap();
-  assert_eq!(json!(done.controls)["result"]["accepted"], false);
+  assert_eq!(
+    json!(done.devices[0].display.as_ref().unwrap().controls)["result"]["accepted"],
+    false
+  );
   let mut invalid = live;
   invalid["action"] = json!("chooseFile");
   assert!(serde_json::from_value::<super::super::live::Command>(invalid).is_err());
@@ -432,7 +461,7 @@ async fn reconnecting_on_either_path_requires_a_new_baseline_and_drops_pending_l
     })
     .await
     .unwrap();
-    assert!(status(&host).paired);
+    assert!(!overview(&host).devices.is_empty());
     let device = (path == "USB").then(cable::simulated);
     let mut client = connect_via(&host, 4, "", device).await;
     let hello = packet(&mut client).await;
@@ -477,7 +506,7 @@ async fn reconnecting_on_either_path_requires_a_new_baseline_and_drops_pending_l
       host.status("claimLive", Some(&token)).unwrap();
       let done = host.status("liveAccepted", Some(&token)).unwrap();
       assert_eq!(
-        json!(done.controls)["result"],
+        json!(done.devices[0].display.as_ref().unwrap().controls)["result"],
         json!({"ticket":ticket,"accepted":true})
       );
     } else {
@@ -490,17 +519,18 @@ async fn reconnecting_on_either_path_requires_a_new_baseline_and_drops_pending_l
 #[tokio::test]
 async fn handover_drops_retired_intent_and_keeps_independent_flow_control() {
   let (_dir, host) = fixture();
-  let (wifi, _wifi_rx) = Attachment::open(host.clone(), false).unwrap();
+  let generation = enroll(&host);
+  let (wifi, _wifi_rx) = Attachment::open(host.clone(), false, &generation).unwrap();
   let revision = status(&host).revision;
   let command = json!({"preset":"one","revision":revision});
   wifi.select(&command).unwrap();
   let stale = status(&host).request.unwrap().token;
-  let (usb, mut usb_rx) = Attachment::open(host.clone(), true).unwrap();
+  let (usb, mut usb_rx) = Attachment::open(host.clone(), true, &generation).unwrap();
   host.status("accept", Some(&stale)).unwrap();
   assert!(status(&host).selected.is_none());
   wifi.select(&command).unwrap();
   assert!(status(&host).request.is_none());
-  assert!(Attachment::open(host.clone(), false).is_none());
+  assert!(Attachment::open(host.clone(), false, &generation).is_none());
   for _ in 0..2 {
     host.publish(&revision, &[wifi.id], Some("{}".into()));
   }
@@ -514,28 +544,29 @@ async fn handover_drops_retired_intent_and_keeps_independent_flow_control() {
   drop(usb);
   assert!(status(&host).request.is_none());
   host.shutdown();
-  assert!(Attachment::open(host, false).is_none());
+  assert!(Attachment::open(host, false, &generation).is_none());
 }
 
 #[test]
-fn one_workbench_owns_pairing_and_forget_survives_restart() {
+fn workbenches_share_one_identity_and_forget_survives_restart() {
   let (dir, host) = fixture();
-  assert!(Identity::open(dir.path()).is_err());
   let pin = host.pin;
-  host
-    .state
-    .lock()
-    .unwrap()
-    .identity
-    .store(Some([7; 32]))
-    .unwrap();
-  drop(host);
-  let mut identity = Identity::open(dir.path()).unwrap();
+  let generation = enroll(&host);
+  let mut identity = Identity::for_workspace(dir.path(), "other").unwrap();
   assert_eq!(identity.pin(), pin);
-  assert_eq!(identity.paired(), Some([7; 32]));
-  identity.store(None).unwrap();
+  assert!(identity.find(&[7; 32]).is_some());
+  assert!(identity.assigned(&generation).is_none());
+  host
+    .status("forget", Some(&edit(&host, &generation)))
+    .unwrap();
+  let _guard = identity.refresh().unwrap();
+  assert!(identity.devices().is_empty());
+  drop(_guard);
   drop(identity);
-  assert!(Identity::open(dir.path()).unwrap().paired().is_none());
+  drop(host);
+  let identity = Identity::open(dir.path()).unwrap();
+  assert_eq!(identity.pin(), pin);
+  assert!(identity.devices().is_empty());
 }
 
 #[cfg(windows)]
@@ -595,7 +626,14 @@ async fn paired_display_client() {
     let mut step = 0;
     let mut since = Instant::now();
     while !channel.is_finished() {
-      let current = status(&shared);
+      let Some(current) = overview(&shared)
+        .devices
+        .into_iter()
+        .find_map(|item| item.display)
+      else {
+        sleep(Duration::from_millis(5)).await;
+        continue;
+      };
       if let Some(request) = current.request {
         accepted.push(request.preset.clone());
         shared.status("accept", Some(&request.token)).unwrap();

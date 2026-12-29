@@ -146,17 +146,19 @@ it("binds each USB decision to the prompt the user actually saw", async () => {
   );
 });
 
+const tablet = { name: "iPad", assigned: true, generation: "one", alias: "" };
+
 it("shows USB Only for a retained pairing without a wireless listener", async () => {
-  const paired = { session: "second", paired: true, wireless: false, usbSupported: true };
+  const paired = { session: "second", devices: [tablet], wireless: false, usbSupported: true };
   vi.mocked(invoke)
     .mockResolvedValueOnce(paired)
-    .mockResolvedValueOnce({ ...paired, path: "USB" });
+    .mockResolvedValueOnce({ ...paired, devices: [{ ...tablet, display: { path: "USB" } }] });
   const ui = render(<RemoteDisplaySharing />);
   await act(async () => {
     await remoteAction("status");
   });
   expect(screen.getByRole("status").textContent).toBe("USB Only");
-  expect(screen.getByRole("button", { name: "forget remote device" })).toBeTruthy();
+  expect(screen.getByRole("button", { name: "forget ipad" })).toBeTruthy();
   await act(async () => {
     await remoteAction("status");
   });
@@ -165,7 +167,7 @@ it("shows USB Only for a retained pairing without a wireless listener", async ()
 });
 
 it("allows offline revocation without offering USB or a pairing code on Windows", async () => {
-  const paired = { session: "windows", paired: true, wireless: false, usbSupported: false };
+  const paired = { session: "windows", devices: [tablet], wireless: false, usbSupported: false };
   vi.mocked(invoke).mockResolvedValueOnce(paired).mockResolvedValueOnce(null);
   await act(async () => {
     await remoteAction("status");
@@ -174,13 +176,13 @@ it("allows offline revocation without offering USB or a pairing code on Windows"
   expect(screen.getByRole("status").textContent).toBe("Offline");
   expect(screen.getByRole("alert").textContent).toContain("private IPv4");
   expect(screen.queryByRole("button", { name: "pair remote display" })).toBeNull();
-  fireEvent.click(screen.getByRole("button", { name: "forget remote device" }));
+  fireEvent.click(screen.getByRole("button", { name: "forget ipad" }));
   expect(screen.getByRole("alertdialog").textContent).not.toMatch(/Mac|USB/);
   fireEvent.click(screen.getByRole("button", { name: "Forget Device" }));
   await waitFor(() =>
     expect(invoke).toHaveBeenLastCalledWith("remote_display", {
       action: "forget",
-      token: "windows",
+      token: JSON.stringify({ session: "windows", generation: "one" }),
     })
   );
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
@@ -189,9 +191,12 @@ it("allows offline revocation without offering USB or a pairing code on Windows"
 
 it("requires a matching native claim from a connected paired host", async () => {
   const status = {
-    paired: true,
-    path: "USB",
-    controls: { pending: { claimed: true, token: "current" } },
+    devices: [
+      {
+        ...tablet,
+        display: { path: "USB", controls: { pending: { claimed: true, token: "current" } } },
+      },
+    ],
   };
   vi.mocked(invoke)
     .mockResolvedValueOnce(status)
@@ -200,4 +205,33 @@ it("requires a matching native claim from a connected paired host", async () => 
   expect(await remoteAction("claimLive", "old")).toBe(false);
   expect(await remoteAction("claimLive", "current")).toBe(true);
   expect(await remoteAction("claimLive", "current")).toBe(false);
+});
+
+it("pairs additional devices and edits only the selected assignment or alias", async () => {
+  const phone = { name: "iPhone", assigned: false, elsewhere: true, generation: "two", alias: "" };
+  const status = { session: "office", wireless: true, devices: [tablet, phone] };
+  vi.mocked(invoke).mockResolvedValue(status);
+  await act(async () => {
+    await remoteAction("status");
+  });
+  const ui = render(<RemoteDisplaySharing />);
+  const request = (action, generation, alias = undefined) =>
+    waitFor(() =>
+      expect(invoke).toHaveBeenLastCalledWith("remote_display", {
+        action,
+        token: JSON.stringify({ session: "office", generation, alias }),
+      })
+    );
+  expect(screen.getByRole("button", { name: "pair remote display" })).toBeTruthy();
+  expect(screen.getByText("Other Workbench")).toBeTruthy();
+  fireEvent.click(screen.getByRole("checkbox", { name: /assign iphone/ }));
+  await request("assign", "two");
+  fireEvent.click(screen.getByRole("checkbox", { name: /assign ipad/ }));
+  await request("unassign", "one");
+  fireEvent.click(screen.getByRole("button", { name: "rename ipad" }));
+  const field = screen.getByRole("textbox");
+  fireEvent.change(field, { target: { value: "Studio" } });
+  fireEvent.keyDown(field, { key: "Enter" });
+  await request("rename", "one", "Studio");
+  ui.unmount();
 });

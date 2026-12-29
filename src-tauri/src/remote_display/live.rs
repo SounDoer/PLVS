@@ -1,4 +1,4 @@
-//! One outstanding action for the newest paired attachment. A ticket is
+//! One outstanding action per paired device. A ticket is
 //! consumed even on refusal. Never queue commands across a handover.
 use super::{nonce, Result, State};
 use serde::{Deserialize, Serialize};
@@ -67,19 +67,30 @@ impl Controls {
 
 impl State {
   pub fn request_live(&mut self, command: Command) {
+    let wireless = self.wireless_ready();
+    let Ok(_guard) = self.sync() else {
+      return;
+    };
+    if self.closed {
+      return;
+    }
+    let Some(display) = self
+      .displays
+      .iter_mut()
+      .find(|d| d.peers.last().map(|p| p.id) == Some(command.client))
+    else {
+      return;
+    };
     if uuid::Uuid::parse_str(&command.scope).is_err()
-      || self.closed
-      || self.identity.paired().is_none()
-      || !self.active_peer_ready()
-      || self.peers.last().map(|p| p.id) != Some(command.client)
-      || self.revision != command.revision
-      || self.request.is_some()
-      || self.controls.pending.is_some()
-      || self.controls.ticket != command.ticket
+      || !display.ready(wireless)
+      || display.revision != command.revision
+      || display.request.is_some()
+      || display.controls.pending.is_some()
+      || display.controls.ticket != command.ticket
     {
       return;
     }
-    self.controls.pending = Some(Pending {
+    display.controls.pending = Some(Pending {
       token: nonce(),
       received: Instant::now(),
       claimed: false,
@@ -89,33 +100,45 @@ impl State {
   }
 
   pub fn resolve_live(&mut self, action: &str, token: Option<&str>) -> Result<()> {
-    // Switching attachments replaces Controls under this same lock.
-    if self.closed || self.identity.paired().is_none() || !self.active_peer_ready() {
+    let wireless = self.wireless_ready();
+    let busy = self
+      .displays
+      .iter()
+      .any(|d| d.controls.pending.as_ref().is_some_and(|p| p.claimed));
+    let display = self
+      .displays
+      .iter_mut()
+      .find(|d| {
+        d.controls
+          .pending
+          .as_ref()
+          .is_some_and(|p| Some(p.token.as_str()) == token)
+      })
+      .ok_or("Remote Display request expired")?;
+    if self.closed || !display.ready(wireless) {
       return Err("Remote Display disconnected".into());
     }
-    let request = self
-      .controls
-      .pending
-      .as_mut()
-      .filter(|req| Some(req.token.as_str()) == token)
-      .ok_or("Remote Display request expired")?;
+    let request = display.controls.pending.as_mut().unwrap();
     match action {
       "claimLive" if !request.claimed => {
-        if request.received.elapsed() > Duration::from_secs(2) {
-          self.controls.finish(false);
-          return Err("Remote Display request expired".into());
+        // Never queue a second action behind an asynchronous Live transition.
+        if busy || request.received.elapsed() > Duration::from_secs(2) {
+          display.controls.finish(false);
+        } else {
+          request.claimed = true;
         }
-        request.claimed = true;
       }
       "liveAccepted" | "liveRefused" if request.claimed => {
-        self.controls.finish(action == "liveAccepted")
+        display.controls.finish(action == "liveAccepted")
       }
       _ => return Err("Remote Display request unavailable".into()),
     }
     Ok(())
   }
+}
 
+impl Controls {
   pub fn live_pending(&self) -> bool {
-    self.controls.pending.is_some()
+    self.pending.is_some()
   }
 }

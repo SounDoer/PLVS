@@ -1,10 +1,12 @@
-//! One private desktop identity and one revocable device credential per app data root.
+//! One private desktop identity and independently revocable pairings per app data root.
+use std::collections::BTreeMap;
 use std::fs::{self, File, OpenOptions};
-use std::io::{self, Write};
+use std::io::{self, Read, Seek, Write};
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use subtle::ConstantTimeEq;
 
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
@@ -19,17 +21,96 @@ mod windows;
 struct Record {
   cert: Vec<u8>,
   key: Vec<u8>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
   paired: Option<[u8; 32]>,
+  #[serde(default, skip_serializing_if = "Vec::is_empty")]
+  devices: Vec<Pairing>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+pub(super) struct Pairing {
+  pub id: String,
+  digest: [u8; 32],
+  pub assignment: Option<String>,
+  // Also changes on a round trip to another Workbench between polls.
+  pub generation: String,
+  pub alias: String,
+  pub name: String,
+  pub selections: BTreeMap<String, String>,
+}
+
+impl Pairing {
+  pub fn new(digest: [u8; 32], workspace: &str, name: &str) -> Self {
+    let name = name.trim();
+    Self {
+      id: super::nonce(),
+      digest,
+      assignment: Some(workspace.into()),
+      generation: super::nonce(),
+      alias: String::new(),
+      name: if name.is_empty() || name.len() > 256 || name.contains(char::is_control) {
+        "Remote".into()
+      } else {
+        name.into()
+      },
+      selections: BTreeMap::new(),
+    }
+  }
+  pub fn label(&self) -> &str {
+    if self.alias.is_empty() {
+      &self.name
+    } else {
+      &self.alias
+    }
+  }
+}
+
+pub(super) struct Transaction(Arc<File>);
+impl Drop for Transaction {
+  fn drop(&mut self) {
+    let _ = self.0.unlock();
+  }
+}
+
+fn lock(file: &Arc<File>) -> io::Result<Transaction> {
+  file.lock()?;
+  Ok(Transaction(file.clone()))
+}
+
+fn load(path: &Path) -> io::Result<Record> {
+  #[cfg(unix)]
+  {
+    let file = OpenOptions::new()
+      .read(true)
+      .custom_flags(libc::O_NOFOLLOW)
+      .open(path)?;
+    if file.metadata()?.permissions().mode() & 0o077 != 0 {
+      return Err(io::Error::other(
+        "Remote Display identity permissions are too broad",
+      ));
+    }
+    Ok(serde_json::from_reader(file)?)
+  }
+  #[cfg(windows)]
+  windows::load(windows::open_file(path, OpenOptions::new().read(true))?)
 }
 
 pub(super) struct Identity {
   path: PathBuf,
   record: Record,
   _lease: File,
+  catalog: Arc<File>,
+  version: [u8; 16],
+  pub workspace: String,
 }
 
 impl Identity {
+  #[cfg(test)]
   pub fn open(root: &Path) -> io::Result<Self> {
+    Self::for_workspace(root, "default")
+  }
+
+  pub fn for_workspace(root: &Path, workspace: &str) -> io::Result<Self> {
     let dir = root.join("remote-display");
     #[cfg(unix)]
     let (path, lease) = {
@@ -46,6 +127,7 @@ impl Identity {
       let lease = OpenOptions::new()
         .create(true)
         .truncate(false)
+        .read(true)
         .write(true)
         .mode(0o600)
         .custom_flags(libc::O_NOFOLLOW)
@@ -54,28 +136,23 @@ impl Identity {
     };
     #[cfg(windows)]
     let (path, lease) = windows::prepare(&dir)?;
+    // Exclude older single-owner hosts while allowing sibling Workbenches.
     lease
-      .try_lock()
-      .map_err(|_| io::Error::other("Remote Display is in use in another Workbench"))?;
+      .try_lock_shared()
+      .map_err(|_| io::Error::other("Remote Display is in use by an older host"))?;
+    let mut options = OpenOptions::new();
+    options.create(true).truncate(false).read(true).write(true);
     #[cfg(unix)]
-    let existing = OpenOptions::new()
-      .read(true)
+    let file = options
+      .mode(0o600)
       .custom_flags(libc::O_NOFOLLOW)
-      .open(&path);
+      .open(dir.join("catalog"))?;
     #[cfg(windows)]
-    let existing = windows::open_file(&path, OpenOptions::new().read(true));
-    let record = match existing {
-      #[cfg(unix)]
-      Ok(file) => {
-        if file.metadata()?.permissions().mode() & 0o077 != 0 {
-          return Err(io::Error::other(
-            "Remote Display identity permissions are too broad",
-          ));
-        }
-        serde_json::from_reader(file)?
-      }
-      #[cfg(windows)]
-      Ok(file) => windows::load(file)?,
+    let file = windows::open_file(&dir.join("catalog"), &mut options)?;
+    let catalog = Arc::new(file);
+    let _guard = lock(&catalog)?;
+    let mut record = match load(&path) {
+      Ok(record) => record,
       Err(error) if error.kind() == io::ErrorKind::NotFound => {
         let generated = rcgen::generate_simple_self_signed(vec!["plvs.local".into()])
           .map_err(io::Error::other)?;
@@ -83,13 +160,27 @@ impl Identity {
           cert: generated.cert.der().to_vec(),
           key: generated.signing_key.serialize_der(),
           paired: None,
+          devices: vec![],
         };
         save(&path, &record)?;
         record
       }
       Err(error) => return Err(error),
     };
+    if let Some(digest) = record.paired.take() {
+      record
+        .devices
+        .push(Pairing::new(digest, workspace, "Remote"));
+      save(&path, &record)?;
+    }
+    let mut version = [0; 16];
+    if catalog.metadata()?.len() == 16 {
+      (&*catalog).read_exact(&mut version)?;
+    }
     Ok(Self {
+      catalog,
+      version,
+      workspace: workspace.into(),
       path,
       record,
       _lease: lease,
@@ -116,17 +207,60 @@ impl Identity {
   pub fn pin(&self) -> [u8; 32] {
     Sha256::digest(&self.record.cert).into()
   }
-  pub fn paired(&self) -> Option<[u8; 32]> {
-    self.record.paired
+  // The lock spans authorization and use. The stamp avoids decrypting the
+  // record for every frame. Invalidate caches before replacing the file so
+  // a crash or a failed replacement can only cause a redundant reload.
+  pub fn refresh(&mut self) -> io::Result<Transaction> {
+    let guard = lock(&self.catalog)?;
+    let mut file = &*self.catalog;
+    file.rewind()?;
+    let mut version = [0; 16];
+    if file.metadata()?.len() != 0 {
+      file.read_exact(&mut version)?;
+    }
+    if self.version != version {
+      let record = load(&self.path)?;
+      if record.cert != self.record.cert || record.paired.is_some() {
+        return Err(io::Error::other("Remote Display identity changed"));
+      }
+      self.record = record;
+      self.version = version;
+    }
+    Ok(guard)
   }
 
-  pub fn store(&mut self, device: Option<[u8; 32]>) -> io::Result<()> {
-    let previous = self.record.paired;
-    self.record.paired = device;
+  pub fn devices(&self) -> &[Pairing] {
+    &self.record.devices
+  }
+  pub fn find(&self, digest: &[u8; 32]) -> Option<&Pairing> {
+    self
+      .devices()
+      .iter()
+      .find(|item| bool::from(item.digest.ct_eq(digest)))
+  }
+  pub fn assigned(&self, generation: &str) -> Option<&Pairing> {
+    self.devices().iter().find(|item| {
+      item.generation == generation && item.assignment.as_ref() == Some(&self.workspace)
+    })
+  }
+
+  pub fn update(
+    &mut self,
+    guard: &Transaction,
+    change: impl FnOnce(&mut Vec<Pairing>),
+  ) -> io::Result<()> {
+    assert!(Arc::ptr_eq(&self.catalog, &guard.0));
+    let version = *uuid::Uuid::new_v4().as_bytes();
+    let mut file = &*self.catalog;
+    file.rewind()?;
+    file.write_all(&version)?;
+    let previous = self.record.devices.clone();
+    change(&mut self.record.devices);
     if let Err(error) = save(&self.path, &self.record) {
-      self.record.paired = previous;
+      self.record.devices = previous;
       return Err(error);
     }
+    self.version = version;
     Ok(())
   }
 }
@@ -153,4 +287,26 @@ impl Identity {
   pub(super) fn test_cert(&self) -> Vec<u8> {
     self.record.cert.clone()
   }
+}
+
+#[cfg(test)]
+#[test]
+fn legacy_pairing_keeps_pin_secret_and_first_assignment_after_restart() {
+  let dir = tempfile::tempdir().unwrap();
+  let mut old = Identity::open(dir.path()).unwrap();
+  let pin = old.pin();
+  old.record.paired = Some([42; 32]);
+  save(&old.path, &old.record).unwrap();
+  drop(old);
+  let primary = Identity::for_workspace(dir.path(), "studio").unwrap();
+  assert_eq!(pin, primary.pin());
+  let pair = primary.find(&[42; 32]).unwrap();
+  assert_eq!(pair.assignment.as_deref(), Some("studio"));
+  let id = pair.id.clone();
+  drop(primary);
+  let other = Identity::for_workspace(dir.path(), "office").unwrap();
+  assert_eq!(pin, other.pin());
+  assert_eq!(other.devices().len(), 1);
+  assert_eq!(other.devices()[0].id, id);
+  assert_eq!(other.devices()[0].assignment.as_deref(), Some("studio"));
 }

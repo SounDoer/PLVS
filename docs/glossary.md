@@ -151,6 +151,10 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                                | 扫码配对           |                             |
 | Connecting                  | Remote Display is checking for a local network                                                               | 正在连接           |                             |
 | Offline                     | Remote Display has no available connection on Windows                                                        | 离线               |                             |
+| Other Workbench             | A paired device assigned to another Workbench on this computer                                               | 其他工作台         |                             |
+| Unassigned                  | A paired device waiting for a Workbench assignment                                                           | 未分配             |                             |
+| Rename Device               | Sets a local label for a paired Remote                                                                       | 重命名设备         |                             |
+| Connected                   | Number of Remote devices connected to this Workbench                                                         | 已连接             |                             |
 | Forget Device               | Revokes the paired device's access on all supported connections                                              | 忘记设备           |                             |
 | Forget Desktop              | Removes the saved desktop pairing from PLVS Remote                                                           | 忘记桌面端         |                             |
 | Enlarge Panel               | Gives one panel the full Web Display viewport without changing the Workbench                                 | 放大面板           |                             |

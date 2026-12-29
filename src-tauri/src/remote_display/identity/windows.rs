@@ -22,6 +22,7 @@ pub(super) fn prepare(dir: &Path) -> io::Result<(PathBuf, File)> {
   let lease = open_file(
     &dir.join("owner"),
     OpenOptions::new()
+      .read(true)
       .write(true)
       .create(true)
       .truncate(false)

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // The Remote host is compiled only for dev-identity on these two platforms.
 // Cargo otherwise accepts a filter with zero matching tests.
+import process from "node:process";
 import { spawnSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
@@ -58,6 +59,12 @@ if (result.status !== 0) process.exit(result.status ?? 1);
 if (
   !result.stdout.includes(
     "::remote_recovers_after_network_loss_wake_and_abrupt_disconnect ... ok"
+  ) ||
+  !result.stdout.includes(
+    "::simultaneous_devices_transfer_revoke_and_restore_independent_views ... ok"
+  ) ||
+  !result.stdout.includes(
+    "::legacy_pairing_keeps_pin_secret_and_first_assignment_after_restart ... ok"
   ) ||
   !result.stdout.includes("Remote stream:") ||
   !result.stdout.includes(`Remote recoveries: ${Number(values.cycles) * 3} completed`)

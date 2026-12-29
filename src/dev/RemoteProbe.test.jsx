@@ -146,7 +146,9 @@ it("keeps one reader while a paired display switches between a private Preset an
     controls: { ticket: "test" },
   };
   function scene(status, blocked = false, library = list) {
-    host.status.mockReturnValue(status);
+    host.status.mockReturnValue({
+      devices: [{ generation: "first", assigned: true, display: status }],
+    });
     return (
       <PersonalDisplay
         sourceLabel="Studio"
@@ -207,6 +209,23 @@ it("keeps one reader while a paired display switches between a private Preset an
     expect(session.attach).toHaveBeenCalledTimes(1);
     ui.rerender(scene({ ...first, path: null }));
     await waitFor(() => expect(reader.detach).toHaveBeenCalledTimes(1));
+    ui.rerender(scene(changed, false, []));
+    expect(host.action).toHaveBeenLastCalledWith("fallback", "b");
+
+    const both = scene(first);
+    const tablet = { generation: "tablet", assigned: true, display: first };
+    const phone = { generation: "phone", assigned: true, display: changed };
+    host.status.mockReturnValue({ devices: [tablet, phone] });
+    ui.rerender(both);
+    await waitFor(() => expect(session.clients).toHaveLength(3));
+    const [, follow, privateView] = session.clients;
+    expect(follow.requests).toBeNull();
+    expect(privateView.requests.spectrum).toHaveLength(1);
+    const one = scene(changed);
+    host.status.mockReturnValue({ devices: [phone] });
+    ui.rerender(one);
+    await waitFor(() => expect(follow.detach).toHaveBeenCalledTimes(1));
+    expect(privateView.detach).not.toHaveBeenCalled();
   } finally {
     ui.unmount();
   }

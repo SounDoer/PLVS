@@ -1,6 +1,6 @@
 //! A changing LAN replaces only wireless connections. The Workbench, pairing,
 //! selected view and any active Mac cable connection outlive the listener.
-use super::{bonjour, transport, Controls, Shared};
+use super::{bonjour, transport, Shared};
 use std::{
   net::{Ipv4Addr, SocketAddr},
   sync::Arc,
@@ -108,8 +108,9 @@ impl Binding {
     if Instant::now() >= self.retry {
       self.retry = Instant::now() + Duration::from_secs(15);
       let label = format!(
-        "PLVS-{:016x}",
-        u64::from_be_bytes(pin[..8].try_into().unwrap())
+        "PLVS-{:016x}-{}",
+        u64::from_be_bytes(pin[..8].try_into().unwrap()),
+        self.endpoint.port()
       );
       self.registration =
         bonjour::Registration::start(&label, self.endpoint, self.network.interface);
@@ -124,11 +125,9 @@ fn retire(shared: &Shared) {
     state.bound_power = None;
     state.invitation = None;
     state.discovery_failed = false;
-    if state.peers.last().is_some_and(|p| !p.usb) {
-      state.request = None;
-      state.controls = Controls::new();
+    for display in &mut state.displays {
+      display.retire(|p| p.usb);
     }
-    state.peers.retain(|p| p.usb);
   }
 }
 
@@ -162,7 +161,7 @@ pub(super) async fn supervise(shared: Arc<Shared>, mut rx: watch::Receiver<Optio
       }
       _ = jobs.join_next(), if !jobs.is_empty() => (),
       accepted = async { binding.as_mut().unwrap().server.accept().await },
-          if binding.is_some() && jobs.len() < 5 => {
+          if binding.is_some() && jobs.len() < 32 => {
         let Ok((raw, peer)) = accepted else {
           retire(&shared);
           drop(binding.take());

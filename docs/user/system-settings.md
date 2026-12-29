@@ -64,7 +64,7 @@ when adjustment finishes.
 ## Remote Display
 
 In PLVS Dev on macOS or Windows 10/11 (x64), open **Settings** in one Workbench and turn on
-**Remote Display** to connect one iPhone or iPad running **PLVS Remote**. Sharing
+**Remote Display** to connect iPhones and iPads running **PLVS Remote**. Sharing
 starts off. Exit Dock mode to manage sharing in the main Workbench window.
 Use your own devices and a trusted network. The paired device can see
 the meters, visible history, audio source, Loudness Profile and Preset names.
@@ -86,6 +86,17 @@ Use Web Display for a read-only guest.
   prompted by the system. Click **Allow** in PLVS only for a device you recognize.
   After **Deny**, unplug the cable and reconnect to try again.
 
+Pair each device once per computer. Pairing checks the device in the current
+Workbench. All Workbenches on the computer share this list. Check a device
+marked **Other Workbench** to move it here, or uncheck it to keep it paired
+and **Unassigned**. Use **Rename Device** for a local label. Clear the label
+to restore the device name. Duplicate names are numbered. A pairing from
+the single-device build goes to the first Workbench that enables sharing.
+
+Several devices can view the same Workbench at once. Each has the same Live
+controls and its own layout choice. All see the same measurement and Snapshot
+position. If two actions overlap, check the current state before trying again.
+
 Windows uses Wi-Fi pairing without Apple Devices, iTunes or a separate Bonjour
 installation. If Windows Firewall prompts you, allow PLVS Dev only on a trusted
 private network. PLVS picks one active physical Ethernet or Wi-Fi adapter.
@@ -100,15 +111,19 @@ pairing and selected view. A pairing code that was open closes when the
 connection changes. Open a fresh code to finish pairing. Turn off sharing
 before moving to an untrusted network. After sleep, start Live manually.
 
-Remote tries the saved address and local service discovery. A new Workbench
-session may require **Reconnect**. If the devices cannot connect, check that
+Remote tries the saved address and local service discovery. If sharing stops
+or the assigned Workbench closes, the device waits for it to return. Restarting
+or disconnecting keeps the assignment. If the devices cannot connect, check that
 both can reach each other on the same network. Check local network permission
 on the phone or tablet, VPN settings and firewall access on the computer.
 Direct QR pairing still works when only service discovery is unavailable.
 If the saved address has also changed, forget the pairing on both devices
 and scan a new code.
 
-Choose **Follow Desktop** or a saved Preset in the app. Drag a divider, switch
+Choose **Follow Desktop** or a saved Preset in the app. PLVS remembers this
+choice for each device and Workbench on this computer. The first connection
+and a missing Preset on restore use **Follow Desktop**. Deleting the Preset
+during a session keeps its current layout as **Custom**. Drag a divider, switch
 tabs or enlarge a panel locally. These changes leave the desktop layout, transport
 and saved Presets untouched. The Footer shows the connection before Source.
 Auto-hide Controls follows Desktop or the chosen Preset. Tap unused space to
@@ -116,8 +131,9 @@ reveal the bars briefly. As on Desktop, the toolbar overlays the top of File
 Summary without moving the plots. The full summary is visible again when
 the toolbar hides. Disconnect leaves the measurement running and keeps the pairing.
 
-Turning off **Remote Display** disconnects the app and keeps its pairing. To revoke
-access, choose **Forget Device** while sharing is on. Choose **Forget Desktop**
+Turning off **Remote Display** pauses sharing for this Workbench. To revoke one
+device across all Workbenches, choose **Forget Device** beside its name while
+sharing is on. Other pairings stay connected. Choose **Forget Desktop**
 in the app before pairing again (**Forget Mac** in earlier builds). Web Display
 links are separate.
 
