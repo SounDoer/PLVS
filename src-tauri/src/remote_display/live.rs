@@ -66,13 +66,6 @@ impl Controls {
 }
 
 impl State {
-  fn live_busy(&self) -> bool {
-    self
-      .displays
-      .iter()
-      .any(|d| d.controls.pending.as_ref().is_some_and(|p| p.claimed))
-  }
-
   pub fn request_live(&mut self, command: Command) {
     let wireless = self.wireless_ready();
     let Ok(_guard) = self.sync() else {
@@ -81,7 +74,7 @@ impl State {
     if self.closed {
       return;
     }
-    let busy = self.live_busy();
+    let busy = self.live_claim.is_some();
     let Some(display) = self
       .displays
       .iter_mut()
@@ -113,9 +106,8 @@ impl State {
     });
   }
 
-  pub fn resolve_live(&mut self, action: &str, token: Option<&str>) -> Result<()> {
+  pub fn claim_live(&mut self, token: Option<&str>) -> Result<()> {
     let wireless = self.wireless_ready();
-    let busy = self.live_busy();
     let display = self
       .displays
       .iter_mut()
@@ -130,19 +122,31 @@ impl State {
       return Err("Remote Display disconnected".into());
     }
     let request = display.controls.pending.as_mut().unwrap();
-    match action {
-      "claimLive" if !request.claimed => {
-        // Never queue a second action behind an asynchronous Live transition.
-        if busy || request.received.elapsed() > Duration::from_secs(2) {
-          display.controls.finish(false);
-        } else {
-          request.claimed = true;
-        }
-      }
-      "liveAccepted" | "liveRefused" if request.claimed => {
-        display.controls.finish(action == "liveAccepted")
-      }
-      _ => return Err("Remote Display request unavailable".into()),
+    if request.claimed {
+      return Err("Remote Display request unavailable".into());
+    }
+    if self.live_claim.is_some() || request.received.elapsed() > Duration::from_secs(2) {
+      display.controls.finish(false);
+    } else {
+      // React's asynchronous action outlives a transfer or a lost connection.
+      self.live_claim = Some(request.token.clone());
+      request.claimed = true;
+    }
+    Ok(())
+  }
+
+  pub fn finish_live(&mut self, token: Option<&str>, accepted: bool) -> Result<()> {
+    if token.is_none() || self.live_claim.as_deref() != token {
+      return Err("Remote Display request expired".into());
+    }
+    self.live_claim = None;
+    if let Some(display) = self.displays.iter_mut().find(|d| {
+      d.controls
+        .pending
+        .as_ref()
+        .is_some_and(|p| Some(p.token.as_str()) == token)
+    }) {
+      display.controls.finish(accepted);
     }
     Ok(())
   }

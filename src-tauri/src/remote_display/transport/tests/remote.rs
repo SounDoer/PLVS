@@ -670,6 +670,10 @@ async fn choose(host: &Shared, client: &mut Session, name: &str) {
 async fn overlapping_live(host: &Shared, first: &mut Session, second: &mut Session) {
   let token = first.live(host, "clear").await;
   host.status("claimLive", Some(&token)).unwrap();
+  refuse_overlap_until_completion(host, second, &token).await;
+}
+
+async fn refuse_overlap_until_completion(host: &Shared, second: &mut Session, token: &str) {
   let current = second.display(host);
   let ticket = json!(current.controls)["ticket"].clone();
   let mut request = json!({"live":{"action":"stopLive","client":second.id,
@@ -687,7 +691,7 @@ async fn overlapping_live(host: &Shared, first: &mut Session, second: &mut Sessi
   })
   .await
   .unwrap();
-  host.status("liveAccepted", Some(&token)).unwrap();
+  host.status("liveAccepted", Some(token)).unwrap();
   let after = json!(second.display(host).controls);
   assert!(
     after["pending"].is_null(),
@@ -708,6 +712,25 @@ async fn overlapping_live(host: &Shared, first: &mut Session, second: &mut Sessi
     json!(second.display(host).controls)["result"],
     json!({"ticket":after["ticket"],"accepted":true})
   );
+}
+
+#[tokio::test]
+async fn transferring_a_reader_does_not_finish_its_live_action() {
+  let dir = tempfile::tempdir().unwrap();
+  let (a, ta, ja) = workbench(dir.path(), "studio").await;
+  let (b, tb, jb) = workbench(dir.path(), "office").await;
+  let (_, mut first) = pair(&a).await;
+  let (_, mut second) = pair(&a).await;
+  let generation = first.display(&a).generation;
+  let token = first.live(&a, "clear").await;
+  a.status("claimLive", Some(&token)).unwrap();
+  b.status("assign", Some(&edit(&b, &generation))).unwrap();
+  assert!(a.status("liveRefused", Some(&nonce())).is_err());
+  refuse_overlap_until_completion(&a, &mut second, &token).await;
+  assert!(a.status("liveAccepted", Some(&token)).is_err());
+  drop((ta, tb));
+  ja.await.unwrap();
+  jb.await.unwrap();
 }
 
 #[tokio::test]

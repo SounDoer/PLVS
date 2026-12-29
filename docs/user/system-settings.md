@@ -100,7 +100,8 @@ the single-device build goes to the first Workbench that enables sharing.
 Several devices can view the same Workbench at once. Each has the same Live
 controls and its own layout choice. All see the same measurement and Snapshot
 position. While one Remote's Live action is running, PLVS refuses new Live
-actions from other Remotes in that Workbench. Check the current state before
+actions from other Remotes in that Workbench, even if the first device
+disconnects or moves to another Workbench. Check the current state before
 trying again.
 
 Windows uses Wi-Fi pairing without Apple Devices, iTunes or a separate Bonjour

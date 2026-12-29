@@ -90,6 +90,7 @@ struct State {
   approval: Option<Approval>,
   declined: Option<cable::Device>,
   next: u64,
+  live_claim: Option<String>,
   displays: Vec<Display>,
 }
 
@@ -357,6 +358,7 @@ impl Shared {
         approval: None,
         declined: None,
         next: 0,
+        live_claim: None,
         displays: vec![],
       }),
     }))
@@ -376,10 +378,15 @@ impl Shared {
       .state
       .lock()
       .map_err(|_| "Remote Display unavailable")?;
+    // A completed dispatch must release the Workbench even if the pairing
+    // store cannot be refreshed or its original reader no longer exists.
+    if matches!(action, "liveAccepted" | "liveRefused") {
+      state.finish_live(token, action == "liveAccepted")?;
+    }
     let guard = state.sync().map_err(|e| e.to_string())?;
     let mut invitation = None;
     match action {
-      "status" | "start" => (),
+      "status" | "start" | "liveAccepted" | "liveRefused" => (),
       "issue" | "showCode"
         if token != Some(self.session.as_str())
           || state
@@ -440,7 +447,7 @@ impl Shared {
           }
         }
       }
-      "claimLive" | "liveAccepted" | "liveRefused" => state.resolve_live(action, token)?,
+      "claimLive" => state.claim_live(token)?,
       "accept" | "reject" | "fallback" => state.select(&guard, action, token)?,
       "forget" | "assign" | "unassign" | "rename" => {
         let edit: Edit = serde_json::from_str(token.unwrap_or("")).map_err(|_| "Invalid device")?;
