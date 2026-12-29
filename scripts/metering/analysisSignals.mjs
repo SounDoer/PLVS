@@ -7,6 +7,7 @@ import { spatialBalance } from "../../src/math/spatialBalance.js";
 import { spatialScopeBandRow } from "../../src/math/spatialScopeScene.js";
 import {
   density,
+  dftTarget,
   displayOffset,
   powerDb,
   scaleFor,
@@ -54,6 +55,7 @@ function indexOfBand(grid, hz) {
 function spectrum(rate, name, tones, hz, { bins = [], labels = [], split = false } = {}) {
   const scale = scaleFor(rate);
   const frames = 16384 * scale;
+  const id = "spectrum/" + rate + "/" + name;
   const step = rate / (4096 * scale);
   const signal = ["white", "pink"].includes(name)
     ? noise(frames, 17, name === "pink")
@@ -68,7 +70,9 @@ function spectrum(rate, name, tones, hz, { bins = [], labels = [], split = false
   const checks = [exact("lowerHz", 20), exact("upperHz", 20000)];
   for (const f of hz) {
     const level = powerDb(density(signal, rate, f)) + displayOffset;
-    checks.push(near("level @ " + f + " Hz", level, "dB", 0.01));
+    const metric = "level @ " + f + " Hz";
+    const tolerance = 0.01;
+    checks.push(near(metric, dftTarget(id, metric, level, tolerance), "dB", tolerance));
   }
   for (const f of labels) {
     // Test a localized peak, with a frequency limit expressed in native bins.
@@ -87,7 +91,7 @@ function spectrum(rate, name, tones, hz, { bins = [], labels = [], split = false
     );
   }
   return {
-    id: "spectrum/" + rate + "/" + name,
+    id,
     kind: "spectrum",
     signals: [signal],
     input: { rate, chunks, tones, seed: 17, bins, stepHz: step },
@@ -198,6 +202,7 @@ function stereo(
   const r = random ? noise(frames, 93) : build(right, true);
   const signals = [noise(l.length, 311), l, r];
   const [a, b] = pair.map((i) => signals[i]);
+  const id = "stereo/" + name;
   const ref = stereoReference(a, b, rate, hz);
   const chunks = pan ? [frames, frames] : [frames - 2049, 1, 2048];
   const checks = [
@@ -207,31 +212,23 @@ function stereo(
   ];
   // Relative power and cross-power errors use the same peak scale even around C=0.
   const eps = Math.max(ref.pl, ref.pr) * 0.00002;
-  for (const key of ["pl", "pr", "c"]) checks.push(near(key, ref[key], "linear", eps));
+  for (const key of ["pl", "pr", "c"])
+    checks.push(near(key, dftTarget(id, key, ref[key], eps), "linear", eps));
   const modes = ["position", "correlation", "monoLossDb", "msRatioDb"];
   for (const mode of modes) {
-    const target = quiet ? null : limit(ref[mode]);
-    checks.push(
-      Number.isFinite(target)
-        ? near(
-            mode,
-            target,
-            mode.endsWith("Db") ? "dB" : "ratio",
-            mode.endsWith("Db") ? 0.005 : 0.00002
-          )
-        : exact(mode, target)
-    );
+    const db = mode.endsWith("Db");
+    const unit = db ? "dB" : "ratio";
+    const tolerance = db ? 0.005 : 0.00002;
+    const target = quiet ? null : limit(dftTarget(id, mode, ref[mode], tolerance));
     const history = "history/" + mode;
-    checks.push(
-      Number.isFinite(target)
-        ? near(
-            history,
-            target,
-            mode.endsWith("Db") ? "dB" : "ratio",
-            mode.endsWith("Db") ? 0.029 : 0.00027
-          )
-        : exact(history, target)
-    );
+    if (Number.isFinite(target)) {
+      checks.push(
+        near(mode, target, unit, tolerance),
+        near(history, target, unit, db ? 0.029 : 0.00027)
+      );
+    } else {
+      checks.push(exact(mode, target), exact(history, target));
+    }
   }
   if (fadeDb) {
     const opacity = Math.min(1, (60 - fadeDb) / 12);
@@ -259,7 +256,7 @@ function stereo(
     checks.push(near("scopeX", 130 + (122 * (b[i] - a[i])) / Math.SQRT2, "px", 0.0051));
   }
   return {
-    id: "stereo/" + name,
+    id,
     kind: "stereo",
     pair,
     signals,

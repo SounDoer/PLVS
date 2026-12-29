@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAnalysis } from "./analysis.mjs";
-import { dft, power, scopeReference, stereoReference } from "./analysisReference.mjs";
+import { dft, dftTarget, power, scopeReference, stereoReference } from "./analysisReference.mjs";
 import { evaluate, summarize } from "./report.mjs";
 
 describe("analysis references", () => {
@@ -32,6 +32,14 @@ describe("analysis references", () => {
     expect(ref.position).toBeCloseTo(0.6, 10);
     expect(ref.correlation).toBeCloseTo(-1, 10);
     expect(ref.monoLossDb).toBeCloseTo(-20 * Math.log10(3), 10);
+  });
+
+  it("uses the same near-zero reference on arm64 and x64 and blocks calculation drift", () => {
+    const target = (value) => dftTarget("stereo/phase-90", "c", value, 0.0000012493896861541804);
+    expect(target(-9.027905460199092e-11)).toBe(-9.02790546561878e-11);
+    expect(target(-9.02790546561878e-11)).toBe(-9.02790546561878e-11);
+    expect(() => target(0)).toThrow(/reference drift/);
+    expect(() => target(NaN)).toThrow(/reference drift/);
   });
 
   const { cases } = createAnalysis();

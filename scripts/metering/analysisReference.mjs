@@ -4,6 +4,32 @@ export const displayOffset = 16.5;
 export const powerDb = (value) => 10 * Math.log10(value);
 export const scaleFor = (rate) => rate / (rate % 48000 === 0 ? 48000 : 44100);
 
+// Analysis v2 targets from the reviewed scalar calculations (0f0ba7b7), never
+// measured output. Platform math can change the last bits of the windowed DFT.
+// Share each target between the live and packed-history checks.
+const reviewedTargets = {
+  "spectrum/44100/off-bin": { "level @ 1388.8916015625 Hz": -10.047164314625704 },
+  "stereo/phase-90": { c: -9.02790546561878e-11, correlation: -1.4451704910416208e-9 },
+  "stereo/phase-minus-90": { c: 9.027647563654431e-11, correlation: 1.4451292065698375e-9 },
+  "stereo/noise": {
+    pl: 0.0000010961945209570572,
+    c: -0.0000011735691334983148,
+    correlation: -0.4378250027469801,
+    monoLossDb: -3.897715310252465,
+    msRatioDb: 2.7534504691645605,
+  },
+};
+
+export function dftTarget(id, metric, calculated, tolerance) {
+  const reviewed = reviewedTargets[id]?.[metric];
+  if (reviewed === undefined) return calculated;
+  // Check the independent calculation to one billionth of the measurement
+  // budget, including cross-power near zero. Never apply this to observations.
+  if (!Number.isFinite(calculated) || Math.abs(calculated - reviewed) > tolerance * 1e-9)
+    throw new Error(`Analysis reference drift for ${id} ${metric}: ${calculated} vs ${reviewed}`);
+  return reviewed;
+}
+
 // Final complete symmetric Hann window. The transform publishes peak amplitudes,
 // normalized by N, with a single copy of DC and Nyquist.
 export function dft(samples, size, bin) {
