@@ -495,6 +495,7 @@ jobs:
     outputs:
       metering_digest: ${{ needs.verify-metering-site.outputs.digest }}
       bundle_digest: ${{ steps.assemble.outputs.digest }}
+      assets_digest: ${{ steps.assemble.outputs.assets_digest }}
     permissions:
       contents: read
     env:
@@ -541,6 +542,7 @@ jobs:
 
       - name: Assemble and validate the complete release
         id: assemble
+        shell: bash
         run: |
           mkdir release-assets
           cp candidates/windows/release-assets/* release-assets/
@@ -559,6 +561,9 @@ jobs:
             candidates/linux/updater-linux.json
           node scripts/validate-release-bundle.mjs "$VERSION" release-assets "$RELEASE_SHA"
           echo "digest=$(sha256sum release-assets/* release-notes.md | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          # Include each public filename and its bytes. Release notes are not an attachment.
+          assets_digest=$(cd release-assets && LC_ALL=C find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          echo "assets_digest=$assets_digest" >> "$GITHUB_OUTPUT"
 
       - name: Transfer the validated files for publication
         if: inputs.mode != 'rehearsal'
@@ -599,6 +604,7 @@ jobs:
     needs: assemble
     outputs:
       metering_digest: ${{ needs.assemble.outputs.metering_digest }}
+      assets_digest: ${{ needs.assemble.outputs.assets_digest }}
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -717,12 +723,17 @@ jobs:
             exit 1
           fi
 
-      - name: Verify the approved metering attachment
+      - name: Verify every approved draft attachment
+        shell: bash
         env:
           METERING_DIGEST: ${{ needs.prepare-draft.outputs.metering_digest }}
+          ASSETS_DIGEST: ${{ needs.prepare-draft.outputs.assets_digest }}
         run: |
-          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern metering.json
+          cd "$(mktemp -d)"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY"
           echo "$METERING_DIGEST  metering.json" | sha256sum -c -
+          actual=$(LC_ALL=C find . -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1)
+          test "$actual" = "$ASSETS_DIGEST"
 
       - name: Publish the immutable release
         run: gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest

@@ -625,9 +625,9 @@ for it as well.
    set, verifies the Draft's `targetCommitish` is the requested SHA, and compares
    the uploaded asset inventory with the local set. GitHub does not create the
    Git tag until the Draft is published.
-6. `publish-release` rechecks the protected source and stable baseline and that the
-   Release is still a Draft targeting the tested SHA, verifies the metering digest, then
-   publishes it once. This is the only irreversible step. The repository's
+6. `publish-release` rechecks the protected source, stable baseline and draft target.
+   It downloads every attachment, verifies the metering digest and compares the entire
+   set with the tested files before publishing once. This is the only irreversible step. The repository's
    immutable-release policy locks the tag and assets at this point.
 7. The workflow requires the published Release's API `immutable` field to be
    true and verifies its GitHub Release attestation.

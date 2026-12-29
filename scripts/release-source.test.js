@@ -8,7 +8,8 @@ import { dispatchOptions } from "./release-dispatch.mjs";
 import { contentSnapshot } from "./release-content-review.mjs";
 import { updateAcceptanceChangesSinceLastTag } from "./update-acceptance-code-changed.mjs";
 
-function fixture(mode = "hotfix", stable = "1.0.0") {
+const regression = 'it("handles device loss", () => { expect(recover()).toBe(true); });\n';
+function fixture(mode = "hotfix", stable = "1.0.0", withTest = true) {
   const cwd = mkdtempSync(join(tmpdir(), "plvs-repair-"));
   onTestFinished(() => rmSync(cwd, { recursive: true, force: true }));
   const git = (...args) =>
@@ -35,10 +36,25 @@ function fixture(mode = "hotfix", stable = "1.0.0") {
   tip("main");
   const branch = mode + "/1.0.1";
   git("switch", "-c", branch, mode === "hotfix" ? base : snapshot);
+  if (withTest) writeFileSync(join(cwd, "update.test.js"), regression);
   const fix = commit("src-tauri/src/update_worker.rs", "fix", "fix(update): prevent crash");
   const sha = bump("1.0.1");
   tip(branch);
   const read = (path) => {
+    if (path.startsWith("actions/workflows/ci.yml/runs?")) {
+      return {
+        workflow_runs: [
+          {
+            event: "push",
+            head_branch: "main",
+            head_sha: git("rev-parse", "origin/main"),
+            head_repository: { full_name: "SounDoer/PLVS" },
+            status: "completed",
+            conclusion: "success",
+          },
+        ],
+      };
+    }
     if (path.startsWith("branches/")) {
       const name = decodeURIComponent(path.slice(9));
       return { name, protected: true, commit: { sha: git("rev-parse", "origin/" + name) } };
@@ -82,6 +98,28 @@ it("ships a separated patch, compares the next release with it and requires its 
   expect(updateAcceptanceChangesSinceLastTag({ cwd }).paths).toEqual([]);
 }, 30000);
 
+it("rejects reverted fixes until a replacement port survives on main", () => {
+  const { git, verify, fix, tip, bump } = fixture();
+  git("tag", "v1.0.1");
+  git("switch", "main");
+  git("cherry-pick", "-x", fix);
+  const port = git("rev-parse", "HEAD");
+  const version = "1.1.0";
+  bump(version);
+  const check = () => {
+    tip("main");
+    return verify({ mode: "main", version, sha: git("rev-parse", "HEAD") });
+  };
+  git("revert", "--no-edit", port);
+  expect(check).toThrow(/forward port/);
+  git("revert", "--no-edit", "HEAD");
+  expect(check().branch).toBe("main");
+  git("revert", "--no-edit", "HEAD");
+  expect(check).toThrow(/forward port/);
+  git("cherry-pick", "-x", fix);
+  expect(check().branch).toBe("main");
+}, 30000);
+
 it("allows a second patch only from the shipped first patch and checks every outstanding port", () => {
   const { git, tip, verify, fix, commit, bump } = fixture();
   git("tag", "v1.0.1");
@@ -113,6 +151,37 @@ it("prevents the first 1.x release before rehearsal even with a higher version",
   }
 }, 20000);
 
+it("refuses a fix-only rehearsal even with a valid cherry-pick trailer", () => {
+  const { git, verify, tip, fix } = fixture("rehearsal", "1.0.0", false);
+  git("switch", "main");
+  git("cherry-pick", "-x", fix);
+  tip("main");
+  expect(() => verify()).toThrow(/regression test/);
+}, 20000);
+
+it.each([
+  ["update.test.js", regression],
+  ["src-tauri/src/worker_tests.rs", "#[test]\nfn recovers_device() { assert!(recover()); }\n"],
+])(
+  "requires a separate regression commit in %s to survive on main",
+  (path, body) => {
+    const { git, verify, tip, branch, fix, commit } = fixture("rehearsal", "1.0.0", false);
+    const sha = commit(path, body, "test(update): check recovery");
+    tip(branch);
+    git("switch", "main");
+    git("cherry-pick", "-x", fix);
+    tip("main");
+    expect(() => verify({ sha })).toThrow(sha);
+    git("cherry-pick", "-x", sha);
+    tip("main");
+    expect(verify({ sha }).branch).toBe(branch);
+    commit(path, "// removed", "chore(test): remove test");
+    tip("main");
+    expect(() => verify({ sha })).toThrow(/regression test/);
+  },
+  30000
+);
+
 it("requires a separate rehearsal snapshot and a recorded port to main", () => {
   const { git, verify, tip, fix, read } = fixture("rehearsal");
   expect(() => verify()).toThrow(/forward port/);
@@ -135,6 +204,9 @@ it("requires a separate rehearsal snapshot and a recorded port to main", () => {
   expect(() => verify({ read: remote })).toThrow(/passing push CI/);
   run.conclusion = "success";
   expect(verify({ read: remote }).branch).toBe("rehearsal/1.0.1");
+  git("revert", "--no-edit", "HEAD");
+  tip("main");
+  expect(() => verify({ read: remote })).toThrow(/forward port/);
 }, 20000);
 
 it("blocks an unprotected, moved, mixed or wrongly based patch", () => {

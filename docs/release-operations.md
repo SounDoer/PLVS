@@ -50,16 +50,22 @@ source before draft creation and after approval. Restart on a moved source or ne
    When adapting a conflict retain the exact `(cherry picked from commit <full-sha>)` line.
    Run the regression on main and verify CI. Reconcile the patch notes into the main CHANGELOG
    without overwriting development work. The next main release checks these origin lines
-   across all intervening patches. They establish traceability, so also verify the actual
-   behavior. Retire the worktree and branch with the required authorization.
+   across all intervening patches. A standard Git revert cancels the port until it is
+   restored or replaced. Preserve the Git-generated revert line. Manual edits and custom
+   history can change behavior without such a record, so run the regression on the final
+   main candidate. Retire the worktree and branch with the required authorization.
 
 ### Required rehearsal before Desktop 1.0
 
 1. Choose a reviewed main snapshot containing this automation and the current stable version
    number. This lets the first rehearsal run before any stable tag contains the new CI.
    Record its SHA. Advance main independently and branch `rehearsal/X.Y.Z` from the snapshot,
-   using the next patch number. Include a small genuine fix and regression. Verify the
-   independent main change is absent from the candidate. Prepare and review it as above.
+   using the next patch number. Include a small genuine fix and a new named regression
+   case in a fix or test commit. Use a plain literal `it(...)` or `test(...)` in a Vitest
+   file or a Rust `#[test]` function. Preserve the name and path through the forward port.
+   The gate checks this declaration in the source and port commits and both final trees.
+   Verify the test actually fails before the fix and passes on both lines, and the independent
+   main change is absent from the candidate. Prepare and review it as above.
 2. Bring the fix and test back to main with `-x`, run the regression and verify push CI there.
    Complete this before the rehearsal dispatch so the exercise covers both lines.
    Rehearsal mode requires all ordinary build and hardware checks and forces packaged update
@@ -127,7 +133,9 @@ Every stable release requires [three complete metering runs](testing/metering.md
 on the same commit, independently of capture and package acceptance. Prepare all three runners
 before dispatch. The reviewed PLVS-Website revision must be able to render the public report.
 The release checks this on a read-only runner before creating the draft and verifies the report
-digest again after approval. Inspect `metering.json` alongside the installer and updater assets.
+digest again after approval. Before publication, it also downloads all seven draft attachments
+and checks their filenames and bytes against the assembled set. Inspect `metering.json`
+alongside the installer and updater assets.
 After deployment compare `/accuracy/readings.json` with the immutable release attachment and
 check the version, dates and all three reports. A publication retry uses the original attachment.
 

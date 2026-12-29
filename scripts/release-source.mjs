@@ -53,6 +53,80 @@ export function verifyRehearsal(id, read = api) {
   );
 }
 
+// Walk newest first. A reverted revert must not cancel the original port, and a
+// fresh cherry-pick after a revert is an independent way to restore the fix.
+function activePorts(git, range) {
+  const records = git("log", "--topo-order", "-z", "--format=%H%x00%B", range).split("\0");
+  const reverted = new Set();
+  const ports = new Map();
+  for (let i = 0; i + 1 < records.length; i += 2) {
+    const sha = records[i];
+    if (reverted.has(sha)) continue;
+    const body = records[i + 1];
+    const revert = body.match(/^This reverts commit ([a-f0-9]{40})\.$/m);
+    if (revert) {
+      reverted.add(revert[1]);
+      continue;
+    }
+    for (const [, source] of body.matchAll(/^\(cherry picked from commit ([a-f0-9]{40})\)$/gm)) {
+      if (!ports.has(source)) ports.set(source, sha);
+    }
+  }
+  return ports;
+}
+
+// The drill uses a new, named case so a documentation-only diff or a test
+// dropped while resolving a cherry-pick cannot satisfy the exercise.
+function addedCases(git, from, to) {
+  const diff = git(
+    "diff",
+    "--no-renames",
+    "-U0",
+    from,
+    to,
+    "--",
+    "*.test.js",
+    "*.test.jsx",
+    "*.test.mjs",
+    "src-tauri/*.rs"
+  );
+  const cases = new Set();
+  for (const file of diff.split(/^\+\+\+ b\//m).slice(1)) {
+    const [path, ...lines] = file.split("\n");
+    const added = lines.map((line) => (line.startsWith("+") ? line.slice(1) : "")).join("\n");
+    const pattern = path.endsWith(".rs")
+      ? /^\s*#\[test\]\s+fn\s+(\w+)\s*\(/gm
+      : /^\s*(?:it|test)\(\s*["']([^"'\n]+)["']\s*,/gm;
+    for (const [, name] of added.matchAll(pattern)) cases.add(path + "\0" + name);
+  }
+  return cases;
+}
+
+function requireForwardPorts(git, from, to, main, rehearsal = false) {
+  if (from === to) return;
+  const ports = activePorts(git, from + ".." + main);
+  const fixes = git("log", "--format=%H %s", from + ".." + to)
+    .split("\n")
+    .filter((line) => /^[a-f0-9]{40} (fix|test)\(/.test(line))
+    .map((line) => line.slice(0, 40));
+  for (const fix of fixes) {
+    requireCondition(ports.has(fix), "Missing main forward port for " + fix);
+  }
+  if (!rehearsal) return;
+  const patchCases = addedCases(git, from, to);
+  const mainCases = addedCases(git, from, main);
+  for (const fix of fixes) {
+    const port = ports.get(fix);
+    const tests = [...addedCases(git, fix + "^", fix)].filter(
+      (name) => patchCases.has(name) && mainCases.has(name)
+    );
+    if (!tests.length) continue;
+    const portCases = addedCases(git, port + "^", port);
+    if (tests.some((name) => portCases.has(name))) return;
+  }
+  throw new Error("A named regression test must survive the rehearsal and its main forward port.");
+}
+
 export function verifySource({
   mode,
   version,
@@ -64,7 +138,12 @@ export function verifySource({
   const branch = releaseBranch(mode, version);
   requireCondition(shaPattern.test(sha), "Expected a full lowercase commit SHA.");
   const git = (...args) =>
-    execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+    execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      stdio: "pipe",
+      maxBuffer: 32 * 1024 * 1024,
+    }).trim();
   const main = git("rev-parse", "refs/remotes/origin/main");
   const remote = read("branches/" + encodeURIComponent(branch));
   requireCondition(
@@ -96,23 +175,8 @@ export function verifySource({
   const versionAt = (ref) => JSON.parse(git("show", ref + ":package.json")).version;
   requireCondition(versionAt(sha) === version, "Package version mismatch.");
   const fork = git("merge-base", main, baseline);
-  const fixes = (from, to) =>
-    git("log", "--format=%H %s", from + ".." + to)
-      .split("\n")
-      .filter((line) => /^[a-f0-9]{40} (fix|test)\(/.test(line))
-      .map((line) => line.slice(0, 40));
-  function requireForwardPorts(from, to) {
-    if (from === to) return;
-    const history = new Set(git("log", "--format=%B", from + ".." + main).split("\n"));
-    for (const fix of fixes(from, to)) {
-      requireCondition(
-        history.has("(cherry picked from commit " + fix + ")"),
-        "Missing main forward port for " + fix
-      );
-    }
-  }
   if (mode === "main") {
-    requireForwardPorts(fork, baseline);
+    requireForwardPorts(git, fork, baseline, main);
     if (current[0] === 0 && next[0] >= 1) verifyRehearsal(rehearsalRun, read);
   } else {
     requireCondition(
@@ -145,7 +209,7 @@ export function verifySource({
       "Patch candidates cannot replace trusted workflows."
     );
     if (mode === "rehearsal") {
-      requireForwardPorts(base, sha);
+      requireForwardPorts(git, base, sha, main, true);
       const {
         workflow_runs: [run],
       } = read(

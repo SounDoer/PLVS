@@ -359,6 +359,22 @@ describe("Immutable Release promotion", () => {
     expect(releaseWorkflow).toContain("node scripts/validate-release-bundle.mjs");
   });
 
+  it("checks all seven remote assets again after approval before publishing", () => {
+    const { steps } = releaseJobs["publish-release"];
+    const publish = steps.findIndex((step) => step.run?.includes("--draft=false --latest"));
+    const check = steps[publish - 1];
+    expect(check.env.ASSETS_DIGEST).toBe("${{ needs.prepare-draft.outputs.assets_digest }}");
+    expect(releaseJobs["prepare-draft"].outputs.assets_digest).toBe(
+      "${{ needs.assemble.outputs.assets_digest }}"
+    );
+    expect(releaseJobs.assemble.outputs.assets_digest).toBe(
+      "${{ steps.assemble.outputs.assets_digest }}"
+    );
+    expect(check.run).toContain('gh release download "$TAG"');
+    expect(check.run).not.toContain("--pattern");
+    expect(check.run).toContain('test "$actual" = "$ASSETS_DIGEST"');
+  });
+
   it("assembles a complete draft and publishes it only from the final job", () => {
     expect(releaseWorkflow).toContain('gh release create "$TAG" release-assets/*');
     expect(releaseWorkflow).toContain("--draft");
