@@ -103,6 +103,12 @@ Only the directories that carry rules are listed; the rest of the tree speaks fo
 Before changing desktop UI, check for and reuse applicable PLVS components and design tokens.
 Start with the [Design System map](docs/design-system/README.md#find-the-rule) and follow the relevant rules and implementation links.
 
+After changing shared design values, assets, controls or design guidelines, run
+`npm run design:check` with a trusted sibling `../PLVS-Hardware` checkout. Report
+differences or an unavailable checkout. Desktop can ship independently. When the
+task includes hardware sync, follow the [Guition LCD V2 workflow](docs/design-system/README.md#guition-lcd-v2-displays)
+and the Hardware checkout's `AGENTS.md` before updating either display's assets.
+
 Documentation, comments, commit messages and PRs are in English. String literals that must match localized OS/UI text are the exception.
 Line endings are LF (`.editorconfig`, `.gitattributes`). Formatting and lint are enforced by `npm run check` — no need to memorize the rules.
 UI-visible labels across PLVS default to Title Case unless there's a specific reason not to, e.g. `Max Hold`, `Channel Pair`; `aria-label`s stay lowercase — a separate, non-user-facing convention.
