@@ -17,7 +17,10 @@ const link = vi.hoisted(() => ({
 }));
 
 vi.mock("../ipc/liveReader.js", () => ({ attachLiveReader: link.attach }));
-vi.mock("./protocol/themeColor.js", () => ({ createThemeColorResolver: () => () => 0 }));
+vi.mock("./protocol/themeColor.js", async (load) => ({
+  ...(await load()),
+  createThemeColorResolver: () => () => 0,
+}));
 vi.mock("../ipc/env.js", () => ({ isTauri: () => true }));
 vi.mock("../ipc/hardwareDisplay.js", () => ({
   onHardwareDisplayEvent: link.listen,

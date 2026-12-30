@@ -40,6 +40,27 @@ Protect the accuracy of measurements. A layout can adapt to limited space, but
 it must never turn a clipped or interpolated number into a plausible reading.
 Preserve the same interaction and feedback in normal, fullscreen and Dock views.
 
+## Guition LCD V2 displays
+
+Run `npm run --silent design:export` to inspect the shared values. The
+[exporter](../../scripts/export-display-design.mjs) reads the same Interface Size
+tuples, dashboard rows, color roles and compiled Dark theme as Desktop. It also
+exports spacing, surface radius and chart widths. Keep values in their existing
+owners. Desktop needs no firmware checkout to run, build or test.
+
+PLVS-Hardware checks this export, source artwork, bundled fonts, dependencies,
+shared controls and these guidelines against its reviewed snapshot. With a
+trusted sibling `../PLVS-Hardware` checkout, run `npm run design:check` to list
+differences and `npm run design:sync` to regenerate affected assets in that
+checkout. Inspect changed rules and controls before using
+`npm run design:sync -- --reviewed`. The equivalent Hardware command is
+`python3 tools/display_design.py` with optional `--sync` and `--reviewed`.
+
+A profile change may require
+new bitmap faces and a compatibility check against the existing Config parser.
+The device keeps its own status layout, touch geometry and drawing code.
+Connected displays still receive the active theme at runtime.
+
 ## Changing desktop UI
 
 1. Find the nearest existing interaction. Read its caller and reuse a shared variant where it fits.

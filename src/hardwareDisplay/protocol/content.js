@@ -1,3 +1,4 @@
+import { DASHBOARD_ROLE_TOKENS, THEME_ROLE_COLORS } from "./themeColor.js";
 import { HISTORY_COLOR_ALIASES } from "../../theme/themeFallbackCssV2.js";
 import { displayLiveControls } from "../../runtime/displayPresentation.js";
 import { displayFileName } from "../../lib/fileSummaryPresentation.js";
@@ -38,6 +39,8 @@ import { stereoMapDeviceControls } from "../panels/stereoMap.js";
 import { vectorscopeDeviceControls } from "../panels/vectorscope.js";
 import { waveformDeviceControls } from "../panels/waveform.js";
 
+export { THEME_ROLE_COLORS };
+
 /** Fixed stat ids (protocol draft, section 4); new stats take new numbers. */
 export const STAT_IDS = Object.freeze({
   momentary: 1,
@@ -58,35 +61,6 @@ export const STAT_IDS = Object.freeze({
 });
 
 const STATUS_CODES = Object.freeze({ pending: 0, ok: 1, warn: 2, fail: 3 });
-
-/**
- * Device colour roles and the desktop CSS colour each takes. Status colours follow the Stats
- * value colours (`loudnessStatusValueClass`): ok stays at the foreground colour.
- */
-export const THEME_ROLE_COLORS = Object.freeze({
-  background: "var(--background)",
-  panel: "var(--ui-surface-panel)",
-  text: "var(--foreground)",
-  mutedText: "var(--muted-foreground)",
-  annotation: "var(--ui-text-annotation)",
-  accent: "var(--primary)",
-  accentText: "var(--primary-foreground)",
-  activityLive: "var(--ui-activity-live)",
-  activitySnapshot: "var(--ui-activity-snapshot)",
-  statusOk: "var(--foreground)",
-  statusWarn: "var(--ui-stats-warning-value)",
-  statusFail: "var(--ui-stats-critical-value)",
-  feedbackSuccess: "var(--ui-feedback-success)",
-  feedbackWarning: "var(--ui-feedback-warning)",
-  feedbackDanger: "var(--ui-feedback-danger)",
-  headerSurface: "var(--ui-surface-panel)",
-  headerStartPressed: "var(--ui-primary-hover)",
-  headerLive: "var(--ui-live-active)",
-  headerLivePressed: "var(--ui-live-hover)",
-  headerSnapshot: "var(--ui-snapshot-active)",
-  headerSnapshotPressed: "var(--ui-snapshot-hover)",
-  headerClearPressed: "var(--ui-neutral-hover)",
-});
 
 export function historyColorResolver(resolveColor) {
   return (css) =>
@@ -339,14 +313,7 @@ export function buildDeviceConfig({
     Object.entries(THEME_ROLE_COLORS).map(([role, css]) => [role, resolveColor(css)])
   );
   if (display.dashboard) {
-    for (const [role, token] of Object.entries({
-      readySurface: "--secondary",
-      readyBorder: "--border",
-      liveSurface: "--ui-live-surface",
-      liveBorder: "--ui-live-border",
-      snapshotSurface: "--ui-snapshot-surface",
-      snapshotBorder: "--ui-snapshot-border",
-    }))
+    for (const [role, token] of Object.entries(DASHBOARD_ROLE_TOKENS))
       theme[role] = resolveColor(`var(${token})`);
   }
   const base = {

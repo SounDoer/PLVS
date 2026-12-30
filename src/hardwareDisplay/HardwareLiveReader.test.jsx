@@ -128,7 +128,10 @@ vi.mock("../settings/SettingsContext.jsx", () => ({
   useAppSettings: () => ({ historyRetentionSec: host.retention }),
 }));
 vi.mock("../theme/useResolvedTheme.js", () => ({ useResolvedTheme: () => ({}) }));
-vi.mock("./protocol/themeColor.js", () => ({ createThemeColorResolver: () => () => 0 }));
+vi.mock("./protocol/themeColor.js", async (load) => ({
+  ...(await load()),
+  createThemeColorResolver: () => () => 0,
+}));
 
 let native;
 let now;
