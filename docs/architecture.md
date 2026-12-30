@@ -1139,6 +1139,15 @@ Send an explicit frame or a new row epoch even with no payload rows. Both native
 must retire the old epoch before it can overwrite the replacement. Stopping with valid
 measurements keeps the final observation.
 
+The USB sender combines overlapping Waveform updates only in an unsent
+batch for the same panel, generation, epoch and row format. Each replacement
+must cover the entire overlapping tail, including any revised spectral
+colours. Keep the settled prefix and limit the combined message to 32 rows.
+An unchanged Stats viewport can repeat alongside history after Rust accepts
+the original. Wait for outstanding repeats before sending a changed viewport
+for that panel or a new Config or State. This keeps old scroll positions
+and touch acknowledgements from overtaking newer ones.
+
 For Spectrum, the USB adapter uses the desktop contour's clipping and
 rounding rules. Stop at the first visible stroke or fill for a line and
 the first nonzero area for an explicit fill. Only the desktop and browser

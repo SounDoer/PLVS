@@ -115,6 +115,189 @@ it("submits all three waiting histories together without another per-panel round
   ]);
 });
 
+function wave(end, bytes, overrides = {}) {
+  return {
+    type: "panelRows",
+    generation: 1,
+    panel: 3,
+    epoch: 2,
+    rowBytes: 2,
+    seqs: Array.from({ length: bytes.length / 2 }, (_, i) => end + 1 + i - bytes.length / 2),
+    times: [],
+    rows: bytes,
+    palette: null,
+    backfill: false,
+    ...overrides,
+  };
+}
+
+it("keeps the settled prefix and room for the next column during a burst of Waveform revisions", async () => {
+  const send = createHardwareDisplaySender(41, () => true);
+  let release;
+  const blocked = new Promise((resolve) => {
+    release = resolve;
+  });
+  invoke.mockReset().mockReturnValueOnce(blocked).mockResolvedValue(undefined);
+  const first = wave(482, [1, 2]);
+  const pending = send(first);
+  await Promise.resolve();
+  const original = wave(484, [3, 4, 5, 6, 7, 8]);
+  const history = { type: "history", generation: 1, start: 21 };
+  const waiting = [send(original), send(history)];
+  for (const peak of [10, 11]) waiting.push(send(wave(484, [5, 6, 7, peak])));
+  expect(send.hasRowCapacity(3)).toBe(true);
+  const next = wave(485, [8, 12, 13, 14]);
+  waiting.push(send(next));
+  release();
+  await Promise.all([pending, ...waiting]);
+  expect(
+    invoke.mock.calls.map(([, { message, following = [] }]) => [message, ...following])
+  ).toEqual([[first], [wave(485, [3, 4, 5, 6, 8, 12, 13, 14]), history]]);
+  expect(original.rows).toEqual([3, 4, 5, 6, 7, 8]);
+});
+
+it.each([
+  { epoch: 3 },
+  { backfill: true },
+  { times: [12, 13] },
+  { palette: [5] },
+  { seqs: [481, 484] },
+  { seqs: [483, 485] },
+  { rowBytes: 4, seqs: [484] },
+])("keeps incompatible or historical revisions separate for %j", async (change) => {
+  const send = createHardwareDisplaySender(41, () => true);
+  invoke.mockReset().mockResolvedValue(undefined);
+  const messages = [
+    wave(484, [1, 2, 3, 4]),
+    wave(484, [5, 6, 7, 8], change),
+    wave(484, [9, 10, 11, 12]),
+  ];
+  await Promise.all(messages.map(send));
+  expect(invoke.mock.calls[0][1]).toEqual({
+    connectionId: 41,
+    message: messages[0],
+    following: messages.slice(1),
+  });
+});
+
+it("bounds a pending Waveform and propagates failure to every revision without consuming extra slots", async () => {
+  const send = createHardwareDisplaySender(41, () => true);
+  invoke.mockReset().mockRejectedValueOnce(Error("busy")).mockResolvedValue(undefined);
+  const rows = Array.from({ length: 32 }, (_, i) => wave(i + 1, [i, 0, i + 1, 1]));
+  const results = await Promise.allSettled(rows.map(send));
+  expect(results.every((result) => result.status === "rejected")).toBe(true);
+  expect(invoke).toHaveBeenCalledTimes(1);
+  const { message, following } = invoke.mock.calls[0][1];
+  expect(message.seqs).toEqual(Array.from({ length: 32 }, (_, i) => i));
+  expect(message.rows).toEqual([...Array.from({ length: 31 }, (_, i) => [i, 0]).flat(), 31, 1]);
+  expect(following).toEqual([rows.at(-1)]);
+  expect(send.hasRowCapacity(3)).toBe(true);
+  await send(wave(32, [4, 5], { epoch: 3 }));
+  expect(invoke.mock.calls[1][1].message.epoch).toBe(3);
+});
+
+it("shares a pending Stats submission across history and retries it in order after rejection", async () => {
+  const send = createHardwareDisplaySender(41, () => true);
+  const viewport = {
+    type: "panelData",
+    panel: 2,
+    generation: 1,
+    data: { statsViewport: [1, 0, 2, 0, 1000], statsTouch: 0 },
+  };
+  invoke.mockReset().mockRejectedValueOnce(Error("busy")).mockResolvedValue(undefined);
+  const original = send(viewport);
+  const row = send(wave(484, [1, 2]));
+  const retry = send({ ...viewport });
+  expect((await Promise.allSettled([original, row, retry])).map((r) => r.status)).toEqual([
+    "rejected",
+    "fulfilled",
+    "rejected",
+  ]);
+  const config = { type: "state", generation: 1 };
+  await Promise.all([send(viewport), send(config)]);
+  expect(invoke.mock.calls.map(([, args]) => args.message)).toEqual([
+    viewport,
+    wave(484, [1, 2]),
+    viewport,
+    config,
+  ]);
+});
+
+it("keeps Live rows moving during a repeated Stats viewport but fences touch and layout changes", async () => {
+  const send = createHardwareDisplaySender(41, () => true);
+  const viewport = {
+    type: "panelData",
+    panel: 2,
+    generation: 1,
+    data: { statsViewport: [1, 0, 2, 0, 1000], statsTouch: 0 },
+  };
+  const touched = { ...viewport, data: { ...viewport.data, statsTouch: 1 } };
+  const row = wave(484, [1, 2]);
+  const config = { type: "config", generation: 2 };
+  invoke.mockReset().mockResolvedValue(undefined);
+  await send(viewport);
+  let reject;
+  invoke.mockReturnValueOnce(
+    new Promise((_, fail) => {
+      reject = fail;
+    })
+  );
+  const repeated = [send(viewport), send(viewport)];
+  const live = send(row);
+  const changed = send(touched);
+  const layout = send(config);
+  await vi.waitFor(() =>
+    expect(invoke.mock.calls.map(([, args]) => args.message)).toEqual([viewport, viewport, row])
+  );
+  reject(Error("busy"));
+  expect((await Promise.allSettled(repeated)).map((r) => r.status)).toEqual([
+    "rejected",
+    "rejected",
+  ]);
+  await Promise.all([live, changed, layout]);
+  expect(invoke.mock.calls.map(([, args]) => args.message)).toEqual([
+    viewport,
+    viewport,
+    row,
+    touched,
+    config,
+  ]);
+});
+
+it.each(["config", "state"])(
+  "holds a new %s behind all in-flight Stats refreshes",
+  async (type) => {
+    const send = createHardwareDisplaySender(41, () => true);
+    const panels = [1, 2].map((panel) => ({
+      type: "panelData",
+      generation: 1,
+      panel,
+      data: { statsViewport: [1, 0, 2, 0, 1000], statsTouch: 0 },
+    }));
+    invoke.mockReset().mockResolvedValue(undefined);
+    await Promise.all(panels.map(send));
+    let release;
+    invoke.mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    );
+    const [slow, quick] = panels.map(send);
+    const layout = send({ type, generation: 1 });
+    const next = send(panels[0]);
+    const row = send(wave(485, [1, 2]));
+    await quick;
+    expect(invoke).toHaveBeenCalledTimes(4);
+    release();
+    await Promise.all([slow, layout, next, row]);
+    expect(invoke.mock.calls.slice(4).map(([, args]) => args.message.type)).toEqual([
+      type,
+      "panelData",
+      "panelRows",
+    ]);
+  }
+);
+
 it("seals history at the batch limit, generation and State without reordering rows", async () => {
   const send = createHardwareDisplaySender(41, () => true);
   invoke.mockReset().mockResolvedValue(undefined);

@@ -85,6 +85,41 @@ export function stopHardwareDisplay() {
   return invoke("hardware_display_stop");
 }
 
+// Waveform revises its open column and sometimes the preceding colour rows.
+// Reuse the last unsent message for this panel only if the new rows
+// cover its entire overlapping tail. Keep the settled prefix intact.
+// Spectrogram has timestamps, and backfill travels in reverse.
+function reviseWaveform(messages, next) {
+  if (next.backfill || next.palette || next.times?.length !== 0 || !next.seqs.length) return false;
+  const index = messages.findLastIndex((m) => m.type === "panelRows" && m.panel === next.panel);
+  const previous = messages[index];
+  if (
+    !previous ||
+    previous.backfill ||
+    previous.palette ||
+    previous.times?.length !== 0 ||
+    previous.epoch !== next.epoch ||
+    previous.rowBytes !== next.rowBytes
+  )
+    return false;
+  // Bound the combined work to the protocol's 32-row limit even if
+  // the preceding IPC call is stalled indefinitely.
+  const offset = previous.seqs.lastIndexOf(next.seqs[0]);
+  if (offset < 0 || offset + next.seqs.length > 32) return false;
+  for (let i = offset; i < previous.seqs.length; i++) {
+    if (previous.seqs[i] !== next.seqs[i - offset]) return false;
+  }
+  messages[index] =
+    offset === 0
+      ? next
+      : {
+          ...next,
+          seqs: previous.seqs.slice(0, offset).concat(next.seqs),
+          rows: previous.rows.slice(0, offset * previous.rowBytes).concat(next.rows),
+        };
+  return true;
+}
+
 /**
  * Rust acknowledges hardware_display_send after enqueueing the command. Preserve
  * Config and row order across IPC, including palette changes in a retained
@@ -103,6 +138,7 @@ export function createHardwareDisplaySender(connectionId, active) {
   let stateReady;
   let waiting = new Map();
   const updates = new Map();
+  const viewports = new Map();
   // One live/backfill pair and one replacement per slot. Rust's lag timer
   // starts only after invocation, so also bound work waiting for IPC here.
   const rows = new Map();
@@ -127,13 +163,43 @@ export function createHardwareDisplaySender(connectionId, active) {
     // A still display may only send Measure and PanelData after both IPC attempts
     // failed. Let the first refresh drain the pending layout before sending content.
     const retry = !stateReady && (pendingConfig || pendingState);
+    const viewport = message.data?.statsViewport;
+    if (layout || viewport) {
+      const previous = viewports.get(message.panel);
+      // A periodic copy of an accepted viewport repairs dropped PanelData.
+      // It can run alongside history, but must finish before a changed
+      // viewport, touch echo or layout can overtake it.
+      if (
+        viewport &&
+        previous &&
+        !retry &&
+        !stateReady &&
+        previous.message.generation === message.generation &&
+        previous.message.data.statsTouch === message.data.statsTouch &&
+        previous.message.data.statsViewport.length === viewport.length &&
+        viewport.every((value, i) => previous.message.data.statsViewport[i] === value)
+      ) {
+        // The original may itself still be queued. Share its result so
+        // another timer tick cannot keep adding identical ordered work.
+        if (!previous.accepted) return previous.sent;
+        previous.refresh ??= enqueue(message).finally(() => {
+          previous.refresh = undefined;
+        });
+        return previous.refresh;
+      }
+      const barriers = layout ? [...viewports.values()] : [previous];
+      for (const entry of barriers) {
+        if (entry?.refresh) tail = Promise.allSettled([tail, entry.refresh]).then(() => {});
+      }
+      if (layout) viewports.clear();
+    }
     const ordered =
       layout ||
       (retry && message.type !== "actionResult") ||
       message.polarEpoch != null ||
       message.type === "panelRows" ||
       message.type === "history" ||
-      message.data?.statsViewport;
+      viewport;
     if (!ordered) {
       if (!stateReady || message.type === "actionResult") return enqueue(message);
       // Keep only the latest frame per slot while the layout waits behind History.
@@ -149,6 +215,10 @@ export function createHardwareDisplaySender(connectionId, active) {
       waiting.set(key, latest);
       return stateReady.then(() => (active() ? enqueue(latest.message) : undefined));
     }
+    const row = message.type === "panelRows" || message.type === "history";
+    const batch = row && pendingRows?.generation === message.generation ? pendingRows : null;
+    if (batch && message.type === "panelRows" && reviseWaveform(batch.messages, message))
+      return batch.sent;
     let slot;
     if (message.type === "panelRows" || message.polarEpoch != null) {
       slot = rows.get(message.panel);
@@ -166,26 +236,16 @@ export function createHardwareDisplaySender(connectionId, active) {
     // Reuse the same acknowledgement for adjacent rows. Never wait to
     // fill a batch. While one invoke is in flight, subsequent publications
     // can join the next one without extending the chain of round trips.
-    const row = message.type === "panelRows" || message.type === "history";
-    if (
-      row &&
-      pendingRows &&
-      pendingRows.generation === message.generation &&
-      pendingRows.following.length < maxBatch - 1
-    ) {
-      pendingRows.following.push(message);
-      if (slot) pendingRows.slots.push(slot);
-      return pendingRows.sent;
+    if (batch && batch.messages.length < maxBatch) {
+      batch.messages.push(message);
+      if (slot) batch.slots.push(slot);
+      return batch.sent;
     }
     pendingRows = undefined;
     // A scrub can issue a State and Stats viewport on every tick. Replace
     // unsent updates in place, never across a Config, row or History boundary.
     const updateKey =
-      message.type === "state"
-        ? "state"
-        : message.data?.statsViewport
-          ? `stats:${message.panel}`
-          : null;
+      message.type === "state" ? "state" : viewport ? `stats:${message.panel}` : null;
     const previous = updates.get(updateKey);
     if (previous && previous.message.generation === message.generation) {
       const header = previous.message.header;
@@ -196,10 +256,10 @@ export function createHardwareDisplaySender(connectionId, active) {
       return Promise.resolve();
     }
     if (!updateKey || message.type === "state") updates.clear();
-    const update = { message };
+    const update = { message, accepted: false, sent: undefined };
     if (updateKey) updates.set(updateKey, update);
     const slots = slot ? [slot] : [];
-    const following = [];
+    const messages = row ? [message] : null;
     const sent = tail.then(async () => {
       if (pendingRows?.sent === sent) pendingRows = undefined;
       if (updates.get(updateKey) === update) updates.delete(updateKey);
@@ -217,10 +277,20 @@ export function createHardwareDisplaySender(connectionId, active) {
         await enqueueLayout(pendingState);
         pendingState = undefined;
       }
-      if (!layout && active()) await enqueue(message, following);
+      if (!layout && active()) {
+        if (messages) await enqueue(messages[0], messages.slice(1));
+        else await enqueue(message);
+        if (viewport) update.accepted = true;
+      }
     });
-    tail = sent.catch(() => {});
-    if (row) pendingRows = { generation: message.generation, sent, slots, following };
+    if (viewport) {
+      update.sent = sent;
+      viewports.set(message.panel, update);
+    }
+    tail = sent.catch(() => {
+      if (viewport && viewports.get(message.panel) === update) viewports.delete(message.panel);
+    });
+    if (row) pendingRows = { generation: message.generation, sent, slots, messages };
     if (row || slot) {
       void tail.then(() => {
         for (const held of slots) if (--held.count === 0) rows.delete(held.panel);
