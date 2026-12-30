@@ -1348,6 +1348,41 @@ fn lost_generation_restarts_delivery_only_after_persistent_mismatch() {
 }
 
 #[test]
+fn a_late_state_cannot_repair_discarded_history_and_recovery_counts_as_a_reconnect() {
+  let dir = tempfile::tempdir().unwrap();
+  let path = dir.path().join("record.jsonl");
+  let mut rig = Rig::new();
+  rig.session.recorder = Recorder::open(&path);
+  rig.hello(vec![]);
+  rig.tick();
+  let report = |generation, stale| int_map(vec![(4, int(stale)), (10, int(generation))]);
+  rig.ask(state(1));
+  rig.tick();
+  rig.say(kind::DEVICE_STATUS, report(1, 7));
+  rig.tick();
+  rig.ask(state(2));
+  rig.tick();
+  rig.say(kind::DEVICE_STATUS, report(1, 8));
+  rig.tick();
+  assert!(rig.session.conn.is_some());
+  rig.ask(state(2));
+  rig.tick();
+  rig.say(kind::DEVICE_STATUS, report(2, 8));
+  rig.tick();
+  assert!(rig.session.conn.is_none());
+  rig.hello(vec![]);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  let log = std::fs::read_to_string(path).unwrap();
+  let events = log
+    .lines()
+    .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+    .filter(|event| event["type"] == "connected")
+    .map(|event| event["again"].as_bool().unwrap())
+    .collect::<Vec<_>>();
+  assert_eq!(events, [false, true]);
+}
+
+#[test]
 fn a_config_the_display_lost_is_sent_again_a_few_times() {
   let mut rig = Rig::connected(vec![]);
   rig.ask(config(7, "Stats"));

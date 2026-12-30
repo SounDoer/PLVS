@@ -32,8 +32,29 @@ function setup() {
     });
     return scheduler.handled(next);
   };
-  return { view, current, sent, advance };
+  return { view, current, sent, advance, scheduler };
 }
+
+it("leaves Spectrogram pending when React commits a fast Waveform update after the panel interval", () => {
+  let now = 100;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  const { advance, scheduler, view, current } = setup();
+  advance();
+  const next = { ...view };
+  now += 17;
+  scheduler.advance({
+    next,
+    current,
+    times: new Map(),
+    fastWaveform: true,
+    panels: [{ moduleId: "waveform" }, { moduleId: "spectrogram" }],
+    sendHistory: vi.fn(),
+    sendRows: vi.fn(),
+  });
+  now += 20;
+  expect(scheduler.handled(next)).toBe(true);
+  expect(scheduler.handled(next, "spectrogram")).toBe(false);
+});
 
 it("advances fast Waveform between regular Live updates and leaves trailing work for the view", () => {
   let now = 100;

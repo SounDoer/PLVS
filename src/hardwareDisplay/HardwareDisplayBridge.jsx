@@ -860,7 +860,11 @@ export function HardwareDisplayBridge({
 
   // Snapshot seeks and File catch-up can publish inside the frame interval.
   // Deliver the final update even when no more audio frames follow.
-  const sendPanelData = ({ immediately = false, rowsSent = false } = {}) => {
+  const sendPanelData = ({
+    immediately = false,
+    rowsSent = false,
+    spectrogramSent = rowsSent,
+  } = {}) => {
     if (!live()) return;
     const now = latest.current;
     const at = performance.now();
@@ -887,7 +891,8 @@ export function HardwareDisplayBridge({
         continue;
       }
       if (moduleId === "waveform" || moduleId === "spectrogram") {
-        if (!rowsSent) sendRows({ id, panelId, moduleId }, now);
+        const sent = moduleId === "spectrogram" ? spectrogramSent : rowsSent;
+        if (!sent) sendRows({ id, panelId, moduleId }, now);
         continue;
       }
       if (moduleId === "vectorscope") {
@@ -1419,7 +1424,10 @@ export function HardwareDisplayBridge({
     }
     const rowsSent = connection?.history.handled(view) === true && sourceMode === "live";
     if (!rowsSent) sendHistory();
-    sendPanelData({ rowsSent });
+    sendPanelData({
+      rowsSent,
+      spectrogramSent: rowsSent && connection.history.handled(view, "spectrogram"),
+    });
     updateLevelMeters();
     if (!live()) return;
     const remaining = lastMeasureAtRef.current + MIN_MEASURE_INTERVAL_MS - performance.now();

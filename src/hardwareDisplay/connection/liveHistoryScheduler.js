@@ -34,7 +34,7 @@ function canAdvance(current, next, times) {
 export function createLiveHistoryScheduler(panelInterval, fastInterval) {
   let lastPanel = -Infinity;
   let lastWaveform = -Infinity;
-  const handled = new WeakSet();
+  const handled = new WeakMap();
   return {
     advance({ next, current, times, panels, fastWaveform, sendHistory, sendRows }) {
       const now = performance.now();
@@ -49,8 +49,9 @@ export function createLiveHistoryScheduler(panelInterval, fastInterval) {
         if (panel.moduleId === "waveform" || (regular && panel.moduleId === "spectrogram"))
           sendRows(panel, current);
       }
-      handled.add(next);
+      handled.set(next, regular);
     },
-    handled: (view) => handled.has(view),
+    handled: (view, moduleId = "waveform") =>
+      moduleId === "spectrogram" ? handled.get(view) === true : handled.has(view),
   };
 }

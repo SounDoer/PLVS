@@ -709,15 +709,31 @@ struct Screenshot {
 struct GenerationCheck {
   stale: Option<u64>,
   mismatch: Option<u32>,
+  confirmed: Option<u32>,
+  discarded: Option<u32>,
 }
 
 impl GenerationCheck {
   fn needs_baseline(&mut self, shown: Option<u32>, status: &message::DeviceStatus) -> bool {
     let previous = self.stale.replace(status.stale_measures);
+    let rejected = previous.is_some_and(|last| status.stale_measures > last);
+    // A later State can repair the header before the second report. It cannot
+    // bring back rows discarded before the first acknowledgement of this generation.
+    if let (Some(expected), Some(actual)) = (shown, status.generation) {
+      if rejected && self.confirmed != shown {
+        self.discarded = shown;
+      }
+      if actual == expected {
+        self.confirmed = shown;
+        if self.discarded == shown {
+          return true;
+        }
+      }
+    }
     let wrong = shown.filter(|expected| match status.generation {
       Some(actual) => actual != *expected,
       // Legacy devices count rejected content since boot, across connections.
-      None => previous.is_some_and(|last| status.stale_measures > last),
+      None => rejected,
     });
     // A report in flight can predate the State. Require two reports for the same generation.
     let persistent = wrong.is_some() && self.mismatch == wrong;
@@ -915,7 +931,7 @@ impl Session {
         return Ok(());
       }
       // A Hello while connected means the display restarted or gave PLVS up: start a new connection.
-      let again = self.conn.is_some();
+      let again = self.conn.is_some() || self.welcomed.is_some();
       log::info!(
         "Hardware Display: connected (boot reason {}, frames since boot {:?})",
         hello.boot_reason(),

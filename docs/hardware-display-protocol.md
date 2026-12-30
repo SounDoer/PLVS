@@ -988,7 +988,9 @@ of a different revision. Continued mismatches back off to one refresh per
 16 reports. A legacy receiver gets a periodic refresh after five quiet reports.
 Two consecutive reports of the wrong generation for the same measurement,
 or two consecutive increases in the legacy rejection counter, indicate that
-history may also be missing. In that case, or when the final Config retry
+history may also be missing. An increase in the rejection counter before
+the first acknowledgement of a new generation also requires replay, even
+if a later State restores the header. In these cases, or when the final Config retry
 goes unconfirmed for the full retry interval, PLVS stops sending and waits
 for a new Hello to rebuild the layout, State and retained history. Recovery
 is suspended while the connection is reserved for firmware installation.
