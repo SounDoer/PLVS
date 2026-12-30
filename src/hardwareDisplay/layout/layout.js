@@ -57,7 +57,9 @@ export function buildDeviceLayout({
       title: instance.customTitle?.trim() || moduleTitle(instance.moduleId),
       // Kept in place, as a module it does not draw.
       ...(before >= most
-        ? { message: `This display shows up to ${most} ${moduleTitle(instance.moduleId)} panels` }
+        ? {
+            message: `This display supports up to ${most} ${moduleTitle(instance.moduleId)} ${most === 1 ? "panel" : "panels"}.`,
+          }
         : {}),
     });
     nodes += 1;
@@ -101,14 +103,14 @@ export function buildDeviceLayout({
   const fullscreen =
     state.fullscreenId && panelsById[state.fullscreenId] ? state.fullscreenId : null;
   const layout = fullscreen ? addPanel(fullscreen) : walk(state.tree, width, height);
-  if (!layout) return { error: "This layout has no panels" };
+  if (!layout) return { error: "No Panels in This Layout" };
   if (panels.length > maxPanels) {
     return {
-      error: `This layout has ${panels.length} panels; this display shows up to ${maxPanels}`,
+      error: `Too Many Panels\nThis display supports up to ${maxPanels} ${maxPanels === 1 ? "panel" : "panels"}.`,
     };
   }
   if (nodes > maxNodes || tooWide) {
-    return { error: "This layout is too complex for this display" };
+    return { error: "Layout Too Complex\nChoose a simpler Preset in PLVS." };
   }
   return { layout, panels };
 }

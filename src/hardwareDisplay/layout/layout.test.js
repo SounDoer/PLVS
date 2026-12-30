@@ -106,6 +106,9 @@ describe("buildDeviceLayout", () => {
   });
 
   it("explains a layout beyond the limits the display reports", () => {
+    expect(layoutOf({ tree: leaf("removed"), panelsById: {} })).toEqual({
+      error: "No Panels in This Layout",
+    });
     const ids = ["a", "b", "c"];
     const state = {
       tree: split(
@@ -115,10 +118,10 @@ describe("buildDeviceLayout", () => {
       panelsById: panels(ids.map((id) => [id, "stats"])),
     };
     expect(layoutOf(state, { maxPanels: 2 })).toEqual({
-      error: "This layout has 3 panels; this display shows up to 2",
+      error: "Too Many Panels\nThis display supports up to 2 panels.",
     });
     expect(layoutOf(state, { maxChildren: 2 })).toEqual({
-      error: "This layout is too complex for this display",
+      error: "Layout Too Complex\nChoose a simpler Preset in PLVS.",
     });
     expect(layoutOf(state, { maxPanels: 32, maxChildren: 8 }).panels).toHaveLength(3);
   });
@@ -148,7 +151,7 @@ describe("buildDeviceLayout", () => {
     expect(result.panels.map((panel) => panel.message)).toEqual([
       undefined,
       undefined,
-      "This display shows up to 1 Waveform panels",
+      "This display supports up to 1 Waveform panel.",
     ]);
   });
 });

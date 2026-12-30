@@ -36,6 +36,14 @@ names may shorten earlier because PLVS renders them before sending them.
 The warning indicator accounts for views in the selected display Preset
 that the file analysis did not compute. Check additional values on Desktop.
 
+On displays with the PLVS logo, **Waiting for PLVS** shows the initial USB
+instructions. **Connecting…** means the display is receiving its first layout.
+If **Waiting for a Workbench** persists, check the selected Workbench in
+**Settings → Hardware Display**. For **Connection Lost**, check the USB cable
+and make sure PLVS is running. For **Too Many Panels** or **Layout Too Complex**,
+choose a simpler Preset. If a touch action shows **Unconfirmed** or **No Reply**,
+check the result on Desktop before repeating it.
+
 **Auto-hide Controls** follows Desktop or the selected Preset. Tap a passive panel, a gap
 between panels or the File Summary to reveal the bars for three seconds.
 Tap again to dismiss them. The first tap only reveals controls. Older

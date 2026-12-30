@@ -84,7 +84,7 @@ function messages() {
   const bands = Array.from({ length: 8 }, (_, i) => ({ fCenter: 20 * 1000 ** (i / 7) }));
   return [
     config(layout, 1),
-    config({ error: "This layout has no panels" }, 2),
+    config({ error: "No Panels in This Layout" }, 2),
     buildDeviceState({ generation, running: true, elapsedMs: 1234.5 }),
     buildDeviceState({
       generation,
