@@ -753,6 +753,9 @@ fn incompatible_display_only_negotiates_firmware_and_heartbeats_with_proven_iden
     } else {
       assert!(sent.is_empty());
     }
+    rig.commands.send(Command::Stop).unwrap();
+    assert_eq!(rig.session.tick(&rig.received, &rig.events), Ok(false));
+    assert!(rig.sent().is_empty());
   }
 }
 
@@ -1170,10 +1173,51 @@ fn an_unplugged_port_ends_the_session() {
   let mut rig = Rig::connected(vec![]);
   rig.cable.lock().unwrap().unplugged = true;
   assert!(rig.session.tick(&rig.received, &rig.events).is_err());
+  assert!(rig.sent().is_empty());
+}
 
-  let mut rig = Rig::connected(vec![]);
-  rig.commands.send(Command::Stop).unwrap();
-  assert_eq!(rig.session.tick(&rig.received, &rig.events), Ok(false));
+#[test]
+fn exit_finishes_one_goodbye_with_or_without_a_prior_settings_stop() {
+  use super::super::{stop, HardwareDisplayState, Running};
+
+  for (model, stop_first) in [(GUITION_7, false), (GUITION_10, true)] {
+    let mut rig = Rig::connected(vec![(2, model.into())]);
+    let conn = rig.conn;
+    let state = HardwareDisplayState::default();
+    let (commands, receiver) = mpsc::channel();
+    let (result, sent) = mpsc::channel();
+    let thread = std::thread::spawn(move || {
+      assert!(matches!(rig.session.run(&receiver, &rig.events), End::Stop));
+      result.send(rig.sent()).unwrap();
+    });
+    let opening = Arc::new(PortOpening::default());
+    *state.running.lock().unwrap() = Some(Running {
+      commands,
+      thread,
+      port_opening: opening.clone(),
+      display_id: Some("94:A9".into()),
+      trial: None,
+    });
+    if stop_first {
+      stop(&state, &mut state.running.lock().unwrap());
+    }
+    state.shutdown();
+    assert!(opening.is_cancelled());
+    let sent = sent.try_recv().expect("exit must wait for the last write");
+    assert_eq!(kinds(&sent), [21]);
+    assert_eq!(sent[0].conn, conn);
+    assert_eq!(sent[0].body, Value::Map(vec![]));
+  }
+}
+
+#[test]
+fn stopping_without_a_writable_connection_does_not_retry() {
+  for mut rig in [Rig::new(), Rig::connected(vec![])] {
+    rig.cable.lock().unwrap().write_fails = rig.conn.is_some();
+    rig.commands.send(Command::Stop).unwrap();
+    assert_eq!(rig.session.tick(&rig.received, &rig.events), Ok(false));
+    assert!(rig.sent().is_empty());
+  }
 }
 
 #[test]

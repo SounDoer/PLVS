@@ -77,9 +77,14 @@ or choose another one.
 
 ### Screen power
 
-The backlight turns off after 60 seconds of waiting at power-on, or after
-30 seconds without a connection. Tap once to wake the screen. That tap
-doesn’t operate a control. Reconnecting wakes a screen that slept automatically.
+When you quit PLVS or turn off **Hardware Display**, the screen returns to
+**Waiting for PLVS**. The backlight turns off after 60 seconds, just as it
+does at power-on. If the connection drops unexpectedly, the screen shows
+**Connection Lost** and goes dark after 30 seconds. You may also see this
+message if either side runs an older version or the exit message can’t reach the display.
+
+Tap once to wake the screen. That tap doesn’t operate a control.
+Reconnecting wakes a screen that slept automatically.
 
 Use **Display → Turn Display Off** to keep it dark, even after reconnecting.
 Use **Wake Display** or tap the panel to wake it. Stopping measurement keeps

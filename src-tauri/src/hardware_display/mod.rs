@@ -24,7 +24,7 @@ use plvs_firmware_verifier::{GUITION_10, GUITION_7};
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -527,6 +527,33 @@ pub(crate) struct DisplayFrame {
 }
 
 impl HardwareDisplayState {
+  /// The WebView may already have requested a stop, or vanished without one.
+  /// Give the USB worker a bounded chance to finish its last write in either case.
+  pub(crate) fn shutdown(&self) {
+    let deadline = Instant::now() + Duration::from_millis(250);
+    let mut running = loop {
+      match self.running.try_lock() {
+        Ok(guard) => break guard,
+        Err(_) if Instant::now() < deadline => std::thread::sleep(Duration::from_millis(2)),
+        Err(_) => return,
+      }
+    };
+    let worker = match running.take() {
+      Some(current) => {
+        current.port_opening.cancel_on_exit();
+        let _ = current.commands.send(Command::Stop);
+        Some(current.thread)
+      }
+      None => self.retiring.try_lock().ok().and_then(|mut old| old.take()),
+    };
+    drop(running);
+    if let Some(worker) = worker {
+      while !worker.is_finished() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(2));
+      }
+    }
+  }
+
   pub(crate) fn ensure_idle(&self) -> Result<(), String> {
     if self
       .firmware_update

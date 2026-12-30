@@ -1128,6 +1128,9 @@ pub fn run() {
         }
       }
       if matches!(event, tauri::RunEvent::Exit) {
+        if let Some(display) = app.try_state::<hardware_display::HardwareDisplayState>() {
+          display.shutdown();
+        }
         if let Some(watch) = app.try_state::<coordinator::RuntimeCommandWatch>() {
           watch.stop();
         }

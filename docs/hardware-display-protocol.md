@@ -127,9 +127,19 @@ still checks, splits and paces each message individually. USB framing is unchang
 | 18   | StatsScroll          | display → PLVS | Requests a relative position for one Stats panel                                     |
 | 19   | Screenshot           | PLVS → display | Requests one screenshot on the current connection                                    |
 | 20   | ScreenshotChunk      | display → PLVS | A contiguous part of the requested RGB565 frame                                      |
+| 21   | Goodbye              | PLVS → display | Final message when PLVS intentionally closes the display connection                  |
 
-After 1 s without a valid message the display returns to Waiting for PLVS and resumes Hello.
-PLVS treats the display as disconnected after 3 s without one, or at once on a port error, and
+When PLVS quits or stops driving the display, it sends Goodbye with the current
+`conn` and an empty body map. There is no acknowledgement. On receipt the display
+returns to **Waiting for PLVS** (60 s until automatic screen off). Update-only
+sessions and active firmware transfers ignore Goodbye.
+
+After more than 1 s without a valid message, the display shows **Connection Lost**
+(30 s until automatic screen off). This also happens if Goodbye is lost, the host
+doesn't send it or older firmware ignores it. In both cases the display clears
+the connection and resumes Hello.
+
+PLVS treats the display as disconnected after 3 s without a valid message, or at once on a port error, and
 reopens the port. A reconnect is a full handshake followed by the full Config and State; neither
 side resumes a previous connection.
 

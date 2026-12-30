@@ -35,6 +35,7 @@ pub mod kind {
   pub const STATS_SCROLL: u64 = 18;
   pub const SCREENSHOT: u64 = 19;
   pub const SCREENSHOT_CHUNK: u64 = 20;
+  pub const GOODBYE: u64 = 21;
 }
 
 /// Bytes of rows (and palette) per PanelRows message, within the 4 KB frame limit.

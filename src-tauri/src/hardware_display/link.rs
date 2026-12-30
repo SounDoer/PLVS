@@ -509,6 +509,13 @@ impl PortOpening {
     }
   }
 
+  /// Cancel pending discovery without waiting for an OS open already in progress.
+  pub(super) fn cancel_on_exit(&self) {
+    if let Ok(mut cancelled) = self.cancelled.try_lock() {
+      *cancelled = true;
+    }
+  }
+
   pub(super) fn is_cancelled(&self) -> bool {
     self.cancelled.lock().map_or(true, |cancelled| *cancelled)
   }
@@ -1758,7 +1765,15 @@ impl Session {
             self.firmware_reconnect = self.firmware_paused;
           }
         }
-        Ok(Command::Stop) | Err(std::sync::mpsc::TryRecvError::Disconnected) => return Ok(false),
+        Ok(Command::Stop) => {
+          // Only an intentional stop ends a live display session cleanly. A failed
+          // final write must not restart discovery or interfere with an update.
+          if let Some(conn) = self.conn.filter(|_| !self.firmware_paused) {
+            let _ = self.write(kind::GOODBYE, Some(conn), ciborium::Value::Map(vec![]));
+          }
+          return Ok(false);
+        }
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => return Ok(false),
         Err(std::sync::mpsc::TryRecvError::Empty) => break,
       }
     }
