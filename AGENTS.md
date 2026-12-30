@@ -1,240 +1,176 @@
 # AGENTS.md — PLVS
 
-PLVS is a real-time audio metering desktop app: Tauri 2 + Rust backend, React 19 + Vite frontend.
-This file records only what an agent cannot infer from the code. Details live in `docs/`.
+PLVS is a real-time audio meter built with Tauri 2, Rust, React 19 and Vite.
+When documentation and implementation disagree, the code on `main` wins.
+Keep rules here when code alone cannot explain them. Put procedures in the owning
+guide and automate checks where practical.
 
-| Topic                                        | Where                          |
-| -------------------------------------------- | ------------------------------ |
-| Architecture, audio pipeline, IPC, theming   | `docs/architecture.md`         |
-| Engineering traps and incident context       | `docs/pitfalls.md`             |
-| User guide (source of the website docs page) | `docs/user/`                   |
-| Agent Control CLI commands and JSON contract | `docs/user/cli.md`             |
-| Agent Control implementation contract        | `docs/agent-control/README.md` |
-| Product scope and boundaries                 | `docs/prd.md`                  |
-| Design System                                | `docs/design-system/README.md` |
-| Testing, regression coverage and QA          | `docs/testing/README.md`       |
-| Metering accuracy and report comparison      | `docs/testing/metering.md`     |
-| User-facing terms, Chinese subtitle forms    | `docs/glossary.md`             |
-| Local dev, CI, versioning                    | `CONTRIBUTING.md`              |
-| Specialized maintainer workflows             | `docs/README.md`               |
-| How the documentation itself is organised    | `docs/README.md`               |
+## Working in a shared checkout
 
-When the docs and the code disagree, **the code on `main` wins**.
+- Before editing and again before committing, check the repository root, branch, status,
+  staged and unstaged diffs, and untracked files. Re-read shared files before patching.
+  Stage and commit only your own hunks. Review the staged diff before committing.
+- Never overwrite, revert, unstage or clean up another session's work without explicit approval.
+  For temporary copies, resolve the destination in the shell doing the work, including WSL.
+  Use an explicit, separate directory. Verify the actual path before extracting, writing or
+  deleting. Stop if it is unexpected or points at the live checkout.
+- Stop servers, apps and background processes you started when done unless asked to leave them running.
 
-Add a pitfall here only when code cannot reveal it, automation cannot reliably prevent it, and the
-failure cost is high. Keep the entry actionable and put durable incident context in
-`docs/pitfalls.md`.
+## Where to start
+
+| Task                                   | Guide                                                                          |
+| -------------------------------------- | ------------------------------------------------------------------------------ |
+| Audio, IPC, rendering and theming      | [Architecture](docs/architecture.md)                                           |
+| Product scope and user-visible terms   | [PRD](docs/prd.md), [Glossary and Chinese subtitles](docs/glossary.md)         |
+| Desktop UI and shared values           | [Design System](docs/design-system/README.md)                                  |
+| Test selection and accuracy            | [Testing and QA](docs/testing/README.md), [Metering](docs/testing/metering.md) |
+| Local setup, CI and versions           | [Contributing](CONTRIBUTING.md)                                                |
+| Documentation and maintainer workflows | [Document map](docs/README.md), repository skills in `.agents/skills/`         |
 
 ## Commands
 
-| Command                                | Purpose                                                |
-| -------------------------------------- | ------------------------------------------------------ |
-| `npm run desktop:dev`                  | Run the dev app; audio capture works only in Tauri.    |
-| `npm run worktree:setup`               | Prepare and verify a new linked worktree.              |
-| `npm run worktree:doctor`              | Diagnose Node, dependencies, Rust and FFmpeg sidecars. |
-| `npm run desktop:control -- <command>` | Run the dev CLI against the already-running dev app.   |
-| `npm test`                             | Run the Vitest suite once.                             |
-| `npm run check`                        | Run the full repository gate.                          |
-| `npm run check:changes`                | Select the safe gate for the complete pending change.  |
-| `npm run smoke:capture`                | Exercise real capture hardware.                        |
-| `npm run smoke:agent-control`          | Exercise Agent Control against the running dev app.    |
-| `npm run soak:desktop`                 | Run two hours with ten minutes of Live history.        |
-| `npm run soak:capture`                 | Run the two-hour capture soak.                         |
+- `npm run desktop:dev` starts the dev app. Audio capture requires Tauri.
+  In a second terminal, `npm run desktop:control -- inspect --json` builds the dev CLI and
+  targets only the already-running dev app.
+- `npm run worktree:doctor` diagnoses Node, dependencies, Rust and FFmpeg sidecars.
+- `npm test` runs Vitest once. `npm run rust:test` runs Rust tests. `npm run check` runs the full gate.
+- `npm run smoke:agent-control` exercises the running dev app.
+  `npm run soak:desktop` defaults to two hours with ten minutes of Live history.
 
 ## Agent Control
 
-Agent Control is the supported way for agents and automation to inspect or change the state visible
-in a running PLVS window. Windows uses a current-user named pipe. macOS and Linux use private Unix sockets.
-
-- Use Agent Control first for PLVS state, UI navigation, and visual review (`visual screenshot`).
-  Use computer use only to test actual input behavior (hover, scrolling, dragging, focus), interact
-  with system UI or external apps, or handle a confirmed capability gap; state the specific reason.
-  Diagnose CLI failures (identity, instance, version, availability) before falling back. Never use
-  computer use to bypass Agent Control permission or user-only boundaries.
-- Start the dev app with `npm run desktop:dev`, then use a second terminal for commands such as
-  `npm run desktop:control -- inspect --json`. The wrapper builds `plvs-cli` with `dev-identity` and
-  targets only the dev app; it neither starts the GUI nor controls an installed stable PLVS.
-- Quick workflow: `capabilities` → `inspect` + `ui inspect` → the owning command family (use
-  `schema get` / family `describe` as needed) → `visual screenshot` for visual verification.
-  Retain `revision` and `uiGeneration`; mutations require `--expected-revision`, and UI navigation
-  also requires `--expected-ui-generation`. After a conflict, inspect and reconcile instead of
-  retrying blindly. Use `--dry-run` where supported. See [CLI workflow](docs/user/cli.md#agent-workflow).
-- Live mutations must pass through the running React application's existing business functions,
-  safety guards, native integrations, and persistence paths. Do not mutate stores or native state
-  directly to add a CLI shortcut.
-- When extending Agent Control, follow the synchronization checklist in
-  `docs/agent-control/README.md` and update the schema, read/patch mapping, documentation, capability
-  declaration, and contract tests that cover the changed surface. Never hand-edit
-  `docs/agent-control/generated/`.
-
-## Project structure
-
-Only the directories that carry rules are listed; the rest of the tree speaks for itself. What you must not do with them is under Boundaries.
-
-- `src/ipc/` — the frontend's boundary to the Rust audio engine.
-- `src/persistence/` — split into domains (see Known pitfalls).
-- `src-tauri/src/audio/`, `dsp/`, `engine/` — the capture layer (see Testing).
-- `src/generated/` — generated by `npm run theme:generate`, which prebuild runs for you.
-- `.agents/skills/` — repository-scoped agent skills, discovered automatically from anywhere in this repository.
-
-## Documentation
-
-`docs/README.md` owns the document map. These placement rules bind agents:
-
-- Save working specs, plans, and investigations in the private PLVS-Notebook repository when available.
-  Maintainers can use a sibling `PLVS-Notebook` checkout and follow its `AGENTS.md` for record placement.
-  Routine work needs no separate record. Without archive access, keep working notes in the
-  conversation and proceed with the product work. Do not recreate an archive in this repository.
-- Keep durable conclusions and their reasons in the relevant maintained documentation. Public contributors
-  must be able to build, test, and maintain PLVS with this checkout alone.
-- User-visible behaviour changes update the matching `docs/user/` chapter in the same commit.
-  README and website summaries are reconciled at release; `docs/prd.md` changes only when a
-  promise or non-goal changes.
-- Stable release review follows `docs/release-operations.md`. Changes to data handling or
-  third-party services also follow the privacy review in `docs/website-and-sharesets.md`.
-  Fingerprints are omission guards, not substitutes for semantic review.
-- Extend `scripts/documentationStructure.test.js` for facts the code owns instead of testing prose.
-- Record a significant design decision in its Notebook project when someone could reasonably
-  ask why the simpler choice was rejected. Keep the durable reason in the relevant PLVS document.
-  Preserve earlier decisions and identify the record that supersedes them.
+- Use Agent Control first for PLVS state, UI navigation and visual review (`visual screenshot`).
+  Diagnose CLI identity, instance, version and availability before falling back.
+  Use computer use only for actual input behaviour, system UI, external apps or a confirmed
+  capability gap. State the reason. Never bypass permissions or user-only boundaries.
+- Follow the [CLI workflow](docs/user/cli.md#agent-workflow). Start with `capabilities`,
+  `inspect` and `ui inspect`. Use `schema get` or the command family’s `describe` as needed.
+  Retain `revision` and `uiGeneration`. Supply `--expected-revision` for mutations and
+  `--expected-ui-generation` as well for UI navigation. Use `--dry-run` where supported.
+  On conflict, inspect and reconcile before retrying.
+- Route live changes through existing React business functions, guards, native integrations
+  and persistence. Never mutate stores or native state directly for a CLI shortcut.
+  For extensions, follow the [contract checklist](docs/agent-control/README.md#keeping-this-contract-in-step-with-the-app)
+  for schema, read/patch mapping, capabilities, documentation and contract tests.
 
 ## Code style
 
-Before changing desktop UI, check for and reuse applicable PLVS components and design tokens.
-Start with the [Design System map](docs/design-system/README.md#find-the-rule) and follow the relevant rules and implementation links.
+- Before desktop UI work, follow the [Design System map](docs/design-system/README.md#find-the-rule).
+  Reuse existing components and tokens. Default visible labels to Title Case and keep
+  `aria-label` lowercase. Use [glossary](docs/glossary.md) terms and add new terms in the same commit.
+- After changing shared design values, assets, controls or guidelines, run `npm run design:check`
+  with a trusted sibling `../PLVS-Hardware`. Report differences or an unavailable checkout.
+  Desktop can ship independently. For hardware sync, read the Hardware checkout's `AGENTS.md`
+  and follow the [Guition LCD V2 workflow](docs/design-system/README.md#guition-lcd-v2-displays)
+  before updating either display's assets.
+- Use LF line endings. Write documentation, comments, commit messages and PRs in English.
+  Preserve literals that must match localized OS or UI text. The app identities are
+  `stable`, `dev` and `preview`. Use “dev app” and “dev CLI”. Reserve “release” for
+  publishing or the Cargo profile.
 
-After changing shared design values, assets, controls or design guidelines, run
-`npm run design:check` with a trusted sibling `../PLVS-Hardware` checkout. Report
-differences or an unavailable checkout. Desktop can ship independently. When the
-task includes hardware sync, follow the [Guition LCD V2 workflow](docs/design-system/README.md#guition-lcd-v2-displays)
-and the Hardware checkout's `AGENTS.md` before updating either display's assets.
+## Documentation
 
-Documentation, comments, commit messages and PRs are in English. String literals that must match localized OS/UI text are the exception.
-Line endings are LF (`.editorconfig`, `.gitattributes`). Formatting and lint are enforced by `npm run check` — no need to memorize the rules.
-UI-visible labels across PLVS default to Title Case unless there's a specific reason not to, e.g. `Max Hold`, `Channel Pair`; `aria-label`s stay lowercase — a separate, non-user-facing convention.
-New or renamed UI labels use the terms in `docs/glossary.md`; a new term is added there in the same commit.
-The three app identities are `stable`, `dev` and `preview`. "Release" names the Cargo profile and the act of publishing a version, never an identity. The dev identity's programs are the dev app and the dev CLI. `scripts/documentationStructure.test.js` rejects the earlier spellings; the archived ADRs keep them, and `docs/desktop-development.md` maps old to new.
+- Keep durable decisions and their rationale in the relevant maintained documents.
+  Public contributors must be able to build, test and maintain PLVS from this checkout alone.
+- Put specs, plans and investigations in private PLVS-Notebook when available. Follow its
+  `AGENTS.md`. Record significant design choices there when the simpler alternative needs
+  explanation. Preserve earlier decisions and identify superseding records. Routine work needs
+  no record. Without access, keep notes in chat and proceed. Never recreate the archive here.
+- Update the matching [user guide](docs/user/) chapter in the same commit as user-visible changes.
+  It feeds the website docs. Reconcile README and website summaries at release. Change the PRD
+  only for changed promises or non-goals. Extend `scripts/documentationStructure.test.js` for
+  code-owned facts and avoid tests of prose.
+- Follow [stable release review](docs/release-operations.md) and, for data handling or third-party
+  service changes, [privacy review](docs/website-and-sharesets.md). Review the substance of
+  each change even when fingerprints match.
+- Edit website presentation in [PLVS-Website](https://github.com/SounDoer/PLVS-Website)
+  and use the [publication skill](.agents/skills/plvs-website-publish/SKILL.md) to publish.
 
 ## Testing
 
-Before adding, editing or removing tests, read [Testing and QA](docs/testing/README.md)
-and [test maintenance](docs/testing/maintenance.md). Name the user-visible failure,
-look for an existing case at that boundary and extend it when possible. Before removing
-a regression, demonstrate which remaining case detects the same fault. Never turn a
-missing prerequisite into a passing test. Report the checks run, revision, environment,
-skips and unverified risks. Run the separate marketing suite for marketing changes.
+- Before adding, changing or removing tests, read [Testing and QA](docs/testing/README.md)
+  and [test maintenance](docs/testing/maintenance.md). Name the user-visible failure and extend
+  an existing case at that boundary where possible. Before removing a regression, demonstrate
+  which remaining case catches the same fault. Never count missing prerequisites as a pass.
+- Put Vitest `*.test.js` or `*.test.jsx` files beside their source. Vitest also guards Tauri
+  and installer files. React and persistence tests need `/** @vitest-environment jsdom */`.
+  Jest-dom matchers are unavailable. Run `npm run test:marketing` for marketing changes.
+- Report checks, revision, environment, skips and unverified risks. For numerical meter changes
+  or reading comparisons, use the [metering validation skill](.agents/skills/plvs-metering-validation/SKILL.md).
+  Report gaps separately from mandatory capture acceptance.
 
-Tests sit next to the source file they cover, named `*.test.js` / `*.test.jsx` (Vitest). Rust tests run via `npm run rust:test`.
+### Capture and real hardware
 
-For numerical meter changes or a reading comparison, use the
-[PLVS metering validation skill](.agents/skills/plvs-metering-validation/SKILL.md) to select
-the relevant checks and report gaps. Keep mandatory capture acceptance separate.
-
-**The capture layer is not covered by CI.** After changing `src-tauri/src/audio`, `dsp` or `engine`: neither `npm run check` nor CI touches that code, because the runners have no sound card. A bug there ships with an all-green board.
-
-Every stable release runs `smoke:capture` for the exact commit on self-hosted Windows, macOS and
-Linux runners (`capture-acceptance.yml`, `docs/release-operations.md`) and will stop
-the release when it fails. It has no bypass flag, deliberately: a gate you can wave through is not a
-gate. Fixing it means fixing the harness build or the rig. A runner that is off makes the release
-wait and then fail; never add a way to skip a platform.
-
-After capture-layer work, remind the user to run `npm run soak:capture` (2 hours by default). It is the only thing that surfaces leaks and metric drift and does not gate releases. `capture-soak.yml` runs it on all three home runners when dispatched for a `main` commit (it has no schedule); a run is not evidence for a later commit. Complete runs are kept in `artifacts/soak/` and the workflow's Actions artifacts as the baseline: read a new run's drift against the spread of complete runs on the same platform with the same duration and measurement contract, recomputed from the files, not only against the script's 0.01 dB limit — a value well under the limit but far outside the usual spread still deserves a look. Treat a red soak as a lead, not a verdict.
+- `npm run check` and native CI run Rust tests in `src-tauri/src/{audio,dsp,engine}`.
+  Real capture requires separate [hardware acceptance](.github/workflows/capture-acceptance.yml).
+  Every stable release must pass `npm run smoke:capture` for the exact commit on self-hosted
+  Windows, macOS and Linux runners. Never bypass a failure or add a platform skip.
+  Fix the harness or rig. Ask the user if the rig cannot be fixed.
+- Follow [capture verification](docs/pitfalls.md#capture-verification) for RDP, device enumeration
+  and harness rebuilds. Check `device-enumeration` in `plvs-cli doctor --json`. Reject sustained
+  null loudness. Use only smoke, soak, multi-instance and release-package scripts that hold the
+  machine-wide lease. Use `--wait` when busy. Never bypass the lease. For exit 2, check the
+  lease and current `capture-harness` build before diagnosing a capture failure.
+- After capture-layer work, remind the user to run `npm run soak:capture` for leaks and drift
+  (two hours by default, outside the release gate). `capture-soak.yml` runs on demand on all
+  three rigs for one `main` commit. Evidence applies only to that commit. Recompute the drift
+  spread from [complete runs](docs/pitfalls.md#soak-runs-are-the-drift-baseline) in `artifacts/soak/`
+  or Actions artifacts with the same platform, duration and measurement contract. Investigate
+  outliers even below 0.01 dB and treat failures as leads.
 
 ## Git workflow
 
-**Commits follow [Conventional Commits](https://www.conventionalcommits.org/), scope included:
-`fix(cli): ...`.** Nothing lints this, but `.agents/skills/plvs-release` reads the types to pick the SemVer
-bump and group the CHANGELOG, so an unprefixed commit silently drops out of the release notes.
+- Keep history linear on `main` by default. **Ask before moving work off main.** For a large
+  feature, propose isolation first. Once approved, create a fresh worktree under
+  `.claude/worktrees/`, `.codex/worktrees/` or `.cursor/worktrees/` and run `npm run worktree:setup`
+  immediately. After merge or abandonment, remove the worktree and branch subject to these
+  limits. Preserve `archive/`, confirm parked dependency branches are obsolete and get approval
+  before deleting any unmerged or remote branch.
+- Use scoped [Conventional Commits](https://www.conventionalcommits.org/) such as `fix(cli): handle an unavailable app`.
+  Release automation uses the type for SemVer and CHANGELOG entries. Keep versions aligned in
+  `package.json`, `src-tauri/Cargo.toml` and `src-tauri/tauri.conf.json` via `npm run version:check`.
 
-**Checks follow the complete change scope.** CI runs on push and pull requests, not on commit:
+Follow the [checks for each phase](CONTRIBUTING.md#git-commits-and-prs).
 
-- During implementation, run focused tests for the behavior being changed. Keep each commit
-  coherent and reviewable, but do not rerun the complete repository suite solely because a commit
-  is being created. The pre-commit hook selects staged formatting, Rust formatting, and Cargo lock
-  consistency checks without running unrelated toolchains.
-- After behavior validation and before pushing or merging, request independent review when a
-  regression could lose or corrupt user data, break compatibility across components or versions,
-  or make a core workflow fail on a supported platform, hardware configuration, or app state.
-  Follow the [independent review skill](.agents/skills/plvs-independent-review/SKILL.md) to run
-  `npm run review:change` on the outgoing commit range and act on the results.
-- Before each push or merge, run `npm run check:changes` once after the final intended commit. Its
-  shared classifier examines every pending commit plus staged, unstaged, and untracked files.
-  Contracts, frontend, and native changes select progressively broader gates; mixed or
-  unknown changes and unavailable baselines fall back to the full `npm run check`.
-- A successful `check:changes` remains valid while `HEAD`, the index, and the worktree are unchanged.
-  Do not repeat it before the same push. Any rebase, commit amendment, generated-file update, or
-  working-tree edit invalidates it.
-- For a push to main, validate a clean checkout. The pre-push hook checks the successful
-  result against both ends of the update. If unrelated edits belong to someone else,
-  validate the intended commits separately and leave those edits in place. Never bypass
-  the hook. Verify the exact push in CI, including skips and the test trend summary.
-- Stable desktop releases always run the full gate.
-
-**Website:** edit presentation in [PLVS-Website](https://github.com/SounDoer/PLVS-Website). For publication, use `.agents/skills/plvs-website-publish/SKILL.md`; durable maintainer
-instructions live in `docs/website-and-sharesets.md`.
-
-The version must match in three places: `package.json`, `src-tauri/Cargo.toml`, `src-tauri/tauri.conf.json`. `npm run version:check` verifies this.
-
-**Worktrees and branches.** Big features get one isolated worktree under the tool-specific prefix
-(`.claude/worktrees/`, `.codex/worktrees/`, or `.cursor/worktrees/`). Run `npm run worktree:setup`
-immediately. Do not reuse one fixed worktree. When work merges or is dropped, remove its worktree
-and branch; deleting an unmerged or remote branch still requires the user's authority. Preserve
-`archive/` branches and confirm that parked dependency branches are no longer needed.
+1. Run focused tests while implementing. Keep commits coherent. Let the pre-commit hook check
+   staged files. Creating a commit alone does not require the full suite.
+2. After behaviour validation and before push or merge, request [independent review](.agents/skills/plvs-independent-review/SKILL.md)
+   if a regression risks data loss or corruption, cross-component or version incompatibility,
+   or a broken core workflow on any supported platform, hardware or app state.
+   Run `npm run review:change` on the outgoing range and address findings.
+3. Before each push or merge, run `npm run check:changes` once after the final intended commit.
+   It covers all pending commits and staged, unstaged and untracked files. Reuse a passing result
+   for the same push. Any change to HEAD, the index or the worktree invalidates it.
+   Stable desktop releases always run the full gate.
+4. Validate pushes to main from a clean checkout. If other work is present, validate the intended
+   commits separately. Never bypass the pre-push hook. Verify CI on the exact push, including
+   skips and the test trend summary.
 
 ## Boundaries
 
-The one place rules are stated as rules. Each entry says what, not why; the why is in the section that owns the subject.
-
-**Never**
-
-- Edit anything under `src/generated/` or `docs/agent-control/generated/` by hand.
-- Route around a red `smoke:capture`.
-- Reach the audio engine from a component. All engine traffic (invoke / Channel / Event) goes through `src/ipc/`. This covers the audio engine only — window, tray, always-on-top and autostart call `@tauri-apps/api` straight from their hooks by design. Do not "fix" them.
-- Allocate, lock, or syscall on the audio callback thread. See realtime-safe under Key terms in `docs/architecture.md` when touching `src-tauri/src/audio` or `dsp`.
-
-**Ask first**
-
-- Moving work off `main`. Work lands on `main` by default and history stays linear, so ignore any generic "never commit to the default branch" habit here. If you judge that a change needs isolating, say so and let the user decide — do not branch silently. Branching here often means a worktree under `.claude/worktrees/`, not switching the checkout in place.
-- Capture smoke is red and you cannot fix the rig.
-
-**Always**
-
-- Shut down any dev servers, app instances, and background processes you started once you are done
-  using them, unless the user explicitly asks you to leave them running.
-- Follow Git workflow's phase-specific checks: focused tests while implementing, the staged
-  pre-commit hook at commit time, and `check:changes` once before push or merge. Desktop release
-  checks are never reduced.
-- Register every new editor with draft / preview / save / cancel semantics as a blocking editor
-  (`useBlockingEditor`), and cover it with tests that the scene operations are refused and that
-  nothing was mutated before the refusal. See Known pitfalls.
+- Never hand-edit `src/generated/` or `docs/agent-control/generated/`. Prebuild runs `npm run theme:generate`.
+- All audio engine traffic goes through `src/ipc/`. Components must never call the engine directly.
+  Window, tray, always-on-top and autostart hooks call `@tauri-apps/api` directly by design.
+- Never allocate, lock or make system calls on the audio callback thread. Read
+  [realtime-safe](docs/architecture.md#9-key-terms) before changing audio or DSP code.
 
 ## Known pitfalls
 
-Read the relevant section of `docs/pitfalls.md` before touching these areas. The short
-rules below are the working set; the incident history and rationale live there.
+Read the relevant [pitfall](docs/pitfalls.md) before touching these areas, including tests and capture.
+Add a rule only for a costly failure that code cannot reveal and automation cannot reliably prevent.
+Keep incident history in the guide.
 
-- **Tests and tooling:** Vitest also guards Tauri and installer files. React or persistence tests
-  need `/** @vitest-environment jsdom */`; jest-dom matchers are unavailable.
-- **Module boundaries:** logic-only code imports `workspace/moduleCatalog.js`, never
-  `workspace/registry.jsx`.
-- **Windows and dock geometry:** frontend CSS lengths crossing into Rust use the frontend-provided
-  `webviewScale`; persisted geometry remains physical pixels; apply chrome before geometry.
-- **Capture rig:** verify the `device-enumeration` check from `plvs-cli doctor --json`. In detached
-  RDP, expose remote machine audio, start the player after detaching, and reject runs whose loudness
-  remains `null`. Build the current feature-gated `capture-harness` binary (`--profile harness`,
-  `target/harness/`) when smoke or soak reports exit 2. Drive the rig only through the smoke, soak,
-  multi-instance and release-package scripts, which hold its lease; a busy lease means wait (`--wait`), never work
-  around it. The lease is per machine, not per repository, so a runner's clone and yours share it.
-- **Scene editors:** blocking is based on an editor being open, not dirty. Guard scene operations in
-  the business function before mutation; never discard a draft to make an operation proceed.
-- **Analysis history:** changing a request key creates a history slab. Key-changing sliders commit
-  on release, History Length controls recorded rows, and `deriveRetainedAnalysisKeys`
-  selects warm buffers and Spectrum page demand. Use exactly representable Float32 values in exact-equality fixtures.
-- **Dock presets:** a dock-disabled preset deliberately does not restore the strip layout stored in
-  its snapshot.
-- **Rendering changes:** visual sizes are CSS px (`docs/architecture.md`, "Screen-space sizes").
-  Verify any change to how a panel renders by comparing Agent Control screenshot pixels before and
-  after; tests see neither compositing nor line weight.
-- **Persistence:** choose the domain in `src/persistence/index.js`; external writers must notify the
-  owning React state. Identify the Workspace or shared Library that owns the data. Validate
-  persistence by restarting the app and checking the restored state. Keep boot hydration in Rust.
+- **Modules.** Logic-only code imports `workspace/moduleCatalog.js`, never `workspace/registry.jsx`.
+- **Windows and Dock.** Use frontend `webviewScale` for CSS lengths entering Rust. Persist physical
+  pixels and apply chrome before geometry. Dock-disabled presets leave the strip layout unchanged.
+- **Scene editors.** Register every draft/preview/save/cancel editor with `useBlockingEditor`.
+  Block scene operations in the business function whenever open, even if clean. Never discard
+  drafts to proceed. Test both refusal and absence of mutation before refusal.
+- **Analysis history.** Request key changes create history slabs. Commit key-changing sliders
+  on release. History Length controls recorded rows. `deriveRetainedAnalysisKeys` selects warm
+  buffers and Spectrum page demand. Use exactly representable Float32 values in equality fixtures.
+- **Rendering.** Use [CSS pixels](docs/architecture.md#screen-space-sizes-css-px-vs-device-px).
+  Compare before/after Agent Control screenshot pixels for every panel rendering change.
+- **Persistence.** Identify the owning Workspace or shared Library and choose the domain in
+  `src/persistence/index.js`. External writers must notify the owning React state. Keep boot
+  hydration in Rust. Restart the app and verify the restored state.
