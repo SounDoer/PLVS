@@ -696,6 +696,29 @@ struct Screenshot {
   result: Sender<Result<super::DisplayFrame, String>>,
 }
 
+/// State precedes the rows for its generation. Once a display has discarded
+/// part of that prefix, replaying State alone cannot restore the missing rows.
+#[derive(Default)]
+struct GenerationCheck {
+  stale: Option<u64>,
+  mismatch: Option<u32>,
+}
+
+impl GenerationCheck {
+  fn needs_baseline(&mut self, shown: Option<u32>, status: &message::DeviceStatus) -> bool {
+    let previous = self.stale.replace(status.stale_measures);
+    let wrong = shown.filter(|expected| match status.generation {
+      Some(actual) => actual != *expected,
+      // Legacy devices count rejected content since boot, across connections.
+      None => previous.is_some_and(|last| status.stale_measures > last),
+    });
+    // A report in flight can predate the State. Require two reports for the same generation.
+    let persistent = wrong.is_some() && self.mismatch == wrong;
+    self.mismatch = wrong;
+    persistent
+  }
+}
+
 struct Session {
   screenshot: Option<Screenshot>,
   screenshot_format: Option<super::ScreenshotFormat>,
@@ -733,6 +756,9 @@ struct Session {
   /// other, and the frontend's messages can overtake one another on their way here: content waits
   /// for its State (rows) or is dropped (frames, which the next replaces).
   shown: Option<u32>,
+  generation_check: GenerationCheck,
+  // The display permits only one outstanding request on this ordered link.
+  last_action: Option<u64>,
   welcomed: Option<Instant>,
   bytes_sent: u64,
   /// The slowest round since the last status log, and where its time went.
@@ -777,6 +803,8 @@ impl Session {
       logged_status: None,
       budget: Budget::new(None),
       shown: None,
+      generation_check: GenerationCheck::default(),
+      last_action: None,
       welcomed: None,
       bytes_sent: 0,
       slowest: (Duration::ZERO, "nothing"),
@@ -905,6 +933,8 @@ impl Session {
       self.budget.left = 0.0;
       self.config = None;
       self.shown = None;
+      self.generation_check = GenerationCheck::default();
+      self.last_action = None;
       self.last_received = Instant::now();
       self.write(kind::WELCOME, None, message::welcome(conn, &self.host))?;
       self.welcomed = Some(Instant::now());
@@ -992,7 +1022,14 @@ impl Session {
         let status = message::parse_device_status(&envelope.body);
         self.log_status(&status);
         if !self.firmware_paused {
-          self.check_config(&status)?;
+          if self.generation_check.needs_baseline(self.shown, &status) {
+            self.await_hello(sink, "the display did not apply the measurement");
+            return Ok(());
+          }
+          if !self.check_config(&status)? {
+            self.await_hello(sink, "the display did not apply the layout");
+            return Ok(());
+          }
         }
         sink.emit(LinkEvent::DeviceStatus {
           connection_id: conn,
@@ -1022,6 +1059,9 @@ impl Session {
             }
           }
         } else if let Some(action) = message::parse_action(&envelope.body) {
+          if self.last_action.replace(action.request) == Some(action.request) {
+            return Ok(());
+          }
           sink.emit(LinkEvent::Action {
             connection_id: conn,
             action,
@@ -1371,18 +1411,30 @@ impl Session {
     Ok(())
   }
 
-  /// Sends the last Config again if the display reports another.
-  fn check_config(&mut self, status: &message::DeviceStatus) -> Result<(), String> {
+  /// Stop sending, including KeepAlive. The display times out and offers a
+  /// fresh Hello on the same port. Only that Welcome can restart delivery.
+  fn await_hello(&mut self, sink: &dyn Sink, reason: &str) {
+    self.conn = None;
+    self.screenshot = None;
+    self.handshake_deadline = Some(Instant::now() + DEVICE_TIMEOUT);
+    self.firmware_pending = None;
+    sink.emit(LinkEvent::Disconnected {
+      reason: reason.into(),
+    });
+  }
+
+  /// False when the last retry also went unconfirmed for the full grace period.
+  fn check_config(&mut self, status: &message::DeviceStatus) -> Result<bool, String> {
     let (Some(conn), Some(shown), Some(sent)) =
       (self.conn, status.config_revision, self.config.as_mut())
     else {
-      return Ok(());
+      return Ok(true);
     };
-    if shown == sent.revision
-      || sent.retries >= CONFIG_RETRIES
-      || sent.at.elapsed() < CONFIG_RETRY_AFTER
-    {
-      return Ok(());
+    if shown == sent.revision || sent.at.elapsed() < CONFIG_RETRY_AFTER {
+      return Ok(true);
+    }
+    if sent.retries >= CONFIG_RETRIES {
+      return Ok(false);
     }
     log::warn!(
       "Hardware Display: the display shows Config {shown}, not {}; sending it again",
@@ -1401,7 +1453,7 @@ impl Session {
         }
       }
     }
-    Ok(())
+    Ok(true)
   }
 
   /// Logs, every few seconds, how many frames the display took intact and damaged since the last
@@ -1723,14 +1775,8 @@ impl Session {
     if let Some(conn) = self.conn {
       if self.last_received.elapsed() > DEVICE_TIMEOUT {
         log::info!("Hardware Display: no message from the display for {DEVICE_TIMEOUT:?}");
-        self.conn = None;
-        self.screenshot = None;
-        self.handshake_deadline = Some(asked + DEVICE_TIMEOUT);
-        self.firmware_pending = None;
         self.recorder.add("silent", json!({}));
-        sink.emit(LinkEvent::Disconnected {
-          reason: "the display stopped responding".into(),
-        });
+        self.await_hello(sink, "the display stopped responding");
       } else if !self.firmware_reconnect && self.last_sent.elapsed() >= KEEP_ALIVE_AFTER {
         self.write(
           kind::KEEP_ALIVE,

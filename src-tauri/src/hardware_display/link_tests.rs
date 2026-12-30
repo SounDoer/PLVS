@@ -972,6 +972,8 @@ fn firmware_stays_blocked_until_the_same_trial_connection_is_adopted() {
 #[test]
 fn firmware_replies_stay_on_the_request_and_content_pauses_until_reconnect() {
   let mut rig = Rig::connected(update_hello(1, 0x20000, "initial"));
+  rig.ask(state(3));
+  rig.tick();
   let connection_id = rig.conn.unwrap();
   let (result, replies) = mpsc::channel();
   rig
@@ -986,6 +988,19 @@ fn firmware_replies_stay_on_the_request_and_content_pauses_until_reconnect() {
   let sent = rig.tick();
   assert_eq!(kinds(&sent), [kind::FIRMWARE_UPDATE]);
   let sequence = sent[0].seq;
+  for _ in 0..2 {
+    rig.say(kind::DEVICE_STATUS, int_map(vec![(10, int(2))]));
+    rig.say(kind::ACTION, int_map(vec![(0, int(1)), (1, int(3))]));
+    assert!(rig.tick().is_empty());
+  }
+  assert!(matches!(
+    &rig.events()[..],
+    [
+      LinkEvent::DeviceStatus { .. },
+      LinkEvent::DeviceStatus { .. }
+    ]
+  ));
+  assert_eq!(rig.session.conn, Some(connection_id));
   rig.ask(rows(0, 1, 1, &[1], false));
   rig.say(
     kind::FIRMWARE_UPDATE_RESULT,
@@ -1152,6 +1167,82 @@ fn a_config_beyond_the_display_explains_itself() {
 }
 
 #[test]
+fn state_revision_round_trips_and_invalid_actions_never_become_legacy_requests() {
+  let mut rig = Rig::connected(vec![]);
+  let mut current = state(3);
+  current["stateRevision"] = json!(41);
+  rig.ask(current);
+  let sent = rig.tick();
+  assert_eq!(uint(field(&sent[0].body, 9)), Some(41));
+  rig.say(
+    kind::DEVICE_STATUS,
+    int_map(vec![(9, int(41)), (10, int(3))]),
+  );
+  // A duplicate frame must not dispatch Clear twice. The malformed
+  // requests have distinct ids so duplicate suppression cannot hide them.
+  for (id, value) in [
+    (12, int(41)),
+    (12, int(41)),
+    (13, int(u64::MAX)),
+    (14, Value::Null),
+  ] {
+    rig.say(
+      kind::ACTION,
+      int_map(vec![(0, int(id)), (1, int(3)), (2, value)]),
+    );
+  }
+  rig.tick();
+  assert!(matches!(&rig.events()[..],
+    [LinkEvent::DeviceStatus {status, ..}, LinkEvent::Action {action, ..}]
+      if status.state_revision == Some(41) && status.generation == Some(3)
+      && action.state_revision == Some(41) && action.action == Some("liveClear")));
+}
+
+#[test]
+fn lost_generation_restarts_delivery_only_after_persistent_mismatch() {
+  for legacy in [false, true] {
+    let mut rig = Rig::connected(vec![]);
+    let report = |generation, stale| {
+      let mut fields = vec![(4, int(stale))];
+      if !legacy {
+        fields.push((10, int(generation)));
+      }
+      int_map(fields)
+    };
+    rig.ask(state(3));
+    rig.tick();
+    // A boot counter from before Welcome, then one late report, then recovery.
+    for body in [
+      report(3, 99),
+      report(2, 101),
+      report(3, 101),
+      report(2, 102),
+    ] {
+      rig.say(kind::DEVICE_STATUS, body);
+      rig.tick();
+      assert_eq!(rig.session.conn, rig.conn);
+    }
+    rig.events();
+    rig.say(kind::DEVICE_STATUS, report(2, 103));
+    rig.ask(state(4));
+    rig.say(kind::ACTION, int_map(vec![(0, int(1)), (1, int(3))]));
+    assert!(rig.tick().is_empty());
+    assert!(matches!(
+      &rig.events()[..],
+      [LinkEvent::Disconnected { .. }]
+    ));
+    rig.hello(vec![]);
+    assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+    rig.ask(config(1, "Stats"));
+    rig.ask(state(3));
+    assert_eq!(kinds(&rig.tick()), [kind::CONFIG, kind::STATE]);
+    rig.say(kind::DEVICE_STATUS, report(3, 1000));
+    rig.tick();
+    assert_eq!(rig.session.conn, rig.conn);
+  }
+}
+
+#[test]
 fn a_config_the_display_lost_is_sent_again_a_few_times() {
   let mut rig = Rig::connected(vec![]);
   rig.ask(config(7, "Stats"));
@@ -1168,6 +1259,12 @@ fn a_config_the_display_lost_is_sent_again_a_few_times() {
     };
     assert_eq!(kinds(&rig.tick()), expected);
   }
+  assert!(matches!(
+    rig.events().last(),
+    Some(LinkEvent::Disconnected { .. })
+  ));
+  rig.hello(vec![]);
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
   rig.ask(config(8, "Stats"));
   rig.tick();
   rig.session.config.as_mut().unwrap().at -= CONFIG_RETRY_AFTER;

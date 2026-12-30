@@ -27,6 +27,13 @@ a start or stop to finish before using another control. In File mode, use
 Desktop to select files, move the cursor or clear results. Switching to File
 blocks any Live Clear request that has yet to reach the Workbench.
 
+With current PLVS and firmware, a touch applies to the measurement and view
+you pressed. If **State Changed** appears, check the current controls before
+tapping again. **Send Failed** means the display could not send your request.
+PLVS refreshes a missed status change automatically. If the measurement or
+layout stays out of sync, the display may briefly reconnect while PLVS
+restores the layout and retained history. It never repeats a touch for you.
+
 When both PLVS and the display support the new dashboard, the Footer shows
 the audio source, Loudness Profile and Preset. The read-only File Summary
 keeps whole-file readings visible when you browse a position. Only complete

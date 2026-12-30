@@ -496,6 +496,11 @@ missing. When the message is longer than the display's `maxMessage`, PLVS sends 
 | 5   | snapshotMs         | uint | The Snapshot's position, shown in place of the running clock                      |
 | 7   | header             | map  | Optional Header presentation. Older senders omit it and the display shows Live    |
 | 8   | selectionPositions | map  | Snapshot cursor positions scoped to a Config revision                             |
+| 9   | stateRevision      | uint | Optional nonzero uint32 identifying this State on the current connection          |
+
+A State revision can advance without changing the measurement generation, for example
+on Stop or when leaving a Snapshot. A refresh of the same State keeps its revision
+and updates the clock. Older hosts omit key 9 and older displays ignore it.
 
 In field 8, key 0 identifies the Config revision. Keys 1 through 32 are panel slots.
 Values 1 through 1000001 span the plot from oldest to newest in millionths of its
@@ -846,6 +851,16 @@ the Spectrogram's.
 ### Action and ActionResult
 
 Action: `0` request id, `1` action: 1 start Live, 2 stop Live, 3 Clear, 4 return to Live.
+Optional key `2` echoes the displayed State revision (State key `9`). Capture the
+action at press time. Discard unsent actions when State changes, the connection
+ends or a firmware transfer starts. Start the reply timeout only after transmission.
+
+PLVS checks the connection, reader readiness, current Live source, meter and
+transport permissions at dispatch. A revision must match the current State.
+Once a display reports revision support, PLVS also refuses an absent revision.
+Legacy combinations retain local guards but cannot verify a revision in flight.
+Use a fresh request id per press. PLVS ignores a duplicate of the last
+request on the connection. A rejected action is never replayed during recovery.
 
 In Live mode the Header offers one primary button (Start, Stop, or Live in a Snapshot) and
 Clear. Use a history chart on the desktop to enter a Snapshot. The display mirrors it and
@@ -939,7 +954,20 @@ optionally `4` Measures dropped for an old generation, `5` the revision of the l
 on this connection (0 before any), and `6` its free memory in bytes: internal RAM and its least since
 boot, then PSRAM likewise. PLVS sends its last Config again, up to three times, while the
 display reports another. Optional key `7` is the current backlight state (bool), reported
-both while the screen is lit and while it is dark.
+both while the screen is lit and while it is dark. Optional key `8` reports
+the cached filename image id. Optional keys `9` and `10` report the State
+revision and measurement generation applied on this connection, respectively.
+Zero indicates that no corresponding value has been applied.
+
+For the same generation, PLVS refreshes the current State after two reports
+of a different revision. Continued mismatches back off to one refresh per
+16 reports. A legacy receiver gets a periodic refresh after five quiet reports.
+Two consecutive reports of the wrong generation for the same measurement,
+or two consecutive increases in the legacy rejection counter, indicate that
+history may also be missing. In that case, or when the final Config retry
+goes unconfirmed for the full retry interval, PLVS stops sending and waits
+for a new Hello to rebuild the layout, State and retained history. Recovery
+is suspended while the connection is reserved for firmware installation.
 
 ## Stat ids
 

@@ -49,7 +49,15 @@ vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
 }));
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => {
   const liveIntakeRef = { current: null };
-  return { useMeterRuntime: () => ({ running: false, sourceMode: "live", liveIntakeRef }) };
+  const selection = { mode: "live" };
+  return {
+    useMeterRuntime: () => ({
+      running: false,
+      sourceMode: "live",
+      liveIntakeRef,
+      liveClearTarget: () => ({ selection }),
+    }),
+  };
 });
 vi.mock("../runtime/SourceActionsContext.jsx", () => ({
   useSourceActions: () => ({ fileImport: { importBusy: false } }),
@@ -161,7 +169,7 @@ it("keeps the newer connection when the first trial resolves last", async () => 
   await trial.confirm();
   expect(link.send).toHaveBeenCalledWith(2, expect.objectContaining({ type: "config" }));
   expect(link.send).not.toHaveBeenCalledWith(1, expect.anything());
-  trial.clear();
+  await act(async () => trial.clear());
   expect(link.send).toHaveBeenCalledWith(
     2,
     expect.objectContaining({

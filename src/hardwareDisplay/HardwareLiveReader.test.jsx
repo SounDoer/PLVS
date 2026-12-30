@@ -26,6 +26,8 @@ const host = vi.hoisted(() => ({
   attach: vi.fn(),
   listen: vi.fn(),
   sourceMode: "live",
+  meter: {},
+  resetEpoch: 0,
   requests: {},
   enabled: true,
   target: "main",
@@ -85,10 +87,11 @@ vi.mock("../runtime/DisplaySnapshotContext.jsx", () => ({
       : null,
   useFileDisplay: () => (host.sourceMode === "file" ? (host.file ?? file) : null),
 }));
+const selections = { live: { mode: "live" }, file: { mode: "file" } };
 vi.mock("../runtime/MeterRuntimeContext.jsx", () => ({
   useMeterRuntime: () => ({
     sourceMode: host.sourceMode,
-    liveClearTarget: () => ({ selection: { mode: host.sourceMode } }),
+    liveClearTarget: () => ({ selection: selections[host.sourceMode], meter: host.meter }),
     liveIntakeRef: host.liveIntakeRef,
     running: !host.stopped,
     liveLifecycle: host.stopped ? "stopped" : "running",
@@ -107,7 +110,7 @@ vi.mock("../runtime/SourceActionsContext.jsx", () => ({
     onSourceTransportAction: host.transport,
     clearAll: host.clear,
     canClear: true,
-    measurementResetEpoch: 0,
+    measurementResetEpoch: host.resetEpoch,
     displayDialogueDetection: host.sourceMode !== "file",
     fileSession: selectedFile,
     currentFileAnalysisSettings,
@@ -148,6 +151,8 @@ beforeEach(() => {
   host.file = null;
   host.sourceMode = "live";
   host.retention = 60;
+  host.meter = {};
+  host.resetEpoch = 0;
   host.stopped = false;
   host.device.mockResolvedValue(null);
   host.listen.mockResolvedValue(() => {});
@@ -225,6 +230,127 @@ it.each([true, false])(
     expect(latest("actionResult").outcome).toBe(accepted ? 0 : 1);
   }
 );
+
+const scopedAction = (stateRevision, name = "liveClear") =>
+  emit({ state: "action", connectionId: 1, action: { request: 12, action: name, stateRevision } });
+const report = (generation, stateRevision, connectionId = 1) =>
+  emit({ state: "deviceStatus", connectionId, status: { generation, stateRevision } });
+
+it("binds a Clear to the displayed measurement even when both measurements allow Clear", async () => {
+  render(<HardwareDisplayBridge />);
+  await hello();
+  await frame(1);
+  const before = latest("state");
+  expect(before.stateRevision).toBeGreaterThan(0);
+  native.replaceArchive();
+  await act(async () => native.control({ measurementId: 2, resetVersion: 2 }));
+  await frame(2);
+  const after = latest("state");
+  expect(after.generation).toBeGreaterThan(before.generation);
+  await scopedAction(before.stateRevision);
+  expect(latest("actionResult")).toMatchObject({ outcome: 1, message: "State Changed" });
+  await action(1, "liveClear");
+  expect(host.clear).not.toHaveBeenCalled();
+  host.clear.mockResolvedValueOnce(true);
+  await scopedAction(after.stateRevision);
+  expect(host.clear).toHaveBeenCalledTimes(1);
+  expect(latest("actionResult").outcome).toBe(0);
+});
+
+it("refuses an old Clear as soon as Desktop resets, even before the reader catches up", async () => {
+  const mount = render(<HardwareDisplayBridge />);
+  await hello();
+  await frame(1);
+  const before = latest("state");
+  host.resetEpoch++;
+  await act(async () => mount.rerender(<HardwareDisplayBridge />));
+  expect(latest("state").generation).toBe(before.generation);
+  await scopedAction(before.stateRevision);
+  expect(host.clear).not.toHaveBeenCalled();
+  expect(latest("actionResult")).toMatchObject({ outcome: 1, message: "State Changed" });
+});
+
+it("rejects a changed meter before React renders and never replies on a replacement connection", async () => {
+  render(<HardwareDisplayBridge />);
+  await hello();
+  await frame(1);
+  const { stateRevision } = latest("state");
+  const meter = host.meter;
+  host.meter = {};
+  await scopedAction(stateRevision, "liveStop");
+  expect(host.transport).not.toHaveBeenCalled();
+  expect(latest("actionResult").outcome).toBe(1);
+  host.meter = meter;
+  let finish;
+  host.clear.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      })
+  );
+  await scopedAction(stateRevision);
+  expect(host.clear).toHaveBeenCalledTimes(1);
+  await emit({ state: "disconnected" });
+  await hello(2);
+  await act(async () => finish(true));
+  expect(messages().filter((m) => m.type === "actionResult")).toHaveLength(1);
+  expect(latest("actionResult", 2)).toBeUndefined();
+});
+
+it("repairs a lost State in place after two reports and backs off until acknowledged", async () => {
+  render(<HardwareDisplayBridge />);
+  await hello();
+  await frame(1);
+  const { generation, stateRevision } = latest("state");
+  const start = messages().length;
+  await report(generation, 0, 2);
+  await report(generation - 1, 0);
+  await report(generation, 0);
+  expect(messages()).toHaveLength(start);
+  await report(generation, 0);
+  expect(messages().slice(start)).toMatchObject([{ type: "state", stateRevision, generation }]);
+  for (let i = 0; i < 3; ++i) await report(generation, 0);
+  expect(messages()).toHaveLength(start + 1);
+  await report(generation, 0);
+  expect(messages()).toHaveLength(start + 2);
+  for (let i = 0; i < 6; ++i) await report(generation, stateRevision);
+  expect(messages()).toHaveLength(start + 2);
+});
+
+it("restores a lost return to Live within the same generation without accepting a Snapshot Clear", async () => {
+  render(<HardwareDisplayBridge />);
+  native.record(observation(1, 100, -2), observation(2, 200), observation(4, 800));
+  await hello();
+  await frame(5);
+  await act(async () => native.select(selection(1, 100)));
+  const snapshot = latest("state");
+  expect(snapshot.view).toBe(1);
+  await act(async () => native.select(selection(2)));
+  const live = latest("state");
+  expect(live).toMatchObject({ view: 0, generation: snapshot.generation });
+  expect(live.stateRevision).not.toBe(snapshot.stateRevision);
+  await scopedAction(snapshot.stateRevision);
+  expect(host.clear).not.toHaveBeenCalled();
+  expect(latest("actionResult").outcome).toBe(1);
+  const start = messages().length;
+  await report(snapshot.generation, snapshot.stateRevision);
+  await report(snapshot.generation, snapshot.stateRevision);
+  expect(messages().slice(start)).toMatchObject([
+    { type: "state", view: 0, stateRevision: live.stateRevision },
+  ]);
+});
+
+it("periodically refreshes a legacy Header without replaying history or controls", async () => {
+  render(<HardwareDisplayBridge />);
+  await hello();
+  await frame(1);
+  const start = messages().length;
+  for (let i = 0; i < 5; ++i)
+    await emit({ state: "deviceStatus", connectionId: 1, status: { staleMeasures: 0 } });
+  expect(messages().slice(start)).toMatchObject([{ type: "state" }]);
+  await action(1, "liveStop");
+  expect(host.transport).toHaveBeenCalledWith("stopLive");
+});
 
 it("rejects a late Live Clear after selecting File before the File render", async () => {
   render(<HardwareDisplayBridge />);

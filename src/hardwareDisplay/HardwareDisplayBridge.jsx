@@ -65,11 +65,9 @@ import {
   buildDeviceConfig,
   createHistoryDelivery,
   buildDeviceMeasure,
-  buildDeviceState,
   buildDeviceStatsViewport,
   statsScrollTarget,
   buildDeviceHeader,
-  planDeviceAction,
 } from "./protocol/content.js";
 import { buildDeviceSpectrogramRows, createSpectrogramStreams } from "./panels/spectrogram.js";
 import { buildDeviceWaveformRows, createWaveformStreams } from "./panels/waveform.js";
@@ -100,13 +98,13 @@ import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 import { createThemeColorResolver } from "./protocol/themeColor.js";
 import { deviceInterfaceSize, displayWithInterfaceSize } from "./layout/interfaceSize.js";
 import {
-  deviceSelectionPositions,
   fileDeviceTimeViewport,
   liveDeviceTimeViewport,
   liveTimeChanged,
 } from "./panels/historyWindow.js";
 import { dashboardDelivery, dashboardRows } from "./protocol/dashboard.js";
-import { renderDeviceFileName } from "./protocol/fileNameImage.js";
+import { createStateDelivery } from "./protocol/stateDelivery.js";
+import { runDeviceAction, useActionContext } from "./connection/actions.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
 const MIN_MEASURE_INTERVAL_MS = 14;
@@ -181,13 +179,20 @@ export function HardwareDisplayBridge({
   sourceLabel = null,
   showSummary = false,
 } = {}) {
-  const { running, sourceMode, liveLifecycle, preparingFileId, fileTaskBusy, liveClearTarget } =
-    useMeterRuntime();
+  const {
+    running,
+    sourceMode,
+    liveLifecycle,
+    preparingFileId,
+    fileTaskBusy,
+    liveDeviceTransition,
+    liveClearTarget,
+  } = useMeterRuntime();
   const {
     onSourceTransportAction,
     clearAll,
     canClear,
-    measurementResetEpoch: fileResetEpoch,
+    measurementResetEpoch: workbenchResetEpoch,
     fileSession,
     displayDialogueDetection,
     fileImport,
@@ -269,7 +274,7 @@ export function HardwareDisplayBridge({
     intake,
     getElapsedMs,
   } = sourceMode === "file"
-    ? fileDisplayView(file, analysis, fileResetEpoch)
+    ? fileDisplayView(file, analysis, workbenchResetEpoch)
     : liveDisplayView(view, overrides);
   const fileView = useFileViewInstruments(file, view?.display, analysis);
   const instruments = sourceMode === "file" ? fileView : view?.instruments;
@@ -293,7 +298,6 @@ export function HardwareDisplayBridge({
   const activeConnectionRef = useRef(null);
   const senderRef = useRef(null);
   const dashboardRef = useRef(null);
-  const fileNameImageRef = useRef({ maxWidth: 0, name: null, fontPx: 0, id: 0, image: null });
   const receiveLinkEventRef = useRef(null);
   const listenerReady = useRef(null);
   const linkEventRevisionRef = useRef(0);
@@ -390,6 +394,17 @@ export function HardwareDisplayBridge({
   );
   const headerKey = useMemo(() => JSON.stringify(header), [header]);
 
+  const actionContext = useActionContext({
+    generation,
+    workbenchResetEpoch,
+    liveClearTarget,
+    liveLifecycle,
+    snapshotActive,
+    canClear,
+    ready,
+    blocked: !!liveDeviceTransition || !!fileTaskBusy,
+  });
+
   // Latest values for the event listener, which outlives renders.
   const latest = useRef(null);
   latest.current = {
@@ -481,6 +496,7 @@ export function HardwareDisplayBridge({
     fileName,
     onSourceTransportAction,
     liveClearTarget,
+    actionContext,
     clearAll,
   };
 
@@ -716,7 +732,7 @@ export function HardwareDisplayBridge({
       now.labels
     );
     send({ ...config, ...dashboard, polarLayouts, rowBoundary });
-    const { fontPx } = fileNameImageRef.current;
+    const { fontPx } = now.connection.delivery;
     if (
       reconnecting ||
       now.snapshotActive ||
@@ -732,61 +748,18 @@ export function HardwareDisplayBridge({
       sendPanelData({ immediately: true, rowsSent: true });
   };
 
-  const sendState = ({ resendFileNameImage = false } = {}) => {
+  const sendState = (retry = false) => {
     if (!live()) return;
     const now = latest.current;
-    const transport = now.transport();
-    const imageState = fileNameImageRef.current;
-    let header = now.header;
-    if (displayRef.current.dashboard) {
-      header = {
-        ...header,
-        name: "",
-        status: transport.state.statusLabel,
-        value: "",
-        busy: transport.busy,
-        canClear: transport.canClear,
-      };
-    } else if (imageState.maxWidth && now.fileName) {
-      const fontPx = displayRef.current.followsInterfaceSize
-        ? deviceInterfaceSize(now.interfaceSize, displayRef.current)[2]
-        : 16;
-      if (imageState.name !== now.fileName || imageState.fontPx !== fontPx) {
-        imageState.name = now.fileName;
-        imageState.fontPx = fontPx;
-        const image = renderDeviceFileName(now.fileName, imageState.maxWidth, fontPx);
-        imageState.image = image;
-        if (image) {
-          imageState.id = (imageState.id % 0xffffffff) + 1;
-          header = { ...header, nameImageId: imageState.id, nameImage: image };
-        }
-      } else if (imageState.image) {
-        header = {
-          ...header,
-          nameImageId: imageState.id,
-          ...(resendFileNameImage && { nameImage: imageState.image }),
-        };
-      }
-    } else {
-      imageState.name = null;
-      imageState.image = null;
-    }
     send(
-      buildDeviceState({
-        generation: now.generation,
-        running: now.running,
-        elapsedMs: transport.elapsedMs,
-        snapshotMs: transport.snapshotMs,
-        pendingSnapshot:
-          !!displayRef.current.dashboard && now.snapshotActive && transport.snapshotMs == null,
-        selectionPositions: deviceSelectionPositions(
-          now,
-          layoutPanelsRef.current,
-          configuredTimes.current,
-          configRevisionRef.current
-        ),
-        header,
-      })
+      now.connection.delivery.build(
+        now,
+        displayRef.current,
+        layoutPanelsRef.current,
+        configuredTimes.current,
+        configRevisionRef.current,
+        retry
+      )
     );
   };
 
@@ -1012,34 +985,6 @@ export function HardwareDisplayBridge({
     }
   };
 
-  const runAction = async ({ request, action }) => {
-    const now = latest.current;
-    const sender = senderRef.current;
-    const plan = planDeviceAction(action, now);
-    let outcome = 0;
-    let message = null;
-    if ("refuse" in plan) {
-      outcome = 1;
-      message = plan.refuse;
-    } else {
-      try {
-        if (plan.run === "clear") {
-          // Source selection can precede the File render. clearAll targets that selection.
-          if (now.liveClearTarget().selection.mode !== "live" || (await now.clearAll()) !== true) {
-            outcome = 1;
-            message = "Clear refused";
-          }
-        } else await now.onSourceTransportAction(plan.run);
-      } catch (error) {
-        outcome = 2;
-        message = error instanceof Error ? error.message.slice(0, 40) : "Failed";
-      }
-    }
-    // Request numbers are scoped to the connection that initiated the action.
-    if (connected() && sender === senderRef.current)
-      send({ type: "actionResult", request, outcome, message });
-  };
-
   // Link events, heard for as long as the bridge is mounted; they arrive only while the link runs.
   useEffect(() => {
     let disposed = false;
@@ -1082,13 +1027,6 @@ export function HardwareDisplayBridge({
         // The display reports its own sizes and limits; PLVS does not assume this test board's.
         dashboardRef.current = dashboardDelivery();
         helloDisplayRef.current = displayFromHello(event.hello);
-        fileNameImageRef.current = {
-          maxWidth: event.hello.fileNameImageWidth ?? 0,
-          name: null,
-          fontPx: 0,
-          id: 0,
-          image: null,
-        };
         // The new reader and sender both start with fresh delivery cursors.
         rowRecoveryRef.current = createRowConfigRecovery();
         historySentRef.current = createHistoryDelivery(
@@ -1102,7 +1040,11 @@ export function HardwareDisplayBridge({
         waveformStreamsRef.current = createWaveformStreams();
         restartStereoMapDelivery(stereoMapHoldsRef.current);
         spatialScopeScenesRef.current = createSpatialScopeScenes();
-        setConnection({ sender, displayId: event.hello.deviceId });
+        setConnection({
+          sender,
+          displayId: event.hello.deviceId,
+          delivery: createStateDelivery(event.hello.fileNameImageWidth),
+        });
       } else if (
         ["disconnected", "searching", "opened", "incompatible", "stopped"].includes(event.state)
       ) {
@@ -1137,7 +1079,11 @@ export function HardwareDisplayBridge({
         connected() &&
         event.connectionId === activeConnectionRef.current
       ) {
-        void runAction(event.action);
+        void runDeviceAction(
+          event.action,
+          latest.current,
+          (sender) => connected() && sender === senderRef.current
+        );
       } else if (
         event.state === "deviceStatus" &&
         live() &&
@@ -1157,13 +1103,7 @@ export function HardwareDisplayBridge({
               )
               .map(({ id }) => id)
           );
-        // The display reports the image it actually cached. A damaged State can leave
-        // its text fallback in place until the next status report requests a retry.
-        const { id, image } = fileNameImageRef.current;
-        const cachedId = event.status.fileNameImageId;
-        if (image && cachedId != null && cachedId !== id) {
-          sendState({ resendFileNameImage: true });
-        }
+        if (latest.current.connection.delivery.needsRefresh(event.status)) sendState(true);
       } else if (
         event.state === "rowsDropped" &&
         live() &&
@@ -1310,7 +1250,7 @@ export function HardwareDisplayBridge({
     sendStatsViewports();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `sendState` reads `latest`.
   }, [
-    generation,
+    actionContext,
     running,
     clockAnchor,
     snapshotMs,

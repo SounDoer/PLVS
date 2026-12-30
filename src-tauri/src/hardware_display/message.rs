@@ -161,6 +161,10 @@ pub struct DeviceStatus {
   /// The cached File Header image, zero when empty, absent on older firmware.
   #[serde(skip_serializing_if = "Option::is_none")]
   pub file_name_image_id: Option<u32>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub state_revision: Option<u32>,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub generation: Option<u32>,
 }
 
 /// A Header action requested by the device.
@@ -168,6 +172,8 @@ pub struct DeviceStatus {
 #[serde(rename_all = "camelCase")]
 pub struct Action {
   pub request: u64,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub state_revision: Option<u32>,
   /// `liveStart`, `liveStop`, `liveClear` or `snapshotClear`; `None` for an unknown number.
   pub action: Option<&'static str>,
 }
@@ -266,6 +272,7 @@ pub enum Outgoing {
   },
   State {
     generation: u32,
+    state_revision: Option<u32>,
     running: bool,
     elapsed_ms: u64,
     view: u8,
@@ -632,6 +639,7 @@ impl Outgoing {
       }
       Outgoing::State {
         generation,
+        state_revision,
         running,
         elapsed_ms,
         view,
@@ -645,6 +653,9 @@ impl Outgoing {
           (2, int(*elapsed_ms)),
           (3, int(u64::from(*view))),
         ];
+        if let Some(revision) = state_revision {
+          body.push((9, int(u64::from(*revision))));
+        }
         if let Some(ms) = snapshot_ms {
           body.push((5, int(*ms)));
         }
@@ -1039,6 +1050,8 @@ pub fn parse_device_status(body: &Value) -> DeviceStatus {
       _ => None,
     },
     file_name_image_id: uint(field(body, 8)).and_then(|id| u32::try_from(id).ok()),
+    state_revision: uint(field(body, 9)).and_then(|id| u32::try_from(id).ok()),
+    generation: uint(field(body, 10)).and_then(|id| u32::try_from(id).ok()),
   }
 }
 
@@ -1052,6 +1065,11 @@ pub fn parse_action(body: &Value) -> Option<Action> {
   };
   Some(Action {
     request: uint(field(body, 0))?,
+    // A malformed context must never fall back to the legacy action path.
+    state_revision: match field(body, 2) {
+      None => None,
+      value => Some(u32::try_from(uint(value)?).ok()?),
+    },
     action,
   })
 }
