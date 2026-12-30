@@ -107,6 +107,10 @@ function ExportPicker({ itemsByType = {}, status = "", onExport = () => {}, onCl
       const outcome = await onExport(packs);
       if (outcome === "written") onClose();
       else if (outcome === "failed") setFailed(true);
+      else if (outcome === "cancelled") {
+        setFailed(failed);
+        setFailureDetail(failureDetail);
+      }
     } catch {
       setFailed(true);
     } finally {

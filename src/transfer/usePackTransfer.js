@@ -93,8 +93,13 @@ export function usePackTransfer() {
         const packs = selections.map(prepareExport);
         const { descriptor, fileName, contents } = packs[0];
         if (!isTauri()) {
+          // Browsers may silently refuse every download after the first one.
+          if (packs.length > 1) {
+            setStatus("Choose one category at a time in the browser.");
+            return "failed";
+          }
           setBusy(true);
-          for (const pack of packs) downloadInBrowser(pack.fileName, pack.contents);
+          downloadInBrowser(fileName, contents);
         } else if (packs.length > 1) {
           const saved = await saveLibraryPacks(
             Object.fromEntries(packs.map((pack) => [pack.type, pack.contents]))
@@ -114,7 +119,7 @@ export function usePackTransfer() {
           setBusy(true);
           await writeProfileFile(path, contents);
         }
-        setStatus(packs.length === 1 ? `${descriptor.label} exported` : "Saved Items exported");
+        setStatus(`${descriptor.label} exported`);
         return "written";
       } catch (error) {
         setStatus(error instanceof PackValidationError ? error.message : "Export failed");

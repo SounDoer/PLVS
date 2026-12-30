@@ -765,8 +765,9 @@ its referenced Loudness Profiles, even when you do not export them separately.
 For one category, **Export…** opens a file save dialog. For several categories, choose a folder
 once. PLVS writes a separate file for each selected category and adds a number to a name
 that is already taken. Cancelling the picker keeps your selection. If a folder export stops
-partway through, the message lists the files already saved. Clear those categories before retrying
-to avoid extra copies.
+partway through, the message lists the files already saved. Cancelling a retry keeps that list.
+Clear those categories before retrying to avoid extra copies. In the browser preview, export
+one category at a time.
 
 If an Item disappears from the Library, PLVS asks you to review the selection. If writing the file
 fails, the exporter keeps your selection so you can retry. Each file can contain up to 256 Items and

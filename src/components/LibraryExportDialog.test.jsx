@@ -24,10 +24,12 @@ describe("LibraryExportDialog", () => {
     ).toBe(true);
   });
 
-  it("keeps a mixed selection in one window when categories collapse and saving is cancelled", async () => {
-    const onExport = vi.fn().mockResolvedValue("cancelled");
+  it("keeps a collapsed selection and partial save details when the retry is cancelled", async () => {
+    const onExport = vi.fn().mockResolvedValueOnce("failed").mockResolvedValue("cancelled");
     const onClose = vi.fn();
-    render(<LibraryExportDialog open itemsByType={ITEMS} onExport={onExport} onClose={onClose} />);
+    const props = { open: true, itemsByType: ITEMS, onExport, onClose };
+    const detail = "Export incomplete. Only first.plvspreset saved.";
+    const { rerender } = render(<LibraryExportDialog {...props} status={detail} />);
     const exportButton = screen.getByRole("button", { name: "Export…" });
     expect(exportButton.hasAttribute("disabled")).toBe(true);
     const all = screen.getByRole("checkbox", { name: "select all loudness profiles" });
@@ -40,6 +42,9 @@ describe("LibraryExportDialog", () => {
     expect(screen.queryByRole("checkbox", { name: "Preset A" })).toBeNull();
     expect(screen.getByText("2 Selected")).toBeTruthy();
     await act(async () => fireEvent.click(exportButton));
+    rerender(<LibraryExportDialog {...props} status="" />);
+    await act(async () => fireEvent.click(exportButton));
+    expect(screen.getByRole("status").textContent).toBe(detail);
     expect(onExport).toHaveBeenCalledWith([
       { type: "presets", ids: ["preset-a"] },
       { type: "loudness", ids: ["profile-a"] },

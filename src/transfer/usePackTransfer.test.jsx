@@ -221,6 +221,17 @@ describe("usePackTransfer export", () => {
     expect(JSON.parse(packs.presets).dependencies).toEqual(written.dependencies);
     expect(JSON.parse(packs.loudness).items.map((item) => item.id)).toEqual(["b"]);
     expect(savePackFile).toHaveBeenCalledTimes(1);
+    vi.mocked(isTauri).mockReturnValue(false);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    try {
+      await act(async () => {
+        expect(await result.current.exportPacks(selection)).toBe("failed");
+      });
+      expect(result.current.status).toContain("one category");
+      expect(click).not.toHaveBeenCalled();
+    } finally {
+      click.mockRestore();
+    }
   });
 
   it("downloads a Blob instead of writing through Tauri outside the desktop app", async () => {
