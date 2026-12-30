@@ -215,6 +215,9 @@ When analysis completes, the file's row in the **Files** menu can export a repor
 **Export JSON**, or **Copy as Markdown**. Reports include the channel layout and the verdicts of the
 active [Loudness Profile](loudness-profiles.md).
 
+Markdown reports escape tildes in file and profile names so paired tildes stay visible
+in readers that support strikethrough.
+
 Markdown has five chapters: **Summary**, **File**, **Measurements**, **Loudness Profile**, and
 **Analysis Details**. Reports always include the whole track's measurements, independent of the
 visible summary. They evaluate the Loudness Profile active at export, including an unsaved preview,

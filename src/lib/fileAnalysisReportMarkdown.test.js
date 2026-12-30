@@ -1,3 +1,4 @@
+import { marked } from "marked";
 import { measuredFileSession } from "../testing/fileAnalysisSession.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildFileAnalysisReport } from "./fileAnalysisReport.js";
@@ -109,6 +110,16 @@ describe("renderFileAnalysisReportMarkdown", () => {
     expect(text).not.toContain("<tag>");
     expect(text).not.toContain("mixes");
     expect(text.split("\n").filter((line) => line.startsWith("## "))).toHaveLength(5);
+  });
+
+  it("preserves paired tildes in file and profile names in rendered Markdown", () => {
+    const text = render(
+      { ...SESSION, fileName: "Mix ~~A~~.wav" },
+      { ...profile(BROADCAST_RULES), name: "Broadcast ~~UK~~" }
+    );
+    const html = marked.parse(text, { gfm: true, async: false });
+    expect(html).toContain("<strong>Mix ~~A~~.wav</strong>");
+    expect(html).toContain("Loudness Profile: Broadcast ~~UK~~ (Saved)");
   });
 
   it("renders one padded table row per judged metric", () => {
