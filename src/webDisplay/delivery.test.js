@@ -109,6 +109,52 @@ it("keeps delivering Live views when WebKit limits cumulative bytes per decoder"
   }
 });
 
+it("withdraws stale readings and rejoins without waiting for the old socket to close", async () => {
+  vi.useFakeTimers();
+  const sockets = [];
+  class Socket {
+    constructor() {
+      sockets.push(this);
+    }
+    close = vi.fn();
+  }
+  const show = vi.fn();
+  const client = openWebDisplayConnection("ws://host/ws", {
+    WebSocketImpl: /** @type {typeof WebSocket} */ (/** @type {unknown} */ (Socket)),
+    show,
+  });
+  let payload;
+  const host = stream(async (ids, text) => {
+    if (ids.length) payload = new TextEncoder().encode(text).buffer;
+    return [1];
+  });
+  const hello = { data: JSON.stringify({ type: "hello", session: "same" }) };
+  try {
+    sockets[0].onmessage(hello);
+    await host.step(1);
+    host.close();
+    sockets[0].onmessage({ data: payload });
+    vi.advanceTimersByTime(11999);
+    expect(show.mock.lastCall[0].frameData.displayAudio.frameSequence).toBe(1);
+    vi.advanceTimersByTime(1);
+    expect(show).toHaveBeenLastCalledWith(null, "lost");
+    expect(sockets[0].close).toHaveBeenCalledWith(4001);
+    vi.advanceTimersByTime(500);
+    sockets[1].onmessage(hello);
+    sockets[0].onmessage({ data: payload });
+    sockets[0].onclose({ code: 4004 });
+    expect(show).toHaveBeenLastCalledWith(null, "lost");
+    sockets[1].onmessage({ data: payload });
+    expect(show.mock.lastCall[0].frameData.displayAudio.frameSequence).toBe(1);
+    vi.advanceTimersByTime(1500);
+    expect(sockets).toHaveLength(2);
+  } finally {
+    client.close();
+    host.close();
+    vi.useRealTimers();
+  }
+});
+
 it("sends unchanged channel maxima only on join, propagating mutation and removal", async () => {
   vi.useFakeTimers();
   const first = createViewReceiver(),

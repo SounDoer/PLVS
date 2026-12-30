@@ -162,8 +162,9 @@ tablet or computer, open **Settings** in that Workbench and turn on **Web Displa
 The browser tab shows the PLVS icon and the title **PLVS Web Display**.
 PLVS serves the view directly to the browser. It does not stream audio or send the source file.
 Select the QR icon to scan the code or use the copy icon to share the browser link. Press Esc
-or click outside the code to hide it while sharing continues. Up to four browsers
-can watch at once. The computer and browser need a route to each other on a private IPv4 network.
+or click outside the code to hide it while sharing continues. Up to four browser tabs
+can watch each Workbench at once. Extra tabs wait for a free slot and retry automatically.
+The computer and browser need a route to each other on a private IPv4 network.
 
 **Use a trusted network only.** The link and readings travel unencrypted. Anyone on the network
 with the link can view this Workbench and forward the link. A person monitoring the traffic could
@@ -174,6 +175,16 @@ Hold values and the history covered by each chart. Custom colors are shared whil
 custom theme name stays on the computer. Switching tabs, inspecting a reading or
 enlarging a panel stays local to that browser. If you enter Snapshot, move through history,
 change the layout or switch to File, viewers follow. They cannot control the Workbench.
+
+The Header follows the desktop's mode, clock and status. The Footer shows the same
+Source, Loudness Profile and Preset names, including any custom names. In File mode
+the Live source disappears. File Summary shows the file name, media details,
+warnings and whole-file results. Check these names before sharing.
+
+**Auto-hide Controls** hides the Header and Footer. Move the pointer to the top or
+bottom edge, tap an edge or press Tab to reveal them temporarily. File Summary stays
+visible. On supported browsers, **Enter Fullscreen** fills the screen with the page.
+Use **Exit Fullscreen** to return. Both actions affect only that browser.
 
 Live Snapshot uses the same history colors as the desktop. If PLVS releases a file's
 browsing history, viewers see the same status message. Use **Restore History** on
@@ -190,7 +201,7 @@ to focus a header control. The header floats over the chart. It hides again
 when the pointer leaves, after three seconds on touch, or when keyboard focus moves on.
 
 If a panel says **Panel Too Small** or its tabs do not fit, use **Enlarge Panel**
-to give it the full browser window. Use **Restore Layout** or press Esc to return.
+to give it the full Workspace. Use **Restore Layout** or press Esc to return.
 Hover over the button or focus it with Tab to see its label. Tapping the button
 switches layouts without opening a tooltip.
 When a tab has focus, Left and Right switch tabs. Home and End select the first
@@ -203,8 +214,9 @@ of visible data from before they joined. PLVS does not record this interval for 
 
 When a viewer falls behind, PLVS slows updates to that browser. Meters may skip ahead
 as the connection recovers. Missing points still in the visible history fill in
-automatically. Other viewers keep receiving updates. A lost connection still requires
-a reconnect.
+automatically. Other viewers keep receiving updates. After a disconnect or 12 seconds
+without an update, the page hides old readings and reconnects automatically.
+It restores local tab choices and enlargement when the same session and panels return.
 
 If a viewer cannot join, see [Web Display troubleshooting](troubleshooting.md#web-display).
 If a viewer repeatedly reconnects, check the PLVS log for **Web Display disconnect**.

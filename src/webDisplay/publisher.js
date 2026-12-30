@@ -1,7 +1,7 @@
 import { createSectionEncoder } from "./sectionEncoding.js";
 import { historyPage } from "./visibleHistory.js";
 import { projectView } from "./projectView.js";
-import { encodePacket } from "./wire.js";
+import { encodePacket, fields } from "./wire.js";
 
 // A soft limit between viewer groups. Always finish the current readings
 // and at least one older page, even when a single group exceeds this time.
@@ -86,9 +86,16 @@ export function createPublisher(send, prepare, onError = console.error) {
       prepared = { ...next, identity, encodeSection };
       const view = projectView(next, input.data);
       // Compare against each viewer's accepted sections, even on a cache hit.
-      const frame = { ...view.frame, audio: { ...view.frame.audio } };
-      // Only the personal host installs config.remote. Keep clocks and
-      // action receipts off the layout identity and guest delivery path.
+      const web = !next.config.remote && input.data.webShell;
+      const frame = {
+        ...view.frame,
+        audio: { ...view.frame.audio },
+        webTransport: web
+          ? fields(web.sourceTransportState, "sourceLabel statusLabel chromeState")
+          : undefined,
+      };
+      // Only the personal host installs config.remote. Browser guests get
+      // display text, never an action, ticket or personal dashboard.
       const dashboard = next.config.remote ? input.dashboard : null;
       const labels = dashboard ? encodePacket(dashboard.labels) : undefined;
       const channelMaxima = {};
@@ -98,6 +105,7 @@ export function createPublisher(send, prepare, onError = console.error) {
       }
       // An empty object explicitly clears prior maxima when the source stops providing them.
       const sections = { channelMaxima: encodePacket(channelMaxima) };
+      if (web) sections.webLabels = encodePacket(web.labels);
       for (const name of [
         "selected",
         "vectors",

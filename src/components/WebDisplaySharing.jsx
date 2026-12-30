@@ -11,7 +11,7 @@ import { writeClipboardText } from "../ipc/clipboard.js";
 import { observeWebDisplay, webDisplaySharing } from "../ipc/webDisplayProbe.js";
 
 const WEB_DISPLAY_TIP =
-  "Anyone with the link can view all tabs and visible history. Sharing is unencrypted.";
+  "Anyone with the link can view all tabs and visible history, source, profile and preset names, and file names and results. Sharing is unencrypted.";
 const SHARE_WARNING = "Unencrypted. Use a trusted network.";
 
 function InvitationCode({ url }) {

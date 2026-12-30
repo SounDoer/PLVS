@@ -162,8 +162,13 @@ package from [GitHub Releases](https://github.com/SounDoer/PLVS/releases).
 
 Make sure the sharing Workbench is still open and **Settings → Web Display** is on.
 Use the full link copied from that Workbench, including everything after the `#`.
-Each time you restart sharing, copy the new link. Close unused viewer tabs if four
-browsers are already connected.
+Each time you restart sharing, copy the new link.
+
+- **Incomplete Link** or **Sharing Ended** — Open the latest full link or scan the new QR code.
+- **Viewer Limit Reached** — Four tabs are watching this Workbench. Close an unused
+  viewer tab. The waiting page retries automatically, or choose **Retry**.
+- **Connection Lost** or **Unable to Join** — The page retries automatically. Check
+  the network and sharing switch. If sharing restarted, use the new link.
 
 Both devices must be able to reach each other on a trusted private IPv4 network.
 Some guest Wi-Fi networks isolate devices. Check local network access for PLVS

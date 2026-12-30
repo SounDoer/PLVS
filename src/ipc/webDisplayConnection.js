@@ -13,43 +13,66 @@ export function openWebDisplayConnection(
   // Private WebSocket close codes identify page exits without sending error text.
   const pageTimeout = 4001,
     updateFailed = 4002,
-    pageHidden = 4003;
+    pageHidden = 4003,
+    sharingEnded = 4004,
+    viewerLimit = 4005;
   let socket,
     session,
     timer,
     stopped = false,
     suspended = false,
     timeout,
-    delay = 500;
+    delay = 500,
+    hasView = false;
   let stats;
   function stopStats() {
     stats?.stop();
     stats = undefined;
   }
+  function retry(full = false) {
+    show(null, full ? "full" : hasView ? "lost" : "unavailable");
+    timer = setTimeout(connect, delay);
+    delay = Math.min(8000, delay * 2);
+  }
   function connect() {
     if (stopped || suspended) return;
-    const current = invitation
-      ? new WebSocketImpl(url, ["plvs-view", invitation])
-      : new WebSocketImpl(url);
+    let current;
+    try {
+      current = invitation
+        ? new WebSocketImpl(url, ["plvs-view", invitation])
+        : new WebSocketImpl(url);
+    } catch {
+      retry();
+      return;
+    }
     socket = current;
     current.binaryType = "arraybuffer";
+    // Retire the socket before requesting close. A stalled peer can keep
+    // the browser's closing handshake pending for another minute.
+    function fail(code) {
+      if (socket !== current) return;
+      socket = null;
+      clearTimeout(timeout);
+      stopStats();
+      retry();
+      current.close(code);
+    }
     function watch() {
       clearTimeout(timeout);
-      timeout = setTimeout(() => current.close(pageTimeout), 12000);
+      timeout = setTimeout(() => fail(pageTimeout), 12000);
     }
     watch();
     let ready = false;
     const receive = createViewReceiver();
     current.onmessage = ({ data }) => {
       if (stopped || current !== socket) return;
-      watch();
       try {
         if (!ready) {
           const hello = JSON.parse(data);
           if (hello.type !== "hello" || !hello.session) throw Error("Missing session");
           if (session && session !== hello.session) {
             stop();
-            show(null, "This Workbench is no longer sharing.");
+            show(null, "ended");
             return;
           }
           session = hello.session;
@@ -68,26 +91,24 @@ export function openWebDisplayConnection(
         const view = receive(decodePacket(new TextDecoder().decode(data)));
         stats?.processed(start);
         if (!view) return;
+        watch();
+        hasView = true;
         delay = 500;
         show(view, undefined, stats?.commit);
       } catch (error) {
         console.error(error);
-        current.close(updateFailed);
+        fail(updateFailed);
       }
     };
-    current.onclose = () => {
+    current.onclose = (event) => {
       if (stopped || socket !== current) return;
       stopStats();
       clearTimeout(timeout);
       socket = null;
-      show(
-        null,
-        session
-          ? "Reconnecting to PLVS…"
-          : "Unable to join. Check that sharing is on, the link is current and a viewer slot is available."
-      );
-      timer = setTimeout(connect, delay);
-      delay = Math.min(8000, delay * 2);
+      if (event?.code === sharingEnded) {
+        stop();
+        show(null, "ended");
+      } else retry(event?.code === viewerLimit);
     };
   }
   function disconnect(code = 1000) {
@@ -107,11 +128,18 @@ export function openWebDisplayConnection(
   function suspend() {
     if (stopped) return;
     disconnect(pageHidden);
-    show(null, "Reconnecting to PLVS…");
+    show(null, hasView ? "lost" : "connecting");
   }
   connect();
   return {
     close: stop,
+    retry() {
+      if (stopped || suspended || socket) return;
+      clearTimeout(timer);
+      delay = 500;
+      show(null, "connecting");
+      connect();
+    },
     suspend,
     resume() {
       if (!suspended || stopped) return;

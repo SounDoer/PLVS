@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
-import { render, renderHook, cleanup } from "@testing-library/react";
+import { render, renderHook, cleanup, fireEvent } from "@testing-library/react";
+import { WebWorkspace } from "./WebWorkspace.jsx";
 import { createElement } from "react";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
@@ -357,6 +358,81 @@ it("sends personal label changes and Live receipts without restarting panel hist
     expect(packets.at(-1).config).toBeUndefined();
   } finally {
     host.close();
+  }
+});
+
+it("shares read-only labels independently of history, restoring only local choices after rejoin", async () => {
+  vi.useFakeTimers();
+  const { data, state } = fixture(["stats", "stats"]);
+  const packets = [];
+  const guest = startDisplayPublisher(async (_, packet) => {
+    if (packet) packets.push(decodePacket(packet));
+    return [1];
+  });
+  const labels = {
+    footer: {
+      sourceLabel: "Studio Input",
+      loudnessProfileName: "Studio Profile",
+      activePresetName: "My Layout",
+    },
+    summary: null,
+    autoHideControls: false,
+  };
+  const transport = {
+    sourceLabel: "Live",
+    statusLabel: "00:01:10",
+    chromeState: "live",
+    actionKind: "stopLive",
+  };
+  const publish = async () => {
+    guest.update({
+      data: { ...data, webShell: { labels, sourceTransportState: transport } },
+      workspace: state,
+      interfaceSize: "default",
+      extent: null,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    return packets.at(-1);
+  };
+  const receive = createViewReceiver();
+  const memory = { tabs: new Map() };
+  const element = (view) => createElement(WebWorkspace, { view, memory });
+  try {
+    const first = await publish();
+    const view = receive(first);
+    const page = render(element(view));
+    expect(page.getByText("Studio Input")).toBeTruthy();
+    expect(page.getByText("00:01:10")).toBeTruthy();
+    expect(page.queryByRole("button", { name: /stop|clear|start/i })).toBeNull();
+    fireEvent.click(page.getAllByRole("tab")[1]);
+    fireEvent.click(page.getByLabelText("enlarge panel"));
+    transport.statusLabel = "00:01:11";
+    const tick = await publish();
+    expect(tick.config).toBeUndefined();
+    expect(tick.sections.webLabels).toBeUndefined();
+    const updated = receive(tick);
+    expect(updated.webLabels.footer).toEqual(labels.footer);
+    page.unmount();
+    const restored = render(element(updated));
+    expect(restored.getByText("00:01:11")).toBeTruthy();
+    expect(restored.getByLabelText("restore layout")).toBeTruthy();
+    expect(restored.getAllByRole("tab")[1].getAttribute("aria-selected")).toBe("true");
+    labels.footer.activePresetName = "Renamed";
+    const renamed = await publish();
+    expect(renamed.config).toBeUndefined();
+    expect(receive(renamed).webLabels.footer.activePresetName).toBe("Renamed");
+    data.historyData.sourceMode = "file";
+    transport.sourceLabel = "File";
+    labels.footer.sourceLabel = "";
+    labels.summary = { fileName: "Mix.wav", metadata: "Stereo", warnings: [], metrics: [] };
+    restored.rerender(element(receive(await publish())));
+    expect(restored.getByLabelText("File Summary").textContent).toContain("Mix.wav");
+    expect(restored.queryByText("Studio Input")).toBeNull();
+    expect(JSON.stringify(packets)).not.toMatch(/private|stopLive|actionKind|canClear/);
+  } finally {
+    cleanup();
+    guest.close();
+    vi.useRealTimers();
   }
 });
 

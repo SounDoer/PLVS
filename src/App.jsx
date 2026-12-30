@@ -4,7 +4,7 @@ import { PanelDataProviders } from "./workspace/PanelDataProviders.jsx";
 import { usePanelRuntimeData } from "./workspace/usePanelRuntimeData.js";
 import { normalizePanelPresentation } from "./lib/panelPresentation.js";
 import { showFileSummary } from "./lib/fileSummaryPresentation.js";
-import { displayFooter } from "./runtime/displayPresentation.js";
+import { useDisplayLabels } from "./runtime/useDisplayLabels.js";
 import { lazy, Suspense, useSyncExternalStore, useLayoutEffect, useMemo, useState } from "react";
 import { WorkspaceProvider, useWorkspaceStore } from "./workspace/WorkspaceContext.jsx";
 import { workspaceUsesDefaults } from "./workspace/constants.js";
@@ -131,8 +131,8 @@ export default function App() {
 }
 
 // Frame updates reach panel subscribers while React can reuse the shell element.
-function RuntimePanelDataProvider({ panelPresentation, fileHistoryStatus, children }) {
-  const data = usePanelRuntimeData(panelPresentation, fileHistoryStatus);
+function RuntimePanelDataProvider({ panelPresentation, fileHistoryStatus, webShell, children }) {
+  const data = usePanelRuntimeData(panelPresentation, fileHistoryStatus, webShell);
   return <PanelDataProviders {...data}>{children}</PanelDataProviders>;
 }
 
@@ -507,10 +507,15 @@ function AppContent() {
     onCopyReport: copyFileAnalysisReportMarkdown,
     onExportStatistics: onExportFileStatistics,
   };
-  const footer = displayFooter(
-    { followDesktop: true, sourceMode, profileDocument: loudnessProfile.document, presetId: null },
+  const labels = useDisplayLabels(
+    {
+      followDesktop: true,
+      profileDocument: loudnessProfile.document,
+      autoHideControls: focusView.autoHideControls,
+    },
+    presets,
     footerSourceLabel,
-    presets
+    showFileAnalysisResult
   );
   const dockProps = docked
     ? {
@@ -612,6 +617,7 @@ function AppContent() {
       />
       <RuntimePanelDataProvider
         panelPresentation={panelPresentation}
+        webShell={{ labels, sourceTransportState }}
         fileHistoryStatus={
           fileHistoryRestore ? (fileHistoryRestore.pending ? "preparing" : "released") : null
         }
@@ -630,7 +636,7 @@ function AppContent() {
           showFileAnalysisResult={showFileAnalysisResult}
           fileHistoryRestore={fileHistoryRestore}
           fileSummaryProps={fileSummaryProps}
-          footer={footer}
+          footer={labels.footer}
           recordingState={visualRecordingState}
           settingsOverlays={
             <AppSettingsOverlays

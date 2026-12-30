@@ -1,18 +1,23 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-12-29",
-  "effectiveDate": "2026-12-28",
+  "reviewedOn": "2026-12-30",
+  "effectiveDate": "2026-12-30",
   "previousEffectiveDate": "2026-12-28",
-  "dateDecision": "retained",
+  "dateDecision": "updated",
   "previousPolicy": {
     "commit": "dc8b13c62cb1fc1b3aca9a61f1689debe7682278",
     "contentSha256": "9639dfc125fc4b7fa67120e683e4e59716f8d588b6d7dea157a6a61faeb648a6"
   },
-  "contentSha256": "ce2083728ed0a9cf647b5925e163a31b718c2252fcf274a9d02e73e7d34e04a1",
-  "changeSummary": "Clarify the labels and measurements sent to connected displays, Web Display links returned to chat apps and audio in local screen recordings.",
-  "dateRationale": "The clarification describes optional direct sharing and local recording under the existing policy. This documentation change adds no collection, recipient or service request.",
+  "contentSha256": "630375b9523b57b91eaf31136dc86c3fcc2dc64b6cb63ea6348b6f1aeb4e987e",
+  "changeSummary": "Web Display now shares the Workbench clock, status, source, Profile and Preset names and passive File Summary. Retain the connected display, Agent Control and local recording clarifications.",
+  "dateRationale": "The additional names and File Summary expand what invited browsers receive. December 30 is the local candidate date. Confirm the effective date against the actual rollout before publication.",
   "scope": "Review of display sharing, Agent Control and the website subscription form against the December 28 policy published with Desktop 0.30.0. Dashboard fields depend on firmware support.",
   "evidence": [
+    {
+      "source": "src/App.jsx, src/runtime/useDisplayLabels.js, src/lib/fileSummaryPresentation.js and src/webDisplay/publisher.js",
+      "revision": "Local Web Display changes on 21f148699cb56ba037b2d7fa7c5cdf853246fab2",
+      "notes": "Sharing sends the same display labels even when controls are hidden. File Summary uses a base name, formatted metrics, metadata and display warnings. The transport projects source, status and styling without action fields. No additional service, persistent viewer storage or recipient is introduced."
+    },
     {
       "source": "src/webDisplay/projectView.js and src/webDisplay/publisher.js",
       "revision": "e2c1335ccc0a7db924d034ebb4fcb7eb840abf94",

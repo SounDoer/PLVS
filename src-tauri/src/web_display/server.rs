@@ -19,6 +19,9 @@ use super::websocket::{self, Opcode};
 // updates from the last accepted cursor without disconnecting the page.
 const QUEUE_FRAMES: usize = 2;
 const PING_INTERVAL: Duration = Duration::from_secs(5);
+// Private close codes consumed by webDisplayConnection.js.
+const SHARING_ENDED: u16 = 4004;
+const VIEWER_LIMIT: u16 = 4005;
 const IO_TIMEOUT: Duration = Duration::from_secs(5);
 const ACCEPT_POLL: Duration = Duration::from_millis(50);
 const MAX_REQUEST_BYTES: usize = 8 * 1024;
@@ -121,7 +124,11 @@ impl Shared {
     });
     if let Some(client) = client {
       let _ = client.queue.try_send(Outgoing::Close);
-      let _ = client.stream.shutdown(Shutdown::Both);
+      // Let the writer send a terminal close code on deliberate shutdown.
+      // Never wait for a browser to acknowledge it on the Workbench thread.
+      if !matches!(reason, Disconnect::SharingStopped) {
+        let _ = client.stream.shutdown(Shutdown::Both);
+      }
     }
   }
 }
@@ -491,7 +498,7 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
       .clients
       .lock()
       .map_err(|_| io::Error::other("client list poisoned"))?;
-    if shared.stop.load(Ordering::Acquire) || clients.len() >= shared.max_clients {
+    if shared.stop.load(Ordering::Acquire) {
       drop(clients);
       return respond(
         &mut stream,
@@ -500,6 +507,14 @@ fn serve_socket(mut stream: TcpStream, shared: &Arc<Shared>, request: &Request) 
         b"",
         false,
       );
+    }
+    if clients.len() >= shared.max_clients {
+      drop(clients);
+      // Browsers hide the HTTP rejection status. Signal capacity only after
+      // authorization and never add this connection to the audience.
+      stream
+        .write_all(websocket::handshake_response(key, shared.invitation.is_some()).as_bytes())?;
+      return write_frame(&mut stream, Opcode::Close, &VIEWER_LIMIT.to_be_bytes());
     }
     let hello = serde_json::json!({"type":"hello","session":shared.session});
     #[cfg(any(test, feature = "dev-identity"))]
@@ -596,7 +611,7 @@ fn write_loop(
       Err(RecvTimeoutError::Disconnected) => return Ok(()),
     };
     if stop.load(Ordering::Relaxed) {
-      return write_frame(stream, Opcode::Close, &[]);
+      return write_frame(stream, Opcode::Close, &SHARING_ENDED.to_be_bytes());
     }
     match message {
       // A quiet connection is pinged, so a page that vanished is noticed by a failed write.
@@ -809,12 +824,15 @@ mod tests {
     let page = counters(&server, server.publish(&[], None).ready()[0]);
     server.stop();
     assert_eq!(page.disconnect.get(), Some(&Disconnect::SharingStopped));
-    // The Close frame races the socket shutdown, so it may or may not arrive. Nothing else may.
+    assert_eq!(
+      read_frame(&mut viewer),
+      (8, 4004_u16.to_be_bytes().to_vec())
+    );
     let mut rest = Vec::new();
     if let Err(error) = viewer.read_to_end(&mut rest) {
       assert_eq!(error.kind(), io::ErrorKind::ConnectionReset);
     }
-    assert!(rest.is_empty() || rest == [0x88, 0], "{rest:?}");
+    assert!(rest.is_empty());
     let next = make_server(4, true);
     assert!(invited_socket(&next, origin, token).1.contains("403"));
     assert_ne!(next.invitation().split_once('#').unwrap().1, token);
@@ -822,13 +840,29 @@ mod tests {
 
   #[test]
   fn refuses_another_origin_and_extra_pages() {
-    let server = start(1);
-    let (_, head) = open_socket(&server, "http://evil.example");
-    assert!(head.starts_with("HTTP/1.1 403"));
-    let (_first, head) = open_socket(&server, "http://{host}");
-    assert!(head.starts_with("HTTP/1.1 101"));
-    let (_, head) = open_socket(&server, "http://{host}");
-    assert!(head.starts_with("HTTP/1.1 503"));
+    let server = make_server(super::super::MAX_PAGES, true);
+    let url = server.invitation();
+    let token = url.split_once('#').unwrap().1;
+    let join = || invited_socket(&server, "http://{host}", token);
+    let mut pages = Vec::new();
+    for _ in 0..4 {
+      let (mut page, head) = join();
+      assert!(head.starts_with("HTTP/1.1 101"));
+      assert_eq!(read_json(&mut page)["type"], "hello");
+      pages.push(page);
+    }
+    assert!(invited_socket(&server, "http://elsewhere", token)
+      .1
+      .contains("403"));
+    assert!(open_socket(&server, "http://{host}").1.contains("403"));
+    let (mut extra, _) = join();
+    assert_eq!(read_frame(&mut extra), (8, 4005_u16.to_be_bytes().to_vec()));
+    assert_eq!(server.client_count(), 4);
+    drop(pages.pop());
+    wait_for(|| server.client_count() == 3);
+    let (mut replacement, _) = join();
+    assert_eq!(read_json(&mut replacement)["type"], "hello");
+    assert_eq!(server.client_count(), 4);
     server.stop();
   }
 

@@ -16,7 +16,7 @@ import { useSourceActions } from "../runtime/SourceActionsContext.jsx";
 import { useAppSettings } from "../settings/SettingsContext.jsx";
 import { useDisplayData } from "./useDisplayData.js";
 
-export function usePanelRuntimeData(panelPresentation, fileHistoryStatus = null) {
+export function usePanelRuntimeData(panelPresentation, fileHistoryStatus = null, webShell = null) {
   const meterRuntime = useMeterRuntime();
   const { sourceMode, running } = meterRuntime;
   const { selectedOffset, setSelectedOffset, selectSnapshot } = useMeterDisplayState();
@@ -92,7 +92,7 @@ export function usePanelRuntimeData(panelPresentation, fileHistoryStatus = null)
   }, [intakeRef, spectrumLiveLabel, vectorscopeLiveLabel]);
 
   useWebDisplayHost(
-    fileHistoryStatus ? { ...data, fileHistoryStatus } : data,
+    { ...data, fileHistoryStatus, webShell },
     workspaceState,
     interfaceSize,
     docked || dockTransitioning || !!fileHistoryStatus

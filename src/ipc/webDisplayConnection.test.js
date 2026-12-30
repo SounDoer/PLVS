@@ -33,17 +33,45 @@ it("rejoins only the same Workbench, ignores late events and cancels retries", (
   show.mockClear();
   connection.suspend();
   expect(sockets[1].close).toHaveBeenCalledWith(4003);
-  expect(show).toHaveBeenLastCalledWith(null, "Reconnecting to PLVS…");
+  expect(show).toHaveBeenLastCalledWith(null, "connecting");
   vi.advanceTimersByTime(10000);
   expect(sockets).toHaveLength(2);
   connection.resume();
   sockets[2].hello("another");
-  expect(show).toHaveBeenLastCalledWith(null, expect.stringContaining("no longer sharing"));
+  expect(show).toHaveBeenLastCalledWith(null, "ended");
   expect(sockets[2].close).toHaveBeenCalled();
   sockets[2].onclose();
   vi.runAllTimers();
   expect(sockets).toHaveLength(3);
   connection.close();
+});
+
+it("waits when full, cancels a duplicate retry and retires a stopped invitation", () => {
+  vi.useFakeTimers();
+  const sockets = [];
+  class Socket {
+    constructor() {
+      sockets.push(this);
+    }
+    close = vi.fn();
+  }
+  const show = vi.fn();
+  const client = openWebDisplayConnection("ws://host/ws", {
+    WebSocketImpl: /** @type {typeof WebSocket} */ (/** @type {unknown} */ (Socket)),
+    show,
+  });
+  sockets[0].onclose({ code: 4005 });
+  expect(show).toHaveBeenLastCalledWith(null, "full");
+  vi.advanceTimersByTime(500);
+  sockets[1].onclose({ code: 4005 });
+  client.retry();
+  vi.advanceTimersByTime(1000);
+  expect(sockets).toHaveLength(3);
+  sockets[2].onclose({ code: 4004 });
+  expect(show).toHaveBeenLastCalledWith(null, "ended");
+  client.retry();
+  vi.runAllTimers();
+  expect(sockets).toHaveLength(3);
 });
 
 it("presents the invitation as a protocol header, never in a request URL", () => {

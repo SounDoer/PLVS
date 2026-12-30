@@ -1,5 +1,5 @@
 import { splitGapClass } from "./SplitView.jsx";
-import { createContext, memo, useContext, useState } from "react";
+import { createContext, memo, useContext, useState, useLayoutEffect } from "react";
 import { PanelHeader, PanelExpandAction } from "./PanelHeader.jsx";
 import { PanelProfile } from "../hooks/PanelProfile.jsx";
 import { WorkspaceLayout, WorkspaceSurface, FileHistoryNotice } from "./WorkspaceSurface.jsx";
@@ -12,14 +12,19 @@ function Gap({ direction }) {
   return <div aria-hidden className={splitGapClass(direction)} />;
 }
 function DisplayLeaf({ node, state, style }) {
-  const { enlarged, setEnlarged } = useContext(ViewingContext);
-  const [selection, select] = useState(null);
+  const { enlarged, setEnlarged, memory } = useContext(ViewingContext);
   const { tabs, activeTab } = node;
+  const [selection, select] = useState(() => memory?.tabs.get(tabs[0]) ?? null);
   const selected =
     selection &&
     tabs.includes(selection.id) &&
     state.panelsById[selection.id]?.moduleId === selection.moduleId;
   if (selection && !selected) select(null);
+  useLayoutEffect(() => {
+    if (!memory) return;
+    if (selection) memory.tabs.set(tabs[0], selection);
+    else memory.tabs.delete(tabs[0]);
+  }, [memory, tabs, selection]);
   const panelId = tabs.includes(enlarged) ? enlarged : selected ? selection.id : activeTab;
   const expanded = panelId === enlarged;
   const view = usePanelView(state, panelId, expanded ? null : enlarged);
@@ -59,13 +64,24 @@ function DisplayLeaf({ node, state, style }) {
   );
 }
 const Layout = memo(
-  /** @param {{state: any, Divider?: any}} props */ function Layout({ state, Divider = Gap }) {
-    const [choice, setEnlarged] = useState(null);
+  /** @param {{state: any, Divider?: any, memory?: any}} props */ function Layout({
+    state,
+    Divider = Gap,
+    memory,
+  }) {
+    const [choice, setEnlarged] = useState(() => memory?.enlarged ?? null);
     const enlarged =
       choice && state.panelsById[choice.id]?.moduleId === choice.moduleId ? choice.id : null;
     if (choice && !enlarged) setEnlarged(null);
+    useLayoutEffect(() => {
+      if (!memory) return;
+      memory.enlarged = choice;
+      for (const id of memory.tabs.keys()) {
+        if (!state.panelsById[id]) memory.tabs.delete(id);
+      }
+    }, [choice, memory, state]);
     return (
-      <ViewingContext value={{ enlarged, setEnlarged }}>
+      <ViewingContext value={{ enlarged, setEnlarged, memory }}>
         <WorkspaceLayout
           state={state}
           Leaf={DisplayLeaf}
@@ -90,6 +106,8 @@ export function DisplayWorkspace({
   summary = null,
   autoHideControls = false,
   footer = null,
+  viewerMemory = null,
+  historyHelp = null,
 }) {
   const history = {
     ...historyData,
@@ -117,9 +135,11 @@ export function DisplayWorkspace({
               <div className="shrink-0">{summary}</div>
             ) : null}
             {history.sourceMode === "file" && history.fileHistoryStatus ? (
-              <FileHistoryNotice pending={history.fileHistoryStatus === "preparing"} />
+              <FileHistoryNotice pending={history.fileHistoryStatus === "preparing"}>
+                {history.fileHistoryStatus === "released" && historyHelp}
+              </FileHistoryNotice>
             ) : (
-              <Layout state={state} Divider={Divider} />
+              <Layout state={state} Divider={Divider} memory={viewerMemory} />
             )}
             {footer}
           </div>

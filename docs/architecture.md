@@ -435,6 +435,12 @@ dev diagnostic port is loopback-only and has no invitation requirement.
 
 All desktop identities run `npm run build`. Vite clears `dist/` for the
 desktop first, then the separate browser build writes `dist/web-display/`.
+After invitation and origin checks, a full audience receives a WebSocket Close
+with code 4005 before admission. It receives no session or readings. On a deliberate
+stop the writer sends 4004 when possible. Only confirmed termination ends retry.
+The guest retires a silent socket after 12 seconds without a usable view and
+clears the display without waiting for the close handshake. Fragment changes
+start a new invitation and discard local choices.
 Opening Settings reads the current status without starting a listener.
 Stable and Preview compile without the diagnostic startup listener and
 the native page report parser. In the dev app, the loopback test listener
@@ -1005,7 +1011,10 @@ the current mode and cursor. An adapter must supply Live authorization and
 recheck each request before calling the existing Workbench actions. File has
 no companion actions. The personal presentation stays on the host until the
 receiving transport supports it. The existing USB Header still uses its original
-fields. Web Display receives only the Workspace projection.
+fields. Web Display follows Desktop with read-only transport text, the shared
+Footer labels and a passive File Summary. It receives no personal command,
+receipt, file path or source file. Label updates use the same per-viewer
+section cursors as other infrequent changes.
 
 An adapter can keep one `createDisplayHoldMemory()` per independent view and
 Workbench across attachment changes. Discard it when the view or Workbench is

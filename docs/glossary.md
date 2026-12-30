@@ -162,7 +162,14 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Connected                   | Number of Remote devices connected to this Workbench                                                         | 已连接             |                             |
 | Forget Device               | Revokes the paired device's access on all supported connections                                              | 忘记设备           |                             |
 | Forget Desktop              | Removes the saved desktop pairing from PLVS Remote                                                           | 忘记桌面端         |                             |
-| Enlarge Panel               | Gives one panel the full Web Display viewport without changing the Workbench                                 | 放大面板           |                             |
+| Enlarge Panel               | Gives one panel the Web Display Workspace without changing the Workbench                                     | 放大面板           |                             |
+| Enter Fullscreen            | Expands the whole Web Display page on supported browsers                                                     | 进入全屏           |                             |
+| Exit Fullscreen             | Returns Web Display to the browser window                                                                    | 退出全屏           |                             |
+| Viewer Limit Reached        | All four viewer slots on the shared Workbench are occupied                                                   | 观看人数已满       |                             |
+| Sharing Ended               | The Workbench stopped the current Web Display session                                                        | 分享已结束         |                             |
+| Connection Lost             | A Web Display viewer lost the stream and is trying to reconnect                                              | 连接中断           |                             |
+| Unable to Join              | The browser could not join the shared Workbench                                                              | 无法加入           |                             |
+| Incomplete Link             | The Web Display invitation is missing or malformed                                                           | 链接不完整         |                             |
 | Restore Layout              | Returns a Web Display viewer to the shared layout after enlarging a panel                                    | 恢复布局           |                             |
 | Show QR Code                | Opens the QR code for the current Web Display invitation                                                     | 显示二维码         |                             |
 | Stop Sharing                | Disconnects all Web Display viewers and invalidates the current link                                         | 停止分享           |                             |

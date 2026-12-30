@@ -3,7 +3,8 @@ import { flushSync } from "react-dom";
 import { isWebDisplay } from "../ipc/env.js";
 import { openWebDisplayConnection, webDisplaySocketUrl } from "../ipc/webDisplayConnection.js";
 import { useLayoutEffect } from "react";
-import { DisplayWorkspace } from "../workspace/DisplayWorkspace.jsx";
+import { WebWorkspace } from "./WebWorkspace.jsx";
+import { ConnectionScreen } from "./ConnectionScreen.jsx";
 import {
   applyPanelAppearance,
   initializePanelDocument,
@@ -15,19 +16,17 @@ import "../index.css";
 if (!isWebDisplay()) throw Error("Expected a Web Display build.");
 const root = createRoot(document.getElementById("root"));
 const raster = createSpectrogramRaster(import.meta.env.PLVS_SPECTROGRAM_KERNEL);
-let appearance;
-function MeasuredWorkspace({ view, onCommit }) {
-  useLayoutEffect(onCommit, [view, onCommit]);
-  return <DisplayWorkspace {...view} />;
+let appearance, connection, memory;
+function MeasuredWorkspace({ view, onCommit, memory }) {
+  useLayoutEffect(() => {
+    onCommit?.();
+  }, [view, onCommit]);
+  return <WebWorkspace view={view} memory={memory} />;
 }
 
-function show(view, message, onCommit) {
+function show(view, status, onCommit) {
   if (!view) {
-    root.render(
-      <p role="status" className="m-8 text-foreground">
-        {message}
-      </p>
-    );
+    root.render(<ConnectionScreen status={status} onRetry={() => connection?.retry()} />);
     return;
   }
   if (view.appearance !== appearance) {
@@ -37,29 +36,36 @@ function show(view, message, onCommit) {
   }
   root.render(
     <SpectrogramRasterContext.Provider value={raster}>
-      {onCommit ? (
-        <MeasuredWorkspace view={view} onCommit={onCommit} />
-      ) : (
-        <DisplayWorkspace {...view} />
-      )}
+      <MeasuredWorkspace view={view} memory={memory} onCommit={onCommit} />
     </SpectrogramRasterContext.Provider>
   );
 }
-initializePanelDocument("plvs-dark", "default");
-show(null, "Connecting to PLVS…");
-const invitation = window.location.hash.slice(1);
-const local = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
-if (/^[a-f0-9]{32}$/.test(invitation) || (local && !invitation)) {
-  const connection = openWebDisplayConnection(webDisplaySocketUrl(window.location), {
+function join() {
+  connection?.close();
+  connection = null;
+  appearance = null;
+  // Remember only local choices while reconnecting to this invitation.
+  memory = { tabs: new Map(), enlarged: null };
+  initializePanelDocument("plvs-dark", "default");
+  const invitation = window.location.hash.slice(1);
+  const local =
+    window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost";
+  if (!/^[a-f0-9]{32}$/.test(invitation) && !(local && !invitation)) {
+    show(null, "invalid");
+    return;
+  }
+  show(null, "connecting");
+  connection = openWebDisplayConnection(webDisplaySocketUrl(window.location), {
     show,
     invitation,
   });
-  window.addEventListener("pagehide", () => {
-    // The page can be cached as soon as this handler returns.
-    flushSync(() => connection.suspend());
-  });
-  window.addEventListener("pageshow", (event) => {
-    if (!event.persisted) return;
-    connection.resume();
-  });
-} else show(null, "Open the link or scan the QR code in PLVS Settings.");
+}
+join();
+window.addEventListener("hashchange", join);
+window.addEventListener("pagehide", () => {
+  // The page can be cached as soon as this handler returns.
+  flushSync(() => connection?.suspend());
+});
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted) connection?.resume();
+});

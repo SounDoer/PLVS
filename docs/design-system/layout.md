@@ -37,8 +37,10 @@ Workspace bars. The caller supplies the available actions and values. A locked
 source without a primary action shows only the source and status. On small
 displays the footer can opt into compact labels below 32rem of available width.
 Keep Source, Loudness and Preset labels accessible when only their values fit.
-An optional connection indicator comes before Source. The read-only Web Display
-omits both bars and File Summary.
+An optional connection indicator comes before Source. Web Display uses the shared
+locked transport without measurement actions, the Desktop Footer and the passive
+File Summary. Its fullscreen button controls only the browser. Replace stale
+readings with the connection screen when disconnected.
 
 Keep [File Summary](../../src/components/FileSummaryRow.jsx) in its own row
 above the Workspace, including during history restoration. Auto-hide Controls

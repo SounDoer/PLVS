@@ -357,6 +357,8 @@ export function createViewReceiver() {
     return {
       state,
       profile,
+      webLabels: frame.webLabels,
+      webTransport: frame.webTransport,
       panelChromeData,
       appearance,
       frameData: {
