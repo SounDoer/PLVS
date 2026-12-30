@@ -72,6 +72,7 @@ impl Snapshot {
     self.device = json!({
       "model":MODELS.contains(&h.model.as_str()).then_some(&h.model),
       "firmware":version(&h.firmware),
+      "firmwareBuild":h.firmware_build,
       "resolution":h.resolution,
     });
     self.compatibility = json!({

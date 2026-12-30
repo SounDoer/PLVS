@@ -1,5 +1,5 @@
 //! A record of a long run for `scripts/hardware-display-report.mjs`: one JSON line for each status the
-//! link logs and for each change of the connection. Written only when `PLVS_HARDWARE_DISPLAY_RECORD`
+//! link logs, each Dev Performance sample and each connection change. Written only when `PLVS_HARDWARE_DISPLAY_RECORD`
 //! names a file.
 
 use std::fs::{File, OpenOptions};
@@ -19,7 +19,15 @@ impl Recorder {
     let Some(path) = std::env::var_os(ENV).filter(|p| !p.is_empty()) else {
       return Recorder(None);
     };
-    match OpenOptions::new().create(true).append(true).open(&path) {
+    Self::open(std::path::Path::new(&path))
+  }
+
+  pub(super) fn enabled(&self) -> bool {
+    self.0.is_some()
+  }
+
+  pub(super) fn open(path: &std::path::Path) -> Self {
+    match OpenOptions::new().create(true).append(true).open(path) {
       Ok(file) => Recorder(Some(Arc::new(Mutex::new(file)))),
       Err(e) => {
         log::warn!("Hardware Display: cannot record ({:?})", e.kind());

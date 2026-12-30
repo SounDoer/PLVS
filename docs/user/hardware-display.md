@@ -87,6 +87,10 @@ Open **Settings → Hardware Display → Firmware**. Check the installed version
 and choose **Check**. **No Update Published** means PLVS has no offer for
 this model. **Up to Date** means no newer version is available.
 
+**Dev** before the version identifies development firmware in either mode.
+Stable firmware shows just the version. Older firmware may omit the Dev label.
+The firmware and desktop app can use different builds.
+
 - **Auto Check for Updates** checks on an eligible connection and every
   12 hours. **Auto Download Updates** saves the verified update in the
   background. These preferences also apply to desktop updates.

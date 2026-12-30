@@ -159,6 +159,12 @@ side resumes a previous connection.
 | 31  | ota                 | [uint, text, bool] | Running slot address, state (`initial`, `valid` or `unknown`) and verified rollback flag. An initial state does not confirm an OTA boot. |
 | 32  | hardware            | [uint, uint]       | ESP32-P4 silicon revision (e.g. 302 for v3.2) and physical flash capacity in bytes.                                                      |
 | 33  | dashboard           | bool               | Supports the optional Desktop dashboard in Config. Requires keys 22 and 25.                                                              |
+| 34  | firmwareBuild       | text               | Optional `stable/normal`, `dev/normal` or `dev/performance`. Missing or unrecognized values leave the build unknown.                     |
+
+The build is independent of the version at key 1. The build alone proves
+neither publication nor authenticity. Keep the existing version comparison
+and package checks. Check a marked image against the fresh Hello after installation.
+Older hosts ignore the new field.
 
 PLVS logs the reset reason alongside the frame counters on each connection. The same boot
 can span several USB connections, so a repeated reason alone cannot explain a disconnect.
@@ -918,8 +924,8 @@ The restart can interrupt the last acknowledgement. After initializing and
 rendering, the display confirms the application with its bootloader. PLVS waits
 for a fresh Hello on a new, compatible display connection. The serial, model,
 silicon revision and flash capacity must match the starting device. The Hello
-must report the expected firmware version, the supported update capabilities
-and the other slot in `valid` state with no rollback flag. An update-only
+must report the expected firmware version and build, the supported update
+capabilities and the other slot in `valid` state with no rollback flag. An update-only
 connection, a failed boot or incomplete evidence leaves installation unconfirmed.
 PLVS keeps the verified download for recovery.
 
@@ -968,6 +974,28 @@ history may also be missing. In that case, or when the final Config retry
 goes unconfirmed for the full retry interval, PLVS stops sending and waits
 for a new Hello to rebuild the layout, State and retained history. Recovery
 is suspended while the connection is reserved for firmware installation.
+
+#### Dev Performance sample
+
+Only a compatible session with `dev/performance` at Hello key 34 can supply
+optional DeviceStatus key `11`. Ignore malformed samples independently of
+the heartbeat. Each sample contains exactly 36 unsigned 32-bit integers.
+Counters cover the preceding interval, starting fresh at Welcome.
+
+| Indices | Contents                                                                                                             |
+| ------- | -------------------------------------------------------------------------------------------------------------------- |
+| 0       | Nonzero elapsed milliseconds                                                                                         |
+| 1–5     | Redraws, updates, pixels redrawn, full refreshes, invalidation overflows                                             |
+| 6       | Current stage from 0 to 6 in order of boot, rotate, LVGL, touch, wait, idle, update                                  |
+| 7–15    | Spectrogram, Waveform and Loudness each supply forward advances, position changes, longest gap between changes in ms |
+| 16–18   | Refresh, flush and update time in microseconds                                                                       |
+| 19–26   | Update microseconds for Meter, Loudness, Spectrum, Spectrogram, Waveform, Stereo Map, Vectorscope, Spatial Scope     |
+| 27–35   | Draw microseconds in the same order with 3D Spectrogram inserted after Spectrogram                                   |
+
+Spans can overlap. The first horizontal trace of each type contributes motion.
+A forward jump counts once. Zero gap gives no positive interval observation.
+Changes are software positions, independent of panel scanout. Never send
+unframed diagnostic text. An older host can ignore the entire sample.
 
 ## Stat ids
 

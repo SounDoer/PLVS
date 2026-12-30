@@ -52,6 +52,7 @@ import { firmwareInstallBusy } from "../ipc/hardwareDisplay.js";
 import { isTauri } from "../ipc/env.js";
 import { failureDetail, issueInstanceCommand } from "../runtime/coordination.js";
 import {
+  firmwareLabel,
   hardwareDisplayAvailable,
   hardwareDisplayChoices,
   hardwareViewRecord,
@@ -270,7 +271,7 @@ export function DisplayFirmwareSettings({ status, summary = null, onRequest = nu
   const failed = failure && failure.connectionId === connectionId;
   return (
     <SettingsUpdateRow
-      version={display?.firmware ? `Firmware ${display.firmware}` : "Firmware"}
+      version={display?.firmware ? firmwareLabel(display) : "Firmware"}
       message={
         failed
           ? failure.message

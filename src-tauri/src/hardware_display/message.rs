@@ -8,6 +8,7 @@
 use std::collections::BTreeMap;
 
 use ciborium::Value;
+use plvs_firmware_verifier::FirmwareBuild;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
@@ -69,6 +70,8 @@ pub struct Hello {
   pub(super) screenshot_format: Option<super::ScreenshotFormat>,
   pub protocol: u64,
   pub firmware: String,
+  #[serde(skip_serializing_if = "Option::is_none")]
+  pub firmware_build: Option<FirmwareBuild>,
   pub model: String,
   pub device_id: String,
   pub resolution: Option<[u64; 2]>,
@@ -969,6 +972,9 @@ pub fn parse_hello(body: &Value) -> Hello {
     reset_reason: uint(field(body, 23)),
     protocol: uint(field(body, 0)).unwrap_or(0),
     firmware: text(field(body, 1)),
+    firmware_build: field(body, 34)
+      .and_then(Value::as_text)
+      .and_then(FirmwareBuild::from_hello),
     interface_sizing: field(body, 22).and_then(Value::as_bool),
     chart_start: field(body, 24).and_then(Value::as_bool),
     shared_typography: field(body, 25).and_then(Value::as_bool),
@@ -1028,6 +1034,19 @@ pub fn parse_hello(body: &Value) -> Hello {
 
 pub(super) fn screen_power(on: bool) -> Value {
   int_map(vec![(0, Value::Bool(on))])
+}
+
+/// Fixed-width Dev Performance counters. Never forward opaque USB data to the recorder.
+pub(super) fn performance(body: &Value) -> Option<[u32; 36]> {
+  let items = field(body, 11)?.as_array()?;
+  let mut sample = [0; 36];
+  if items.len() != sample.len() {
+    return None;
+  }
+  for (out, item) in sample.iter_mut().zip(items) {
+    *out = uint(Some(item))?.try_into().ok()?;
+  }
+  (sample[0] != 0 && sample[6] <= 6).then_some(sample)
 }
 
 pub fn parse_device_status(body: &Value) -> DeviceStatus {

@@ -129,6 +129,7 @@ fn verify_reboot(
   connection: u64,
   before: &Hello,
   version: &str,
+  build: Option<plvs_firmware_verifier::FirmwareBuild>,
 ) -> Result<(u64, Hello), String> {
   let current = status.current.lock().map_err(|error| error.to_string())?;
   let (current, _) = status
@@ -157,6 +158,9 @@ fn verify_reboot(
     || hello.model != before.model
   {
     return Err("The updated display did not reconnect with the expected identity.".into());
+  }
+  if hello.firmware_build != build {
+    return Err("The display restarted with a different firmware build.".into());
   }
   if hello.firmware != version {
     return Err(format!(
@@ -674,6 +678,7 @@ pub async fn hardware_display_firmware_install(
           .ok_or_else(InstallFailure::stale)? as usize,
       )
     };
+    let build = package.build;
     let model = package.model.clone();
     let version = package.version.clone();
     let report = |phase: &str, progress: u64| {
@@ -700,7 +705,7 @@ pub async fn hardware_display_firmware_install(
     report("reboot", 100);
     let finish = request(&commands, connection_id, 3, vec![]);
     // A reboot can race the acknowledgement. Only a fresh matching Hello proves success.
-    match verify_reboot(&status, run, connection_id, &before, &version) {
+    match verify_reboot(&status, run, connection_id, &before, &version, build) {
       Ok(_) => {
         attempt.finish("installed");
         if cache.remove(&model).is_err() {
@@ -897,7 +902,7 @@ mod tests {
         port: "fake".into(),
         trial_id: None,
       });
-      verify_reboot(&status, run, 7, &hello, "0.2.0")
+      verify_reboot(&status, run, 7, &hello, "0.2.0", None)
     };
     assert!(verify(hello.clone(), 0).is_err());
     let installed = Hello {
@@ -906,6 +911,14 @@ mod tests {
       ..hello.clone()
     };
     assert!(verify(installed.clone(), 1).is_err());
+    assert!(verify(
+      Hello {
+        firmware_build: Some(plvs_firmware_verifier::FirmwareBuild::Dev),
+        ..installed.clone()
+      },
+      0
+    )
+    .is_err());
     assert!(verify(
       Hello {
         device_id: "another".into(),
@@ -975,7 +988,7 @@ mod tests {
       hello: installed.clone(),
       update: "host",
     });
-    assert!(verify_reboot(&status, 0, 7, &hello, "0.2.0").is_err());
+    assert!(verify_reboot(&status, 0, 7, &hello, "0.2.0", None).is_err());
     assert_eq!(verify(installed, 0).unwrap().0, 8);
   }
 
@@ -1089,10 +1102,11 @@ mod tests {
         "Installing {version} on {} from {}",
         hello.model, hello.firmware
       );
+      let build = package.build;
       transfer(|_| {}, &commands, connection, package, chunk)?;
       let finish = request(&commands, connection, 3, vec![]);
       eprintln!("Finish acknowledgement: {finish:?}");
-      let (new_connection, fresh)=verify_reboot(&status, 0, connection, &hello, &version)?;
+      let (new_connection, fresh)=verify_reboot(&status, 0, connection, &hello, &version, build)?;
       let (new_slot,valid,rollback)=fresh.ota.ok_or("No boot evidence.")?;
       if !matches!(new_slot,0x20000|0x420000) || slot==new_slot || valid!="valid" {
         return Err("The new OTA partition was not confirmed.".into());

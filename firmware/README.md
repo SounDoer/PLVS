@@ -31,6 +31,12 @@ Latest tag, promote the signed catalog separately at `firmware/catalog.json` on
 `main`. Its signed entries bind both model IDs, the shared version, minimum PLVS
 versions, package names, hashes and notes. Keep `latest.json` on the desktop release.
 
+Use Stable Normal for publication. The build marker in the image and Hello
+key 34 distinguish Stable from Dev at the same firmware version. The Stable
+verifier rejects Dev images and accepts previously published unmarked images
+subject to the same signature, version, model and image checks. Performance
+images are excluded from update packages.
+
 ## Local validation
 
 For a development-only test, serve the signed catalog at a local HTTP address on

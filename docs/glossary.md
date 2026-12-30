@@ -180,6 +180,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Firmware Cache Error        | PLVS could not finish managing saved firmware files                                                          | 固件缓存错误       |                             |
 | Saved Update Ready          | An earlier verified download remains available for review                                                    | 已保存的更新已就绪 |                             |
 | PLVS Firmware Update        | Shows changes and the exact display that will receive the update                                             | PLVS 固件更新      |                             |
+| PLVS Firmware Dev           | Development build of PLVS Firmware, independent of the desktop identity                                      | PLVS 开发版固件    |                             |
 | PLVS Firmware               | The software running on a supported Hardware Display                                                         | PLVS 固件          | PLVS Display Firmware       |
 | Firmware                    | The Settings row for checking and installing PLVS Firmware                                                   | 固件               |                             |
 | View Update                 | The Settings action that opens the available or downloaded update's details                                  | 查看更新           |                             |

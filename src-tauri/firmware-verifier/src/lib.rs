@@ -213,10 +213,51 @@ struct Payload {
   image: String,
 }
 
+/// Optional on firmware predating the build marker. Never infer it from SemVer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+pub enum FirmwareBuild {
+  #[serde(rename = "stable/normal")]
+  Stable,
+  #[serde(rename = "dev/normal")]
+  Dev,
+  #[serde(rename = "dev/performance")]
+  Performance,
+}
+
+impl FirmwareBuild {
+  pub fn from_hello(value: &str) -> Option<Self> {
+    match value {
+      "stable/normal" => Some(Self::Stable),
+      "dev/normal" => Some(Self::Dev),
+      "dev/performance" => Some(Self::Performance),
+      _ => None,
+    }
+  }
+
+  fn from_image(image: &[u8], channel: Channel) -> Result<Option<Self>, String> {
+    let stable = contains(image, "stable/normal\0");
+    let dev = contains(image, "dev/normal\0");
+    if contains(image, "dev/performance\0")
+      || contains(image, "PERF n=")
+      || (dev && (stable || matches!(channel, Channel::Stable)))
+    {
+      return Err("The firmware build is not eligible for this update.".into());
+    }
+    Ok(if stable {
+      Some(Self::Stable)
+    } else if dev {
+      Some(Self::Dev)
+    } else {
+      None
+    })
+  }
+}
+
 pub struct Package {
   pub model: String,
   pub version: String,
   pub image: Vec<u8>,
+  pub build: Option<FirmwareBuild>,
   pub digest: [u8; 32],
 }
 
@@ -277,13 +318,13 @@ impl Package {
         .iter()
         .any(|model| contains(&image, &format!("{model}\0")) != (*model == payload.model))
       || !contains(&image[112..], &format!("{}\0", payload.version))
-      || contains(&image, "PERF n=")
     {
       return Err("The package does not contain a matching ESP32-P4 application.".into());
     }
     Ok(Self {
       model: payload.model,
       version: payload.version,
+      build: FirmwareBuild::from_image(&image, channel)?,
       digest: hash(&image),
       image,
     })
@@ -362,3 +403,26 @@ fn valid_application(image: &[u8], version: &str) -> bool {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod build_tests {
+  use super::*;
+
+  #[test]
+  fn stable_updates_accept_legacy_images_but_never_dev_builds() {
+    let read = |image: &[u8]| FirmwareBuild::from_image(image, Channel::Stable);
+    assert_eq!(read(b"legacy").unwrap(), None);
+    assert_eq!(
+      read(b"stable/normal\0").unwrap(),
+      Some(FirmwareBuild::Stable)
+    );
+    for image in [
+      b"dev/normal\0".as_slice(),
+      b"dev/performance\0",
+      b"PERF n=",
+      b"stable/normal\0dev/normal\0",
+    ] {
+      assert!(read(image).is_err());
+    }
+  }
+}

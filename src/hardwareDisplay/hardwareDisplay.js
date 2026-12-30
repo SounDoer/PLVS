@@ -290,12 +290,18 @@ export function hardwareDisplayChoices(setting, candidates) {
   });
 }
 
+/** @param {{ firmware?: string, firmwareBuild?: string }} display */
+export function firmwareLabel({ firmware, firmwareBuild }) {
+  const dev = firmwareBuild === "dev/performance" || firmwareBuild === "dev/normal";
+  return "Firmware " + (dev ? "Dev " : "") + (firmware || "Unknown");
+}
+
 /**
  * What Settings and Agent Control report of the link, from its latest connection event.
  * `id` is stable for automation; `label` and `detail` are what Settings shows.
  * @param {boolean} enabled
  * @param {{ running?: boolean, status?: any, screenOn?: boolean | null } | null} info
- * @returns {{ id: string, label: string, detail: string | null, display: { id: string, model: string, firmware: string, resolution: number[] | null } | null, firmwareUpdate?: {connectionId:number},screen?: { connectionId: number, on: boolean } }}
+ * @returns {{ id: string, label: string, detail: string | null, display: { id: string, model: string, firmware: string, firmwareBuild?: string, resolution: number[] | null } | null, firmwareUpdate?: {connectionId:number},screen?: { connectionId: number, on: boolean } }}
  */
 export function describeHardwareDisplayStatus(enabled, info) {
   const none = { display: null, detail: null };
@@ -343,7 +349,7 @@ export function describeHardwareDisplayStatus(enabled, info) {
       const hello = event.hello ?? {};
       const resolution = Array.isArray(hello.resolution) ? hello.resolution : null;
       // The Display row names the model already.
-      const parts = [`Firmware ${hello.firmware || "Unknown"}`];
+      const parts = [firmwareLabel(hello)];
       if (resolution) parts.push(`${resolution[0]}×${resolution[1]}`);
       return {
         id: "connected",
@@ -359,6 +365,7 @@ export function describeHardwareDisplayStatus(enabled, info) {
           id: hello.deviceId ?? "",
           model: hello.model ?? "",
           firmware: hello.firmware ?? "",
+          ...(hello.firmwareBuild && { firmwareBuild: hello.firmwareBuild }),
           resolution,
         },
       };
@@ -381,6 +388,7 @@ export function describeHardwareDisplayStatus(enabled, info) {
             id: event.hello.deviceId,
             model: event.hello.model,
             firmware: event.hello.firmware,
+            ...(event.hello.firmwareBuild && { firmwareBuild: event.hello.firmwareBuild }),
             resolution: null,
           },
         };

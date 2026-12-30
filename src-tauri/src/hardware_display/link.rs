@@ -765,6 +765,7 @@ struct Session {
   slowest: (Duration, &'static str),
   recorder: Recorder,
   firmware_pending: Option<(u64, Sender<Result<u64, String>>)>,
+  record_performance: bool,
   firmware_supported: bool,
   firmware_paused: bool,
   firmware_reconnect: bool,
@@ -810,6 +811,7 @@ impl Session {
       slowest: (Duration::ZERO, "nothing"),
       recorder,
       firmware_pending: None,
+      record_performance: false,
       firmware_supported: false,
       firmware_paused: false,
       firmware_reconnect: false,
@@ -869,6 +871,7 @@ impl Session {
           && semver::Version::parse(&hello.firmware).is_ok())
         .then(connection_id);
         self.conn = connection_id;
+        self.record_performance = false;
         self.firmware_supported = connection_id.is_some();
         self.screenshot = None;
         self.screenshot_format = None;
@@ -913,6 +916,9 @@ impl Session {
       );
       let conn = connection_id();
       self.conn = Some(conn);
+      self.logged_status = None;
+      self.record_performance = self.recorder.enabled()
+        && hello.firmware_build == Some(plvs_firmware_verifier::FirmwareBuild::Performance);
       self.firmware_supported = hello.firmware_chunk_bytes.is_some();
       self.seq = 0;
       self.screenshot = None;
@@ -940,7 +946,8 @@ impl Session {
       self.welcomed = Some(Instant::now());
       let publish = |trial_id: Option<String>| {
         self.recorder.add("connected", json!({
-          "firmware": hello.firmware, "frames": hello.frames, "again": again, "automatic": trial_id.is_some()
+          "firmware": hello.firmware, "firmwareBuild": hello.firmware_build, "model": self.display.model,
+          "frames": hello.frames, "again": again, "automatic": trial_id.is_some()
         }));
         sink.emit(LinkEvent::Connected {
           port: self.display.name.clone(),
@@ -1020,6 +1027,19 @@ impl Session {
       }
       kind::DEVICE_STATUS => {
         let status = message::parse_device_status(&envelope.body);
+        if self.record_performance && !self.firmware_paused {
+          if let Some(sample) = message::performance(&envelope.body) {
+            self.recorder.add(
+              "performance",
+              json!({
+                "uptimeMs": status.reported_uptime_ms,
+                "generation": status.generation,
+                "configRevision": status.config_revision,
+                "sample": &sample[..],
+              }),
+            );
+          }
+        }
         self.log_status(&status);
         if !self.firmware_paused {
           if self.generation_check.needs_baseline(self.shown, &status) {

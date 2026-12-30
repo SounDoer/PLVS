@@ -17,6 +17,60 @@ const status = (seconds, over = {}) => ({
 });
 
 describe("hardware-display-report", () => {
+  it("weights counters by elapsed time and separates performance connections", () => {
+    const connection = { type: "connected", firmwareBuild: "dev/performance", at: 0 };
+    const sample = [
+      1000,
+      60,
+      62,
+      900,
+      3,
+      1,
+      2,
+      12,
+      16,
+      101,
+      4,
+      6,
+      22,
+      0,
+      0,
+      0,
+      360000,
+      ...Array(19).fill(0),
+    ];
+    const first = { type: "performance", at: 1000, uptimeMs: 1000, sample };
+    const second = { ...first, at: 4000, uptimeMs: 4000, sample: [2000, 90, ...sample.slice(2)] };
+    const report = summarise([
+      connection,
+      first,
+      { ...first, sample: sample.slice(1) },
+      second,
+      { ...connection, firmwareBuild: "dev/normal" },
+      first,
+      connection,
+    ]);
+    expect(report.performance).toMatchObject([
+      {
+        samples: 2,
+        elapsedMs: 3000,
+        gaps: 1,
+        redrawsPerSec: 50,
+        pixelsPerSec: 600,
+        invalidationOverflows: 2,
+        fullRefreshes: 6,
+        msPerSec: { refresh: 240 },
+        motion: {
+          spectrogram: { advances: 24, moves: 32, longestGapMs: 101 },
+          waveform: { movesPerSec: 4, longestGapMs: 22 },
+          loudness: { moves: 0, longestGapMs: null },
+        },
+      },
+      { samples: 0, redrawsPerSec: null },
+    ]);
+    expect(summarise([status(1)])).not.toHaveProperty("performance");
+  });
+
   it("skips a line cut off", () => {
     expect(parseRecord('{"type":"opened","at":1}\n{"type":"sta')).toEqual([
       { type: "opened", at: 1 },

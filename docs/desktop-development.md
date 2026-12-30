@@ -463,6 +463,21 @@ node scripts/hardware-display-report.mjs <record.jsonl>
 The summary counts reconnects, damaged frames, stalls and restarts of the display, and gives the
 display's free memory with its change per hour.
 
+For Guition performance measurements use an optimized dev app and Dev Performance
+firmware. Choose a fresh file for each run. The recorder appends one `performance`
+event per valid DeviceStatus sample, normally every second, independently of the
+five-second status log. The JSONL file stays local at the requested path until
+you delete it. Samples contain only counters, timing and numeric state identifiers.
+Raw USB text is discarded. With the environment variable unset no file is written.
+
+The report groups `performance` by connection. Check `samples`, `elapsedMs` and
+`gaps` before comparing runs. Rates use the total sampled time. Compare
+`redrawsPerSec` with `motion` for Spectrogram, Waveform and Loudness. A null
+`longestGapMs` means there was no measurable interval. For panels that stopped
+moving, also inspect the individual samples. The `msPerSec` spans can overlap.
+See the [sample layout](hardware-display-protocol.md#dev-performance-sample).
+Stable, Dev Normal and older unmarked firmware provide only ordinary link statistics.
+
 `src-tauri/src/hardware_display/` owns the port, COBS framing with CRC-32, CBOR, the handshake and
 heartbeats. `src/hardwareDisplay/HardwareDisplayBridge.jsx` decides what the display shows: this
 Workbench's displayed readings, Profile statuses and Theme colours, in a mirror of its main

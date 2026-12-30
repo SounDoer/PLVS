@@ -146,6 +146,17 @@ describe("Hardware Display status", () => {
     ).toBe("reconnecting");
   });
 
+  it.each([
+    ["stable/normal", "Firmware 0.6.0"],
+    ["dev/normal", "Firmware Dev 0.6.0"],
+    ["dev/performance", "Firmware Dev 0.6.0"],
+  ])("labels %s without changing the update version", (firmwareBuild, label) => {
+    const hello = { ...HELLO, firmwareBuild };
+    const status = describeHardwareDisplayStatus(true, running({ state: "connected", hello }));
+    expect(status.detail).toBe(label + " \u00b7 1024\u00d7600");
+    expect(status.display).toMatchObject({ firmware: "0.6.0", firmwareBuild });
+  });
+
   it("describes the connected display and which side an incompatible one must update", () => {
     expect(
       describeHardwareDisplayStatus(true, running({ state: "connected", hello: HELLO }))

@@ -62,6 +62,12 @@ beforeEach(() => {
 });
 afterEach(() => vi.resetAllMocks());
 
+it("shows only the Dev identity and version for a performance build", () => {
+  const target = { ...display, display: { ...display.display, firmwareBuild: "dev/performance" } };
+  render(<DisplayFirmwareSettings status={target} />);
+  expect(screen.getByText("Firmware Dev 0.6.0")).toBeTruthy();
+});
+
 it("checks the connected board and waits for confirmation before downloading", async () => {
   vi.mocked(checkDisplayFirmware).mockResolvedValue({
     status: "available",

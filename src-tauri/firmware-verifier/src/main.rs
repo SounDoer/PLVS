@@ -324,6 +324,7 @@ mod tests {
     }
     let image = initial[APP..].to_vec();
     let mut package = Package {
+      build: None,
       model: MODELS[0].into(),
       version: "0.7.0".into(),
       digest: hash(&image),

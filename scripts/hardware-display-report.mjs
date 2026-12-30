@@ -5,6 +5,7 @@
  * Usage: node scripts/hardware-display-report.mjs <record.jsonl>
  */
 import { readFileSync } from "node:fs";
+import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 /** A line cut off by a crash, or by a run still writing, is left out. */
@@ -31,7 +32,109 @@ function slope(points) {
 const percentile = (sorted, p) =>
   sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(sorted.length * p))] : null;
 
+// DeviceStatus key 11. CPU spans overlap (refresh includes flush and draws).
+const timings = [
+  "refresh",
+  "flush",
+  "update",
+  "updateMeter",
+  "updateLoudness",
+  "updateSpectrum",
+  "updateSpectrogram",
+  "updateWaveform",
+  "updateStereoMap",
+  "updateVectorscope",
+  "updateSpatial",
+  "drawMeter",
+  "drawLoudness",
+  "drawSpectrum",
+  "drawSpectrogram",
+  "draw3d",
+  "drawWaveform",
+  "drawStereoMap",
+  "drawVectorscope",
+  "drawSpatial",
+];
+const traces = ["spectrogram", "waveform", "loudness"];
+const stages = ["boot", "rotate", "lvgl", "touch", "wait", "idle", "update"];
+
+function performanceRun({ connection, samples }) {
+  const sum = (index) => samples.reduce((n, { sample }) => n + sample[index], 0);
+  const elapsedMs = sum(0);
+  const rate = (index) => (elapsedMs ? Number(((1000 * sum(index)) / elapsedMs).toFixed(2)) : null);
+  const motion = traces.map((name, i) => {
+    const offset = 7 + i * 3;
+    return [
+      name,
+      {
+        advances: sum(offset),
+        moves: sum(offset + 1),
+        movesPerSec: rate(offset + 1),
+        longestGapMs:
+          samples.reduce((peak, { sample }) => Math.max(peak, sample[offset + 2]), 0) || null,
+      },
+    ];
+  });
+  let gaps = 0;
+  for (let i = 1; i < samples.length; i++) {
+    const previous = samples[i - 1].uptimeMs;
+    const { uptimeMs, sample } = samples[i];
+    if (previous != null && uptimeMs != null && (uptimeMs - previous) >>> 0 !== sample[0]) gaps++;
+  }
+  return {
+    model: connection.model,
+    firmware: connection.firmware,
+    firmwareBuild: connection.firmwareBuild,
+    connectedAt: connection.at,
+    samples: samples.length,
+    elapsedMs,
+    gaps,
+    redrawsPerSec: rate(1),
+    updatesPerSec: rate(2),
+    pixelsPerSec: rate(3),
+    fullRefreshes: sum(4),
+    invalidationOverflows: sum(5),
+    motion: Object.fromEntries(motion),
+    msPerSec: Object.fromEntries(
+      timings.map((name, i) => [
+        name,
+        elapsedMs ? Number((sum(16 + i) / elapsedMs).toFixed(2)) : null,
+      ])
+    ),
+    noUpdateStages: samples
+      .filter(({ sample }) => !sample[2])
+      .map(({ at, sample }) => ({ at, stage: stages[sample[6]] })),
+  };
+}
+
+function performanceRuns(events) {
+  const runs = [];
+  let run;
+  for (const event of events) {
+    if (event.type === "connected") {
+      run = null;
+      if (event.firmwareBuild === "dev/performance") {
+        run = { connection: event, samples: [] };
+        runs.push(run);
+      }
+    } else if (run && event.type === "performance") {
+      const { sample } = event;
+      if (
+        Array.isArray(sample) &&
+        sample.length === 36 &&
+        sample[0] > 0 &&
+        sample[6] < stages.length &&
+        sample.every((v) => Number.isInteger(v) && v >= 0 && v <= 0xffffffff)
+      ) {
+        run.samples.push(event);
+      }
+    }
+  }
+  return runs.map(performanceRun);
+}
+
 export function summarise(events) {
+  const performance = performanceRuns(events);
   const statuses = events.filter((event) => event.type === "status");
   const of = (type) => events.filter((event) => event.type === type);
   const hours = events.length ? (events.at(-1).at - events[0].at) / 3_600_000 : 0;
@@ -69,6 +172,7 @@ export function summarise(events) {
   return {
     hours: Number(hours.toFixed(2)),
     statuses: statuses.length,
+    ...(performance.length && { performance }),
     connections: of("connected").length,
     reconnects: of("connected").filter((event) => event.again).length,
     portLost: of("portLost").length,

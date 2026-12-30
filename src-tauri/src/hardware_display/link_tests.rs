@@ -1078,6 +1078,67 @@ fn hellos_queued_while_plvs_paused_start_one_connection() {
 }
 
 #[test]
+fn only_the_current_performance_session_records_each_valid_status() {
+  let dir = tempfile::tempdir().unwrap();
+  let path = dir.path().join("record.jsonl");
+  let mut rig = Rig::new();
+  rig.session.recorder = Recorder::open(&path);
+  let mut counters = vec![int(0); 36];
+  counters[0] = int(1001);
+  counters[1] = int(61);
+  let status = |items| int_map(vec![(0, int(9000)), (11, Value::Array(items))]);
+  rig.hello(vec![(34, "dev/performance".into())]);
+  rig.tick();
+  for _ in 0..2 {
+    rig.say(kind::DEVICE_STATUS, status(counters.clone()));
+    rig.tick();
+  }
+  for (index, value) in [
+    (0, int(0)),
+    (6, int(7)),
+    (35, int(1 << 32)),
+    (8, "unsafe".into()),
+  ] {
+    let mut malformed = counters.clone();
+    malformed[index] = value;
+    rig.say(kind::DEVICE_STATUS, status(malformed));
+    rig.tick();
+  }
+  rig.say(kind::DEVICE_STATUS, status(counters[1..].to_vec()));
+  rig.tick();
+  for build in [
+    Some("stable/normal"),
+    Some("dev/normal"),
+    Some("unsafe"),
+    None,
+  ] {
+    rig.later(500);
+    rig.hello(build.into_iter().map(|name| (34, name.into())).collect());
+    rig.tick();
+    rig.say(kind::DEVICE_STATUS, status(counters.clone()));
+    rig.tick();
+  }
+  let log = std::fs::read_to_string(path).unwrap();
+  assert!(!log.contains("unsafe"));
+  let events: Vec<serde_json::Value> = log
+    .lines()
+    .map(|line| serde_json::from_str(line).unwrap())
+    .collect();
+  assert_eq!(events[0]["firmwareBuild"], "dev/performance");
+  let samples: Vec<_> = events
+    .iter()
+    .filter(|e| e["type"] == "performance")
+    .collect();
+  assert_eq!(samples.len(), 2);
+  assert_eq!(samples[1]["sample"][1], 61);
+  assert_eq!(samples[0]["uptimeMs"], 9000);
+  assert!(matches!(
+    rig.events().last(),
+    Some(LinkEvent::DeviceStatus { .. })
+  ));
+}
+
+#[test]
 fn damage_and_boot_text_cost_only_themselves() {
   let mut rig = Rig::new();
   {

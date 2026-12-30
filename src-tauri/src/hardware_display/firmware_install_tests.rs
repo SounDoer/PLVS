@@ -34,6 +34,7 @@ fn install(
   package: Package,
 ) -> (u64, Hello) {
   let chunk = before.firmware_chunk_bytes.unwrap() as usize;
+  let build = package.build;
   let expected = package.digest;
   let version = package.version.clone();
   let size = package.image.len();
@@ -85,7 +86,7 @@ fn install(
   });
   let status = LinkStatus::default();
   status.current.lock().unwrap().event = Some(rig.restart(&version));
-  verify_reboot(&status, 0, connection, before, &version).unwrap()
+  verify_reboot(&status, 0, connection, before, &version, build).unwrap()
 }
 
 #[test]
