@@ -62,7 +62,8 @@ guide and automate checks where practical.
   with a trusted sibling `../PLVS-Hardware`. Report differences or an unavailable checkout.
   Desktop can ship independently. For hardware sync, read the Hardware checkout's `AGENTS.md`
   and follow the [Guition LCD V2 workflow](docs/design-system/README.md#guition-lcd-v2-displays)
-  before updating either display's assets.
+  before updating either display's assets. For coordinated pushes, verify the required Desktop
+  commit on published `main` and its CI before pushing the dependent Hardware snapshot.
 - Use LF line endings. Write documentation, comments, commit messages and PRs in English.
   Preserve literals that must match localized OS or UI text. The app identities are
   `stable`, `dev` and `preview`. Use “dev app” and “dev CLI”. Reserve “release” for
