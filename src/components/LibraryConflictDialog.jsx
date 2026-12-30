@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -70,8 +71,7 @@ export function LibraryConflictContent({ conflict, busy, error, onResolve, docke
   const deleting = conflict?.operation === "delete";
   const collection = conflict?.operation === "collection";
   const reloadOnly = deleting || collection;
-  let description =
-    "Another PLVS workbench saved this item first. Reload its saved version, or keep your version as a new copy.";
+  let description = "Another Workbench saved changes to this item while you were editing it.";
   if (deleting) {
     description =
       "The saved item changed while you were deleting it. Reload the Library before trying again.";
@@ -97,7 +97,6 @@ export function LibraryConflictContent({ conflict, busy, error, onResolve, docke
   return (
     <Dialog open={conflict !== null}>
       <DialogContent
-        data-ui-target="scroll:library-conflict"
         layer={LAYER_CONFLICT}
         dimmed={!docked}
         data-dock-authoring-dialog={docked || undefined}
@@ -111,12 +110,30 @@ export function LibraryConflictContent({ conflict, busy, error, onResolve, docke
           {label}
           {collection ? " List" : ""} Changed Elsewhere
         </DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-        {error ? (
-          <p className="mt-2 text-[length:var(--ui-font-m)] text-destructive">{error}</p>
-        ) : null}
-        <DialogFooter className="mt-3">
-          <Button variant="ghost" disabled={busy} onClick={() => void onResolve("reload")}>
+        <DialogBody data-ui-target="scroll:library-conflict" className="mt-0">
+          <DialogDescription>{description}</DialogDescription>
+          {!reloadOnly && (
+            <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-2">
+              <dt>Reload</dt>
+              <dd className="text-[color:var(--ui-text-annotation)]">
+                Use the saved version and discard your edits.
+              </dd>
+              <dt>Save as Copy</dt>
+              <dd className="text-[color:var(--ui-text-annotation)]">
+                Keep your edits in a new copy.
+              </dd>
+            </dl>
+          )}
+          {error ? (
+            <p className="mt-2 text-[length:var(--ui-font-m)] text-destructive">{error}</p>
+          ) : null}
+        </DialogBody>
+        <DialogFooter divided={!reloadOnly}>
+          <Button
+            variant={reloadOnly ? "default" : "ghost"}
+            disabled={busy}
+            onClick={() => void onResolve("reload")}
+          >
             Reload
           </Button>
           {reloadOnly ? null : (

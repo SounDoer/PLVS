@@ -9,10 +9,16 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 
-const ROW_LABEL_CLASS = "text-[length:var(--ui-font-m)] font-normal text-muted-foreground";
+const ROW_LABEL_CLASS = "text-[length:var(--ui-font-m)] font-normal text-foreground";
 
 /**
  * @param {{
@@ -120,7 +126,6 @@ export function CloseConfirmDialog({
       }}
     >
       <DialogContent
-        data-ui-target="scroll:close-confirm"
         size="sm"
         className={
           docked
@@ -132,64 +137,67 @@ export function CloseConfirmDialog({
         data-dock-authoring-dialog={docked || undefined}
       >
         <DialogTitle>{retiring ? "Quit Workbench?" : "Close PLVS?"}</DialogTitle>
-        {error ? (
-          <div className="mb-3 mt-2 text-[length:var(--ui-font-m)] text-destructive">{error}</div>
-        ) : (
-          <div className="mb-3 mt-4 flex flex-col gap-1">
-            <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4">
-              <span className={ROW_LABEL_CLASS}>Close Action</span>
-              <Select value={action} onValueChange={setAction}>
-                <SelectTrigger
-                  aria-label="close action"
-                  variant="inline"
-                  className="text-popover-foreground"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent position="popper" variant="inline">
-                  <SelectItem value="tray">Minimize to Tray</SelectItem>
-                  <SelectItem value="quit">Quit</SelectItem>
-                </SelectContent>
-              </Select>
+        <DialogBody data-ui-target="scroll:close-confirm" className="mt-2">
+          {error ? (
+            <div role="alert" className="text-destructive">
+              {error}
             </div>
-
-            {retiring ? (
-              <>
-                <p className={ROW_LABEL_CLASS}>
-                  This Workbench and its local settings will be removed. Saved Presets, Themes and
-                  Loudness Profiles will be kept. Use Quit PLVS to restore all open Workbenches next
-                  time.
-                </p>
-                {saving ? (
-                  <input
-                    autoFocus
-                    className="plvs-input min-w-0"
-                    aria-label="New preset name"
-                    placeholder="New preset name"
-                    value={presetName}
-                    onChange={(event) => setPresetName(event.target.value)}
-                    disabled={busy}
-                  />
-                ) : (
-                  <Button variant="outline" disabled={busy} onClick={() => setPresetName("")}>
-                    Save as Preset…
-                  </Button>
-                )}
-              </>
-            ) : (
-              <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4">
-                <span className={ROW_LABEL_CLASS}>Remember This Choice</span>
-                <Switch
-                  aria-label="remember this choice"
-                  checked={dontAsk}
-                  onCheckedChange={setDontAsk}
-                />
+          ) : (
+            <div className="flex flex-col gap-1">
+              <div className="flex min-h-[var(--ui-height-m)] flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className={ROW_LABEL_CLASS}>Close Action</span>
+                <Select value={action} onValueChange={setAction}>
+                  <SelectTrigger
+                    aria-label="close action"
+                    variant="inline"
+                    className="text-popover-foreground"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" variant="inline">
+                    <SelectItem value="tray">Minimize to Tray</SelectItem>
+                    <SelectItem value="quit">Quit</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
-            )}
-          </div>
-        )}
 
-        <DialogFooter>
+              {retiring ? (
+                <>
+                  <p className="mt-1 text-[color:var(--ui-text-annotation)]">
+                    This Workbench and its local settings will be removed. Saved Presets, Themes and
+                    Loudness Profiles will be kept. Use Quit PLVS to restore all open Workbenches
+                    next time.
+                  </p>
+                  {saving ? (
+                    <input
+                      autoFocus
+                      className="plvs-input min-w-0"
+                      aria-label="New preset name"
+                      placeholder="New preset name"
+                      value={presetName}
+                      onChange={(event) => setPresetName(event.target.value)}
+                      disabled={busy}
+                    />
+                  ) : (
+                    <Button variant="outline" disabled={busy} onClick={() => setPresetName("")}>
+                      Save as Preset…
+                    </Button>
+                  )}
+                </>
+              ) : (
+                <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4">
+                  <span className={ROW_LABEL_CLASS}>Remember This Choice</span>
+                  <Switch
+                    aria-label="remember this choice"
+                    checked={dontAsk}
+                    onCheckedChange={setDontAsk}
+                  />
+                </div>
+              )}
+            </div>
+          )}
+        </DialogBody>
+        <DialogFooter divided>
           <Button variant="ghost" onClick={handleCancel} disabled={busy}>
             Cancel
           </Button>

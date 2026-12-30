@@ -10,7 +10,12 @@ import { developmentImportPackText } from "../dev/developmentEventFixtureData.js
 import { useTransientStatus } from "../hooks/useTransientStatus.js";
 import { readProfileFile, writeProfileFile } from "../ipc/commands.js";
 import { isTauri } from "../ipc/env.js";
-import { pickPackFile, pickSharedPackFile, savePackFile } from "../ipc/fileDialog.js";
+import {
+  pickPackFile,
+  pickSharedPackFile,
+  savePackFile,
+  saveLibraryPacks,
+} from "../ipc/fileDialog.js";
 import { collectPackItems } from "./collectPackItems.js";
 import { preparePackImport } from "./libraryAdapters.js";
 import {
@@ -22,6 +27,25 @@ import {
   parseSharedPackText,
   serializePackText,
 } from "./packShape.js";
+
+/** @typedef {{type: "presets" | "loudness" | "themes", ids: string[]}} PackSelection */
+
+/** @param {PackSelection} selection */
+function prepareExport({ type, ids }) {
+  const descriptor = packDescriptor(type);
+  const { items, options, missingIds } = collectPackItems(type, ids);
+  if (missingIds.length) {
+    throw new PackValidationError(
+      "Some selected items are no longer available. Review your selection before exporting."
+    );
+  }
+  return {
+    type,
+    descriptor,
+    fileName: defaultFileName(descriptor, items),
+    contents: serializePackText(buildPack(type, items, options)),
+  };
+}
 
 function defaultFileName(descriptor, items) {
   const base = items.length === 1 ? items[0].name : descriptor.defaultBaseName;
@@ -59,34 +83,38 @@ export function usePackTransfer() {
    * whether to close its picker. Cancelling the save dialog must not discard the selection: the
    * user was still choosing, and re-checking the same rows to try again is pure busywork.
    */
-  const exportSelection = useCallback(
-    async (/** @type {"presets" | "loudness" | "themes"} */ type, selectedIds) => {
-      if (operationActiveRef.current) return "cancelled";
+  const exportPacks = useCallback(
+    async (/** @type {PackSelection[]} */ selections) => {
+      if (!selections.length || operationActiveRef.current) return "cancelled";
       operationActiveRef.current = true;
       setStatus("");
       try {
-        const descriptor = packDescriptor(type);
-        const { items, options, missingIds } = collectPackItems(type, [...selectedIds]);
-        if (missingIds.length > 0) {
-          throw new PackValidationError(
-            "Some selected items are no longer available. Review your selection before exporting."
-          );
-        }
-
-        const contents = serializePackText(buildPack(type, items, options));
-        const fileName = defaultFileName(descriptor, items);
-
+        // Validate every category before opening a picker or writing the first file.
+        const packs = selections.map(prepareExport);
+        const { descriptor, fileName, contents } = packs[0];
         if (!isTauri()) {
           setBusy(true);
-          downloadInBrowser(fileName, contents);
-          setStatus(`${descriptor.label} exported`);
+          for (const pack of packs) downloadInBrowser(pack.fileName, pack.contents);
+        } else if (packs.length > 1) {
+          const saved = await saveLibraryPacks(
+            Object.fromEntries(packs.map((pack) => [pack.type, pack.contents]))
+          );
+          if (!saved) return "cancelled";
+          if (saved.length !== packs.length) {
+            setStatus(
+              saved.length ? `Export incomplete. Only ${saved.join(", ")} saved.` : "Export failed"
+            );
+            return "failed";
+          }
+          setStatus(`Exported ${saved.join(", ")}`);
           return "written";
+        } else {
+          const path = await savePackFile(descriptor, fileName);
+          if (!path) return "cancelled";
+          setBusy(true);
+          await writeProfileFile(path, contents);
         }
-        const path = await savePackFile(descriptor, fileName);
-        if (!path) return "cancelled";
-        setBusy(true);
-        await writeProfileFile(path, contents);
-        setStatus(`${descriptor.label} exported`);
+        setStatus(packs.length === 1 ? `${descriptor.label} exported` : "Saved Items exported");
         return "written";
       } catch (error) {
         setStatus(error instanceof PackValidationError ? error.message : "Export failed");
@@ -97,6 +125,11 @@ export function usePackTransfer() {
       }
     },
     [setStatus]
+  );
+
+  const exportSelection = useCallback(
+    (type, selectedIds) => exportPacks([{ type, ids: [...selectedIds] }]),
+    [exportPacks]
   );
 
   const beginImport = useCallback(
@@ -326,6 +359,7 @@ export function usePackTransfer() {
     review,
     completion,
     exportSelection,
+    exportPacks,
     beginImport,
     beginSharedImport,
     beginPaste,

@@ -108,7 +108,7 @@ Use preferred outer widths within the available space. See
 | Settings drawer                                | S                   | Full height, fixed title and close action       |
 | Short confirmation                             | S                   | Dialog cap                                      |
 | Feedback                                       | S                   | Check anchored placement in a short window      |
-| Standard dialog and item picker                | M                   | Dialog cap                                      |
+| Review, standard dialog and item picker        | M                   | Dialog cap, scroll the body                     |
 | Theme, Loudness Profile and Source Mix editors | M                   | Editor cap                                      |
 | Update details and crash report                | L                   | Dialog cap                                      |
 | Theme Preview                                  | Viewport dependent  | Preserve dedicated preview and restore behavior |

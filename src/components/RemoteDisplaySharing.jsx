@@ -9,6 +9,7 @@ import { IconAction } from "./ui/icon-action.jsx";
 import { Switch } from "./ui/switch.jsx";
 import {
   Dialog,
+  DialogBody,
   DialogContent,
   DialogDescription,
   DialogFooter,
@@ -43,11 +44,13 @@ export function CableApproval({ token }) {
     >
       <DialogContent size="sm" role="alertdialog" layer={LAYER_CONFIRMATION}>
         <DialogTitle>Allow PLVS Remote?</DialogTitle>
-        <DialogDescription>
-          This device can start, stop and clear Live measurements over USB or Wi-Fi. It can see
-          source and Preset names and the current file summary. Only allow a device you recognize.
-        </DialogDescription>
-        <DialogFooter className="mt-3">
+        <DialogBody className="mt-0">
+          <DialogDescription>
+            This device can start, stop and clear Live measurements over USB or Wi-Fi. It can see
+            source and Preset names and the current file summary. Only allow a device you recognize.
+          </DialogDescription>
+        </DialogBody>
+        <DialogFooter>
           <Button variant="ghost" onClick={dismiss}>
             Deny
           </Button>

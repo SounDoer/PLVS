@@ -105,6 +105,11 @@ export async function savePackFile(descriptor, defaultPath) {
   return typeof selected === "string" ? selected : null;
 }
 
+/** @returns {Promise<string[] | null>} Published names, or null on folder cancellation. */
+export function saveLibraryPacks(packs) {
+  return invoke("save_library_packs", { packs });
+}
+
 /**
  * Route the native parent without moving file reading, writing, or persistence into an accessory.
  * @param {boolean} save

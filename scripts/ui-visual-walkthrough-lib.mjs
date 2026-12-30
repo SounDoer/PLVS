@@ -78,7 +78,7 @@ export const EVENT_FIXTURES = Object.freeze({
   "import-complete.multiple": { surfaceKind: "importComplete", phase: "complete", action: "close" },
   "library-export.pending": {
     surfaceKind: "libraryExport",
-    phase: "chooseType",
+    phase: "pick",
     action: "cancel",
   },
   "crash-report.pending": { surfaceKind: "crashReport", phase: "decision", action: "close" },

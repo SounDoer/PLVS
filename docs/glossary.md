@@ -125,6 +125,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Replace…                    | Assigns an available source to an unavailable Mix member and keeps its routing                               | 替换…              |                             |
 | Library                     | The saved Loudness Profiles, Presets, Themes and Mixes shared by every Workbench                             | 资料库             |                             |
 | Saved Items                 | The Settings section for exporting and importing Loudness Profiles, Presets and Themes from the Library      | 已保存条目         |                             |
+| Selected                    | Count of Items explicitly checked for export across all categories                                           | 已选择             |                             |
 | Sharesets                   | The website where users share Themes, Presets and Loudness Profiles                                          | Sharesets          |                             |
 | Item                        | One Loudness Profile, Preset or Theme, saved locally or shared on Sharesets                                  | 条目               | project                     |
 | Quick Tour                  | The ten-step introduction offered after first launch and from Settings                                       | 快速导览           | onboarding, tutorial        |

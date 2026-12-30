@@ -55,7 +55,14 @@ describe("shared Settings content", () => {
       const review = { id: 42, current: { Mixes: 2 }, backup: { Mixes: null } };
       const { rerender } = render(<SettingsContent {...values} />);
       rerender(<SettingsContent {...values} configurationReview={review} />);
-      expect(screen.getByText("Keep Current")).toBeTruthy();
+      expect(screen.getByRole("row", { name: "Mixes 2 Keep Current" })).toBeTruthy();
+      expect(
+        screen.getByRole("button", {
+          name: "Import and Restart",
+          description: /saved Mixes unchanged/,
+        })
+      ).toBeTruthy();
+      expect(screen.queryByText(/delete all saved Mixes/)).toBeNull();
       fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
       expect(decide).toHaveBeenCalledWith(42, false);
       rerender(
@@ -65,6 +72,7 @@ describe("shared Settings content", () => {
         />
       );
       expect(screen.getByRole("cell", { name: "0" })).toBeTruthy();
+      expect(screen.queryByText("Keep Current")).toBeNull();
       expect(screen.getByText(/delete all saved Mixes/)).toBeTruthy();
       fireEvent.click(screen.getByRole("button", { name: "Import and Restart" }));
       expect(decide).toHaveBeenLastCalledWith(43, true);

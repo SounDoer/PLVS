@@ -349,7 +349,7 @@ export function AppSettingsOverlays({
       setLibraryExportFixtureId(null);
     },
     canEstablish: () => !libraryExportOpen,
-    surface: { kind: "libraryExport", target: { phase: "chooseType" } },
+    surface: { kind: "libraryExport", target: { phase: "pick" } },
   });
   const packIdle = () => !pack.busy && !pack.review && !pack.completion;
   useDevelopmentEventFixtureAdapter("import-review.pending", {
@@ -516,9 +516,8 @@ export function AppSettingsOverlays({
         presets: getAdapter("presets").list(),
         themes: getAdapter("themes").list(),
       },
-      dependenciesByType: { presets: getAdapter("loudness").list() },
       status: pack.status,
-      onExport: pack.exportSelection,
+      onExport: pack.exportPacks,
       onClose: () => {
         setLibraryExportOpen(false);
         setLibraryExportFixtureId(null);

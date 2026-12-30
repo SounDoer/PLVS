@@ -1,6 +1,12 @@
 import { useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogContent, DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogFooter,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { HoverTip } from "@/components/HoverTip.jsx";
 import { useBlockingEditor } from "../hooks/BlockingEditorsContext.jsx";
 import { discardCrashReport } from "../ipc/commands.js";
@@ -111,10 +117,7 @@ export function CrashReportDialog({
       >
         <DialogTitle>PLVS Quit Unexpectedly</DialogTitle>
 
-        <div
-          data-ui-target="scroll:crash-report"
-          className="my-3 flex min-h-0 flex-col gap-2 overflow-y-auto"
-        >
+        <DialogBody data-ui-target="scroll:crash-report" className="flex flex-col gap-2">
           <textarea
             aria-label="Crash report note (optional)"
             value={note}
@@ -160,9 +163,9 @@ export function CrashReportDialog({
           {sendError ? (
             <span className="text-[length:var(--ui-font-m)] text-destructive">{error}</span>
           ) : null}
-        </div>
+        </DialogBody>
 
-        <DialogFooter divided className="shrink-0 flex-wrap items-center">
+        <DialogFooter divided>
           <HoverTip
             tip="Discard this report and stop future crash-report prompts."
             side="top"

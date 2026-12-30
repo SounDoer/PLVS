@@ -44,16 +44,18 @@ export function DockUpdateApp() {
   return (
     <div
       className="max-h-screen overflow-y-auto"
-      data-ui-target="scroll:dock-update"
+      data-ui-target={payload.kind === "setup" ? undefined : "scroll:dock-update"}
       data-update-dialog=""
     >
       <main
         ref={rootRef}
-        className="rounded-md border border-border bg-card p-3 text-[length:var(--ui-font-m)] text-foreground"
+        className="flex max-h-[var(--ui-height-cap)] flex-col overflow-y-auto rounded-md border border-border bg-card px-3 py-2 text-[length:var(--ui-font-m)] text-foreground"
         data-dock-update
       >
         {payload.kind === "setup" ? (
-          <h1 className="font-semibold">Welcome to PLVS</h1>
+          <h1 className="flex min-h-[var(--ui-height-s)] shrink-0 items-center font-semibold">
+            Welcome to PLVS
+          </h1>
         ) : (
           <UpdateDetailsHeader
             accessory
@@ -65,6 +67,7 @@ export function DockUpdateApp() {
         )}
         {payload.kind === "setup" ? (
           <UpdateSetupContent
+            scrollTarget="scroll:dock-update"
             preferences={payload.preferences}
             appearance={payload.appearance}
             interfaceSize={payload.interfaceSize}

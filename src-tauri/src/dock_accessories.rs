@@ -699,14 +699,9 @@ mod settings_tests {
 
 /// The main application's file actions keep their business owner, but their native dialog must
 /// belong to the visible Settings host. The strip can deliberately refuse activation.
-#[tauri::command]
-pub async fn settings_file_dialog<R: tauri::Runtime>(
-  window: WebviewWindow<R>,
-  save: bool,
-  filter_name: String,
-  extensions: Vec<String>,
-  default_path: Option<String>,
-) -> Result<Option<String>, String> {
+fn settings_dialog<R: tauri::Runtime>(
+  window: &WebviewWindow<R>,
+) -> Result<tauri_plugin_dialog::FileDialogBuilder<R>, String> {
   use tauri_plugin_dialog::DialogExt;
   if window.label() != "main" {
     return Err("Only main owns Settings file operations.".into());
@@ -720,16 +715,26 @@ pub async fn settings_file_dialog<R: tauri::Runtime>(
     .filter_map(|label| app.get_webview_window(label))
     .find(|candidate| candidate.is_visible().unwrap_or(false))
     .or_else(|| (!docked).then(|| window.clone()));
-  let extension_refs: Vec<_> = extensions.iter().map(String::as_str).collect();
-  let mut builder = app.dialog().file().add_filter(filter_name, &extension_refs);
+  let builder = app.dialog().file();
   #[cfg(any(target_os = "windows", target_os = "macos"))]
-  {
-    if let Some(parent) = &parent {
-      builder = builder.set_parent(parent);
-    }
+  if let Some(parent) = &parent {
+    return Ok(builder.set_parent(parent));
   }
   #[cfg(not(any(target_os = "windows", target_os = "macos")))]
   let _ = parent;
+  Ok(builder)
+}
+
+#[tauri::command]
+pub async fn settings_file_dialog<R: tauri::Runtime>(
+  window: WebviewWindow<R>,
+  save: bool,
+  filter_name: String,
+  extensions: Vec<String>,
+  default_path: Option<String>,
+) -> Result<Option<String>, String> {
+  let extension_refs: Vec<_> = extensions.iter().map(String::as_str).collect();
+  let mut builder = settings_dialog(&window)?.add_filter(filter_name, &extension_refs);
   if let Some(path) = default_path {
     let path = std::path::PathBuf::from(path);
     if path.is_dir() {
@@ -760,6 +765,24 @@ pub async fn settings_file_dialog<R: tauri::Runtime>(
           .map_err(|error| error.to_string())
       })
       .transpose()
+  })
+  .await
+  .map_err(|error| error.to_string())?
+}
+
+/// Keep the directory chosen by the user and all destination names on the native side.
+#[tauri::command]
+pub async fn save_library_packs<R: tauri::Runtime>(
+  window: WebviewWindow<R>,
+  packs: crate::profile::LibraryPacks,
+) -> Result<Option<Vec<String>>, String> {
+  let dialog = settings_dialog(&window)?;
+  tauri::async_runtime::spawn_blocking(move || {
+    let Some(folder) = dialog.blocking_pick_folder() else {
+      return Ok(None);
+    };
+    let directory = folder.into_path().map_err(|error| error.to_string())?;
+    Ok(Some(packs.write_to(&directory)))
   })
   .await
   .map_err(|error| error.to_string())?

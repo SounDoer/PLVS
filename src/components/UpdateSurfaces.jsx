@@ -312,8 +312,6 @@ export function UpdateSurfaces({ currentVersion }) {
       <Dialog open={setup}>
         <DialogContent
           size="sm"
-          data-ui-target="scroll:update"
-          className="overflow-y-auto"
           aria-describedby={undefined}
           onEscapeKeyDown={(event) => event.preventDefault()}
           onInteractOutside={(event) => event.preventDefault()}

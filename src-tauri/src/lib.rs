@@ -413,6 +413,7 @@ pub fn run() {
       dock_accessories::destroy_dock_settings_window,
       dock_accessories::set_dock_settings_window,
       dock_accessories::settings_file_dialog,
+      dock_accessories::save_library_packs,
       dock_accessories::prepare_dock_accessories,
       dock_accessories::destroy_dock_accessories,
       update_runtime::update_check,

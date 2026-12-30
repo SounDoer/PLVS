@@ -730,7 +730,9 @@ custom Themes, Loudness Profiles and all saved [Mixes](signal-source.md#mixes). 
 the selected Source, device and application names and identifiers, input channels, Mix Format and
 routing. Check these details before sharing a backup. Measurements and Live history stay out of the file.
 
-Choose **Import** to compare **Current** and **Backup** counts. **Cancel** leaves your setup
+Choose **Import** to compare **Current** and **Backup** counts. Matching counts can still
+represent different items. A warning below the list tells you if the import will delete all
+your saved Mixes. **Cancel** leaves your setup
 unchanged. **Import and Restart** replaces the settings and saved items, including the shared Mix
 library even when the backup lists zero Mixes. Older backups (versions 1 and 2) never recorded Mixes.
 **Keep Current** means your saved Mixes will stay in the Library. Review the Source after import.
@@ -754,7 +756,18 @@ reset the unassigned action.
 For a one-item file, use **Export** on the saved Loudness Profile, Preset, or custom Theme itself.
 In Dock, export individual Presets and Loudness Profiles from their toolbar menus. Both menus also
 offer **Browse** to open their category on Sharesets. Failed exports appear in **Status Notices**.
-In the Settings **Saved Items** exporter, choose a type, then select the Items to export together.
+In **Settings → Saved Items → Export**, select individual Items across Presets, Themes and
+Loudness Profiles in one window. The checkbox beside a category selects or clears the whole
+group. A minus means some Items are selected. Click the category name to collapse or expand it
+without changing your selection. **Selected** counts the Items you checked. A Preset also carries
+its referenced Loudness Profiles, even when you do not export them separately.
+
+For one category, **Export…** opens a file save dialog. For several categories, choose a folder
+once. PLVS writes a separate file for each selected category and adds a number to a name
+that is already taken. Cancelling the picker keeps your selection. If a folder export stops
+partway through, the message lists the files already saved. Clear those categories before retrying
+to avoid extra copies.
+
 If an Item disappears from the Library, PLVS asks you to review the selection. If writing the file
 fails, the exporter keeps your selection so you can retry. Each file can contain up to 256 Items and
 be at most 2 MiB. Select fewer Items if an export exceeds either limit.

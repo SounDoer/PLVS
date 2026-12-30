@@ -4,13 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
+  DialogBody,
+  DialogHeader,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { parseSelection } from "../lib/loudnessProfileCatalog.js";
-import { PACK_KINDS } from "../transfer/packShape.js";
+import { PACK_KINDS, referencedProfileIds } from "../transfer/packShape.js";
 import { useFloatingPanelDrag } from "../hooks/useFloatingPanelDrag.js";
 import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 
@@ -21,7 +22,7 @@ const EMPTY_MESSAGE = {
 };
 
 const ITEM_PICKER_FIXTURES = {
-  pick: { none: "The export item list follows choosing a type in Library Export." },
+  pick: { none: "The standalone picker requires a list of exportable items." },
   statistics: {
     none: "The File Statistics picker uses successful analysis results from the session.",
   },
@@ -64,9 +65,11 @@ export function isSingleExistingReview(review) {
 export function PlanRow({ entry, completed = false }) {
   const labels = completed ? COMPLETED_DISPOSITION_LABEL : DISPOSITION_LABEL;
   return (
-    <li className="flex items-center justify-between gap-3 py-1 text-[length:var(--ui-font-m)]">
-      <span className="truncate">{entry.name}</span>
-      <span className="shrink-0 text-muted-foreground">{labels[entry.disposition]}</span>
+    <li className="flex min-h-[var(--ui-height-m)] flex-wrap items-center justify-between gap-x-3 gap-y-1 py-1 text-[length:var(--ui-font-m)] [overflow-wrap:anywhere]">
+      <span>{entry.name}</span>
+      <span className="ml-auto text-[color:var(--ui-text-annotation)]">
+        {labels[entry.disposition]}
+      </span>
     </li>
   );
 }
@@ -193,14 +196,8 @@ export function ItemPickerDialog({
   // Which bundled profiles the current selection drags along. Derived from the checked presets
   // rather than passed in, so the caller hands over the plain profile library and nothing has to
   // stay in sync with the checkboxes.
-  const neededProfileIds = new Set(
-    type === "presets"
-      ? items
-          .filter((item) => selected.has(item.id))
-          .map((item) => parseSelection(item.loudnessProfileActive))
-          .filter((selection) => selection.kind === "profile")
-          .map((selection) => selection.id)
-      : []
+  const neededProfileIds = referencedProfileIds(
+    type === "presets" ? items.filter((item) => selected.has(item.id)) : []
   );
   const shownDependencies = dependencies.filter((dep) => neededProfileIds.has(dep.id));
   const profilePlan = review?.profilePlan ?? [];
@@ -280,7 +277,11 @@ export function ItemPickerDialog({
         {...(!statistics && mode !== "review" ? { "aria-describedby": undefined } : {})}
         style={pos ? floatingPosition(pos) : undefined}
       >
-        <div data-testid="item-picker-drag-handle" {...dragHandlers} className="cursor-move">
+        <DialogHeader
+          data-testid="item-picker-drag-handle"
+          {...dragHandlers}
+          className="cursor-move"
+        >
           <DialogTitle>{title}</DialogTitle>
           {statistics ? (
             <DialogDescription>
@@ -295,9 +296,9 @@ export function ItemPickerDialog({
                 : "Review what will be added to your library."}
             </DialogDescription>
           ) : null}
-        </div>
+        </DialogHeader>
 
-        <div data-ui-target="scroll:item-picker" className="my-3 min-h-0 flex-1 overflow-y-auto">
+        <DialogBody data-ui-target="scroll:item-picker">
           {mode === "pick" ? (
             items.length === 0 ? (
               <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
@@ -366,10 +367,10 @@ export function ItemPickerDialog({
               </ul>
             </section>
           ) : null}
-        </div>
+        </DialogBody>
 
         {(status && !statistics) || selectionChanged ? (
-          <p role="status" className="text-muted-foreground">
+          <p role="status" className="mt-2 text-[color:var(--ui-text-annotation)]">
             {status ||
               "Some selected items are no longer available. Review your selection before exporting."}
           </p>

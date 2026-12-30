@@ -2,17 +2,19 @@ import { Button } from "@/components/ui/button";
 import {
   Dialog,
   DialogContent,
+  DialogBody,
+  DialogHeader,
   DialogDescription,
   DialogFooter,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { LAYER_CONFIRMATION } from "@/components/ui/layers.js";
-import { useRef } from "react";
+import { useId, useRef } from "react";
 import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { useEditorDraftDecision } from "../agentControl/EditorDraftContext.jsx";
 
 /**
- * Modal confirmation for one destructive action.
+ * Modal confirmation for a single decision.
  *
  * The heavier sibling of `InlineConfirm`, which arms a single control in place. Use that one for
  * an action whose cost is one item the user can recreate; use this one when the consequence needs
@@ -24,10 +26,12 @@ import { useEditorDraftDecision } from "../agentControl/EditorDraftContext.jsx";
  * @param {boolean} props.open
  * @param {(open: boolean) => void} [props.onOpenChange]
  * @param {() => void} [props.onCancel]
- * @param {import("react").ReactNode} [props.children]
+ * @param {import("react").ReactNode} [props.children] Scrollable details for a review.
+ * @param {import("react").ReactNode} [props.notice] Consequence kept beside the actions.
  * @param {string} props.title
  * @param {import("react").ReactNode} props.description
- * @param {string} props.confirmLabel   text of the destructive button
+ * @param {string} props.confirmLabel
+ * @param {boolean} [props.destructive]
  * @param {string} [props.cancelLabel]  text of the dismissing button
  * @param {() => void} props.onConfirm  runs after the dialog closes itself
  * @param {{editorKind: string, editorSurfaceId: string}|null} [props.editorDraftDecision]
@@ -37,6 +41,8 @@ export function ConfirmDialog({
   onOpenChange,
   onCancel,
   children,
+  notice,
+  destructive = true,
   title,
   description,
   confirmLabel,
@@ -44,6 +50,8 @@ export function ConfirmDialog({
   onConfirm,
   editorDraftDecision = null,
 }) {
+  const detailed = Boolean(children);
+  const noticeId = useId();
   const previousOpenRef = useRef(false);
   const decisionLifetimeRef = useRef(0);
   if (open && !previousOpenRef.current) decisionLifetimeRef.current += 1;
@@ -96,20 +104,28 @@ export function ConfirmDialog({
         if (!next) cancel();
       }}
     >
-      <DialogContent
-        role="alertdialog"
-        size="sm"
-        layer={LAYER_CONFIRMATION}
-        className={children ? "overflow-y-auto" : undefined}
-      >
-        <DialogTitle>{title}</DialogTitle>
-        <DialogDescription>{description}</DialogDescription>
-        {children}
-        <DialogFooter className="mt-3">
+      <DialogContent role="alertdialog" size={detailed ? "md" : "sm"} layer={LAYER_CONFIRMATION}>
+        <DialogHeader>
+          <DialogTitle>{title}</DialogTitle>
+        </DialogHeader>
+        <DialogBody className="mt-0 min-h-[var(--ui-height-s)]">
+          <DialogDescription>{description}</DialogDescription>
+          {detailed && <div className="mt-3">{children}</div>}
+        </DialogBody>
+        {notice && (
+          <div id={noticeId} className="shrink-0">
+            {notice}
+          </div>
+        )}
+        <DialogFooter divided={detailed}>
           <Button variant="ghost" onClick={cancel}>
             {cancelLabel}
           </Button>
-          <Button variant="destructive" onClick={confirm}>
+          <Button
+            variant={destructive ? "destructive" : "default"}
+            aria-describedby={notice ? noticeId : undefined}
+            onClick={confirm}
+          >
             {confirmLabel}
           </Button>
         </DialogFooter>

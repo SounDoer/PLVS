@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogFooter } from "./ui/dialog";
+import {
+  Dialog,
+  DialogBody,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "./ui/dialog";
 import { Button } from "./ui/button";
 import { MenuRow } from "./ui/row";
 import { cn } from "../lib/utils.js";
@@ -68,11 +75,10 @@ function TrackSelection({ selection, onConfirm, onCancel }) {
             <span className="block">The source file changed. Choose an audio track again.</span>
           ) : null}
         </DialogDescription>
-        <div
+        <DialogBody
           role="radiogroup"
           aria-label="Audio Track"
           data-ui-target="scroll:audio-tracks"
-          className="my-3 min-h-0 overflow-y-auto"
           onKeyDown={(event) => {
             if (!["ArrowDown", "ArrowUp"].includes(event.key)) return;
             event.preventDefault();
@@ -121,7 +127,7 @@ function TrackSelection({ selection, onConfirm, onCancel }) {
               </span>
             </MenuRow>
           ))}
-        </div>
+        </DialogBody>
         <DialogFooter divided>
           <Button variant="ghost" onClick={onCancel}>
             Cancel

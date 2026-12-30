@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
+import { DialogNotice } from "@/components/ui/dialog";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import {
@@ -680,6 +681,20 @@ export function visibleSettingsSection(scroller, nodes) {
 }
 
 /**
+ * @param {number} current
+ * @param {number | null} backup
+ */
+function mixImportNotice(current, backup) {
+  if (backup === null) {
+    return <DialogNotice>This older backup leaves your saved Mixes unchanged.</DialogNotice>;
+  }
+  if (current > 0 && backup === 0) {
+    return <DialogNotice warning>Importing this backup will delete all saved Mixes.</DialogNotice>;
+  }
+  return null;
+}
+
+/**
  * @param {{
  *   Frame: import("react").ComponentType<any>,
  *   settingsOpen: boolean,
@@ -1139,23 +1154,36 @@ export function SettingsContent({
           <ConfirmDialog
             open
             title="Import Complete Setup?"
-            description="This will replace your current settings and saved items. PLVS will restart after importing."
+            description="PLVS will replace your settings and saved items with this backup, then restart."
+            notice={mixImportNotice(
+              configurationReview.current.Mixes,
+              configurationReview.backup.Mixes
+            )}
             confirmLabel="Import and Restart"
             onCancel={() => onDecideConfigurationImport(configurationReview.id, false)}
             onConfirm={() => onDecideConfigurationImport(configurationReview.id, true)}
           >
-            <table className="w-full text-right text-[length:var(--ui-font-m)] tabular-nums">
-              <thead className="text-muted-foreground">
+            <table
+              aria-label="library comparison"
+              className="w-full text-right text-[length:var(--ui-font-m)] leading-normal tabular-nums [&_th]:font-normal [&_tr]:h-[var(--ui-height-m)] [&_tr>*]:py-1 [&_tr>*+*]:pl-2"
+            >
+              <thead className="border-b border-border text-muted-foreground">
                 <tr>
-                  <th className="text-left font-medium">Library</th>
-                  <th className="font-medium">Current</th>
-                  <th className="font-medium">Backup</th>
+                  <th scope="col" className="text-left">
+                    Library
+                  </th>
+                  <th scope="col" className="w-1/4">
+                    Current
+                  </th>
+                  <th scope="col" className="w-[30%]">
+                    Backup
+                  </th>
                 </tr>
               </thead>
               <tbody>
                 {Object.entries(configurationReview.current).map(([label, count]) => (
                   <tr key={label}>
-                    <th scope="row" className="text-left font-normal">
+                    <th scope="row" className="text-left">
                       {label}
                     </th>
                     <td>{count}</td>
@@ -1164,21 +1192,12 @@ export function SettingsContent({
                 ))}
               </tbody>
             </table>
-            {configurationReview.current.Mixes > 0 && configurationReview.backup.Mixes === 0 && (
-              <p className="text-[length:var(--ui-font-m)] text-destructive">
-                This backup contains zero Mixes. Importing will delete all saved Mixes.
-              </p>
-            )}
-            {configurationReview.backup.Mixes === null && (
-              <p className="text-[length:var(--ui-font-m)] text-muted-foreground">
-                This older backup has no Mix data. Your saved Mixes will stay in the Library.
-              </p>
-            )}
           </ConfirmDialog>
         ) : tourConfirm ? (
           <ConfirmDialog
             open
             onOpenChange={setTourConfirm}
+            destructive={tourMode !== "dock" && tourInterruptsFile}
             title={tourMode === "dock" ? "Exit Dock Mode?" : "Switch to Live Mode?"}
             description={
               tourMode === "dock"
@@ -1206,7 +1225,8 @@ export function SettingsContent({
             open={resetConfirmOpen}
             onOpenChange={setResetConfirmOpen}
             title="Reset PLVS to Default?"
-            description="Every setting, preset, theme, loudness profile and Mix is erased and PLVS restarts. This cannot be undone."
+            description="PLVS will erase all settings, Presets, Themes, Loudness Profiles and Mixes, then restart."
+            notice={<p className="mt-2">This cannot be undone.</p>}
             confirmLabel="Reset PLVS"
             onConfirm={onResetConfiguration}
           />

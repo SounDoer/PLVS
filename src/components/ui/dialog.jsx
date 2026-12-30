@@ -1,5 +1,6 @@
 import * as React from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { Info, TriangleAlert } from "lucide-react";
 
 import { useModalBackdropElement } from "../../hooks/FloatingPanelHostContext.jsx";
 import { cn } from "@/lib/utils";
@@ -80,7 +81,7 @@ const DialogContent = React.forwardRef(function DialogContent(
         <DialogPrimitive.Content
           ref={ref}
           className={cn(
-            "fixed flex max-h-[min(var(--ui-height-cap),calc(100dvh-16px))] flex-col overflow-hidden rounded-md px-3 py-2",
+            "fixed flex max-h-[min(var(--ui-height-cap),calc(100dvh-16px))] flex-col overflow-y-auto rounded-md px-3 py-2 text-[length:var(--ui-font-m)]",
             centered && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
             DIALOG_WIDTH_CLASS[size],
             MODAL_SURFACE_CLASS,
@@ -101,7 +102,10 @@ const DialogTitle = React.forwardRef(function DialogTitle({ className, ...props 
   return (
     <DialogPrimitive.Title
       ref={ref}
-      className={cn("text-[length:var(--ui-font-m)] font-semibold text-foreground", className)}
+      className={cn(
+        "flex min-h-[var(--ui-height-s)] shrink-0 items-center text-[length:var(--ui-font-m)] font-semibold text-foreground",
+        className
+      )}
       {...props}
     />
   );
@@ -115,21 +119,77 @@ const DialogDescription = React.forwardRef(function DialogDescription(
   return (
     <DialogPrimitive.Description
       ref={ref}
-      className={cn("mt-0 text-[length:var(--ui-font-m)] text-muted-foreground", className)}
+      className={cn(
+        "mt-1 text-pretty text-[length:var(--ui-font-m)] text-[color:var(--ui-text-annotation)] [overflow-wrap:anywhere]",
+        className
+      )}
       {...props}
     />
   );
 });
+
+/** @param {React.ComponentPropsWithoutRef<"div">} props */
+function DialogHeader({ className, ...props }) {
+  return <div className={cn("shrink-0", className)} {...props} />;
+}
+
+/** Leave a readable row in tiny windows, where the shell can scroll as a fallback. */
+/** @param {React.ComponentPropsWithoutRef<"div">} props */
+function DialogBody({ className, ...props }) {
+  return (
+    <div
+      className={cn(
+        "mt-3 min-h-[var(--ui-height-m)] overflow-y-auto [overflow-wrap:anywhere]",
+        className
+      )}
+      {...props}
+    />
+  );
+}
+
+/** @param {React.ComponentPropsWithoutRef<"p"> & {warning?:boolean}} props */
+function DialogNotice({ warning = false, className, children, ...props }) {
+  const Icon = warning ? TriangleAlert : Info;
+  return (
+    <p
+      className={cn(
+        "mt-2 flex shrink-0 items-start gap-2 text-pretty [overflow-wrap:anywhere]",
+        !warning && "text-[color:var(--ui-text-annotation)]",
+        className
+      )}
+      {...props}
+    >
+      <Icon
+        aria-hidden
+        className={cn("mt-[0.25em] size-[1em] shrink-0", warning && "text-destructive")}
+      />
+      <span>{children}</span>
+    </p>
+  );
+}
 
 /** The action row. `divided` adds the rule that separates it from a scrolling body. */
 /** @param {React.ComponentPropsWithoutRef<"div"> & { divided?: boolean }} props */
 function DialogFooter({ divided = false, className, ...props }) {
   return (
     <div
-      className={cn("flex justify-end gap-2", divided && "border-t border-border pt-2", className)}
+      className={cn(
+        "mt-3 flex shrink-0 flex-wrap items-center justify-end gap-2",
+        divided && "border-t border-border pt-2",
+        className
+      )}
       {...props}
     />
   );
 }
 
-export { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle };
+export {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogBody,
+  DialogNotice,
+  DialogDescription,
+  DialogFooter,
+  DialogTitle,
+};

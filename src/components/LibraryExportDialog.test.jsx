@@ -17,23 +17,52 @@ describe("LibraryExportDialog", () => {
     render(<LibraryExportDialog open itemsByType={ITEMS} />);
 
     expect(screen.getByRole("dialog", { name: "Export Saved Items" })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Loudness Profiles\s*2 items/ })).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Presets\s*1 item/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Loudness Profiles.*2/ })).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Presets.*1/ })).toBeTruthy();
     expect(
-      /** @type {HTMLButtonElement} */ (screen.getByRole("button", { name: /Themes\s*0 items/ }))
-        .disabled
+      /** @type {HTMLButtonElement} */ (screen.getByRole("button", { name: /Themes.*0/ })).disabled
     ).toBe(true);
   });
 
-  it("opens the existing item picker for one type and can return to the type list", () => {
-    render(<LibraryExportDialog open itemsByType={ITEMS} />);
+  it("keeps a mixed selection in one window when categories collapse and saving is cancelled", async () => {
+    const onExport = vi.fn().mockResolvedValue("cancelled");
+    const onClose = vi.fn();
+    render(<LibraryExportDialog open itemsByType={ITEMS} onExport={onExport} onClose={onClose} />);
+    const exportButton = screen.getByRole("button", { name: "Export…" });
+    expect(exportButton.hasAttribute("disabled")).toBe(true);
+    const all = screen.getByRole("checkbox", { name: "select all loudness profiles" });
+    fireEvent.click(all);
+    expect(screen.getByRole("checkbox", { name: "Profile B", checked: true })).toBeTruthy();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Profile B" }));
+    expect(/** @type {HTMLInputElement} */ (all).indeterminate).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Preset A" }));
+    fireEvent.click(screen.getByRole("button", { name: /Presets/ }));
+    expect(screen.queryByRole("checkbox", { name: "Preset A" })).toBeNull();
+    expect(screen.getByText("2 Selected")).toBeTruthy();
+    await act(async () => fireEvent.click(exportButton));
+    expect(onExport).toHaveBeenCalledWith([
+      { type: "presets", ids: ["preset-a"] },
+      { type: "loudness", ids: ["profile-a"] },
+    ]);
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /Presets/ }));
+    expect(screen.getByRole("checkbox", { name: "Preset A", checked: true })).toBeTruthy();
+    expect(screen.getAllByRole("dialog")).toHaveLength(1);
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: /Presets\s*1 item/ }));
-    expect(screen.getByRole("dialog", { name: "Export Presets" })).toBeTruthy();
-    expect(screen.getByRole("checkbox", { name: "Preset A" })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByRole("dialog", { name: "Export Saved Items" })).toBeTruthy();
+  it("shows linked profiles without selecting a separate export, even when IDs match", async () => {
+    const onExport = vi.fn().mockResolvedValue("cancelled");
+    const itemsByType = {
+      ...ITEMS,
+      presets: [{ id: "profile-a", name: "Preset A", loudnessProfileActive: "profile:profile-a" }],
+    };
+    render(<LibraryExportDialog open itemsByType={itemsByType} onExport={onExport} />);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Preset A" }));
+    expect(screen.getByText(/The Preset file includes Profile A/)).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "Profile A", checked: false })).toBeTruthy();
+    expect(screen.getByText("1 Selected")).toBeTruthy();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Export…" })));
+    expect(onExport).toHaveBeenCalledWith([{ type: "presets", ids: ["profile-a"] }]);
   });
 
   it("passes the selected type and ids to export", async () => {
@@ -41,12 +70,11 @@ describe("LibraryExportDialog", () => {
     const onClose = vi.fn();
     render(<LibraryExportDialog open itemsByType={ITEMS} onExport={onExport} onClose={onClose} />);
 
-    fireEvent.click(screen.getByRole("button", { name: /Loudness Profiles\s*2 items/ }));
-    const dialog = screen.getByRole("dialog", { name: "Export Loudness Profiles" });
+    const dialog = screen.getByRole("dialog", { name: "Export Saved Items" });
     fireEvent.click(within(dialog).getByRole("checkbox", { name: "Profile B" }));
-    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Export" })));
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Export…" })));
 
-    expect(onExport).toHaveBeenCalledWith("loudness", ["profile-b"]);
+    expect(onExport).toHaveBeenCalledWith([{ type: "loudness", ids: ["profile-b"] }]);
   });
 
   it("keeps the selection visible when the write fails and closes when the retry succeeds", async () => {
@@ -61,18 +89,17 @@ describe("LibraryExportDialog", () => {
         onClose={onClose}
       />
     );
-    fireEvent.click(screen.getByRole("button", { name: /Loudness Profiles\s*2 items/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Profile B" }));
 
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Export" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Export…" })));
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole("status").textContent).toBe("Export failed");
     expect(screen.getByRole("checkbox", { name: "Profile B", checked: true })).toBeTruthy();
 
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Export" })));
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Export…" })));
     expect(onExport.mock.calls).toEqual([
-      ["loudness", ["profile-b"]],
-      ["loudness", ["profile-b"]],
+      [[{ type: "loudness", ids: ["profile-b"] }]],
+      [[{ type: "loudness", ids: ["profile-b"] }]],
     ]);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -82,7 +109,6 @@ describe("LibraryExportDialog", () => {
     const { rerender } = render(
       <LibraryExportDialog open itemsByType={ITEMS} onExport={onExport} />
     );
-    fireEvent.click(screen.getByRole("button", { name: /Loudness Profiles\s*2 items/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Profile A" }));
     fireEvent.click(screen.getByRole("checkbox", { name: "Profile B" }));
 
@@ -99,7 +125,7 @@ describe("LibraryExportDialog", () => {
     expect(screen.getByRole("checkbox", { name: "Profile A", checked: true })).toBeTruthy();
     expect(onExport).not.toHaveBeenCalled();
 
-    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Export" })));
-    expect(onExport).toHaveBeenCalledWith("loudness", ["profile-a"]);
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Export…" })));
+    expect(onExport).toHaveBeenCalledWith([{ type: "loudness", ids: ["profile-a"] }]);
   });
 });

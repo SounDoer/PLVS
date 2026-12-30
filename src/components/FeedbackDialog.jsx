@@ -2,6 +2,7 @@ import { floatingPosition } from "../lib/dragClamp.js";
 import { useRef, useState } from "react";
 import { useFeedbackDraft } from "../hooks/useFeedbackDraft.js";
 import { FLOATING_WINDOW_CLASS } from "@/components/ui/surfaceStyles.js";
+import { DialogFooter } from "@/components/ui/dialog";
 import { CircleHelp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useFloatingPanelDrag } from "../hooks/useFloatingPanelDrag.js";
@@ -181,14 +182,14 @@ export function FeedbackContent({
         ) : null}
       </div>
 
-      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-3 py-2">
+      <DialogFooter divided className="mt-0 px-3 pb-2">
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
         <Button onClick={handleSubmit} disabled={!canSubmit}>
           {status === "preparing" ? "Preparing..." : status === "sending" ? "Sending..." : "Send"}
         </Button>
-      </div>
+      </DialogFooter>
     </div>
   );
 }

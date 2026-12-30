@@ -182,7 +182,7 @@ export const guiActionOwners = {
       "MenuRow:file-track:*:setIndex",
       "Button:Analyze:onConfirm",
     ],
-    ["ui.scroll", "div:scroll:audio-tracks:setIndex>focus"],
+    ["ui.scroll", "DialogBody:scroll:audio-tracks:setIndex>focus"],
     ["ui.cancel", "Button:Cancel:onCancel"],
   ],
   "components/FileDetailPopover.jsx": [
@@ -231,7 +231,14 @@ export const guiActionOwners = {
     ["ui.decide", "Button:Reload:onClick", "Button:Save as Copy:onClick"],
   ],
   "components/LibraryExportDialog.jsx": [
-    ["ui.decide", "MenuRow:setSelectedType", "Button:Cancel:close"],
+    [
+      "ui.decide",
+      "Checkbox:select all toLowerCase:toggleAll",
+      "MenuRow:fold",
+      "Checkbox:name:toggle",
+      "Button:Export…:confirmExport",
+      "Button:Cancel:close",
+    ],
   ],
   "components/LoudnessProfileEditor.jsx": [
     ["editorDraft.patch", "DragHandle:Reorder rule *"],

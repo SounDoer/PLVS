@@ -115,7 +115,7 @@
         "kind": "eventFixture",
         "name": "library-export.pending",
         "surfaceKind": "libraryExport",
-        "phase": "chooseType",
+        "phase": "pick",
         "action": "cancel"
       },
       "screenshot": {

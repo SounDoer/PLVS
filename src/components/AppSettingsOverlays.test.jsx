@@ -447,7 +447,7 @@ describe("AppSettingsOverlays", () => {
     expect(onAgentControlEnabledChange).not.toHaveBeenCalledWith(true);
   });
 
-  it("opens the unified Library export type picker", () => {
+  it("opens the unified Library export with items ready to select", () => {
     presetsStore.patch({
       list: [
         {
@@ -466,8 +466,7 @@ describe("AppSettingsOverlays", () => {
     fireEvent.click(screen.getByRole("button", { name: "Export saved items" }));
 
     expect(screen.getByRole("dialog", { name: "Export Saved Items" })).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: /Presets\s*1 item/ }));
-    expect(screen.getByRole("dialog", { name: "Export Presets" })).toBeTruthy();
+    expect(screen.getByRole("checkbox", { name: "P1" })).toBeTruthy();
   });
 
   // The picker used to close unconditionally once exportSelection resolved, so backing out of the
@@ -491,12 +490,11 @@ describe("AppSettingsOverlays", () => {
 
     renderOverlays();
     fireEvent.click(screen.getByRole("button", { name: "Export saved items" }));
-    fireEvent.click(screen.getByRole("button", { name: /Presets\s*1 item/ }));
     fireEvent.click(screen.getByRole("checkbox", { name: "P1" }));
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export…" }));
 
     await waitFor(() => expect(mocks.savePackFile).toHaveBeenCalled());
-    const dialog = screen.getByRole("dialog", { name: "Export Presets" });
+    const dialog = screen.getByRole("dialog", { name: "Export Saved Items" });
     // Still open, and still holding what the user had chosen.
     expect(
       /** @type {HTMLInputElement} */ (within(dialog).getByRole("checkbox", { name: "P1" })).checked

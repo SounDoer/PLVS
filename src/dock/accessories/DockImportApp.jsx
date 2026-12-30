@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { DialogBody, DialogFooter } from "@/components/ui/dialog";
 import {
   AlsoIncluded,
   COMPLETION_ACTION_LABEL,
@@ -48,13 +49,16 @@ export function DockImportApp() {
   const existingReview = allExisting && isSingleExistingReview(review);
   const single = mode === "complete" && review?.itemPlan?.length === 1;
   return (
-    <div className="max-h-screen overflow-y-auto" data-ui-target="scroll:dock-import">
+    <div
+      className="max-h-screen overflow-y-auto"
+      data-ui-target={mode === "status" ? "scroll:dock-import" : undefined}
+    >
       <main
         ref={rootRef}
-        className="rounded-md border border-border bg-card p-3 text-[length:var(--ui-font-m)] text-foreground"
+        className="flex max-h-[var(--ui-height-cap)] flex-col overflow-y-auto rounded-md border border-border bg-card px-3 py-2 text-[length:var(--ui-font-m)] text-foreground"
         data-dock-import
       >
-        <h1 className="font-semibold">
+        <h1 className="flex min-h-[var(--ui-height-s)] shrink-0 items-center font-semibold">
           {mode === "review"
             ? review.origin === "clipboard"
               ? `Paste ${descriptor.itemLabel}`
@@ -64,10 +68,12 @@ export function DockImportApp() {
               : "Paste"}
         </h1>
         {mode === "status" ? (
-          <p role="status">{status}</p>
+          <p role="status" className="mt-1 [overflow-wrap:anywhere]">
+            {status}
+          </p>
         ) : (
           <>
-            <p className="text-muted-foreground">
+            <p className="mt-1 text-[color:var(--ui-text-annotation)] [overflow-wrap:anywhere]">
               {mode === "review"
                 ? existingReview
                   ? "This item is already in your library."
@@ -76,28 +82,30 @@ export function DockImportApp() {
                   ? `${review.itemPlan[0].name} is now in your library.`
                   : "The items are now in your library."}
             </p>
-            <ul className="my-3">
-              {review.itemPlan.map((entry) => (
-                <PlanRow key={entry.sourceId} entry={entry} completed={mode === "complete"} />
-              ))}
-            </ul>
-            {review.profilePlan?.length > 0 ? (
-              <AlsoIncluded>
-                {review.profilePlan.map((entry) => (
-                  <PlanRow key={entry.sourceId} entry={entry} />
+            <DialogBody data-ui-target="scroll:dock-import">
+              <ul>
+                {review.itemPlan.map((entry) => (
+                  <PlanRow key={entry.sourceId} entry={entry} completed={mode === "complete"} />
                 ))}
-              </AlsoIncluded>
-            ) : null}
-            {review.warnings?.length > 0 ? (
-              <section aria-label="Import Warnings">
-                <h2>Adaptations</h2>
-                <ul>
-                  {review.warnings.map((warning, index) => (
-                    <li key={`${warning.code}-${index}`}>{warning.message}</li>
+              </ul>
+              {review.profilePlan?.length > 0 ? (
+                <AlsoIncluded>
+                  {review.profilePlan.map((entry) => (
+                    <PlanRow key={entry.sourceId} entry={entry} />
                   ))}
-                </ul>
-              </section>
-            ) : null}
+                </AlsoIncluded>
+              ) : null}
+              {review.warnings?.length > 0 ? (
+                <section aria-label="Import Warnings" className="mt-3">
+                  <h2>Adaptations</h2>
+                  <ul>
+                    {review.warnings.map((warning, index) => (
+                      <li key={`${warning.code}-${index}`}>{warning.message}</li>
+                    ))}
+                  </ul>
+                </section>
+              ) : null}
+            </DialogBody>
           </>
         )}
         {mode !== "status" && status ? (
@@ -105,7 +113,7 @@ export function DockImportApp() {
             {status}
           </p>
         ) : null}
-        <div className="mt-3 flex justify-end gap-2">
+        <DialogFooter divided={mode !== "status"}>
           <Button variant="ghost" disabled={busy} onClick={() => send("import-dismiss")}>
             {mode === "review" && !allExisting ? "Cancel" : "Done"}
           </Button>
@@ -124,7 +132,7 @@ export function DockImportApp() {
               {COMPLETION_ACTION_LABEL[review.type]}
             </Button>
           ) : null}
-        </div>
+        </DialogFooter>
       </main>
     </div>
   );

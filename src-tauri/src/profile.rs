@@ -688,6 +688,58 @@ pub fn write_text_file(path: String, contents: String) -> Result<(), String> {
   write_export(Path::new(&path), contents.as_bytes()).map_err(|e| format!("write text file: {e}"))
 }
 
+#[derive(serde::Deserialize)]
+pub struct LibraryPacks {
+  presets: Option<String>,
+  themes: Option<String>,
+  loudness: Option<String>,
+}
+
+impl LibraryPacks {
+  /// A folder picker gives no overwrite consent. Publish each complete file without
+  /// replacing anything, and report exactly which files succeeded if storage fails.
+  pub fn write_to(self, directory: &Path) -> Vec<String> {
+    let mut saved = Vec::new();
+    for (base, extension, contents) in [
+      ("plvs-presets", "plvspreset", self.presets),
+      ("plvs-themes", "plvstheme", self.themes),
+      ("plvs-loudness", "plvsloudness", self.loudness),
+    ] {
+      if let Some(contents) = contents {
+        match save_new_pack(directory, base, extension, contents.as_bytes()) {
+          Ok(name) => saved.push(name),
+          Err(_) => break,
+        }
+      }
+    }
+    saved
+  }
+}
+
+fn save_new_pack(
+  directory: &Path,
+  base: &str,
+  extension: &str,
+  contents: &[u8],
+) -> std::io::Result<String> {
+  let mut file = tempfile::NamedTempFile::new_in(directory)?;
+  file.write_all(contents)?;
+  file.as_file().sync_all()?;
+  let mut name = format!("{base}.{extension}");
+  let mut index = 2;
+  loop {
+    match file.persist_noclobber(directory.join(&name)) {
+      Ok(_) => return Ok(name),
+      Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {
+        file = error.file;
+        name = format!("{base} ({index}).{extension}");
+        index += 1;
+      }
+      Err(error) => return Err(error.error),
+    }
+  }
+}
+
 pub(crate) fn write_export(path: &Path, contents: &[u8]) -> std::io::Result<()> {
   let mut file = open_export(path)?;
   file.write_all(contents)?;
@@ -721,6 +773,29 @@ pub(crate) fn open_export(path: &Path) -> std::io::Result<AtomicWriteFile> {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn folder_export_preserves_existing_files_and_reports_new_names() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path();
+    fs::write(path.join("plvs-presets.plvspreset"), "old").unwrap();
+    let packs = LibraryPacks {
+      presets: Some("new".into()),
+      themes: Some("palette".into()),
+      loudness: None,
+    };
+    let names = packs.write_to(path);
+    assert_eq!(
+      names,
+      ["plvs-presets (2).plvspreset", "plvs-themes.plvstheme"]
+    );
+    assert_eq!(
+      fs::read_to_string(path.join("plvs-presets.plvspreset")).unwrap(),
+      "old"
+    );
+    assert_eq!(fs::read_to_string(path.join(&names[0])).unwrap(), "new");
+    assert_eq!(fs::read_to_string(path.join(&names[1])).unwrap(), "palette");
+  }
 
   #[test]
   fn exports_replace_previous_contents_completely() {

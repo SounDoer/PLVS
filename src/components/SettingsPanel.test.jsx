@@ -932,9 +932,12 @@ describe("SettingsPanel", () => {
     expect(onResetConfiguration).not.toHaveBeenCalled();
 
     // The two consequences a user would not otherwise expect.
-    const description = screen.getByText(/Every setting, preset, theme, loudness profile and Mix/);
-    expect(description.textContent).toContain("erased");
-    expect(description.textContent).toContain("restarts");
+    const description = screen.getByText(
+      /all settings, Presets, Themes, Loudness Profiles and Mixes/
+    );
+    expect(description.textContent).toContain("erase");
+    expect(description.textContent).toContain("restart");
+    expect(screen.getByText("This cannot be undone.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Reset PLVS" }));
     expect(onResetConfiguration).toHaveBeenCalledTimes(1);

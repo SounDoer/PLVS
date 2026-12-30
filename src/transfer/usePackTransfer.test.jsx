@@ -25,7 +25,9 @@ vi.mock("../ipc/commands.js", () => ({
 const pickPackFile = vi.fn();
 const pickSharedPackFile = vi.fn();
 const savePackFile = vi.fn();
+const saveLibraryPacks = vi.fn();
 vi.mock("../ipc/fileDialog.js", () => ({
+  saveLibraryPacks: (...args) => saveLibraryPacks(...args),
   pickPackFile: (...args) => pickPackFile(...args),
   pickSharedPackFile: (...args) => pickSharedPackFile(...args),
   savePackFile: (...args) => savePackFile(...args),
@@ -193,6 +195,32 @@ describe("usePackTransfer export", () => {
     expect(written.dependencies).toHaveLength(1);
     expect(written.dependencies[0].kind).toBe("loudness-profile");
     expect(written.dependencies[0].items.map((profile) => profile.id)).toEqual(["a"]);
+
+    /** @type {import("./usePackTransfer.js").PackSelection[]} */
+    const selection = [
+      { type: "presets", ids: ["p1"] },
+      { type: "loudness", ids: ["b"] },
+    ];
+    saveLibraryPacks
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(["first.plvspreset"])
+      .mockResolvedValueOnce(["first.plvspreset", "second.plvsloudness"]);
+    await act(async () => {
+      expect(
+        await result.current.exportPacks([...selection, { type: "themes", ids: ["missing"] }])
+      ).toBe("failed");
+      expect(saveLibraryPacks).not.toHaveBeenCalled();
+      expect(await result.current.exportPacks(selection)).toBe("cancelled");
+      expect(await result.current.exportPacks(selection)).toBe("failed");
+    });
+    expect(result.current.status).toContain("first.plvspreset");
+    await act(async () => {
+      expect(await result.current.exportPacks(selection)).toBe("written");
+    });
+    const packs = saveLibraryPacks.mock.lastCall[0];
+    expect(JSON.parse(packs.presets).dependencies).toEqual(written.dependencies);
+    expect(JSON.parse(packs.loudness).items.map((item) => item.id)).toEqual(["b"]);
+    expect(savePackFile).toHaveBeenCalledTimes(1);
   });
 
   it("downloads a Blob instead of writing through Tauri outside the desktop app", async () => {

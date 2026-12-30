@@ -1,6 +1,6 @@
 import { lazy, Suspense } from "react";
 import { Button } from "@/components/ui/button";
-import { DialogFooter, DialogTitle } from "@/components/ui/dialog";
+import { DialogBody, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { hasMultipleChangelogVersions } from "../lib/changelogAggregate.js";
 
 /** @typedef {import("react").ComponentProps<typeof import("./ReleaseNotesMarkdown.jsx").ReleaseNotesMarkdown>} ReleaseNotesProps */
@@ -32,13 +32,22 @@ export function UpdateDetailsHeader({
   const multipleVersions = hasMultipleChangelogVersions(releaseNotes);
   const titleVersion = multipleVersions ? currentVersion : targetVersion;
   return (
-    <Title className="text-[length:var(--ui-font-m)] font-semibold text-foreground">
-      {firmware
-        ? "PLVS Firmware Update"
-        : titleVersion
-          ? `What’s New ${multipleVersions ? "Since" : "in"} v${titleVersion}`
-          : "What’s New"}
-    </Title>
+    <>
+      <Title className="flex min-h-[var(--ui-height-s)] items-center text-[length:var(--ui-font-m)] font-semibold text-foreground">
+        {firmware
+          ? "PLVS Firmware Update"
+          : titleVersion
+            ? `What’s New ${multipleVersions ? "Since" : "in"} v${titleVersion}`
+            : "What’s New"}
+      </Title>
+      {!firmware && currentVersion && targetVersion && currentVersion !== targetVersion && (
+        <p className="mt-1 text-[color:var(--ui-text-annotation)]">
+          {multipleVersions
+            ? `PLVS ${targetVersion} is available.`
+            : `You’re using PLVS ${currentVersion}.`}
+        </p>
+      )}
+    </>
   );
 }
 
@@ -167,22 +176,24 @@ export function UpdateDetailsContent({
           </p>
         </div>
       )}
-      <div
-        style={accessory ? { maxHeight: 320 } : undefined}
-        data-ui-target="scroll:update-details"
-        className="my-3 max-h-[50vh] overflow-y-auto rounded-md border border-border bg-background px-3 py-2 text-[length:var(--ui-font-m)] text-foreground [&_a]:text-primary [&_a]:underline [&_code]:rounded-xs [&_code]:bg-secondary [&_code]:px-1 [&_h2]:mb-1 [&_h2]:mt-3 [&_h2:first-child]:mt-0 [&_h2]:font-semibold [&_h3]:mb-1 [&_h3]:mt-3 [&_h3]:font-semibold [&_hr]:my-3 [&_hr]:border-border [&_li]:my-0 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-secondary [&_pre]:p-2 [&_ul]:list-disc [&_ul]:pl-5"
-      >
-        {releaseNotes ? (
+      {releaseNotes && (
+        <DialogBody
+          style={accessory ? { maxHeight: 320 } : undefined}
+          data-ui-target="scroll:update-details"
+          className="max-h-[50vh] border-t border-border pt-3 text-[length:var(--ui-font-m)] text-[color:var(--ui-text-annotation)] [&_a]:text-primary [&_a]:underline [&_code]:rounded-xs [&_code]:bg-secondary [&_code]:px-1 [&_h2]:mb-1 [&_h2]:mt-3 [&_h2:first-child]:mt-0 [&_h2]:font-semibold [&_h2]:text-foreground [&_h3]:mb-1 [&_h3]:mt-3 [&_h3:first-child]:mt-0 [&_h3]:font-semibold [&_h3]:text-foreground [&_hr]:my-3 [&_hr]:border-border [&_li+li]:mt-1 [&_ol]:list-decimal [&_ol]:pl-5 [&_p]:my-2 [&_pre]:my-2 [&_pre]:overflow-x-auto [&_pre]:rounded-md [&_pre]:bg-secondary [&_pre]:p-2 [&_ul]:list-disc [&_ul]:pl-5"
+        >
           <Suspense fallback={<p role="status">Loading release notes…</p>}>
             <ReleaseNotesMarkdown notes={releaseNotes} openExternalUrl={openExternalUrl} />
           </Suspense>
-        ) : null}
-      </div>
+        </DialogBody>
+      )}
       {installing || waitingForDownload ? (
-        <UpdateDownloadBar progress={downloadProgress} firmwarePhase={firmware?.phase} />
+        <div className="mt-3">
+          <UpdateDownloadBar progress={downloadProgress} firmwarePhase={firmware?.phase} />
+        </div>
       ) : null}
       {error ? (
-        <p role="alert" className="mb-2 text-destructive">
+        <p role="alert" className="mt-2 text-destructive [overflow-wrap:anywhere]">
           {firmware?.errorLabel && (
             <span className="block font-semibold">{firmware.errorLabel}</span>
           )}
@@ -190,24 +201,27 @@ export function UpdateDetailsContent({
         </p>
       ) : null}
       {installFailed && !firmware ? (
-        <p className="mb-2 text-[length:var(--ui-font-m)] text-destructive">
+        <p className="mt-2 text-[length:var(--ui-font-m)] text-destructive">
           {manualDownloadUrl && targetVersion
             ? `Update failed. Please try again, or download v${targetVersion} manually from GitHub Releases.`
             : "Update failed. Please try again."}
         </p>
       ) : null}
       {restartFailed ? (
-        <p className="mb-2 text-[length:var(--ui-font-m)] text-destructive">
+        <p className="mt-2 text-[length:var(--ui-font-m)] text-destructive">
           Update installed. Restart PLVS to finish.
         </p>
       ) : null}
-      <DialogFooter className={installFailed && manualDownloadUrl ? "justify-between" : undefined}>
+      <DialogFooter
+        divided
+        className={installFailed && manualDownloadUrl ? "justify-between" : undefined}
+      >
         {installFailed && manualDownloadUrl ? (
           <Button variant="outline" disabled={busy} onClick={handleManualDownload}>
             Download Manually
           </Button>
         ) : null}
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap justify-end gap-2">
           <Button variant="ghost" disabled={busy} onClick={handleDismiss}>
             {restartFailed || firmware?.detached ? "Close" : ready ? "Skip This Time" : "Cancel"}
           </Button>
@@ -243,7 +257,7 @@ function UpdateDownloadBar({ progress, firmwarePhase }) {
         </div>
       )}
       <div
-        className="mb-3 h-1 overflow-hidden rounded-full bg-muted"
+        className="h-1 overflow-hidden rounded-full bg-muted"
         role="progressbar"
         aria-label={caption ?? "Update download"}
         aria-valuemin={0}

@@ -194,8 +194,45 @@ inside a tooltip. See [overflow](layout.md#overflow) for wrapping and clipping.
 [DialogContent](../../src/components/ui/dialog.jsx) owns the scrim, layer, centering,
 Radius M and the 12px horizontal and 8px vertical insets. The sizes `sm`, `md`
 and `lg` map to Width S, M and L. With `custom`, the caller owns both the width
-and its cap. Use DialogTitle, DialogDescription and DialogFooter. A divided
-footer separates the actions from scrolling content.
+and its cap. Choose the layout by what the user needs to decide. The six
+reference windows below use four compositions of the same primitives.
+
+| Layout               | Reference windows                       | Composition                                                                                                            |
+| -------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Confirmation         | Reset PLVS to Default                   | Width S. State the consequence first. Use a short action row without a divider.                                        |
+| Review               | Import Complete Setup, Library Conflict | Width M. Align labels and values in an unframed table, or explain the outcome of each choice in a definition list.     |
+| Selection or form    | Export Saved Items, Close PLVS          | Width M for a picker, S for a short form. Keep related choices in one window and show selection totals by the actions. |
+| Details and progress | Software Update                         | Width L. Let release notes or report details scroll. Keep progress, errors and the action they affect together.        |
+
+Use the following spacing inside the [surface insets](layout.md#surface-selection).
+
+- Use DialogTitle alone or group it with its description or drag handle in DialogHeader.
+  The title occupies at least Height S at Font M, semibold, Primary. DialogDescription
+  uses Font M, regular, Secondary, with 4px above it. A long description can scroll with the body.
+- Use DialogBody for the scroll region. Leave 12px after introductory text or 8px
+  before a compact form or picker without an introduction. Prefer alignment and space
+  over nested frames, shaded headers or alternating fills. Use at least Height M for
+  single-line list rows. Allow wrapping for longer content. Align counts to the right
+  with tabular digits. Equal counts do not establish that two collections match.
+- Use one Border rule below column headings. Separate picker groups with a rule and
+  8px on either side. A group checkbox selects or clears the group and shows a minus
+  for partial selection. Its adjacent disclosure only changes visibility. Preserve
+  selection across collapse, native picker cancellation and failed writes.
+- Place a brief DialogNotice 8px below the body for a decision-critical exception.
+  Pair a warning icon with explicit wording. Keep long lists of adaptations in the
+  body. A short confirmation can use a plain consequence instead of an icon.
+- DialogFooter has 12px above it and 8px between actions. Use `divided` after
+  structured content to add a 1px Border rule and 8px of space below the rule.
+  Wrap actions before clipping them. Keep the title, critical notice and actions
+  visible while the body scrolls. Let the shell scroll if even these regions cannot fit.
+- Use destructive styling for loss, removal or replacement. Use Primary for routine
+  navigation, saving and granting access. Preserve the original dismissal, initial
+  focus, authorization and busy guards. A conflict may require an explicit resolution.
+
+Use the same content and spacing in Dock. Native hosts still measure their own
+height and handle their own window events. Reserve inset surfaces for independently
+scrollable technical material such as a crash payload. Keep the custom Theme Preview
+and editor tab layouts.
 
 Draggable, non-modal windows (the Theme and Loudness Profile editors, the feedback form) share
 `FLOATING_WINDOW_CLASS` from [surfaceStyles.js](../../src/components/ui/surfaceStyles.js) and add only their own width and height.

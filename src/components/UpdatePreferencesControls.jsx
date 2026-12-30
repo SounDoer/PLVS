@@ -4,6 +4,7 @@ import { HoverTip } from "./HoverTip.jsx";
 import { IconAction } from "./ui/icon-action";
 import { Switch } from "./ui/switch";
 import { Button } from "./ui/button";
+import { DialogBody, DialogFooter } from "./ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "./ui/select";
 import { INTERFACE_SIZE_OPTIONS } from "../preferences/interfaceSize.js";
 
@@ -110,6 +111,7 @@ export function UpdatePreferencesSettings({
 }
 
 export function UpdateSetupContent({
+  scrollTarget = "scroll:update",
   preferences,
   appearance,
   interfaceSize,
@@ -126,7 +128,10 @@ export function UpdateSetupContent({
 }) {
   return (
     <>
-      <div className="mt-3 flex flex-col gap-[var(--ui-space-1)] text-[length:var(--ui-font-m)]">
+      <DialogBody
+        data-ui-target={scrollTarget}
+        className="mt-2 flex flex-col gap-1 text-[length:var(--ui-font-m)]"
+      >
         <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4 text-muted-foreground">
           <span>Interface Size</span>
           <Select value={interfaceSize} onValueChange={onInterfaceSizeChange} disabled={busy}>
@@ -183,17 +188,17 @@ export function UpdateSetupContent({
             onCheckedChange={onCrashReportChange}
           />
         </div>
-      </div>
+      </DialogBody>
       {error ? (
         <p role="alert" className="mt-2 text-[length:var(--ui-font-m)] text-destructive">
           {error}
         </p>
       ) : null}
-      <div className="mt-3 flex justify-end gap-2">
+      <DialogFooter divided>
         <Button disabled={busy} data-ui-target="welcome:continue" onClick={onSave}>
           Continue
         </Button>
-      </div>
+      </DialogFooter>
     </>
   );
 }

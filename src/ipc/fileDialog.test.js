@@ -8,6 +8,7 @@ import {
   pickConfigurationProfileFile,
   saveConfigurationProfileFile,
   pickSharedPackFile,
+  saveLibraryPacks,
 } from "./fileDialog.js";
 
 vi.mock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
@@ -67,6 +68,13 @@ describe("saveFileAnalysisReportFile", () => {
 });
 
 describe("Settings file dialog parent routing", () => {
+  it("sends the complete batch to one native folder picker and preserves cancellation", async () => {
+    vi.mocked(invoke).mockResolvedValue(null);
+    const packs = { presets: "preset data", themes: "theme data" };
+    await expect(saveLibraryPacks(packs)).resolves.toBeNull();
+    expect(invoke).toHaveBeenLastCalledWith("save_library_packs", { packs });
+  });
+
   it("keeps native picking in main and sends the existing configuration filters", async () => {
     vi.mocked(invoke).mockResolvedValue("C:\\acceptance.plvsconfig");
     await expect(saveConfigurationProfileFile("acceptance.plvsconfig")).resolves.toBe(

@@ -74,6 +74,14 @@ Its `choose-track:<item-id>` and `export-statistics` choices open the correspond
 `clear-all` and `cancel-batch` open the application's warnings and leave the decision to their
 confirmation surfaces. The track and batch choices appear only while their controls are shown.
 Settings exposes `reset-configuration` in Transfer to open the same reset warning as its button.
+The Saved Items exporter exposes one `libraryExport` surface in the `pick` phase.
+On that surface, `presets`, `themes` and `loudness` toggle group disclosure.
+Use `all:<type>` to select or clear a category and `toggle:<type>:<index>` for a visible
+item. Inspect the current choices and generation again after each change. Collapsed
+groups retain their selections. The `export` choice opens the native file or folder
+picker. Its response acknowledges the request to open the picker. Inspect again after
+the user finishes. The picker keeps the surface busy until the operation settles.
+The dedicated library export commands still write one pack at a time.
 The Theme Editor's `open-preview` and `close-preview` choices show and dismiss Theme Preview
 without changing the draft.
 
