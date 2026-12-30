@@ -1745,6 +1745,43 @@ fn empty_epoch_replaces_both_queues_without_touching_other_panels() {
 }
 
 #[test]
+fn a_history_batch_preserves_wire_order_and_rejects_invalid_suffixes_before_the_prefix() {
+  let mut rig = Rig::connected(vec![]);
+  let conn = rig.conn.unwrap();
+  let submit = |rest: Vec<serde_json::Value>| {
+    super::super::queue_display_messages(
+      &rig.commands,
+      conn,
+      serde_json::from_value(rows(1, 2, 3, &[1], false)).unwrap(),
+      rest
+        .into_iter()
+        .map(|r| serde_json::from_value(r).unwrap())
+        .collect(),
+    )
+  };
+  assert!(submit(vec![state(1)]).is_err());
+  assert!(submit(vec![rows(2, 2, 3, &[2], false)]).is_err());
+  assert!(submit(vec![rows(1, 2, 3, &[2], false); 8]).is_err());
+  assert!(rig.received.try_recv().is_err());
+  rig.ask(state(1));
+  submit(vec![
+    serde_json::json!({"type":"history","generation":1,"start":1,"momentary":[-20.0],"shortTerm":[-21.0]}),
+    rows(1, 2, 3, &[2], false),
+  ]).unwrap();
+  let sent = rig.drain();
+  assert_eq!(
+    kinds(&sent),
+    [
+      kind::STATE,
+      kind::PANEL_ROWS,
+      kind::HISTORY,
+      kind::PANEL_ROWS
+    ]
+  );
+  assert_eq!(seqs(&sent), [1, 2]);
+}
+
+#[test]
 fn a_long_history_arrives_whole_and_in_order() {
   let mut rig = Rig::connected(vec![]);
   rig.ask(state(1));

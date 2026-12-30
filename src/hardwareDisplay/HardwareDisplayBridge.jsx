@@ -104,6 +104,7 @@ import {
 } from "./panels/historyWindow.js";
 import { dashboardDelivery, dashboardRows } from "./protocol/dashboard.js";
 import { createStateDelivery } from "./protocol/stateDelivery.js";
+import { createLiveHistoryScheduler } from "./connection/liveHistoryScheduler.js";
 import { runDeviceAction, useActionContext } from "./connection/actions.js";
 
 /** Rounds below 60 Measures a second; the device redraws at about 30 fps anyway. */
@@ -237,6 +238,7 @@ export function HardwareDisplayBridge({
   );
   const [connection, setConnection] = useState(null);
   const view = useHardwareReader({
+    onPublication: (next) => advanceLiveHistory(next),
     connection,
     setting: hardwareDisplay,
     enabled: linkEnabled,
@@ -408,6 +410,7 @@ export function HardwareDisplayBridge({
   // Latest values for the event listener, which outlives renders.
   const latest = useRef(null);
   latest.current = {
+    readerView: view,
     followsDesktop,
     axes,
     interfaceSize,
@@ -789,6 +792,25 @@ export function HardwareDisplayBridge({
     if (sender) void historySentRef.current.send(now.generation, now.histSourceList, sender);
   };
 
+  const sendRows = (panel, now) => {
+    if (senderRef.current?.hasRowCapacity(panel.id))
+      for (const message of buildRows(panel, now)) send(message);
+  };
+
+  const advanceLiveHistory = (next) => {
+    const now = latest.current;
+    if (!live() || !view || now.readerView !== view) return;
+    now.connection.history.advance({
+      next,
+      current: now,
+      fastWaveform: fastP4LinkRef.current,
+      times: configuredTimes.current,
+      panels: layoutPanelsRef.current,
+      sendHistory,
+      sendRows,
+    });
+  };
+
   // Live advances Playback Max. Snapshot reads the same frozen prefix as the desktop.
   const updateLevelMeters = ({ immediately = false } = {}) => {
     if (!live()) return;
@@ -865,8 +887,7 @@ export function HardwareDisplayBridge({
         continue;
       }
       if (moduleId === "waveform" || moduleId === "spectrogram") {
-        if (!rowsSent && senderRef.current?.hasRowCapacity(id))
-          for (const message of buildRows({ id, panelId, moduleId }, now)) send(message);
+        if (!rowsSent) sendRows({ id, panelId, moduleId }, now);
         continue;
       }
       if (moduleId === "vectorscope") {
@@ -1042,6 +1063,7 @@ export function HardwareDisplayBridge({
         spatialScopeScenesRef.current = createSpatialScopeScenes();
         setConnection({
           sender,
+          history: createLiveHistoryScheduler(MIN_PANEL_DATA_INTERVAL_MS, MIN_MEASURE_INTERVAL_MS),
           displayId: event.hello.deviceId,
           delivery: createStateDelivery(event.hello.fileNameImageWidth),
         });
@@ -1395,8 +1417,9 @@ export function HardwareDisplayBridge({
         }
       }
     }
-    sendHistory();
-    sendPanelData();
+    const rowsSent = connection?.history.handled(view) === true && sourceMode === "live";
+    if (!rowsSent) sendHistory();
+    sendPanelData({ rowsSent });
     updateLevelMeters();
     if (!live()) return;
     const remaining = lastMeasureAtRef.current + MIN_MEASURE_INTERVAL_MS - performance.now();

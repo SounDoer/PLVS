@@ -95,6 +95,14 @@ the display drops content of any other generation. PLVS therefore holds rows bac
 their generation has gone out, and drops frames sent before it: the frontend's messages can overtake
 one another on their way to the link.
 
+For a running Live view at the current position, the reader can supply retained rows
+directly to the connection's scheduler before React commits. A new measurement,
+replaced history, Snapshot or changed configuration takes the normal view update path.
+Adjacent `History` and `PanelRows` messages of one generation share a host IPC submission
+(up to eight messages). The sender dispatches as soon as the preceding submission clears.
+A shared acknowledgement avoids waiting for the WebView between every panel. The link
+still checks, splits and paces each message individually. USB framing is unchanged.
+
 ## Messages
 
 | Type | Name                 | Direction      | When                                                                                 |

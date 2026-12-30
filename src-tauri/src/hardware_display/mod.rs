@@ -456,13 +456,55 @@ pub fn hardware_display_stop(
 pub fn hardware_display_send(
   connection_id: u64,
   message: Outgoing,
+  following: Option<Vec<Outgoing>>,
   state: State<'_, HardwareDisplayState>,
-) {
-  if let Ok(running) = state.running.lock() {
-    if let Some(current) = running.as_ref() {
-      let _ = current.commands.send(Command::Send(connection_id, message));
+) -> Result<(), String> {
+  let running = state.running.lock().map_err(|e| e.to_string())?;
+  if let Some(current) = running.as_ref() {
+    queue_display_messages(
+      &current.commands,
+      connection_id,
+      message,
+      following.unwrap_or_default(),
+    )?;
+  }
+  Ok(())
+}
+
+/// Validate the whole submission before accepting its prefix. Config, State
+/// and ordered control messages always have their own acknowledgement.
+/// Each row still follows the worker's normal connection and budget checks.
+fn queue_display_messages(
+  commands: &Sender<Command>,
+  connection_id: u64,
+  first: Outgoing,
+  following: Vec<Outgoing>,
+) -> Result<(), String> {
+  fn row_generation(message: &Outgoing) -> Option<u32> {
+    match message {
+      Outgoing::History { generation, .. } | Outgoing::PanelRows { generation, .. } => {
+        Some(*generation)
+      }
+      _ => None,
     }
   }
+  if !following.is_empty() {
+    let generation = row_generation(&first);
+    if following.len() >= 8
+      || generation.is_none()
+      || following
+        .iter()
+        .any(|row| row_generation(row) != generation)
+    {
+      return Err("Invalid Hardware Display history batch".into());
+    }
+  }
+  for message in std::iter::once(first).chain(following) {
+    commands
+      .send(Command::Send(connection_id, message))
+      .map_err(|_| "Hardware Display link closed".to_string())?;
+  }
+  Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

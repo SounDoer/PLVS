@@ -16,6 +16,7 @@ export function useHardwareReader({
   desktop,
   presets,
   profiles = EMPTY,
+  onPublication,
 }) {
   const record = enabled ? hardwareViewRecord(setting) : null;
   const { list = EMPTY, blocked = false } = presets ?? {};
@@ -46,7 +47,7 @@ export function useHardwareReader({
   );
   // A new selection can arrive before React tears down the previous sender.
   const active = enabled && (!displayId || connection?.displayId === displayId) ? connection : null;
-  const { view } = useDisplayReader(active, settings, memory);
+  const { view } = useDisplayReader(active, settings, memory, onPublication);
   const accepted = view?.display?.requestedWorkspace;
   useEffect(() => {
     if (

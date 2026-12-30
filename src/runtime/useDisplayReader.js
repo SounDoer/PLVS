@@ -5,8 +5,15 @@ import { useMeterRuntime } from "./MeterRuntimeContext.jsx";
 import { openLiveReader } from "./liveReader.js";
 // One subscription per connection, including while the Workbench reviews a File.
 // A replacement connection must never consume the previous reader's last publication.
-export function useDisplayReader(connection, settings, holdMemory = null) {
+export function useDisplayReader(connection, settings, holdMemory = null, onPublication = null) {
   const [publication, setPublication] = useState(null);
+  // A transport may consume an established Live view without waiting for
+  // React. Keep its observer current without replacing the registration.
+  const publish = useEffectEvent((owner, memory, view) => {
+    if (owner !== connection || memory !== holdMemory) return;
+    setPublication({ connection: owner, holdMemory: memory, view });
+    onPublication?.(view);
+  });
   const [subscription, setSubscription] = useState(null);
   const { liveIntakeRef } = useMeterRuntime();
   const stopped = useStoppedDisplay();
@@ -27,7 +34,7 @@ export function useDisplayReader(connection, settings, holdMemory = null) {
           desktopInstruments: liveIntakeRef.current,
           readStopped: () => readStopped(),
           signal,
-          publish: (view) => setPublication({ connection, holdMemory, view }),
+          publish: (view) => publish(connection, holdMemory, view),
         });
         if (!signal.aborted) setSubscription({ connection, holdMemory, reader, applied: initial });
       } catch (error) {

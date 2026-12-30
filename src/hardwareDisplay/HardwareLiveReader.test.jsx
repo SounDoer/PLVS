@@ -180,7 +180,7 @@ function messages(connectionId = 1) {
     .filter(
       ([name, args]) => name === "hardware_display_send" && args.connectionId === connectionId
     )
-    .map(([, args]) => args.message);
+    .flatMap(([, args]) => [args.message, ...(args.following ?? [])]);
 }
 function latest(type, connectionId = 1) {
   return messages(connectionId)
@@ -360,6 +360,26 @@ it("rejects a late Live Clear after selecting File before the File render", asyn
   await action(1, "liveClear");
   expect(host.clear).not.toHaveBeenCalled();
   expect(latest("actionResult").outcome).toBe(1);
+});
+
+it("queues new Live history before the next React commit without replaying it on commit", async () => {
+  render(<HardwareDisplayBridge />);
+  await hello();
+  await frame(1);
+  const prior = messages().length;
+  await act(async () => {
+    now += 50;
+    native.clients[0].send(2);
+    // Let the reader publish and the ordered sender dispatch while React
+    // is holding the component update in this act scope.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(latest("history")).toMatchObject({ start: 1, momentary: [-20] });
+  });
+  expect(
+    messages()
+      .slice(prior)
+      .filter((m) => m.type === "history")
+  ).toHaveLength(1);
 });
 
 it("feeds the real USB sender from a single Follow Desktop registration until disconnect", async () => {

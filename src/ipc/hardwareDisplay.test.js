@@ -81,6 +81,77 @@ it("queues replacement rows only after Rust accepts Config, leaving action repli
   expect(sent).toEqual(["actionResult", "config", "panelRows"]);
 });
 
+it("submits all three waiting histories together without another per-panel round trip", async () => {
+  const send = createHardwareDisplaySender(41, () => true);
+  let release;
+  invoke
+    .mockReset()
+    .mockReturnValueOnce(
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    )
+    .mockResolvedValue(undefined);
+  const first = send({ type: "panelRows", generation: 1, panel: 2, seq: 0 });
+  await Promise.resolve();
+  const rows = [
+    { type: "panelRows", generation: 1, panel: 2, seq: 1 },
+    { type: "panelRows", generation: 1, panel: 3, seq: 4 },
+    { type: "history", generation: 1, start: 10 },
+  ];
+  const rest = rows.map(send);
+  expect(invoke).toHaveBeenCalledTimes(1);
+  release();
+  await Promise.all([first, ...rest]);
+  expect(invoke.mock.calls.slice(1)).toEqual([
+    [
+      "hardware_display_send",
+      {
+        connectionId: 41,
+        message: rows[0],
+        following: rows.slice(1),
+      },
+    ],
+  ]);
+});
+
+it("seals history at the batch limit, generation and State without reordering rows", async () => {
+  const send = createHardwareDisplaySender(41, () => true);
+  invoke.mockReset().mockResolvedValue(undefined);
+  const panel = (seq, generation) => ({ type: "panelRows", generation, panel: seq, seq });
+  const rows = Array.from({ length: 9 }, (_, i) => panel(i, 1));
+  const changed = panel(9, 2);
+  const state = { type: "state", generation: 2 };
+  const next = panel(10, 2);
+  await Promise.all([...rows, changed, state, next].map(send));
+  expect(
+    invoke.mock.calls.map(([, { message, following = [] }]) => [message, ...following])
+  ).toEqual([rows.slice(0, 8), [rows[8]], [changed], [state], [next]]);
+});
+
+it("releases every rejected panel and retries the unacknowledged Loudness prefix", async () => {
+  const send = createHardwareDisplaySender(41, () => true);
+  const delivery = createHistoryDelivery();
+  const history = { length: 2, valueAt: (i) => i };
+  invoke.mockReset().mockRejectedValueOnce(Error("busy")).mockResolvedValue(undefined);
+  const rows = [1, 2, 1, 2, 1, 2].map((panel) => send({ type: "panelRows", panel, generation: 1 }));
+  const pending = delivery.send(1, history, send);
+  expect([1, 2].map(send.hasRowCapacity)).toEqual([false, false]);
+  const results = await Promise.allSettled(rows);
+  await pending;
+  expect(results.map((r) => r.status)).toEqual(Array(6).fill("rejected"));
+  expect([1, 2].map(send.hasRowCapacity)).toEqual([true, true]);
+  history.length = 3;
+  await delivery.send(1, history, send);
+  expect(invoke).toHaveBeenCalledTimes(2);
+  expect(invoke.mock.calls[0][1].following.at(-1)).toMatchObject({ type: "history", start: 0 });
+  expect(invoke.mock.calls[1][1].message).toMatchObject({
+    type: "history",
+    start: 0,
+    momentary: [0, 1, 2],
+  });
+});
+
 it("keeps palette updates in order when consecutive Configs overlap", async () => {
   const send = createHardwareDisplaySender(41, () => true);
   let accept;
@@ -387,7 +458,9 @@ it.each([{ type: "panelRows" }, { type: "panelData", polarEpoch: 2 }])(
     await other;
     await send({ ...frame, panel: 1, seq: 100 });
     expect(
-      invoke.mock.calls.map(([, { message }]) => message.seq ?? message.panel ?? message.type)
+      invoke.mock.calls
+        .flatMap(([, { message, following = [] }]) => [message, ...following])
+        .map((message) => message.seq ?? message.panel ?? message.type)
     ).toEqual(["config", 0, 1, 2, 3, 2, 100]);
   }
 );
@@ -407,12 +480,12 @@ it.each([{ type: "panelRows" }, { type: "panelData", polarEpoch: 5 }])(
     const send = createHardwareDisplaySender(41, () => true);
     const accepted = [];
     let release;
-    invoke.mockReset().mockImplementation(async (_, { message }) => {
+    invoke.mockReset().mockImplementation(async (_, { message, following = [] }) => {
       if (message.type === "history")
         await new Promise((resolve) => {
           release = resolve;
         });
-      else accepted.push(message.seq);
+      else accepted.push(...[message, ...following].map((m) => m.seq));
     });
     for (let cycle = 0; cycle < 8; cycle++) {
       const history = send({ type: "history" });

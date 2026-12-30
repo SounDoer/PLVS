@@ -94,6 +94,10 @@ export function stopHardwareDisplay() {
  */
 export function createHardwareDisplaySender(connectionId, active) {
   let tail = Promise.resolve();
+  // One open group at the end of this connection's ordered queue. Seal it
+  // when dispatch begins, even while waiting for a failed layout to recover.
+  let pendingRows;
+  const maxBatch = 8;
   let pendingConfig;
   let pendingState;
   let stateReady;
@@ -103,7 +107,12 @@ export function createHardwareDisplaySender(connectionId, active) {
   // starts only after invocation, so also bound work waiting for IPC here.
   const rows = new Map();
   const maxPendingRows = 4;
-  const enqueue = (message) => invoke("hardware_display_send", { connectionId, message });
+  const enqueue = (message, following = null) =>
+    invoke("hardware_display_send", {
+      connectionId,
+      message,
+      ...(following?.length && { following }),
+    });
   const enqueueLayout = async (message) => {
     try {
       await enqueue(message);
@@ -144,7 +153,7 @@ export function createHardwareDisplaySender(connectionId, active) {
     if (message.type === "panelRows" || message.polarEpoch != null) {
       slot = rows.get(message.panel);
       if (!slot) {
-        slot = { count: 0 };
+        slot = { panel: message.panel, count: 0 };
         rows.set(message.panel, slot);
       }
       if (slot.count >= maxPendingRows) {
@@ -154,6 +163,21 @@ export function createHardwareDisplaySender(connectionId, active) {
       }
       slot.count++;
     }
+    // Reuse the same acknowledgement for adjacent rows. Never wait to
+    // fill a batch. While one invoke is in flight, subsequent publications
+    // can join the next one without extending the chain of round trips.
+    const row = message.type === "panelRows" || message.type === "history";
+    if (
+      row &&
+      pendingRows &&
+      pendingRows.generation === message.generation &&
+      pendingRows.following.length < maxBatch - 1
+    ) {
+      pendingRows.following.push(message);
+      if (slot) pendingRows.slots.push(slot);
+      return pendingRows.sent;
+    }
+    pendingRows = undefined;
     // A scrub can issue a State and Stats viewport on every tick. Replace
     // unsent updates in place, never across a Config, row or History boundary.
     const updateKey =
@@ -174,7 +198,10 @@ export function createHardwareDisplaySender(connectionId, active) {
     if (!updateKey || message.type === "state") updates.clear();
     const update = { message };
     if (updateKey) updates.set(updateKey, update);
+    const slots = slot ? [slot] : [];
+    const following = [];
     const sent = tail.then(async () => {
+      if (pendingRows?.sent === sent) pendingRows = undefined;
       if (updates.get(updateKey) === update) updates.delete(updateKey);
       message = update.message;
       if (!active()) return;
@@ -190,12 +217,13 @@ export function createHardwareDisplaySender(connectionId, active) {
         await enqueueLayout(pendingState);
         pendingState = undefined;
       }
-      if (!layout && active()) await enqueue(message);
+      if (!layout && active()) await enqueue(message, following);
     });
     tail = sent.catch(() => {});
-    if (slot) {
+    if (row) pendingRows = { generation: message.generation, sent, slots, following };
+    if (row || slot) {
       void tail.then(() => {
-        if (--slot.count === 0) rows.delete(message.panel);
+        for (const held of slots) if (--held.count === 0) rows.delete(held.panel);
       });
     }
     if (layout || retry) {
