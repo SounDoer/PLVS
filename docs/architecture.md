@@ -293,10 +293,17 @@ The projection keeps all shared tabs. Selection and enlargement belong to each v
 Preset comparison and the Workbench cursor alone. The display data objects contain local
 functions and history indexes. They are not a network payload or an access control boundary.
 
-The opt-in Web Display listener serves a separate browser entry. All viewers follow the
-same prepared desktop view, so they reuse its reader, instrument trackers and Snapshot
-without registering new analysis demand. The browser never boots the desktop app or a
-persistence backend. The host projects open tabs and resolved presentation inputs in
+The opt-in Web Display listener serves a separate browser entry. While viewers
+follow a running Live measurement, `webDisplay/followLive.js` opens one shared
+reader on that Workbench. It follows the existing analysis demand with its own
+delivery queue and acknowledgements. The host compares native measurement
+times within the same stream and reset because each reader numbers its own
+frames. File, Snapshot and stopped views use the prepared desktop view.
+The host releases the extra reader when the Workbench leaves live monitoring
+or the last viewer disconnects.
+The Workbench still owns history, Hold, layout and measurement. The browser
+never boots the desktop app or a persistence backend.
+The host projects open tabs and resolved presentation inputs in
 `webDisplay/projectView.js`. Each time axis grants its visible range, including inactive
 tabs. The projection and the panels share the Loudness left boundary, Spectrogram
 paint window, Snapshot options and peak release calculation. Viewers rebase the
@@ -331,8 +338,16 @@ encoding path. Revisions never replace measurement IDs or delivery sequences.
 Dock reconciliation publishes only changed native state. Republishing an identical
 state can invalidate the display configuration and restart each viewer's history.
 
-`webDisplay/publisher.js` coalesces pending React publications and sends current readings
-alongside bounded history pages. It encodes all viewer groups before awaiting the first
+`webDisplay/publisher.js` keeps the latest pending view and sends current readings
+alongside bounded history pages. Live delivery can schedule publication between
+React commits. The host still runs in the Workbench WebView. Rust checks the
+sharing session before discovery and publication. When Live goes quiet, it
+checks reader progress and meter responsiveness before renewing a reading.
+If Rust rejects a stale reading, the host waits for a newer measurement
+before resuming publication. Reattaching after a lost acknowledgement
+preserves a valid reading and keeps any existing freshness check in force.
+
+The publisher encodes all viewer groups before awaiting the first
 IPC call because Live history can roll over and shift row indices during that wait.
 Live viewers and new baselines go first. During simultaneous recovery the first
 older page rotates among groups. After a soft 2 ms budget for preparing group
