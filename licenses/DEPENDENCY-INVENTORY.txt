@@ -11,7 +11,7 @@ in package-lock.json. Platform-specific runtime dependencies for both shipped pl
 included. Full standard license texts and component-specific notices are distributed beside
 this file.
 
-RUST RUNTIME DEPENDENCIES (615)
+RUST RUNTIME DEPENDENCIES (630)
 
 adler2 2.0.1 | 0BSD OR MIT OR Apache-2.0 | Jonas Schievink <jonasschievink@gmail.com>|oyvindln <oyvindln@users.noreply.github.com> | https://github.com/oyvindln/adler2
 aho-corasick 1.1.5 | Unlicense OR MIT | Andrew Gallant <jamslam@gmail.com> | https://github.com/BurntSushi/aho-corasick
@@ -24,6 +24,9 @@ android_logger 0.15.1 | MIT OR Apache-2.0 | The android_logger Developers | http
 android_system_properties 0.1.6 | MIT OR Apache-2.0 | Nicolas Silva <nical@fastmail.com> | https://github.com/nical/android_system_properties
 anyhow 1.0.104 | MIT OR Apache-2.0 | David Tolnay <dtolnay@gmail.com> | https://github.com/dtolnay/anyhow
 arboard 3.6.1 | MIT OR Apache-2.0 | UNKNOWN | https://github.com/1Password/arboard
+asn1-rs 0.7.2 | MIT OR Apache-2.0 | Pierre Chifflier <chifflier@wzdftpd.net> | https://github.com/rusticata/asn1-rs.git
+asn1-rs-derive 0.6.0 | MIT OR Apache-2.0 | Pierre Chifflier <chifflier@wzdftpd.net> | https://github.com/rusticata/asn1-rs.git
+asn1-rs-impl 0.2.0 | MIT/Apache-2.0 | Pierre Chifflier <chifflier@wzdftpd.net> | https://github.com/rusticata/asn1-rs.git
 async-broadcast 0.7.2 | MIT OR Apache-2.0 | Stjepan Glavina <stjepang@gmail.com>|Yoshua Wuyts <yoshuawuyts@gmail.com>|Zeeshan Ali Khan <zeeshanak@gnome.org> | https://github.com/smol-rs/async-broadcast
 async-channel 2.5.0 | Apache-2.0 OR MIT | Stjepan Glavina <stjepang@gmail.com> | https://github.com/smol-rs/async-channel
 async-executor 1.14.1 | Apache-2.0 OR MIT | Stjepan Glavina <stjepang@gmail.com>|John Nunley <dev@notgull.net> | https://github.com/smol-rs/async-executor
@@ -48,6 +51,7 @@ base64 0.22.1 | MIT OR Apache-2.0 | Marshall Pierce <marshall@mpierce.org> | htt
 base64 0.23.1 | MIT OR Apache-2.0 | Marshall Pierce <marshall@mpierce.org> | https://github.com/marshallpierce/rust-base64
 base64ct 1.8.3 | Apache-2.0 OR MIT | RustCrypto Developers | https://github.com/RustCrypto/formats
 bit-set 0.11.1 | Apache-2.0 OR MIT | Alexis Beingessner <a.beingessner@gmail.com> | https://github.com/contain-rs/bit-vec
+bit-vec 0.9.1 | Apache-2.0 OR MIT | Alexis Beingessner <a.beingessner@gmail.com> | https://github.com/contain-rs/bit-vec
 bit-vec 0.10.2 | Apache-2.0 OR MIT | Alexis Beingessner <a.beingessner@gmail.com> | https://github.com/contain-rs/bit-vec
 bitflags 1.3.2 | MIT/Apache-2.0 | The Rust Project Developers | https://github.com/bitflags/bitflags
 bitflags 2.13.1 | MIT OR Apache-2.0 | The Rust Project Developers | https://github.com/bitflags/bitflags
@@ -101,8 +105,10 @@ darling 0.23.0 | MIT | Ted Driggs <ted.driggs@outlook.com> | https://github.com/
 darling_core 0.23.0 | MIT | Ted Driggs <ted.driggs@outlook.com> | https://github.com/TedDriggs/darling
 darling_macro 0.23.0 | MIT | Ted Driggs <ted.driggs@outlook.com> | https://github.com/TedDriggs/darling
 dasp_sample 0.11.0 | MIT OR Apache-2.0 | mitchmindtree <mitchell.nordine@gmail.com> | https://github.com/rustaudio/sample.git
+data-encoding 2.11.1 | MIT | UNKNOWN | https://github.com/ia0/data-encoding
 dbus 0.9.12 | Apache-2.0/MIT | David Henningsson <diwic@ubuntu.com> | https://github.com/diwic/dbus-rs
 der 0.8.1 | Apache-2.0 OR MIT | RustCrypto Developers | https://github.com/RustCrypto/formats
+der-parser 10.0.0 | MIT OR Apache-2.0 | Pierre Chifflier <chifflier@wzdftpd.net> | https://github.com/rusticata/der-parser.git
 deranged 0.5.8 | MIT OR Apache-2.0 | Jacob Pratt <jacob@jhpratt.dev> | https://github.com/jhpratt/deranged
 derive_more 2.1.1 | MIT | Jelte Fennema <github-tech@jeltef.nl> | https://github.com/JelteF/derive_more
 derive_more-impl 2.1.1 | MIT | Jelte Fennema <github-tech@jeltef.nl> | https://github.com/JelteF/derive_more
@@ -244,6 +250,7 @@ keyboard-types 0.7.0 | MIT OR Apache-2.0 | Pyfisch <pyfisch@posteo.org> | https:
 keyboard-types 0.8.3 | MIT OR Apache-2.0 | Pyfisch <pyfisch@posteo.org> | https://github.com/rust-windowing/keyboard-types
 kqueue 1.2.1 | MIT | William Orr <will@worrbase.com> | https://gitlab.com/rust-kqueue/rust-kqueue
 kqueue-sys 1.1.2 | MIT | William Orr <will@worrbase.com>|Daniel (dmilith) Dettlaff <dmilith@me.com> | https://gitlab.com/rust-kqueue/rust-kqueue-sys
+lazy_static 1.5.1 | MIT OR Apache-2.0 | Marvin Löbel <loebel.marvin@gmail.com> | https://github.com/rust-lang-nursery/lazy-static.rs
 libappindicator 0.10.0 | Apache-2.0 OR MIT | UNKNOWN | UNKNOWN
 libappindicator-sys 0.10.0 | Apache-2.0 OR MIT | UNKNOWN | UNKNOWN
 libc 0.2.192 | MIT OR Apache-2.0 | UNKNOWN | https://github.com/rust-lang/libc
@@ -264,6 +271,7 @@ matrixmultiply 0.3.11 | MIT/Apache-2.0 | bluss|R. Janis Goldschmidt | https://gi
 memchr 2.8.3 | Unlicense OR MIT | Andrew Gallant <jamslam@gmail.com>|bluss | https://github.com/BurntSushi/memchr
 memoffset 0.9.1 | MIT | Gilad Naaman <gilad.naaman@gmail.com> | https://github.com/Gilnaa/memoffset
 mime 0.3.17 | MIT OR Apache-2.0 | Sean McArthur <sean@seanmonstar.com> | https://github.com/hyperium/mime
+minimal-lexical 0.2.1 | MIT/Apache-2.0 | Alex Huszagh <ahuszagh@gmail.com> | https://github.com/Alexhuszagh/minimal-lexical
 minisign-verify 0.3.2 | MIT | Frank Denis <github@pureftpd.org> | https://github.com/jedisct1/rust-minisign-verify
 miniz_oxide 0.8.9 | MIT OR Zlib OR Apache-2.0 | Frommi <daniil.liferenko@gmail.com>|oyvindln <oyvindln@users.noreply.github.com>|Rich Geldreich richgel99@gmail.com | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
 miniz_oxide 0.9.1 | MIT OR Zlib OR Apache-2.0 | Frommi <daniil.liferenko@gmail.com>|oyvindln <oyvindln@users.noreply.github.com>|Rich Geldreich richgel99@gmail.com | https://github.com/Frommi/miniz_oxide/tree/master/miniz_oxide
@@ -278,12 +286,14 @@ ndk-sys 0.6.0+11769913 | MIT OR Apache-2.0 | The Rust Windowing contributors | h
 new_debug_unreachable 1.0.6 | MIT | Matt Brubeck <mbrubeck@limpet.net>|Jonathan Reem <jonathan.reem@gmail.com> | https://github.com/mbrubeck/rust-debug-unreachable
 nix 0.26.4 | MIT | The nix-rust Project Developers | https://github.com/nix-rust/nix
 nix 0.31.3 | MIT | UNKNOWN | https://github.com/nix-rust/nix
+nom 7.1.3 | MIT | contact@geoffroycouprie.com | https://github.com/Geal/nom
 nom 8.0.0 | MIT | contact@geoffroycouprie.com | https://github.com/rust-bakery/nom
 notify 9.0.1 | CC0-1.0 | Félix Saparelli <me@passcod.name>|Daniel Faust <hessijames@gmail.com>|Aron Heinecke <Ox0p54r36@t-online.de> | https://github.com/notify-rs/notify.git
 notify-types 2.3.1 | MIT OR Apache-2.0 | Daniel Faust <hessijames@gmail.com> | https://github.com/notify-rs/notify.git
 num_enum 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | Daniel Wagner-Hall <dawagner@gmail.com>|Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>|Vincent Esche <regexident@gmail.com> | https://github.com/illicitonion/num_enum
 num_enum_derive 0.7.6 | BSD-3-Clause OR MIT OR Apache-2.0 | Daniel Wagner-Hall <dawagner@gmail.com>|Daniel Henry-Mantilla <daniel.henry.mantilla@gmail.com>|Vincent Esche <regexident@gmail.com> | https://github.com/illicitonion/num_enum
 num_threads 0.1.7 | MIT OR Apache-2.0 | Jacob Pratt <open-source@jhpratt.dev> | https://github.com/jhpratt/num_threads
+num-bigint 0.4.8 | MIT OR Apache-2.0 | The Rust Project Developers | https://github.com/rust-num/num-bigint
 num-complex 0.4.6 | MIT OR Apache-2.0 | The Rust Project Developers | https://github.com/rust-num/num-complex
 num-conv 0.2.2 | MIT OR Apache-2.0 | Jacob Pratt <jacob@jhpratt.dev> | https://github.com/jhpratt/num-conv
 num-derive 0.4.2 | MIT OR Apache-2.0 | The Rust Project Developers | https://github.com/rust-num/num-derive
@@ -316,6 +326,7 @@ objc2-ui-kit 0.3.2 | Zlib OR Apache-2.0 OR MIT | UNKNOWN | https://github.com/ma
 objc2-uniform-type-identifiers 0.3.2 | Zlib OR Apache-2.0 OR MIT | UNKNOWN | https://github.com/madsmtm/objc2
 objc2-user-notifications 0.3.2 | Zlib OR Apache-2.0 OR MIT | UNKNOWN | https://github.com/madsmtm/objc2
 objc2-web-kit 0.3.2 | Zlib OR Apache-2.0 OR MIT | UNKNOWN | https://github.com/madsmtm/objc2
+oid-registry 0.8.1 | MIT OR Apache-2.0 | Pierre Chifflier <chifflier@wzdftpd.net> | https://github.com/rusticata/oid-registry.git
 once_cell 1.21.4 | MIT OR Apache-2.0 | Aleksey Kladov <aleksey.kladov@gmail.com> | https://github.com/matklad/once_cell
 open 5.4.2 | MIT | Sebastian Thiel <byronimo@gmail.com> | https://github.com/Byron/open-rs
 openssl 0.10.81 | Apache-2.0 | Steven Fackler <sfackler@gmail.com> | https://github.com/rust-openssl/rust-openssl
@@ -375,6 +386,7 @@ raw-window-handle 0.6.2 | MIT OR Apache-2.0 OR Zlib | Osspial <osspial@gmail.com
 rawpointer 0.2.1 | MIT/Apache-2.0 | bluss | https://github.com/bluss/rawpointer/
 rayon 1.12.0 | MIT OR Apache-2.0 | UNKNOWN | https://github.com/rayon-rs/rayon
 rayon-core 1.13.0 | MIT OR Apache-2.0 | UNKNOWN | https://github.com/rayon-rs/rayon
+rcgen 0.14.12 | MIT OR Apache-2.0 | UNKNOWN | https://github.com/rustls/rcgen
 realfft 3.5.1 | MIT | HEnquist <henrik.enquist@gmail.com> | https://github.com/HEnquist/realfft
 redox_syscall 0.5.18 | MIT | Jeremy Soller <jackpot51@gmail.com> | https://gitlab.redox-os.org/redox-os/syscall
 redox_users 0.5.2 | MIT | Jose Narvaez <goyox86@gmail.com>|Wesley Hershberger <mggmugginsmc@gmail.com> | https://gitlab.redox-os.org/redox-os/users
@@ -392,6 +404,7 @@ rubato 5.1.1 | MIT OR Apache-2.0 | HEnquist <henrik.enquist@gmail.com> | https:/
 rusqlite 0.44.0 | MIT | The rusqlite developers | https://github.com/rusqlite/rusqlite
 rustc-hash 2.1.3 | Apache-2.0 OR MIT | The Rust Project Developers | https://github.com/rust-lang/rustc-hash
 rustfft 6.4.1 | MIT OR Apache-2.0 | Allen Welkie <allen.welkie at gmail>|Elliott Mahler <join.together at gmail> | https://github.com/ejmahler/RustFFT
+rusticata-macros 4.1.0 | MIT/Apache-2.0 | Pierre Chifflier <chifflier@wzdftpd.net> | https://github.com/rusticata/rusticata-macros.git
 rustix 1.1.6 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | Dan Gohman <dev@sunfishcode.online>|Jakub Konka <kubkon@jakubkonka.com> | https://github.com/bytecodealliance/rustix
 rustls 0.23.49 | Apache-2.0 OR ISC OR MIT | UNKNOWN | https://github.com/rustls/rustls
 rustls-native-certs 0.8.4 | Apache-2.0 OR ISC OR MIT | UNKNOWN | https://github.com/rustls/rustls-native-certs
@@ -604,9 +617,11 @@ x11 2.21.0 | MIT | daggerbot <daggerbot@gmail.com>|Erle Pereira <erle@erlepereir
 x11-dl 2.21.0 | MIT | daggerbot <daggerbot@gmail.com>|Erle Pereira <erle@erlepereira.com>|AltF02 <contact@altf2.dev> | https://github.com/AltF02/x11-rs.git
 x11rb 0.13.2 | MIT OR Apache-2.0 | Uli Schlachter <psychon@znc.in>|Eduardo Sánchez Muñoz <eduardosm-dev@e64.io>|notgull <jtnunley01@gmail.com> | https://github.com/psychon/x11rb
 x11rb-protocol 0.13.2 | MIT OR Apache-2.0 | Uli Schlachter <psychon@znc.in>|Eduardo Sánchez Muñoz <eduardosm-dev@e64.io>|notgull <jtnunley01@gmail.com> | https://github.com/psychon/x11rb
+x509-parser 0.18.1 | MIT OR Apache-2.0 | Pierre Chifflier <chifflier@wzdftpd.net> | https://github.com/rusticata/x509-parser.git
 xattr 1.6.1 | MIT OR Apache-2.0 | Steven Allen <steven@stebalien.com> | https://github.com/Stebalien/xattr
 xkeysym 0.2.1 | MIT OR Apache-2.0 OR Zlib | John Nunley <jtnunley01@gmail.com> | https://github.com/notgull/xkeysym
 xxhash-rust 0.8.21 | BSL-1.0 | Douman <douman@gmx.se> | https://github.com/DoumanAsh/xxhash-rust
+yasna 0.6.0 | MIT OR Apache-2.0 | Masaki Hara <ackie.h.gmai@gmail.com> | https://github.com/qnighy/yasna.rs
 yoke 0.8.3 | Unicode-3.0 | Manish Goregaokar <manishsmail@gmail.com> | https://github.com/unicode-org/icu4x
 yoke-derive 0.8.2 | Unicode-3.0 | Manish Goregaokar <manishsmail@gmail.com> | https://github.com/unicode-org/icu4x
 zbus 5.19.0 | MIT | Zeeshan Ali Khan <zeeshanak@gnome.org> | https://github.com/z-galaxy/zbus/

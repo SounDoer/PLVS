@@ -419,6 +419,7 @@ fn audited_action(request: &JsonRpcRequest) -> Option<&'static str> {
     "display.stopWeb",
     "display.startRemote",
     "display.stopRemote",
+    "display.remoteConnection",
     "display.allow",
     "display.deny",
     "display.assign",
@@ -820,6 +821,7 @@ mod tests {
       "display.stopWeb",
       "display.startRemote",
       "display.stopRemote",
+      "display.remoteConnection",
       "config.reset",
       "config.import",
     ] {

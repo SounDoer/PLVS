@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// The Remote host is compiled only for dev-identity on these two platforms.
+// Exercise the shipping host by default on supported platforms.
 // Cargo otherwise accepts a filter with zero matching tests.
 import process from "node:process";
 import { spawnSync } from "node:child_process";
@@ -10,6 +10,7 @@ if (!["win32", "darwin"].includes(process.platform)) {
 }
 const { values } = parseArgs({
   options: {
+    identity: { type: "string", default: "stable" },
     seconds: { type: "string", default: "0" },
     "multi-seconds": { type: "string", default: "0" },
     cycles: { type: "string", default: "1" },
@@ -28,6 +29,8 @@ if (
   throw new Error("Expected --cycles followed by a positive whole number.");
 }
 
+if (!["stable", "preview", "dev"].includes(values.identity))
+  throw new Error("Unknown app identity");
 const result = spawnSync(
   "cargo",
   [
@@ -38,8 +41,7 @@ const result = spawnSync(
     "-p",
     "plvs",
     "--lib",
-    "--features",
-    "dev-identity",
+    ...(values.identity === "stable" ? [] : ["--features", values.identity + "-identity"]),
     "remote_display::",
     "--",
     "--test-threads=1",

@@ -7,6 +7,7 @@ import { Checkbox } from "./ui/checkbox.jsx";
 import { Button } from "./ui/button.jsx";
 import { IconAction } from "./ui/icon-action.jsx";
 import { UsbConnection } from "./UsbConnection.jsx";
+import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "./ui/select.jsx";
 import { Switch } from "./ui/switch.jsx";
 import {
   Dialog,
@@ -147,7 +148,7 @@ function PairCode({ session, windows, discoveryFailed }) {
         {windows && code ? (
           <p className="mt-2 text-[length:var(--ui-font-m)] text-muted-foreground">
             If scanning does not connect, check that both devices share a network and Windows
-            Firewall allows PLVS Dev on your trusted private network.
+            Firewall allows this PLVS app on your trusted private network.
           </p>
         ) : null}
       </PopoverContent>
@@ -155,7 +156,7 @@ function PairCode({ session, windows, discoveryFailed }) {
   );
 }
 
-function DeviceRow({ device, pending, change, onForget }) {
+function DeviceRow({ device, running, pending, change, onForget }) {
   // Compare the draft with the value at focus, not a later poll from a peer.
   const [renaming, setRenaming] = useState(null);
   const { assigned, elsewhere, name, alias, display } = device;
@@ -165,7 +166,7 @@ function DeviceRow({ device, pending, change, onForget }) {
       <Checkbox
         aria-label={`assign ${label} to this workbench`}
         checked={assigned}
-        disabled={pending}
+        disabled={!running || pending}
         onChange={(event) => change(event.target.checked ? "assign" : "unassign", device)}
       />
       {renaming ? (
@@ -224,6 +225,17 @@ export function RemoteDisplaySharing() {
   const [pending, setPending] = useState(false);
   const [forgetTarget, setForget] = useState(null);
   const [error, setError] = useState("");
+  const running = !!status && status.running !== false;
+  // Other Workbenches can edit the same catalogue. Refresh only while Settings
+  // is open when sharing is off. Running hosts already poll for peer actions.
+  const idle = status?.running === false;
+  useEffect(() => {
+    if (!idle) return;
+    const refresh = () => remoteAction("status").catch(console.error);
+    refresh();
+    const interval = setInterval(refresh, 3000);
+    return () => clearInterval(interval);
+  }, [idle]);
   if (status === undefined) return null;
   const devices = status?.devices ?? [];
   const forget =
@@ -284,19 +296,19 @@ export function RemoteDisplaySharing() {
         }
       >
         <div className="flex items-center gap-1">
-          {status ? (
+          {running ? (
             <span role="status" className={connected.length ? "sr-only" : "text-muted-foreground"}>
               {connected.length ? `${connected.length} Connected` : idleLabel}
             </span>
           ) : null}
-          {status ? (
+          {running ? (
             <div className="flex items-center">
               <UsbConnection
                 key={status.session}
                 status={status}
                 connected={connected.some((device) => device.display.path === "USB")}
               />
-              {status.wireless ? (
+              {status.usbOnly ? null : status.wireless ? (
                 <PairCode
                   key={`${status.networkRevision}-${status.completedCodes}`}
                   session={status.session}
@@ -309,35 +321,56 @@ export function RemoteDisplaySharing() {
                   tip="Pair Using QR Code"
                   icon={<QrCode aria-hidden />}
                 >
-                  {status.usbOnly
-                    ? "QR pairing is off. Restart PLVS without USB-only mode to use Wi-Fi."
-                    : waiting
-                      ? "Checking for a local network. Try again when sharing is ready."
-                      : "Connect both devices to the same trusted local network for QR pairing. PLVS retries automatically."}
+                  {waiting
+                    ? "Checking for a local network. Try again when sharing is ready."
+                    : "Connect both devices to the same trusted local network for QR pairing. PLVS retries automatically."}
                 </ConnectionHelp>
               )}
             </div>
           ) : null}
           <Switch
             aria-label="remote display"
-            checked={!!status}
+            checked={running}
             disabled={pending}
             onCheckedChange={(on) => change(on ? "start" : "stop")}
           />
         </div>
       </SettingsRow>
+      <SettingsRow
+        labelNode={
+          <SettingsLabelWithTip
+            label="Connection"
+            tip="Auto prefers USB and uses Wi-Fi when the cable is disconnected. USB Only stops wireless sharing for this Workbench and disconnects its Wi-Fi devices."
+          />
+        }
+      >
+        <Select
+          value={status?.usbOnly ? "usbOnly" : "auto"}
+          disabled={pending || status?.forcedUsb || status?.unavailable}
+          onValueChange={(mode) => change(mode)}
+        >
+          <SelectTrigger aria-label="remote display connection" variant="flush">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent position="popper" variant="flush">
+            <SelectItem value="auto">Auto</SelectItem>
+            <SelectItem value="usbOnly">USB Only</SelectItem>
+          </SelectContent>
+        </Select>
+      </SettingsRow>
       {devices.map((device) => (
         <DeviceRow
           key={`${status.session}:${device.generation}`}
           device={device}
+          running={running}
           pending={pending}
           change={change}
           onForget={({ generation }) => setForget({ generation, session: status.session })}
         />
       ))}
-      {error ? (
+      {error || status?.unavailable ? (
         <p role="alert" className="break-words text-[length:var(--ui-font-m)] text-destructive">
-          {error}
+          {error || "Could not load Remote Display. Check access to your saved pairings."}
         </p>
       ) : null}
       {forget ? (

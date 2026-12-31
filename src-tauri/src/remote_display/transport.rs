@@ -20,6 +20,7 @@ use tokio::{
 
 const IO: Duration = Duration::from_secs(8);
 const LINE: u64 = 4096;
+const PROTOCOL: u64 = 1;
 
 pub(super) async fn cable_loop(shared: Arc<Shared>) {
   #[cfg(windows)]
@@ -109,9 +110,6 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   device: Option<&Device>,
   hello: &Value,
 ) -> Option<String> {
-  if hello.get("protocol")?.as_u64() != Some(1) {
-    return None;
-  }
   let secret: [u8; 32] = STANDARD
     .decode(hello.get("secret")?.as_str()?)
     .ok()?
@@ -372,6 +370,12 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
   let tls = timeout(IO, host.tls.accept(raw)).await.ok()?.ok()?;
   let mut stream = BufReader::new(tls);
   let hello = message(&mut stream).await?;
+  // Reject incompatible clients before creating a pairing or consuming an invitation.
+  if hello.get("protocol")?.as_u64()? != PROTOCOL {
+    let reply = json!({"error":"Incompatible Protocol", "protocol":PROTOCOL});
+    write(stream.get_mut(), reply.to_string().as_bytes()).await?;
+    return None;
+  }
   let Some(generation) = authorize(&host, &mut stream, device.as_ref(), &hello).await else {
     write(stream.get_mut(), br#"{"error":"Pairing Declined"}"#).await?;
     return None;
@@ -403,7 +407,7 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
   let port = endpoint.map_or(0, |addr| addr.port());
   let welcome = json!({
     "session":host.session, "assignment":generation, "revision":attachment.id,
-    "name":if cfg!(windows) {"PC"} else {"Mac"},
+    "name":super::computer::name(), "protocol":PROTOCOL, "desktopVersion":env!("CARGO_PKG_VERSION"),
     "address":address, "port":port, "personal":true
   });
   write(stream.get_mut(), welcome.to_string().as_bytes()).await?;

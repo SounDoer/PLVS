@@ -29,6 +29,8 @@ ASIO and exclusive-mode playback bypass the system mixer. See
 - **Multichannel** from mono through 9.1.6
 - **Session history and snapshots**, plus **File Mode** for analysing local audio files
 - **Dock mode**, compact views, and custom themes
+- **[Remote Display](docs/user/system-settings.md#remote-display)** for monitoring and
+  controlling Live from paired iPhones and iPads over USB or Wi-Fi on macOS and Windows.
 - **[Web Display](docs/user/system-settings.md#web-display)** for up to four read-only
   browsers on a trusted local network. Sharing starts off and the connection is unencrypted.
 - **[Hardware Display](docs/user/hardware-display.md)** for supported Guition USB screens

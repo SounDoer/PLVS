@@ -37,15 +37,23 @@ pub(super) fn current() -> Option<Network> {
   })
 }
 
-pub(super) async fn run(shared: Arc<Shared>) {
-  // A cable-only dev session must never sample the LAN, bind a listener or advertise.
-  if std::env::var_os("PLVS_REMOTE_USB_ONLY").as_deref() == Some(std::ffi::OsStr::new("1")) {
-    if let Ok(mut state) = shared.state.lock() {
-      state.network_pending = false;
-      state.usb_only = true;
+pub(super) async fn run(shared: Arc<Shared>, mut mode: watch::Receiver<bool>) {
+  // Keep USB peers and in-flight Live claims alive across wireless changes.
+  let wireless = async {
+    loop {
+      let cable_only = *mode.borrow_and_update();
+      tokio::select! {
+        biased;
+        changed = mode.changed() => if changed.is_err() { return; },
+        _ = listen(shared.clone()), if !cable_only => return,
+      }
+      retire(&shared);
     }
-    return transport::cable_loop(shared).await;
-  }
+  };
+  tokio::join!(wireless, transport::cable_loop(shared.clone()));
+}
+
+async fn listen(shared: Arc<Shared>) {
   let (tx, rx) = watch::channel(None);
   // Keep OS queries off the runtime workers and out of IPC. A single sampler
   // exists only while sharing. Unchanged samples also retry failed binds.
@@ -59,11 +67,7 @@ pub(super) async fn run(shared: Arc<Shared>) {
       tokio::time::sleep(Duration::from_secs(3)).await;
     }
   };
-  tokio::join!(
-    monitor,
-    supervise(shared.clone(), rx),
-    transport::cable_loop(shared)
-  );
+  tokio::join!(monitor, supervise(shared, rx));
 }
 
 struct Binding {
@@ -129,11 +133,17 @@ impl Binding {
 
 fn retire(shared: &Shared) {
   if let Ok(mut state) = shared.state.lock() {
-    state.endpoint = None;
-    state.bound_power = None;
-    state.invitation = None;
-    state.discovery_failed = false;
-    for display in &mut state.displays {
+    state.retire_wireless();
+  }
+}
+
+impl super::State {
+  pub(super) fn retire_wireless(&mut self) {
+    self.endpoint = None;
+    self.bound_power = None;
+    self.invitation = None;
+    self.discovery_failed = false;
+    for display in &mut self.displays {
       display.retire(|p| p.usb);
     }
   }
@@ -166,9 +176,10 @@ pub(super) async fn supervise_with(
             binding = Binding::bind(network, &shared.pin, previous).await;
           }
         }
-        let failed = binding.as_mut().is_some_and(|lan| !lan.advertise(&shared.pin));
         let Ok(mut state) = shared.state.lock() else { return };
         if state.closed { return; }
+        if state.usb_only { drop(binding.take()); continue; }
+        let failed = binding.as_mut().is_some_and(|lan| !lan.advertise(&shared.pin));
         state.network_pending = false;
         state.discovery_failed = failed;
         if let Some(lan) = binding.as_ref().filter(|_| state.endpoint.is_none()) {

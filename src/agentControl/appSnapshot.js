@@ -30,10 +30,7 @@ import { WINDOW_OFFSET_MAX, WINDOW_SIZE_MAX, WINDOW_SIZE_MIN } from "./windowCon
  */
 
 export function remoteDisplaySupported(runtime) {
-  return (
-    (runtime?.platform === "macos" || runtime?.platform === "windows") &&
-    globalThis.window?.__PLVS_INITIAL_STATE__?.developmentEventFixtures === true
-  );
+  return runtime?.platform === "macos" || runtime?.platform === "windows";
 }
 
 function featureGateAvailable(featureGate, runtime) {

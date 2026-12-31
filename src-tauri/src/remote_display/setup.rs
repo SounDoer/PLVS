@@ -1,4 +1,4 @@
-//! Windows dev Workbench only. No renderer-supplied command, URL, path or arguments.
+//! Windows Workbench only. No renderer-supplied command, URL, path or arguments.
 use super::{
   cable::windows::{service_status, APPLE_DEVICES, ITUNES, PORT},
   Manager,
@@ -226,8 +226,8 @@ fn handle(window: &WebviewWindow, session: &str, action: Action) -> Result<Outco
   let manager = window.state::<Manager>();
   if matches!(action, Action::WindowsUpdate) {
     {
-      let host = manager.host.lock().map_err(|_| Outcome::Unavailable)?;
-      let shared = &host.as_ref().ok_or(Outcome::Unavailable)?.shared;
+      let runtime = manager.runtime.lock().map_err(|_| Outcome::Unavailable)?;
+      let shared = &runtime.host.as_ref().ok_or(Outcome::Unavailable)?.shared;
       let state = shared.state.lock().map_err(|_| Outcome::Unavailable)?;
       if shared.session != session
         || state.closed
@@ -246,8 +246,8 @@ fn handle(window: &WebviewWindow, session: &str, action: Action) -> Result<Outco
     return Ok(Outcome::SettingsOpened);
   }
   let current = || {
-    let host = manager.host.lock().map_err(|_| Outcome::Unavailable)?;
-    let shared = &host.as_ref().ok_or(Outcome::Unavailable)?.shared;
+    let runtime = manager.runtime.lock().map_err(|_| Outcome::Unavailable)?;
+    let shared = &runtime.host.as_ref().ok_or(Outcome::Unavailable)?.shared;
     let state = shared.state.lock().map_err(|_| Outcome::Unavailable)?;
     if shared.session != session || state.closed || state.usb_available {
       return Err(Outcome::Unavailable);

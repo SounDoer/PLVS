@@ -49,7 +49,7 @@ fn connector(host: &Shared) -> TlsConnector {
       host.state.lock().unwrap().identity.test_cert(),
     ))
     .unwrap();
-  #[expect(deprecated, reason = "Same provider as the dev Workbench")]
+  #[expect(deprecated, reason = "Same provider as the Workbench")]
   let cfg =
     rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
       .with_protocol_versions(&[&rustls::version::TLS13])
@@ -60,13 +60,22 @@ fn connector(host: &Shared) -> TlsConnector {
 }
 
 async fn connect_via(host: &Arc<Shared>, key: u8, invite: &str, device: Option<Device>) -> Client {
+  connect_version(host, key, invite, device, 1).await
+}
+async fn connect_version(
+  host: &Arc<Shared>,
+  key: u8,
+  invite: &str,
+  device: Option<Device>,
+  protocol: u64,
+) -> Client {
   let (a, b) = duplex(64000);
   tokio::spawn(serve(host.clone(), b, device));
   let mut client = connector(host)
     .connect(ServerName::try_from("plvs.local").unwrap(), a)
     .await
     .unwrap();
-  let hello = json!({"protocol":1,"secret":STANDARD.encode([key;32]),"invite":invite});
+  let hello = json!({"protocol":protocol,"secret":STANDARD.encode([key;32]),"invite":invite});
   client
     .write_all(format!("{hello}\n").as_bytes())
     .await
@@ -168,7 +177,8 @@ fn stopping_preserves_pairings_and_forgetting_requires_the_current_session_and_g
   let (dir, shared) = fixture();
   let manager = Manager::new(dir.path().to_owned(), "default".into());
   let install = |shared: Arc<Shared>| {
-    *manager.host.lock().unwrap() = Some(Host {
+    manager.runtime.lock().unwrap().host = Some(Host {
+      mode: tokio::sync::watch::channel(false).0,
       shared,
       job: tauri::async_runtime::spawn(std::future::pending()),
     });
@@ -856,4 +866,50 @@ async fn paired_display_client() {
   });
   assert!(success.is_some_and(|s| s.success()));
   assert_eq!(result.unwrap(), (3, vec![Some("solo".to_string()), None]));
+}
+
+#[tokio::test]
+async fn incompatible_clients_cannot_consume_an_invitation_or_enroll() {
+  let (_dir, host) = fixture();
+  let code = invite(&host);
+  for version in [0, 2] {
+    let mut peer = connect_version(&host, 2, &code, None, version).await;
+    assert_eq!(
+      packet(&mut peer).await,
+      json!({"error":"Incompatible Protocol","protocol":1})
+    );
+    assert!(overview(&host).devices.is_empty());
+  }
+  let mut peer = connect(&host, 2, &code).await;
+  assert_eq!(packet(&mut peer).await["confirm"], true);
+  peer.write_all(b"{\"confirm\":true}\n").await.unwrap();
+  let reply = packet(&mut peer).await;
+  assert_eq!(reply["protocol"], 1);
+  assert_eq!(reply["desktopVersion"], env!("CARGO_PKG_VERSION"));
+  assert!(reply["name"].is_string());
+}
+
+#[test]
+fn idle_workbench_can_rename_and_revoke_without_starting_a_host() {
+  let (dir, shared) = fixture();
+  let generation = enroll(&shared);
+  let idle = super::super::Manager::new(dir.path().to_owned(), "second".into());
+  let status = idle.control("status", None).unwrap().unwrap();
+  assert!(!status.running && status.devices[0].elsewhere);
+  let token =
+    json!({"session":status.session,"generation":generation,"expectedAlias":"","alias":"Desk"})
+      .to_string();
+  assert!(idle.control("assign", Some(&token)).is_err());
+  idle.control("rename", Some(&token)).unwrap();
+  assert_eq!(overview(&shared).devices[0].name, "Desk");
+  assert!(idle.control("rename", Some(&token)).is_err());
+  assert!(idle
+    .control("forget", Some(&token))
+    .unwrap()
+    .unwrap()
+    .devices
+    .is_empty());
+  assert!(overview(&shared).devices.is_empty());
+  assert!(idle.control("forget", Some(&token)).is_err());
+  assert!(idle.runtime.lock().unwrap().host.is_none());
 }

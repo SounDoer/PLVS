@@ -37,6 +37,7 @@ const actions = new Map(
     ["copy agent control prompt starter", "desktop.copyPrompt"],
     ["Quick Tour", "ui.quickTour.start"],
     ["remote display", "display.startRemote"],
+    ["remote display connection", "display.remoteConnection"],
     ["remote display:on", "display.stopRemote"],
     ["web display", "display.startWeb"],
     ["web display:on", "display.stopWeb"],

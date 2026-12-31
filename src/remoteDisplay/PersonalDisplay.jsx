@@ -10,14 +10,14 @@ import { createDisplayHoldMemory } from "../runtime/displayHoldMemory.js";
 import { reconcileDisplayPreset, selectDisplayPreset } from "../runtime/displayPreset.js";
 import { hasKnownModulesOnly } from "../workspace/panelInstances.js";
 import { usePersonalControls } from "./usePersonalControls.js";
-import { Reader } from "./RemoteProbe.jsx";
+import { Reader } from "./Reader.jsx";
 import { CableApproval } from "../components/RemoteDisplaySharing.jsx";
 import { WindowsUsbGuide } from "../components/UsbConnection.jsx";
 
 export default function PersonalDisplay(props) {
   useEffect(observePersonalDisplay, []);
   const status = useRemoteStatus();
-  if (!status) return null;
+  if (!status || !status.running) return null;
   return (
     <>
       {status.windows && <WindowsUsbGuide key={status.session} status={status} />}

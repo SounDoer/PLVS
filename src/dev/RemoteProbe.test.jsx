@@ -6,7 +6,7 @@ import { readerSession, observation } from "../testing/readerSession.js";
 import { createViewReceiver } from "../webDisplay/receiveView.js";
 import { decodePacket } from "../webDisplay/wire.js";
 import RemoteProbe from "./RemoteProbe.jsx";
-import PersonalDisplay from "./PersonalDisplay.jsx";
+import PersonalDisplay from "../remoteDisplay/PersonalDisplay.jsx";
 import { normalizePanelPresentation } from "../lib/panelPresentation.js";
 
 const host = vi.hoisted(() => ({
@@ -147,6 +147,7 @@ it("keeps one reader while a paired display switches between a private Preset an
   };
   function scene(status, blocked = false, library = list) {
     host.status.mockReturnValue({
+      running: true,
       devices: [{ generation: "first", assigned: true, display: status }],
     });
     return (
@@ -223,14 +224,14 @@ it("keeps one reader while a paired display switches between a private Preset an
       assigned: true,
       display: { ...changed, connection: "phone" },
     };
-    host.status.mockReturnValue({ devices: [tablet, phone] });
+    host.status.mockReturnValue({ running: true, devices: [tablet, phone] });
     ui.rerender(both);
     await waitFor(() => expect(session.clients).toHaveLength(3));
     const [, follow, privateView] = session.clients;
     expect(follow.requests).toBeNull();
     expect(privateView.requests.spectrum).toHaveLength(1);
     const one = scene(changed);
-    host.status.mockReturnValue({ devices: [phone] });
+    host.status.mockReturnValue({ running: true, devices: [phone] });
     ui.rerender(one);
     await waitFor(() => expect(follow.detach).toHaveBeenCalledTimes(1));
     expect(privateView.detach).not.toHaveBeenCalled();

@@ -335,6 +335,7 @@ export const guiActionOwners = {
       "input:device name for *:blur>blur",
       "IconAction:rename *:setRenaming",
     ],
+    ["display.remoteConnection", "Select:change"],
     ["display.startRemote+display.stopRemote", "Switch:remote display:change"],
   ],
   "components/UsbConnection.jsx": [

@@ -131,6 +131,7 @@ Manifest version `1`. Entries are shown in stable presentation order.
 | `display.stopWeb` | `display stop-web` | runningApp / action | required | no | none | risky |
 | `display.startRemote` | `display start-remote` | runningApp / action | required | no | none | risky |
 | `display.stopRemote` | `display stop-remote` | runningApp / action | required | no | none | risky |
+| `display.remoteConnection` | `display remote-connection` | runningApp / action | required | no | none | risky |
 | `display.allow` | `display allow` | runningApp / action | required | no | none | risky |
 | `display.deny` | `display deny` | runningApp / action | required | no | none | risky |
 | `display.assign` | `display assign` | runningApp / action | required | no | none | risky |
@@ -3548,6 +3549,34 @@ None.
 | Name | Maps to | Required | Value |
 | --- | --- | --- | --- |
 | `--session` | `session` | yes | string |
+| `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
+| `--json` | local only | yes | boolean |
+
+## `display.remoteConnection`
+
+Remember Auto or USB Only in this Workbench, even while sharing is off.
+
+- CLI path: `display remote-connection`
+- Execution: `runningApp`; operation: `action`
+- Risk: `risky`
+- JSON: `required`; expected revision: `required`; dry-run: `false`; output file: `none`
+- Wire method: `display.remoteConnection`
+- Feature gate: `remoteDisplay`
+
+```text
+plvs-cli display remote-connection --session <session> --mode <auto|usbOnly> --expected-revision <n> --json
+```
+
+### Positionals
+
+None.
+
+### Options
+
+| Name | Maps to | Required | Value |
+| --- | --- | --- | --- |
+| `--session` | `session` | yes | string |
+| `--mode` | `mode` | yes | string; one of "auto", "usbOnly" |
 | `--expected-revision` | local only | yes | integer; 0 to 9007199254740991 |
 | `--json` | local only | yes | boolean |
 

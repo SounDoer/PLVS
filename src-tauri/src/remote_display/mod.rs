@@ -1,10 +1,12 @@
-//! Personal display for the dev identity. Never shares the Web Display audience.
+//! Personal display for macOS and Windows. Never shares the Web Display audience.
 #[cfg_attr(windows, path = "discovery_windows.rs")]
 mod bonjour;
 mod cable;
+mod computer;
 mod identity;
 mod live;
 mod network;
+mod preferences;
 #[cfg(windows)]
 pub(crate) mod setup;
 mod transport;
@@ -18,6 +20,7 @@ use base64::{
 };
 use identity::{Identity, Pairing, Transaction};
 use live::Controls;
+use preferences::Runtime;
 use serde::Serialize;
 use std::{
   io,
@@ -38,19 +41,20 @@ fn nonce() -> String {
 pub struct Manager {
   root: PathBuf,
   workspace: String,
-  host: Mutex<Option<Host>>,
+  runtime: Mutex<Runtime>,
 }
 impl Manager {
   pub fn new(root: PathBuf, workspace: String) -> Self {
     Self {
       root,
       workspace,
-      host: Mutex::new(None),
+      runtime: Mutex::new(Runtime::default()),
     }
   }
 }
 
 struct Host {
+  mode: tokio::sync::watch::Sender<bool>,
   shared: Arc<Shared>,
   job: tauri::async_runtime::JoinHandle<()>,
 }
@@ -202,9 +206,11 @@ struct Request {
   preset: Option<String>,
 }
 
-#[derive(Serialize)]
+#[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+  running: bool,
+  forced_usb: bool,
   session: String,
   wireless: bool,
   network_revision: u64,
@@ -244,11 +250,10 @@ struct Edit {
   expected_alias: Option<String>,
 }
 
-impl State {
-  fn devices(&self) -> Vec<DeviceStatus> {
+impl Identity {
+  fn rows(&self, displays: &[Display]) -> Vec<DeviceStatus> {
     let mut used = std::collections::HashSet::new();
     self
-      .identity
       .devices()
       .iter()
       .map(|item| {
@@ -259,7 +264,7 @@ impl State {
           }
           name = format!("{} {n}", item.label());
         }
-        let assigned = item.assignment.as_ref() == Some(&self.identity.workspace);
+        let assigned = item.assignment.as_ref() == Some(&self.workspace);
         DeviceStatus {
           id: item.id.clone(),
           generation: item.generation.clone(),
@@ -267,8 +272,7 @@ impl State {
           alias: item.alias.clone(),
           assigned,
           elsewhere: !assigned && item.assignment.is_some(),
-          display: self
-            .displays
+          display: displays
             .iter()
             .find(|d| d.generation == item.generation)
             .map(|d| {
@@ -283,13 +287,12 @@ impl State {
 
   fn edit(&mut self, guard: &Transaction, action: &str, edit: Edit) -> Result<()> {
     let index = self
-      .identity
       .devices()
       .iter()
       .position(|p| p.generation == edit.generation)
       .ok_or("Device changed. Check the pairing and try again.")?;
-    let workspace = self.identity.workspace.clone();
-    let assigned = self.identity.devices()[index].assignment.as_ref() == Some(&workspace);
+    let workspace = self.workspace.clone();
+    let assigned = self.devices()[index].assignment.as_ref() == Some(&workspace);
     if action == "assign" && assigned {
       // Repeating an assignment must not retire the active reader.
       return Ok(());
@@ -302,7 +305,7 @@ impl State {
       && edit
         .expected_alias
         .as_ref()
-        .is_some_and(|old| old != &self.identity.devices()[index].alias)
+        .is_some_and(|old| old != &self.devices()[index].alias)
     {
       return Err("Device changed. Check its current name before renaming it again.".into());
     }
@@ -311,7 +314,6 @@ impl State {
       return Err("Invalid device name".into());
     }
     self
-      .identity
       .update(guard, |pairs| match action {
         "forget" => {
           pairs.remove(index);
@@ -323,12 +325,11 @@ impl State {
         }
       })
       .map_err(|e| e.to_string())?;
-    self
-      .displays
-      .retain(|d| self.identity.assigned(&d.generation).is_some());
     Ok(())
   }
+}
 
+impl State {
   fn select(&mut self, guard: &Transaction, action: &str, token: Option<&str>) -> Result<()> {
     let wireless = self.wireless_ready();
     let Some(display) = self.displays.iter_mut().find(|d| {
@@ -489,13 +490,19 @@ impl Shared {
         if edit.session != self.session {
           return Err("Remote Display session changed".into());
         }
-        state.edit(&guard, action, edit)?;
+        state.identity.edit(&guard, action, edit)?;
+        let State {
+          identity, displays, ..
+        } = &mut *state;
+        displays.retain(|d| identity.assigned(&d.generation).is_some());
       }
       _ => return Err("Remote Display action unavailable".into()),
     }
     let now = Instant::now();
     let active = state.invitation.as_ref().filter(|code| code.expires > now);
     Ok(Status {
+      running: true,
+      forced_usb: preferences::forced_usb(),
       invitation_id: active.and_then(|i| i.agent_id.clone()),
       expires_in_seconds: active.map(|i| (i.expires - now).as_millis().div_ceil(1000) as u64),
       session: self.session.clone(),
@@ -509,7 +516,7 @@ impl Shared {
       #[cfg(windows)]
       usb_guide: state.usb_driver.guide(now),
       windows: cfg!(windows),
-      devices: state.devices(),
+      devices: state.identity.rows(&state.displays),
       approval: state.approval.as_ref().map(|a| a.id.clone()),
       invitation,
     })
@@ -546,56 +553,18 @@ impl Shared {
   }
 }
 
-impl Manager {
-  fn control(&self, action: &str, token: Option<&str>) -> Result<Option<Status>> {
-    let mut host = self.host.lock().map_err(|_| "Remote Display unavailable")?;
-    if action == "start" && host.is_none() {
-      let identity =
-        Identity::for_workspace(&self.root, &self.workspace).map_err(|e| e.to_string())?;
-      let shared = Shared::new(identity, None).map_err(|e| e.to_string())?;
-      let job = tauri::async_runtime::spawn(network::run(shared.clone()));
-      *host = Some(Host { shared, job });
-    }
-    if matches!(
-      action,
-      "allow"
-        | "deny"
-        | "issue"
-        | "revoke"
-        | "forget"
-        | "showCode"
-        | "assign"
-        | "unassign"
-        | "rename"
-    ) && host.is_none()
-    {
-      return Err("Remote Display stopped".into());
-    }
-    if action == "stop" {
-      let current = host.as_ref().ok_or("Remote Display stopped")?;
-      if token != Some(&current.shared.session) {
-        return Err("Remote Display session changed".into());
-      }
-      *host = None;
-    }
-    host
-      .as_ref()
-      .map(|h| h.shared.status(action, token))
-      .transpose()
-  }
-}
-
 #[tauri::command]
 pub fn remote_display(
   window: tauri::WebviewWindow,
   manager: tauri::State<'_, Manager>,
+  storage: tauri::State<'_, crate::persistence::commands::PersistenceRuntime>,
   action: String,
   token: Option<String>,
 ) -> Result<Option<Status>> {
   if window.label() != "main" {
     return Err("Open Remote Display in the Workbench".into());
   }
-  manager.control(&action, token.as_deref())
+  manager.apply(&action, token.as_deref(), Some(&storage))
 }
 
 #[tauri::command]
@@ -610,9 +579,10 @@ pub fn remote_display_publish(
     return None;
   }
   manager
-    .host
+    .runtime
     .lock()
     .ok()?
+    .host
     .as_ref()?
     .shared
     .publish(&revision, &clients, packet)

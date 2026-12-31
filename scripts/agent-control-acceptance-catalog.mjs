@@ -19,6 +19,7 @@ const groups = [
       "display.stopWeb",
       "display.startRemote",
       "display.stopRemote",
+      "display.remoteConnection",
       "display.allow",
       "display.deny",
       "display.screenPower",

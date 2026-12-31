@@ -111,6 +111,10 @@ impl Identity {
   }
 
   pub fn for_workspace(root: &Path, workspace: &str) -> io::Result<Self> {
+    Self::load_workspace(root, workspace, true)
+  }
+
+  pub fn load_workspace(root: &Path, workspace: &str, migrate: bool) -> io::Result<Self> {
     let dir = root.join("remote-display");
     #[cfg(unix)]
     let (path, lease) = {
@@ -153,7 +157,7 @@ impl Identity {
     let _guard = lock(&catalog)?;
     let mut record = match load(&path) {
       Ok(record) => record,
-      Err(error) if error.kind() == io::ErrorKind::NotFound => {
+      Err(error) if migrate && error.kind() == io::ErrorKind::NotFound => {
         let generated = rcgen::generate_simple_self_signed(vec!["plvs.local".into()])
           .map_err(io::Error::other)?;
         let record = Record {
@@ -167,7 +171,7 @@ impl Identity {
       }
       Err(error) => return Err(error),
     };
-    if let Some(digest) = record.paired.take() {
+    if let Some(digest) = record.paired.take_if(|_| migrate) {
       record
         .devices
         .push(Pairing::new(digest, workspace, "Remote"));
@@ -220,7 +224,7 @@ impl Identity {
     }
     if self.version != version {
       let record = load(&self.path)?;
-      if record.cert != self.record.cert || record.paired.is_some() {
+      if record.cert != self.record.cert || record.paired != self.record.paired {
         return Err(io::Error::other("Remote Display identity changed"));
       }
       self.record = record;

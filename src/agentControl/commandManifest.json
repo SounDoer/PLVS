@@ -6664,6 +6664,77 @@
       "featureGate": "remoteDisplay"
     },
     {
+      "id": "display.remoteConnection",
+      "family": "display",
+      "path": ["display", "remote-connection"],
+      "usage": "plvs-cli display remote-connection --session <session> --mode <auto|usbOnly> --expected-revision <n> --json",
+      "summary": "Remember Auto or USB Only in this Workbench, even while sharing is off.",
+      "execution": "runningApp",
+      "operation": "action",
+      "wireMethod": "display.remoteConnection",
+      "json": "required",
+      "expectedRevision": "required",
+      "dryRun": false,
+      "outputFile": "none",
+      "risk": "risky",
+      "positionals": [],
+      "options": [
+        {
+          "name": "--session",
+          "mapsTo": "session",
+          "required": true,
+          "value": {
+            "type": "string"
+          }
+        },
+        {
+          "name": "--mode",
+          "mapsTo": "mode",
+          "required": true,
+          "value": {
+            "type": "string",
+            "enum": ["auto", "usbOnly"]
+          }
+        },
+        {
+          "name": "--expected-revision",
+          "required": true,
+          "value": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        {
+          "name": "--json",
+          "required": true,
+          "value": {
+            "type": "boolean"
+          }
+        }
+      ],
+      "wireParams": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["session", "expectedRevision", "mode"],
+        "properties": {
+          "session": {
+            "type": "string"
+          },
+          "expectedRevision": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "mode": {
+            "type": "string",
+            "enum": ["auto", "usbOnly"]
+          }
+        }
+      },
+      "featureGate": "remoteDisplay"
+    },
+    {
       "id": "display.allow",
       "family": "display",
       "path": ["display", "allow"],

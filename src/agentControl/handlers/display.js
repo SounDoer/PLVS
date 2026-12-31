@@ -12,7 +12,9 @@ import { webDisplaySharing } from "../../ipc/webDisplayProbe.js";
 function remoteStatus(status) {
   return {
     available: true,
-    running: !!status,
+    running: !!status && status.running !== false,
+    connection: status?.usbOnly ? "usbOnly" : "auto",
+    connectionLocked: status?.forcedUsb === true,
     session: status?.session ?? null,
     devices: (status?.devices ?? []).map(({ generation, name, assigned, elsewhere, display }) => ({
       device: generation,
@@ -106,6 +108,7 @@ const actions = {
   "display.stopWeb": "stopSession",
   "display.startRemote": "start",
   "display.stopRemote": "stop",
+  "display.remoteConnection": "connection",
   "display.allow": "allow",
   "display.deny": "deny",
   "display.assign": "assign",
@@ -124,11 +127,14 @@ async function change(ctx) {
     throw semanticFailure(
       "controlUnavailable",
       "$.method",
-      "Remote Display requires the Windows or macOS dev app.",
+      "Remote Display requires Windows or macOS.",
       -32012
     );
   }
-  const action = actions[method];
+  if (method === "display.remoteConnection" && !["auto", "usbOnly"].includes(params.mode)) {
+    throw semanticFailure("invalidParams", "$.mode", "Choose auto or usbOnly.", -32602);
+  }
+  const action = method === "display.remoteConnection" ? params.mode : actions[method];
   try {
     const result = web
       ? { web: webStatus(await webDisplaySharing(action, params.session)) }

@@ -173,9 +173,10 @@ connection as `risky`. Other changes are `ordinary`. The CLI treats both alike.
 
 Select the intended Workbench with `--instance`. Run `plvs-cli display inspect --json` to read
 its revision, Web and Remote sessions, pending USB request and Hardware Display status.
-While Remote is running, `remote.devices` lists each paired device's name, assignment,
-current route in this Workbench and opaque `device` selector. A stopped service returns an empty
-list and keeps its pairings. The command returns no invitation, link or QR code.
+On Windows and macOS, `remote.devices` lists each paired device's name, assignment,
+current route in this Workbench and opaque `device` selector. When sharing is off you can still inspect, rename
+and forget devices. Assignments require sharing. Each Workbench remembers
+`remote.running` and `remote.connection` across launches. The command returns no invitation, link or QR code.
 
 Every action below takes `--expected-revision <n> --json`. Use only a session or request from
 the same Workbench. Inspect again after a refusal. Changes to a connection can occur between
@@ -185,11 +186,11 @@ reads without a revision change.
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `display start-web`                                    | Share the Workbench with invited read-only browsers on the private network.                                                                                            |
 | `display stop-web --session <session>`                 | Disconnect this audience and invalidate its invitation.                                                                                                                |
-| `display start-remote`                                 | Enable wireless and USB access where available.                                                                                                                        |
+| `display start-remote`                                 | Enable sharing using the saved connection mode.                                                                                                                        |
 | `display stop-remote --session <session>`              | Disconnect this Workbench’s devices and keep their pairings.                                                                                                           |
 | `display allow --request <request>`                    | Accept this pending cable request. The paired device can view the Workbench and control Live, including Clear, over USB and Wi-Fi. Inspect again to verify connection. |
 | `display deny --request <request>`                     | Decline this pending cable request. Generic UI cancellation cannot decide a cable request.                                                                             |
-| `display forget --session <session> --device <device>` | Revoke this device on this computer. Other devices stay paired and Remote keeps running.                                                                               |
+| `display forget --session <session> --device <device>` | Revoke this device on this computer. Other devices keep their pairings.                                                                                                |
 
 To manage a paired device, pass `--session <session> --device <device>` from the same
 inspection and the expected revision. These actions use the Remote Display controls in Settings.
@@ -204,7 +205,10 @@ inspection and the expected revision. These actions use the Remote Display contr
 An assignment change invalidates the old selector. Inspect again before editing or forgetting the device.
 Names are for display only and may be numbered to distinguish duplicates.
 
-Remote actions, including USB decisions, require the Windows or macOS dev app.
+Use `display remote-connection --session <session> --mode <auto|usbOnly>` with
+`--expected-revision <n> --json` even while stopped. USB Only disconnects wireless
+clients and cancels invitations. Check `connectionLocked` for the dev override.
+Remote actions, including USB decisions, require Windows or macOS.
 Check `capabilities` for available methods. Starting a service does not approve future devices.
 In MCP use `plvs_query` for `display.inspect` and
 `plvs_change_risky` for sharing and pairing.

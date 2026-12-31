@@ -1,18 +1,23 @@
 {
   "schemaVersion": 1,
-  "reviewedOn": "2026-12-30",
-  "effectiveDate": "2026-12-30",
+  "reviewedOn": "2026-12-31",
+  "effectiveDate": "2026-12-31",
   "previousEffectiveDate": "2026-12-28",
   "dateDecision": "updated",
   "previousPolicy": {
     "commit": "dc8b13c62cb1fc1b3aca9a61f1689debe7682278",
     "contentSha256": "9639dfc125fc4b7fa67120e683e4e59716f8d588b6d7dea157a6a61faeb648a6"
   },
-  "contentSha256": "630375b9523b57b91eaf31136dc86c3fcc2dc64b6cb63ea6348b6f1aeb4e987e",
-  "changeSummary": "Web Display now shares the Workbench clock, status, source, Profile and Preset names and passive File Summary. Retain the connected display, Agent Control and local recording clarifications.",
-  "dateRationale": "The additional names and File Summary expand what invited browsers receive. December 30 is the local candidate date. Confirm the effective date against the actual rollout before publication.",
-  "scope": "Review of display sharing, Agent Control and the website subscription form against the December 28 policy published with Desktop 0.30.0. Dashboard fields depend on firmware support.",
+  "contentSha256": "0512b276a7a6ef16e8218a79f4604cf88bca6a6f1a1d776813d48f55c2beb223",
+  "changeSummary": "Expose Remote Display in stable and preview, including remembered sharing, Wi-Fi discovery, USB setup, device data and Live controls. Web Display now shares the Workbench clock, status, source, Profile and Preset names and passive File Summary. Retain the connected display, Agent Control and local recording clarifications.",
+  "dateRationale": "Enabling personal displays adds paired recipients and persistent control. December 31 is a local candidate date. Confirm against the actual rollout before publication.",
+  "scope": "Review of display sharing, Agent Control and the website subscription form against the December 28 policy published with Desktop 0.30.0. Dashboard fields depend on firmware support. Includes desktop sharing with PLVS Remote and local pairing management.",
   "evidence": [
+    {
+      "source": "src-tauri/src/remote_display/{identity,network,preferences,setup,transport}.rs, src/remoteDisplay, src/agentControl/handlers/display.js and PLVS-Remote/App/{Computers,Connection}.swift",
+      "revision": "Local Remote changes on e8942c8b9 and 99337fe",
+      "notes": "Per-Workbench sharing can resume at launch. Credential checks protect access to selected views and Live controls. Local pairing records outlive sharing. Auto advertises discovery, USB Only retires wireless access. Explicit Agent Control actions can issue pairing invitations. Windows installation requires confirmation."
+    },
     {
       "source": "src/App.jsx, src/runtime/useDisplayLabels.js, src/lib/fileSummaryPresentation.js and src/webDisplay/publisher.js",
       "revision": "Local Web Display changes on 21f148699cb56ba037b2d7fa7c5cdf853246fab2",

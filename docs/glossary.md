@@ -154,6 +154,9 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Rename Desktop              | Changes a computer’s local name in PLVS Remote                                                               | 重命名电脑         |                             |
 | Last Used                   | Most recently connected computer in PLVS Remote                                                              | 上次使用           |                             |
 | Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                                | 扫码配对           |                             |
+| Connection                  | Remote Display transport preference for this Workbench                                                       | 连接               |                             |
+| Auto                        | Allow USB and Wi-Fi for Remote Display                                                                       | 自动               |                             |
+| USB Only                    | Allow Remote Display over a cable only                                                                       | 仅 USB             |                             |
 | USB Connection              | Guides cable pairing and optional Windows setup for Remote Display                                           | USB 连接           |                             |
 | Open Windows Update         | Opens Windows Settings to check for driver updates                                                           | 打开 Windows 更新  |                             |
 | Download Size               | Estimated amount to download for Windows USB setup                                                           | 下载大小           |                             |

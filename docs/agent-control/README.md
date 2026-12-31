@@ -268,7 +268,7 @@ refused by the shared concurrency limit is instead an application error with pub
 ## Display control and GUI coverage
 
 [Display commands](../user/cli.md#display-sharing-and-status) reuse the Settings services.
-Windows and macOS dev apps register the native Remote service. Gate discovery and execution
+Windows and macOS register the native Remote service for all three app identities. Gate discovery and execution
 together for both wireless and USB. The current USB request identifies one pending
 decision. The native service consumes it under its state lock.
 Approval acknowledges the decision, and pairing completes separately.

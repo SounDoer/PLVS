@@ -55,10 +55,10 @@ function fixture(platform = "macos", dev = true) {
 }
 
 it.each([
-  ["windows", false],
+  ["linux", false],
   ["linux", true],
-  ["macos", false],
-])("omits and refuses Remote outside supported dev apps (%s, %s)", async (platform, dev) => {
+  ["unknown", false],
+])("omits and refuses Remote on unsupported platforms (%s, %s)", async (platform, dev) => {
   const { run, methods } = fixture(platform, dev);
   expect(methods.filter((id) => id.startsWith("display."))).toEqual([
     "display.inspect",
@@ -82,20 +82,28 @@ it.each([
   expect(invoke).not.toHaveBeenCalled();
 });
 
-it("offers wireless Remote and request-bound USB decisions on Windows dev", async () => {
-  const { run, methods } = fixture("windows");
-  expect(methods).toContain("display.startRemote");
-  expect(methods).toContain("display.issueRemote");
-  for (const action of ["assign", "unassign", "rename", "resetName", "forget"])
-    expect(methods).toContain("display." + action);
-  for (const action of ["allow", "deny"]) {
-    const method = "display." + action;
-    expect(methods).toContain(method);
-    vi.mocked(invoke).mockResolvedValueOnce({ session: "current" });
-    await run(method, { expectedRevision: 8, request: "pending" });
-    expect(invoke).toHaveBeenLastCalledWith("remote_display", { action, token: "pending" });
+it.each([
+  ["windows", false],
+  ["macos", false],
+  ["windows", true],
+  ["macos", true],
+])(
+  "offers wireless Remote and request-bound USB decisions on %s (dev %s)",
+  async (platform, dev) => {
+    const { run, methods } = fixture(platform, dev);
+    expect(methods).toContain("display.startRemote");
+    expect(methods).toContain("display.issueRemote");
+    for (const action of ["assign", "unassign", "rename", "resetName", "forget"])
+      expect(methods).toContain("display." + action);
+    for (const action of ["allow", "deny"]) {
+      const method = "display." + action;
+      expect(methods).toContain(method);
+      vi.mocked(invoke).mockResolvedValueOnce({ session: "current" });
+      await run(method, { expectedRevision: 8, request: "pending" });
+      expect(invoke).toHaveBeenLastCalledWith("remote_display", { action, token: "pending" });
+    }
   }
-});
+);
 
 it("reports only current display status and never returns invitations or peer contents", async () => {
   const { run, settingsContext, methods } = fixture();
@@ -157,6 +165,7 @@ it("requires revision and the right selector for each risky action before dispat
   const cases = [
     ["display.startRemote", "start", {}],
     ["display.stopRemote", "stop", { session: "first" }],
+    ["display.remoteConnection", "usbOnly", { session: "first", mode: "usbOnly" }],
     ["display.allow", "allow", { request: "pending" }],
     ["display.deny", "deny", { request: "pending" }],
     ["display.assign", "assign", { session: "first", device: "two" }],

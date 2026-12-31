@@ -152,12 +152,16 @@ The three app identities are named `stable` (`com.soundoer.plvs`), `dev` (`com.s
 
 ### Remote Display on macOS and Windows
 
-The macOS and Windows `dev-identity` builds include a personal display host.
+All three macOS and Windows identities include a personal display host.
 Run `npm run desktop:dev` or build the optimized Mac app with
 `npm run desktop:dev-optimized -- --bundles app` and open PLVS Dev.
 [Remote Display](user/system-settings.md#remote-display) is off until enabled in
-Settings. It requires neither Web Display nor a relay or diagnostic port. Stable
-and preview builds do not register these commands.
+Settings. Each Workbench stores consent and connection mode in its own local
+store outside configuration export. The dev probe remains dev-only.
+Use `npm run test:remote` for stable and add `-- --identity preview` or
+`-- --identity dev` to exercise other identities. The wire protocol is independent
+of product versions. Reject an incompatible hello before authorization. Protocol 1
+clients also accept legacy welcomes with an omitted protocol field.
 
 Workbenches share a TLS identity in the app data root. The private record
 holds each credential digest, local alias, reported device name, assignment
@@ -196,14 +200,13 @@ welcome includes the opaque assignment ID. This allows automatic resume
 after restart while retaining explicit reconnect for legacy lease changes. A host can serve
 multiple authenticated cables. New USB enrollment requires one wired device.
 
-For a cable-only dev session, launch the dev app with
+Select **USB Only** in Settings for cable testing. To force this for a dev session, launch with
 `PLVS_REMOTE_USB_ONLY=1` in its process environment. When you turn on
 Remote Display the host starts only the cable worker. It skips LAN
-selection, listening, discovery and QR invitations. The QR help explains
-that wireless pairing is disabled for this run. Restart without the
-variable to restore both paths. This setting applies only to Remote Display.
+selection, listening, discovery and QR invitations. The QR button disappears. Restart without the
+variable to restore the saved setting. This setting applies only to Remote Display.
 
-The Windows dev app checks the local service, registered Store packages and
+The Windows app checks the local service, registered Store packages and
 loopback port before offering USB setup. Only a native user confirmation
 can launch the pinned interactive WinGet install. No Apple payload ships in
 PLVS. Check the x64 installer source, publisher, license, hash, administrator
@@ -219,7 +222,7 @@ Desktop replaces that reader's view. Each connection needs a fresh baseline.
 App pairing grants Live control on both paths. The paired feed includes the
 source, effective Profile and Preset, display settings and a read-only File
 Summary projection. Keep paths, reports and raw errors out of that projection.
-The Web audience receives none of these personal fields.
+Web Display shares labels and summary data but receives no personal Preset list or Live tickets.
 
 Each device has its own revision, publisher, backpressure and Live tickets.
 A Workbench allows one claimed Live action at a time and refuses contention.

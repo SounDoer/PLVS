@@ -3,7 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>PLVS shares the current Workbench with browsers on your local network when you start Web Display.</string>
+	<string>PLVS shares the current Workbench with paired devices or browsers when you enable Remote Display or Web Display.</string>
+	<key>NSBonjourServices</key>
+	<array><string>_plvs-remote._tcp</string></array>
 	<key>NSAccessibilityUsageDescription</key>
 	<string>PLVS adjusts the active application window to leave room for Dock when you enable Reserve Screen Space.</string>
 	<key>NSScreenCaptureUsageDescription</key>

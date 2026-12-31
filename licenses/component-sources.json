@@ -52,6 +52,22 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "579d43806d8f22b2d1f51b17ba763adc21d1b095f108a606d881756cdb760c1a"
     },
+    "rust:asn1-rs@0.7.2": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "6a0dd0e6214d806e8ae1dfa6c874887d6ede9bc61827652db7843c99e891ea75"
+    },
+    "rust:asn1-rs-derive@0.6.0": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "6a0dd0e6214d806e8ae1dfa6c874887d6ede9bc61827652db7843c99e891ea75"
+    },
+    "rust:asn1-rs-impl@0.2.0": {
+      "license": "MIT/Apache-2.0",
+      "localFiles": [
+        "Cargo.toml.orig"
+      ],
+      "reason": "The published proc macro omits standalone license files. Preserve the upstream license declaration and authors. Both license texts ship with asn1-rs.",
+      "noticeSha256": "5a42897cea0fe5c8cdc2600c8e4a71c1e120e47ac716d54b0a55ecf0317f5f52"
+    },
     "rust:async-broadcast@0.7.2": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "b268014d1d816a3bf208339feb738266c49f4fc20051293522e93476252e82d1"
@@ -149,6 +165,10 @@
       "noticeSha256": "ef170106d0c8016bc2f9d5735883cbec213766f12cafa1de7b4122c4777fd2d9"
     },
     "rust:bit-vec@0.10.2": {
+      "license": "Apache-2.0 OR MIT",
+      "noticeSha256": "ef170106d0c8016bc2f9d5735883cbec213766f12cafa1de7b4122c4777fd2d9"
+    },
+    "rust:bit-vec@0.9.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "ef170106d0c8016bc2f9d5735883cbec213766f12cafa1de7b4122c4777fd2d9"
     },
@@ -386,6 +406,10 @@
       ],
       "noticeSha256": "92a2bbe2f36cae13d2f7db980a437b64e74e9c219053e6282f7d3bc27b6c7df0"
     },
+    "rust:data-encoding@2.11.1": {
+      "license": "MIT",
+      "noticeSha256": "049e963e6c548e376fafc4036ddddd0f551b27521c6c5ef776ca956c9e5fedb9"
+    },
     "rust:dbus@0.9.12": {
       "license": "Apache-2.0/MIT",
       "noticeSha256": "f892b72df6a5ce8c48db0174a10c54d9c57ad115a02fb5b09a62893c6d953385"
@@ -393,6 +417,10 @@
     "rust:der@0.8.1": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "fdd2e80380fdd9ce965e9bc3448db0645823739a9679e3aa741cbe3ef20ef540"
+    },
+    "rust:der-parser@10.0.0": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "6a0dd0e6214d806e8ae1dfa6c874887d6ede9bc61827652db7843c99e891ea75"
     },
     "rust:deranged@0.5.8": {
       "license": "MIT OR Apache-2.0",
@@ -1003,6 +1031,10 @@
       "license": "MIT",
       "noticeSha256": "828a3212bffa93aa5d8b9418218a0950b2459d2be3c911673b636630f4f97797"
     },
+    "rust:lazy_static@1.5.1": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "a3b7109568db99f59a1a6d87c884feb555d3dfdaac4597b63d909b19efaf389d"
+    },
     "rust:libappindicator@0.10.0": {
       "license": "Apache-2.0 OR MIT",
       "noticeSha256": "84b44fb1b4f336d5cb9e208d4189077a0e95a79e18062c83a32349c94ab02e7e"
@@ -1094,6 +1126,10 @@
     "rust:mime@0.3.17": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "b5745472f7aa85eaf7e0ebf7870bd1f1c54e2fe051664b606da65e5368690a57"
+    },
+    "rust:minimal-lexical@0.2.1": {
+      "license": "MIT/Apache-2.0",
+      "noticeSha256": "0632838c86e80af41af470d9c007a51edb140ffe7d0796bfbcc835e94d5eb1d4"
     },
     "rust:minisign-verify@0.3.2": {
       "license": "MIT",
@@ -1191,6 +1227,10 @@
       "license": "MIT",
       "noticeSha256": "b0e9f871bf92a7d59cd46f0a9b9092caf9ea00c594aa5367154db4f685bf1128"
     },
+    "rust:nom@7.1.3": {
+      "license": "MIT",
+      "noticeSha256": "b0e9f871bf92a7d59cd46f0a9b9092caf9ea00c594aa5367154db4f685bf1128"
+    },
     "rust:notify-types@2.3.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "e15e7f6d3ab369f7e9f37ef4b15fdc3f358bde2366b92a744d1810779b18f04b"
@@ -1198,6 +1238,10 @@
     "rust:notify@9.0.1": {
       "license": "CC0-1.0",
       "noticeSha256": "3f1275035ea73e18a250ebb03df7234e89c9f654e920a877a07031a252ce3b80"
+    },
+    "rust:num-bigint@0.4.8": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "56d52ca9aec8d9a059065c8164280520d727ef192db4b9e37259e119307263e0"
     },
     "rust:num_enum@0.7.6": {
       "license": "BSD-3-Clause OR MIT OR Apache-2.0",
@@ -1504,6 +1548,10 @@
       ],
       "noticeSha256": "73ea560a54ac6f890cf4b4449e5f8b4317082616bc00eaef65d56574200a7056"
     },
+    "rust:oid-registry@0.8.1": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "6a0dd0e6214d806e8ae1dfa6c874887d6ede9bc61827652db7843c99e891ea75"
+    },
     "rust:once_cell@1.21.4": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "a3b7109568db99f59a1a6d87c884feb555d3dfdaac4597b63d909b19efaf389d"
@@ -1712,6 +1760,10 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "dde6b88af62ae3fa4448679afc836021e4748ef5c40934c37266787f2fd56901"
     },
+    "rust:rcgen@0.14.12": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "00cdd9745165bb6889c07ff383f7a26bcbe49746bb68842291dee9039c1c701a"
+    },
     "rust:redox_syscall@0.5.18": {
       "license": "MIT",
       "noticeSha256": "1ec5d31fae28a435f2e8fd6617db0de45971b6af3c5347e16676ac9df30bb1a1"
@@ -1771,6 +1823,10 @@
     "rust:rustfft@6.4.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "7d07fcbc56c9711befa717a5395e10707f7a2a453c4ac6953c54ba7871a9bea4"
+    },
+    "rust:rusticata-macros@4.1.0": {
+      "license": "MIT/Apache-2.0",
+      "noticeSha256": "6a0dd0e6214d806e8ae1dfa6c874887d6ede9bc61827652db7843c99e891ea75"
     },
     "rust:rustix@1.1.6": {
       "license": "Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT",
@@ -2661,6 +2717,10 @@
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "bf93968c69dc788bb0e4343ba64e36bae6e7419bcf29c1d587d34321b14cdcb0"
     },
+    "rust:x509-parser@0.18.1": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "6a0dd0e6214d806e8ae1dfa6c874887d6ede9bc61827652db7843c99e891ea75"
+    },
     "rust:xattr@1.6.1": {
       "license": "MIT OR Apache-2.0",
       "noticeSha256": "818f11393c6238b6f7225d3c0309bd023822b2c0e32d17b9f7e59d69fb4b5e47"
@@ -2668,6 +2728,10 @@
     "rust:xkeysym@0.2.1": {
       "license": "MIT OR Apache-2.0 OR Zlib",
       "noticeSha256": "c6f099ac4220016b84daf1a86a9d8aa3fa994e0e55aff330a1737144fd66ebe1"
+    },
+    "rust:yasna@0.6.0": {
+      "license": "MIT OR Apache-2.0",
+      "noticeSha256": "553145c1618c0f197484efd835680db28d2d499338056d484bd92ba5ff4dd520"
     },
     "rust:yoke@0.8.3": {
       "license": "Unicode-3.0",

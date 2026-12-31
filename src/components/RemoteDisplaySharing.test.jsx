@@ -306,12 +306,10 @@ it("explains offline connections without issuing a code or blocking revocation o
   await act(async () => {
     await remoteAction("status");
   });
-  fireEvent.click(screen.getByRole("button", { name: /qr code help/ }));
-  const help = await screen.findByRole("dialog");
-  expect(help.textContent).toContain("USB-only mode");
-  expect(help.textContent).not.toContain("retries automatically");
-  fireEvent.keyDown(document, { key: "Escape" });
-  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.queryByRole("button", { name: /qr code help|pair remote display/ })).toBeNull();
+  expect(screen.getByRole("combobox", { name: "remote display connection" }).textContent).toBe(
+    "USB Only"
+  );
   fireEvent.click(screen.getByRole("button", { name: "forget ipad" }));
   expect(screen.getByRole("alertdialog").textContent).not.toMatch(/Mac|USB/);
   fireEvent.click(screen.getByRole("button", { name: "Forget Device" }));
@@ -763,5 +761,36 @@ it("pairs additional devices and edits only the selected assignment or alias", a
   fireEvent.change(field, { target: { value: "Studio" } });
   fireEvent.keyDown(field, { key: "Enter" });
   await request("rename", "one", "Studio");
+  ui.unmount();
+});
+
+it("keeps sharing off while managing paired devices and hides wireless actions in USB Only", async () => {
+  const idle = {
+    running: false,
+    session: "idle",
+    usbOnly: true,
+    devices: [{ generation: "one", name: "iPad", alias: "", assigned: true }],
+  };
+  vi.mocked(invoke).mockResolvedValue(idle);
+  await remoteAction("status");
+  const ui = render(<RemoteDisplaySharing />);
+  expect(screen.getByRole("checkbox", { name: /assign ipad/ }).hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("combobox", { name: "remote display connection" }).textContent).toBe(
+    "USB Only"
+  );
+  expect(screen.queryByRole("button", { name: /pair remote display|qr code help/ })).toBeNull();
+  expect(screen.getByRole("button", { name: "rename ipad" }).hasAttribute("disabled")).toBe(false);
+  fireEvent.click(screen.getByRole("button", { name: "forget ipad" }));
+  fireEvent.click(screen.getByRole("button", { name: "Forget Device" }));
+  await waitFor(() =>
+    expect(invoke).toHaveBeenCalledWith("remote_display", {
+      action: "forget",
+      token: JSON.stringify({ session: "idle", generation: "one" }),
+    })
+  );
+  expect(invoke).not.toHaveBeenCalledWith(
+    "remote_display",
+    expect.objectContaining({ action: "start" })
+  );
   ui.unmount();
 });

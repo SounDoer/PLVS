@@ -63,9 +63,21 @@ when adjustment finishes.
 
 ## Remote Display
 
-In PLVS Dev on macOS or Windows 10/11 (x64), open **Settings** in one Workbench and turn on
-**Remote Display** to connect iPhones and iPads running **PLVS Remote**. Sharing
-starts off. Exit Dock mode to manage sharing in the main Workbench window.
+On macOS or Windows 10/11 (x64), open **PLVS Remote** on an iPhone or iPad.
+On the computer, exit Dock mode and open **Settings** in the Workbench you want to share.
+Choose **Connection** before turning on **Remote Display**.
+
+- **Auto** (default) allows USB and Wi-Fi. A cable takes priority when available.
+- **USB Only** keeps the cable connection and disables wireless access, discovery and
+  QR pairing for this Workbench. Unplugging disconnects the device even with Wi-Fi on.
+
+Sharing starts off. Each Workbench remembers both settings on restart.
+Stable, preview and dev apps have independent settings and pairings. Pair each app separately.
+The computer appears under its system name with **· Preview** or **· Dev** where applicable.
+A name you set in Remote takes precedence. Updating the same app preserves its pairings.
+If a connection asks for an update, update the indicated app and try again.
+Desktop and Remote version numbers can differ.
+
 Use your own devices and a trusted network. The paired device can see
 the meters, visible history, audio source, Loudness Profile and Preset names.
 File mode shares a read-only summary with the file name, media details, warnings
@@ -77,7 +89,7 @@ from a Snapshot to Live. Clear resets the Workbench measurement. Only the deskto
 can switch between Live and File, select a history position or manage files.
 Use Web Display for a read-only guest.
 
-With sharing on, **Ready** means you can pair your first device by QR code.
+In **Auto**, **Ready** means you can pair your first device by QR code.
 Choose the USB icon to open **USB Connection** for cable instructions or
 Windows setup. You can also plug in directly. The guide closes when PLVS
 asks you to approve a device or a USB connection starts. The USB icon stays
@@ -131,11 +143,11 @@ PLVS keeps checking for USB support. You can close the Apple Devices
 window once its background service is running. The photo access prompt
 alone does not establish trust. USB setup and device pairing are separate.
 
-Pair each device once per computer. While sharing is on, paired devices appear
+Pair each device once per desktop app. Paired devices appear
 below **Remote Display** even when disconnected. Once connected, each device
 shows **USB** or **Wi-Fi** on its own row. Screen readers announce the number
 of connected devices. Pairing checks the device in the current
-Workbench. All Workbenches on the computer share this list. Check a device
+Workbench. All Workbenches in that app share this list. Check a device
 marked **Other Workbench** to move it here, or uncheck it to keep it paired
 and **Unassigned**. Use **Rename Device** for a local label. Clear the label
 to restore the device name. If two Workbenches edit the same label, the first
@@ -153,7 +165,7 @@ disconnects or moves to another Workbench. Check the current state before
 trying again.
 
 Windows uses Wi-Fi pairing without Apple Devices, iTunes or a separate Bonjour
-installation. If Windows Firewall prompts you, allow PLVS Dev only on a trusted
+installation. If Windows Firewall prompts you, allow the PLVS app only on a trusted
 private network. PLVS picks one active physical Ethernet or Wi-Fi adapter.
 A VPN or virtual adapter alone will not enable wireless sharing. **Offline**
 means neither connection is currently available. You can still forget a
@@ -197,9 +209,9 @@ reveal the bars briefly. As on Desktop, the toolbar overlays the top of File
 Summary without moving the plots. The full summary is visible again when
 the toolbar hides. Disconnect leaves the measurement running and keeps the pairing.
 
-Turning off **Remote Display** pauses sharing for this Workbench. To revoke one
-device across all Workbenches, choose **Forget Device** beside its name while
-sharing is on. Other pairings stay connected. Choose **Forget Desktop**
+Turning off **Remote Display** pauses sharing for this Workbench. You can still
+rename or forget a device while sharing is off. **Forget Device** revokes access
+across all Workbenches in this app. Other devices keep their pairings. Choose **Forget Desktop**
 in the app before pairing again (**Forget Mac** in earlier builds). Web Display
 links are separate.
 

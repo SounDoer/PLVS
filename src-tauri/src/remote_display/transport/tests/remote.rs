@@ -527,9 +527,10 @@ async fn windows_lan_pair_reopen_and_revoke() {
     .expect("No private LAN listener");
     assert_eq!(!status.devices.is_empty(), attempt == 1);
     let host = manager
-      .host
+      .runtime
       .lock()
       .unwrap()
+      .host
       .as_ref()
       .unwrap()
       .shared

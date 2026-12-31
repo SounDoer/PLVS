@@ -19,6 +19,8 @@ pub enum WorkspaceValue {
   CaptureDeviceId,
   WindowBounds,
   DockState,
+  #[cfg(any(windows, target_os = "macos"))]
+  RemoteDisplay,
 }
 
 impl WorkspaceValue {
@@ -27,6 +29,8 @@ impl WorkspaceValue {
       Self::CaptureDeviceId => "captureDeviceId",
       Self::WindowBounds => "windowBounds",
       Self::DockState => "dockState",
+      #[cfg(any(windows, target_os = "macos"))]
+      Self::RemoteDisplay => "remoteDisplay",
     }
   }
 }

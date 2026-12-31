@@ -7611,6 +7611,7 @@ mod tests {
       "0..10000" => "0".to_string(),
       "start|next|back" => "next".to_string(),
       "channels|mixes|output|input|applications" => "output".to_string(),
+      "auto|usbOnly" => "usbOnly".to_string(),
       other => panic!("missing canonical argument for <{other}>"),
     }
   }

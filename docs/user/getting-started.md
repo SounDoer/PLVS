@@ -168,6 +168,9 @@ APT installation. Preview builds do not check for updates.
 
 ## What to Try Next
 
+On Mac or Windows, [connect PLVS Remote](system-settings.md#remote-display) to view
+meters and control Live from an iPhone or iPad. Choose Web Display for read-only guests.
+
 - [Monitor system playback, an application or an input](signal-source.md).
 - [Analyze a local file](file-mode.md) and export a report.
 - [Share read-only meters with a browser](system-settings.md#web-display) on a trusted network.

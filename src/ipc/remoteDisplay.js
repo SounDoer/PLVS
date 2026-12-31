@@ -1,7 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import { useSyncExternalStore } from "react";
 
-// Only the dev Workbench subscribes. Invitations belong to their open
+// Only supported Workbenches subscribe. Invitations belong to their open
 // popover and must never enter this snapshot or an application event.
 let state;
 let pending = Promise.resolve();
@@ -132,7 +132,7 @@ function enqueue(action, token, returnStatus) {
       }
       return invitation;
     } finally {
-      if (active && state) {
+      if (active && state?.running) {
         poll = setTimeout(refresh, 300);
       }
     }
@@ -142,7 +142,15 @@ function enqueue(action, token, returnStatus) {
 }
 
 function refresh() {
-  remoteAction("status").catch(console.error);
+  remoteAction("status").catch((error) => {
+    console.error(error);
+    // Keep the settings entry visible if the paired-device store cannot be
+    // opened at launch. An explicit retry surfaces the native error.
+    if (state === undefined) {
+      state = { running: false, unavailable: true };
+      for (const listener of listeners) listener();
+    }
+  });
 }
 export function observePersonalDisplay() {
   active = true;
