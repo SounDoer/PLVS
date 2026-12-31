@@ -7,7 +7,7 @@ import { openWebDisplayConnection } from "../ipc/webDisplayConnection.js";
 import { createSectionEncoder } from "./sectionEncoding.js";
 import { createSpectrumHold } from "../lib/liveSpectrumHolds.js";
 import { displayRowRevision } from "../lib/displayRows.js";
-import { applyBandGrid, buildTauriFrameApply } from "../lib/tauriFrameApply.js";
+import { applyBandGrid, buildTauriFrameApply, liveDrawing } from "../lib/tauriFrameApply.js";
 import { expect, it, vi } from "vitest";
 import { createPublisher } from "./publisher.js";
 import { createViewReceiver } from "./receiveView.js";
@@ -119,7 +119,10 @@ it("repairs a lost Tauri index without waiting for another Desktop render or res
   const tick = (ms = 1) => vi.advanceTimersByTimeAsync(ms);
   const deliver = (id, index, value) => {
     issued = index + 1;
-    callbacks.get(id)({ index, message: frame(issued, value) });
+    callbacks.get(id)({
+      index,
+      message: { ...frame(issued, value), timestampMs: 800 + (id * 10 + issued) * 20 },
+    });
   };
   try {
     host.update(input);
@@ -205,6 +208,127 @@ it("ignores late Live attachment after switching to File, Snapshot or stopped De
     expect(seen).toEqual([-22, -22, -22]);
   } finally {
     host.close();
+    vi.useRealTimers();
+  }
+});
+
+it("keeps the latest quiet reading across viewer turnover and repairs from a newer Workbench commit", async () => {
+  vi.useFakeTimers();
+  const { input, frame, boundary } = workbench();
+  const channels = [],
+    seen = [];
+  let currentBoundary = boundary;
+  let clients = [1],
+    reject = false;
+  const host = followWebLive(
+    (send) => createPublisher(send, prepareDisplay),
+    async (_, receive) => {
+      channels.push(receive);
+      return {
+        state: {
+          readerId: channels.length,
+          boundary: currentBoundary,
+        },
+        ack: async () => {},
+        detach: async () => {},
+      };
+    },
+    async (_, text) => {
+      if (reject && text) {
+        reject = false;
+        return Promise.reject("Live display changed");
+      }
+      if (text) seen.push(decodePacket(text).frame.audio.integrated);
+      return clients;
+    }
+  );
+  const tick = (ms = 5) => vi.advanceTimersByTimeAsync(ms);
+  try {
+    host.update(input);
+    await tick();
+    channels[0]({ ...frame(1, -11), timestampMs: 900 });
+    await tick();
+    clients = [];
+    await tick(410);
+    clients = [2];
+    await tick(410);
+    expect(channels.length).toBe(2);
+    expect(seen.at(-1)).toBe(-11);
+    reject = true;
+    await tick(410);
+    const before = seen.length;
+    await tick(1500);
+    expect(channels.length).toBe(3);
+    expect(seen.length).toBe(before);
+    // A React commit is not by itself proof of progress.
+    function commit(time, value) {
+      const { data } = input;
+      const displayAudio = {
+        ...data.frameData.displayAudio,
+        frameElapsedMs: time,
+        integrated: value,
+      };
+      host.update({ ...input, data: { ...data, frameData: { ...data.frameData, displayAudio } } });
+    }
+    commit(900, -19);
+    await tick(410);
+    expect(seen.length).toBe(before);
+    commit(920, -8);
+    await tick(410);
+    expect(seen.at(-1)).toBe(-8);
+    clients = [];
+    await tick(410);
+    clients = [3];
+    await tick(410);
+    expect(seen.at(-1)).toBe(-8);
+    // No old reading can cross a reset, even with the same input stream.
+    currentBoundary = { ...boundary, resetVersion: 2 };
+    const next = { ...input.data.frameData.displayAudio, [liveDrawing]: currentBoundary };
+    host.update({
+      ...input,
+      data: { ...input.data, frameData: { ...input.data.frameData, displayAudio: next } },
+    });
+    await tick();
+    expect(seen.at(-1)).toBe(-22);
+  } finally {
+    host.close();
+    vi.useRealTimers();
+  }
+});
+
+it("rebuilds both histories when a rejected update overtakes a slower viewer's retry", async () => {
+  vi.useFakeTimers();
+  const sinks = [createViewReceiver(), createViewReceiver()];
+  const latest = [];
+  let stage = 0;
+  const f = stream(async (ids, text) => {
+    if (!text) return [1, 2];
+    if (stage === 2) {
+      stage++;
+      return [];
+    }
+    for (const id of ids) {
+      if (stage !== 1 || id !== 2) latest[id - 1] = sinks[id - 1](decodePacket(text));
+    }
+    if (stage === 1) return { clients: [1, 2], deferred: [2] };
+    return [1, 2];
+  });
+  try {
+    await f.step(1);
+    stage = 1;
+    await f.step(2);
+    stage = 2;
+    f.audio.truePeakMaxByChannel[0] = -1;
+    await vi.advanceTimersByTimeAsync(40);
+    expect(stage).toBe(3);
+    await f.step(3);
+    await vi.advanceTimersByTimeAsync(500);
+    for (const view of latest) {
+      expect(view.frameData.displayAudio.truePeakMaxByChannel).toEqual([-1, -2]);
+      expect(view.historyData.histSourceList.length).toBe(3);
+    }
+  } finally {
+    f.close();
     vi.useRealTimers();
   }
 });

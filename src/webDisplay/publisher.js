@@ -175,6 +175,13 @@ export function createPublisher(send, prepare, onError = console.error) {
           return;
         }
         ids = reply.clients ?? reply;
+        // No audience or rejected admission. Stop this entire batch before
+        // a later group can make an unsent cursor look accepted.
+        if (!ids.length) {
+          groups = [];
+          prepared = null;
+          return;
+        }
         if (reply.deferred?.length) {
           // Split before advancing any cursor. The socket still owns its
           // accepted prefix. Regenerate its next delta from that exact point.

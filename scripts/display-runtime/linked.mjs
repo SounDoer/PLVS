@@ -292,7 +292,9 @@ export function rustTestBinary() {
     .trim()
     .split("\n")
     .map((row) => JSON.parse(row))
-    .find((row) => row.executable && row.target.src_path.endsWith("/src/lib.rs"));
+    .find(
+      (row) => row.executable && row.target.src_path.replaceAll("\\", "/").endsWith("/src/lib.rs")
+    );
   assert.ok(binary);
   return binary.executable;
 }

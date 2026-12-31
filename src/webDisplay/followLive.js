@@ -5,10 +5,9 @@ import { applyBandGrid, liveDrawing, reduceLiveAudioFrame } from "../lib/tauriFr
 // remains the sole owner of history, Hold, cursor, labels and File playback.
 function drawing(input) {
   const history = input?.data.historyData;
-  if (history?.sourceMode === "live" && history.running && history.selectedOffset < 0)
-    return input.data.frameData.displayAudio?.[liveDrawing]?.streamId != null
-      ? input.data.frameData.displayAudio[liveDrawing]
-      : undefined;
+  if (history?.sourceMode !== "live" || !history.running || !(history.selectedOffset < 0)) return;
+  const boundary = input.data.frameData.displayAudio?.[liveDrawing];
+  return boundary?.streamId != null ? boundary : undefined;
 }
 
 function same(a, b) {
@@ -17,6 +16,9 @@ function same(a, b) {
 
 export function followWebLive(startPublisher, attach, send) {
   let desktop, reader, retry, interrupted;
+  // Registration sequences restart at one. Only the native frame clock
+  // is comparable across two readers of the same stream and reset.
+  let last;
   let listening = false;
   let closed = false;
   const host = startPublisher(async (clients, packet, stamp) => {
@@ -84,7 +86,8 @@ export function followWebLive(startPublisher, attach, send) {
 
   function open(boundary) {
     let channel, installed;
-    let audio = null;
+    if (!same(last?.boundary, boundary))
+      last = { boundary, audio: desktop.data.frameData.displayAudio };
     let sequence = 0;
     let advanced = performance.now();
     const grid = { id: 0, centers: null };
@@ -104,18 +107,29 @@ export function followWebLive(startPublisher, attach, send) {
       },
       publish(passive = false) {
         if (reader !== owner || !installed) return;
-        // Recovery needs new input. Reopening a registration alone must
-        // never renew the guest deadline with the original Desktop frame.
-        if (same(interrupted, boundary)) return;
         const { data } = desktop;
-        const frameData = audio
-          ? {
-              ...data.frameData,
-              displayAudio: audio,
-              correlation: audio.correlation,
-              hasTpMaxValue: Number.isFinite(audio.tpMax),
-            }
-          : data.frameData;
+        const local = data.frameData.displayAudio;
+        // Workbench may have the final observation before silence. Accept
+        // it only if strictly newer than the one the blocked reader saw.
+        if (
+          ((!sequence && !passive) || same(interrupted, boundary)) &&
+          local.frameElapsedMs != null &&
+          local.frameElapsedMs > (last.audio.frameElapsedMs ?? -1)
+        ) {
+          last.audio = local;
+          interrupted = null;
+        }
+        if (same(interrupted, boundary)) return;
+        const { audio } = last;
+        const frameData =
+          audio !== local
+            ? {
+                ...data.frameData,
+                displayAudio: audio,
+                correlation: audio.correlation,
+                hasTpMaxValue: Number.isFinite(audio.tpMax),
+              }
+            : data.frameData;
         host.update({ ...desktop, data: { ...data, frameData }, live: owner }, passive);
       },
       close() {
@@ -139,13 +153,12 @@ export function followWebLive(startPublisher, attach, send) {
         }
         if (frame.lossSeq || received <= channel.state.boundary.afterMessages) return false;
         if (!grid.id && grid.centers) grid.id = frame.bandGridId;
-        audio = reduceLiveAudioFrame(
-          audio ?? desktop.data.frameData.displayAudio,
-          applyBandGrid(frame, grid)
-        );
-        interrupted = null;
+        applyBandGrid(frame, grid);
         sequence = frame.seq;
         advanced = performance.now();
+        if (frame.timestampMs <= (last.audio.frameElapsedMs ?? -1)) return;
+        last.audio = reduceLiveAudioFrame(last.audio, frame);
+        interrupted = null;
         owner.publish();
       },
       failed: () => repair(owner),
@@ -187,7 +200,7 @@ export function followWebLive(startPublisher, attach, send) {
     closed = true;
     release();
     host.close();
-    desktop = null;
+    desktop = last = null;
   }
 
   return {
