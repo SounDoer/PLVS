@@ -839,6 +839,43 @@ mod tests {
   }
 
   #[test]
+  fn late_publication_cannot_cross_a_rotation_with_connected_viewers() {
+    let state = crate::web_display::WebDisplay::default();
+    let open = || Ok(make_server(2, true));
+    let join = || {
+      let guard = state.running.lock().unwrap();
+      let server = guard.as_ref().unwrap();
+      let url = server.invitation();
+      let (mut viewer, _) = invited_socket(server, "http://{host}", url.split_once('#').unwrap().1);
+      assert_eq!(read_json(&mut viewer)["session"], server.session());
+      viewer
+    };
+    let old = state.share("start", None, open).unwrap().session.unwrap();
+    let mut first = join();
+    let delayed = |ids: &[u64]| {
+      state
+        .publish(&old, ids, Some("old reading".into()))
+        .unwrap()
+    };
+    let current = state
+      .share("rotate", Some(&old), open)
+      .unwrap()
+      .session
+      .unwrap();
+    assert_eq!(read_frame(&mut first), (8, 4004_u16.to_be_bytes().to_vec()));
+    let mut next = join();
+    let ids = state.publish(&current, &[], None).unwrap().unwrap().ready();
+    assert_eq!(ids.len(), 1);
+    // Even with a valid new audience the old host has no authority.
+    assert!(delayed(&ids).is_none());
+    state
+      .publish(&current, &ids, Some("new reading".into()))
+      .unwrap()
+      .unwrap();
+    assert_eq!(read_frame(&mut next), (2, b"new reading".to_vec()));
+  }
+
+  #[test]
   fn refuses_another_origin_and_extra_pages() {
     let server = make_server(super::super::MAX_PAGES, true);
     let url = server.invitation();

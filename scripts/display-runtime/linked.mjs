@@ -309,7 +309,12 @@ export async function runLinked(host, script, page, count) {
   const app = spawn(host, [script, page, "0", "minimized", "linked"], {
     stdio: ["pipe", "pipe", "inherit"],
   });
+  await monitorLinked(rust, app, count);
+}
+
+export async function monitorLinked(rust, app, count) {
   let active,
+    forceExit,
     invite,
     previous,
     completed = false,
@@ -317,7 +322,15 @@ export async function runLinked(host, script, page, count) {
     stream = 0;
   const send = (line) => rust.stdin.write(line + "\n");
   function fail(error) {
-    failure ??= error;
+    if (failure) return;
+    failure = error;
+    // Let both probes finish on EOF. A wedged JS queue or main thread
+    // may never return to its input loop. Only signal these owned children.
+    forceExit = setTimeout(() => {
+      for (const child of [rust, app]) {
+        if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+      }
+    }, 1000);
     rust.stdin.end();
     app.stdin.end();
   }
@@ -380,5 +393,6 @@ export async function runLinked(host, script, page, count) {
   } finally {
     active?.close();
     clearTimeout(timeout);
+    clearTimeout(forceExit);
   }
 }
