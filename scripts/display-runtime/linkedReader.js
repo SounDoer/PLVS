@@ -1,4 +1,6 @@
-import { liveData } from "./probe.js";
+import "./probe.js";
+import { displayReaderInputs } from "../../src/runtime/displayReaderInputs.js";
+import { createDisplayData } from "../../src/workspace/displayData.js";
 import { workspace } from "./linkedWorkspace.js";
 import { frameFromChannelMessage } from "../../src/ipc/frameWire.js";
 import { openLiveReader } from "../../src/runtime/liveReader.js";
@@ -9,7 +11,13 @@ export const decode = (body) => frameFromChannelMessage(Uint8Array.fromBase64(bo
 export async function openLinkedReader(cut, { ack, publish, failed }) {
   let state = cut.state,
     receive;
-  const settings = { workspace, running: true, followDesktop: true, historyRetentionSec: 0 };
+  const settings = {
+    workspace,
+    resolvedThemeId: "plvs-dark",
+    followDesktop: true,
+    historyRetentionSec: 0,
+  };
+  const project = createDisplayData();
   const reader = await openLiveReader({
     settings,
     failed,
@@ -30,9 +38,11 @@ export async function openLinkedReader(cut, { ack, publish, failed }) {
     },
     publish(view) {
       if (!view.displayAudio?.frameSequence) return;
-      const data = liveData(view, settings);
-      data.historyData.running = view.boundary.streamId != null;
-      data.historyData.historyOff = true;
+      const inputs = displayReaderInputs(view, {
+        ...settings,
+        running: view.boundary.streamId != null,
+      });
+      const { data } = project(inputs);
       publish(data);
     },
   });

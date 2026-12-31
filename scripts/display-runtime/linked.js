@@ -1,8 +1,7 @@
 import { decode, openLinkedReader } from "./linkedReader.js";
 import { workspace } from "./linkedWorkspace.js";
 import { createPublisher } from "../../src/webDisplay/publisher.js";
-import { projectConfig } from "../../src/webDisplay/projectView.js";
-import { displayLayout } from "../../src/workspace/displayLayout.js";
+import { prepareDisplay } from "../../src/webDisplay/projectView.js";
 
 const host = globalThis;
 // Bare JavaScriptCore has no Encoding API. These synthetic headers are ASCII.
@@ -18,7 +17,6 @@ const failed = (error) =>
 
 host.begin = (body) => open(decode(body)).catch(failed);
 async function open(cut) {
-  let baseline;
   const stress = cut.state.boundary.streamId !== 3;
   const publisher = createPublisher(
     (ids, text) =>
@@ -29,14 +27,13 @@ async function open(cut) {
         const padding = stress && seq >= 55 && seq < 135 ? " ".repeat(128 * 1024) : "";
         host.reply("P " + JSON.stringify(ids) + " " + (text ?? "") + padding);
       }),
-    ({ data }) =>
-      (baseline ??= projectConfig(displayLayout(workspace, null), data, { id: "plvs-dark" })),
+    (input, prior) => prepareDisplay(input, prior),
     failed
   );
   const reader = await openLinkedReader(cut, {
     failed,
     ack: (seq) => host.reply("F " + seq),
-    publish: (data) => publisher.update({ data }),
+    publish: (data) => publisher.update({ data, workspace, extent: null }),
   });
   host.frame = (body) => reader.receive(decode(body));
   host.stop = (body) => reader.stop(decode(body));

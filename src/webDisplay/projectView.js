@@ -1,3 +1,4 @@
+import { displayLayout } from "../workspace/displayLayout.js";
 import { fileCursor } from "../math/historySelection.js";
 import { spatialScopeBandRow } from "../math/spatialScopeScene.js";
 import { resolveEffectiveChannelControls } from "../analysis/effectiveChannels.js";
@@ -38,6 +39,34 @@ function viewerAppearance({ id, interfaceSize, custom }) {
   );
   const shared = { ...custom, id: "custom-shared", name: "Web Display", palettes };
   return { id: shared.id, interfaceSize, custom: shared };
+}
+
+// A publisher owns its accepted configuration. Keep the theme store and
+// personal capabilities in the host that supplied them.
+export function prepareDisplay(
+  { workspace, data, interfaceSize, extent },
+  prior,
+  theme,
+  customTheme,
+  personal = null
+) {
+  const id = data.frameData.resolvedThemeId;
+  const deps = [
+    workspace,
+    interfaceSize,
+    id,
+    theme,
+    personal,
+    extent,
+    data.panelChromeData,
+    data.profile,
+    data.frameData.peakLabelContext,
+  ];
+  if (prior && deps.every((x, i) => prior.deps[i] === x)) return prior;
+  const state = displayLayout(workspace, extent);
+  const next = projectConfig(state, data, { interfaceSize, id, custom: customTheme?.(id) });
+  if (personal) return { ...next, config: { ...next.config, remote: personal }, deps };
+  return { ...next, deps };
 }
 
 export function projectConfig(state, data, appearance) {

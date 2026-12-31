@@ -1,5 +1,6 @@
 // Test only. The native host supplies monotonic time and a serial wakeup queue.
 import { openLiveReader } from "../../src/runtime/liveReader.js";
+import { createDisplayData } from "../../src/workspace/displayData.js";
 import { displayReaderInputs } from "../../src/runtime/displayReaderInputs.js";
 import { DEFAULT_WORKSPACE_STATE as workspace } from "../../src/workspace/constants.js";
 import { displayLayout } from "../../src/workspace/displayLayout.js";
@@ -58,32 +59,6 @@ function observation(seq, key) {
   };
 }
 
-// Only the Live fields this fixture exercises. No React, actions or File adapter.
-export function liveData(view, settings) {
-  const x = displayReaderInputs(view, settings);
-  const { snapshot, instruments } = x;
-  return {
-    frameData: {
-      ...snapshot,
-      peakRuntime: x.peakRuntime,
-      livePanelPeaks: instruments.livePanelPeaks,
-      liveSpectrumHolds: instruments.liveSpectrumHolds,
-      peakFrozen: false,
-    },
-    historyData: {
-      ...snapshot,
-      sourceMode: x.sourceMode,
-      running: true,
-      historyMaxWindowSec: x.historyRetentionSec,
-      totalSamples: snapshot.histSourceList.length,
-      getSpectrogramSnapsForKey: x.getSpectrogramSnapsForKey,
-      getVectorscopeHistoryForKey: x.getVectorscopeHistoryForKey,
-    },
-    panelChromeData: x.panelPresentation.workspace,
-    metricsData: {},
-  };
-}
-
 function samples() {
   let last,
     max = 0,
@@ -117,6 +92,7 @@ async function open(index, mode) {
     historyRetentionSec: 600,
     followDesktop: mode !== "desktop" && index === 1,
   };
+  const project = createDisplayData();
   const receiveView = createViewReceiver();
   const receiveSlow = createViewReceiver();
   const input = samples(),
@@ -227,7 +203,7 @@ async function open(index, mode) {
     },
     publish(view) {
       if (!view.displayAudio?.frameSequence) return;
-      const data = liveData(view, settings);
+      const { data } = project(displayReaderInputs(view, settings));
       if (mode === "desktop") {
         output.add();
         last = view.displayAudio.frameSequence;

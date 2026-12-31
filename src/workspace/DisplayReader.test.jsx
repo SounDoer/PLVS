@@ -10,8 +10,9 @@ import { resolveDisplayConfig } from "../runtime/displayConfig.js";
 import { displayReaderInputs, fileDisplayInputs } from "../runtime/displayReaderInputs.js";
 import { displayLayout } from "./displayLayout.js";
 import { DisplayWorkspace } from "./DisplayWorkspace.jsx";
+import { createDisplayData } from "./displayData.js";
 import { useDisplayData } from "./useDisplayData.js";
-import { projectConfig, projectView } from "../webDisplay/projectView.js";
+import { prepareDisplay, projectConfig, projectView } from "../webDisplay/projectView.js";
 import { historyPage } from "../webDisplay/visibleHistory.js";
 import { encodePacket, decodePacket } from "../webDisplay/wire.js";
 import { createViewReceiver } from "../webDisplay/receiveView.js";
@@ -233,7 +234,7 @@ it("restores File holds for Desktop and a late Web guest across toggles, added p
   unmount();
 });
 
-it.each(["local", "browser"])(
+it.each(["local", "browser", "independent"])(
   "renders every shared tab from one reader and follows the Workbench cursor (%s)",
   async (mode) => {
     const session = readerSession();
@@ -278,8 +279,43 @@ it.each(["local", "browser"])(
       expect(result.current.data.historyData.selectSnapshot).toBeUndefined();
       const receive = createViewReceiver();
       let revision = 0;
+      const project = createDisplayData();
       function viewer() {
-        const { data } = result.current;
+        const { data } =
+          mode === "independent"
+            ? project(displayReaderInputs(reader.read(), settings))
+            : result.current;
+        if (mode === "independent") {
+          const expected = result.current.data;
+          expect(data.metricsData).toEqual(expected.metricsData);
+          expect(data.panelChromeData).toEqual(expected.panelChromeData);
+          expect(data.historyData.readOnly).toBe(true);
+          expect(data.historyData.captureCurrentSnapshot).toBeUndefined();
+          const extent = { width: 800, height: 480, dividerPx: 4 };
+          const input = { data, workspace, extent, interfaceSize: undefined };
+          const prepared = prepareDisplay(input, null, null, null);
+          const next = project(displayReaderInputs(reader.read(), settings)).data;
+          if (!reader.read().snapshot) {
+            expect(prepareDisplay({ ...input, data: next }, prepared, null, null)).toBe(prepared);
+          }
+          const packet = (input, setup) => {
+            const { frame, history } = projectView(setup, input);
+            return encodePacket({
+              config: setup.config,
+              frame,
+              ...historyPage(history, new Map()).packet,
+            });
+          };
+          // Both projections must sample meter decay and the guest clock at the same instant.
+          const clock = vi.spyOn(performance, "now").mockReturnValue(performance.now());
+          try {
+            expect(decodePacket(packet(data, prepared))).toEqual(
+              decodePacket(packet(expected, projectConfig(state, expected, {})))
+            );
+          } finally {
+            clock.mockRestore();
+          }
+        }
         if (mode === "local") return <DisplayWorkspace state={state} {...data} />;
         const setup = projectConfig(state, data, {});
         const { frame, history } = projectView(setup, data);
