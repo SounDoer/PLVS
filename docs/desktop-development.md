@@ -196,6 +196,12 @@ welcome includes the opaque assignment ID. This allows automatic resume
 after restart while retaining explicit reconnect for legacy lease changes. A host can serve
 multiple authenticated cables. New USB enrollment requires one wired device.
 
+For a cable-only dev session, launch the dev app with
+`PLVS_REMOTE_USB_ONLY=1` in its process environment. When you turn on
+Remote Display the host starts only the cable worker. It skips LAN
+selection, listening, discovery and QR invitations. Restart without the
+variable to restore both paths. This setting applies only to Remote Display.
+
 Only the paired publisher includes a Preset list. Its independent display reader
 uses the same settings and analysis inputs as Hardware Display. A return to Follow
 Desktop replaces that reader's view. Each connection needs a fresh baseline.

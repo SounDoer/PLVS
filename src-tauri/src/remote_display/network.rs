@@ -38,6 +38,13 @@ pub(super) fn current() -> Option<Network> {
 }
 
 pub(super) async fn run(shared: Arc<Shared>) {
+  // A cable-only dev session must never sample the LAN, bind a listener or advertise.
+  if std::env::var_os("PLVS_REMOTE_USB_ONLY").as_deref() == Some(std::ffi::OsStr::new("1")) {
+    if let Ok(mut state) = shared.state.lock() {
+      state.network_pending = false;
+    }
+    return transport::cable_loop(shared).await;
+  }
   let (tx, rx) = watch::channel(None);
   // Keep OS queries off the runtime workers and out of IPC. A single sampler
   // exists only while sharing. Unchanged samples also retry failed binds.
