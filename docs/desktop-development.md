@@ -460,8 +460,11 @@ few seconds and at each change of the connection; summarise them with:
 node scripts/hardware-display-report.mjs <record.jsonl>
 ```
 
-The summary counts reconnects, damaged frames, stalls and restarts of the display, and gives the
-display's free memory with its change per hour.
+Use a fresh recording for each run on one display. The summary counts every handshake
+after the first as a reconnect, including intentional reconnects and reopened ports.
+It reports damaged frames, stalls, display restarts and free memory with its change per hour.
+The host byte counter starts over on port open, while the display's uptime and frame
+counters continue across a reconnect unless the device restarted.
 
 For Guition performance measurements use an optimized dev app and Dev Performance
 firmware. Choose a fresh file for each run. The recorder appends one `performance`

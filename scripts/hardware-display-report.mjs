@@ -135,20 +135,32 @@ function performanceRuns(events) {
 
 export function summarise(events) {
   const performance = performanceRuns(events);
-  const statuses = events.filter((event) => event.type === "status");
+  const statuses = [];
+  let sent = 0;
+  let reopened = false;
+  for (const event of events) {
+    // Rust starts a new byte counter when opening a port. A second
+    // handshake on the same port keeps the old counter.
+    if (event.type === "opened") reopened = true;
+    if (event.type !== "status") continue;
+    const previous = statuses.at(-1);
+    if (previous) {
+      sent += reopened || event.sent < previous.sent ? event.sent : event.sent - previous.sent;
+    }
+    reopened = false;
+    statuses.push(event);
+  }
   const of = (type) => events.filter((event) => event.type === type);
+  const connections = of("connected").length;
   const hours = events.length ? (events.at(-1).at - events[0].at) / 3_600_000 : 0;
   // Counters restart with the display, so damage is summed over each stretch of rising uptime.
   let restarts = 0;
   let damaged = 0;
   let intact = 0;
-  let sent = 0;
   let longestGapMs = 0;
   for (let i = 1; i < statuses.length; i++) {
     const [before, after] = [statuses[i - 1], statuses[i]];
     longestGapMs = Math.max(longestGapMs, after.at - before.at);
-    // A new connection of PLVS's counts what it sent from 0.
-    sent += after.sent >= before.sent ? after.sent - before.sent : after.sent;
     if (after.uptimeMs < before.uptimeMs) {
       restarts += 1;
       damaged += after.bad;
@@ -173,8 +185,9 @@ export function summarise(events) {
     hours: Number(hours.toFixed(2)),
     statuses: statuses.length,
     ...(performance.length && { performance }),
-    connections: of("connected").length,
-    reconnects: of("connected").filter((event) => event.again).length,
+    connections,
+    // The recorder's "again" flag only covers handshakes within a port session.
+    reconnects: Math.max(0, connections - 1),
     portLost: of("portLost").length,
     silent: of("silent").length,
     displayRestarts: restarts,

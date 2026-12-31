@@ -96,6 +96,35 @@ describe("hardware-display-report", () => {
     expect(report.bytesPerSec).toBe(Math.round((5000 + 500 + 5000) / 15));
   });
 
+  it("counts both same-port recovery and a reopened USB link without inventing a device reboot", () => {
+    const connected = (seconds, again) => ({
+      type: "connected",
+      at: 1_000_000 + seconds * 1000,
+      again,
+    });
+    const report = summarise([
+      connected(0, false),
+      status(1),
+      { type: "silent", at: 1_002_000 },
+      connected(3, true),
+      status(5),
+      { type: "portLost", at: 1_006_000 },
+      { type: "opened", at: 1_007_000 },
+      connected(8, false),
+      // The new session has already sent more bytes than the old one.
+      status(10, { sent: 6000 }),
+    ]);
+    expect(report).toMatchObject({
+      connections: 3,
+      reconnects: 2,
+      portLost: 1,
+      silent: 1,
+      displayRestarts: 0,
+      framesIntact: 90,
+      bytesPerSec: 1000,
+    });
+  });
+
   it("reports memory lost an hour, leaving out the first minute, and the stalls", () => {
     const events = Array.from({ length: 200 }, (_, i) =>
       status(i * 10, { memory: [90_000 - Math.max(0, i - 6), 80_000, 5_000_000, 4_900_000] })

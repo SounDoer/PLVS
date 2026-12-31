@@ -1166,6 +1166,35 @@ fn keeps_alive_a_quiet_connection_and_gives_up_on_a_silent_display() {
   assert!(matches!(rig.events()[..], [LinkEvent::Disconnected { .. }]));
   rig.ask(measure());
   assert!(rig.tick().is_empty());
+
+  // A fresh Hello and delayed traffic from both ends can arrive in one round.
+  let old = rig.conn;
+  rig.ask(state(9));
+  rig.hello(vec![]);
+  rig.conn = old;
+  rig.say(kind::ACTION, int_map(vec![(0, int(9)), (1, int(1))]));
+  assert_eq!(kinds(&rig.tick()), [kind::WELCOME]);
+  assert_ne!(rig.conn, old);
+  assert!(matches!(rig.events()[..], [LinkEvent::Connected { .. }]));
+  rig.ask(config(1, "Stats"));
+  rig.ask(state(1));
+  rig.ask(measure());
+  let sent = rig.tick();
+  assert_eq!(kinds(&sent), [kind::CONFIG, kind::STATE, kind::MEASURE]);
+  assert!(sent.iter().all(|message| message.conn == rig.conn));
+}
+
+#[test]
+fn a_silent_display_that_never_sends_hello_releases_the_port_for_rediscovery() {
+  let mut rig = Rig::connected(vec![]);
+  rig.idle(3100);
+  rig.tick();
+  assert!(matches!(rig.events()[..], [LinkEvent::Disconnected { .. }]));
+  *rig.session.handshake_deadline.as_mut().unwrap() = Instant::now();
+  assert!(matches!(
+    rig.session.run(&rig.received, &rig.events),
+    End::PortLost(reason) if reason.contains("handshake")
+  ));
 }
 
 #[test]
