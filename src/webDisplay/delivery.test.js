@@ -218,11 +218,16 @@ it("keeps the latest quiet reading across viewer turnover and repairs from a new
   const channels = [],
     seen = [];
   let currentBoundary = boundary;
+  let failAttach = true;
   let clients = [1],
     reject = false;
   const host = followWebLive(
     (send) => createPublisher(send, prepareDisplay),
     async (_, receive) => {
+      if (failAttach) {
+        failAttach = false;
+        throw new Error("Temporarily unavailable");
+      }
       channels.push(receive);
       return {
         state: {
@@ -245,7 +250,14 @@ it("keeps the latest quiet reading across viewer turnover and repairs from a new
   const tick = (ms = 5) => vi.advanceTimersByTimeAsync(ms);
   try {
     host.update(input);
-    await tick();
+    await tick(200);
+    host.update(input);
+    await tick(300);
+    expect(channels).toHaveLength(0);
+    expect(seen).toEqual([]);
+    // No fresh audio is required after an initial registration failure.
+    await tick(600);
+    expect(seen.at(-1)).toBe(-22);
     channels[0]({ ...frame(1, -11), timestampMs: 900 });
     await tick();
     clients = [];
@@ -257,7 +269,9 @@ it("keeps the latest quiet reading across viewer turnover and repairs from a new
     reject = true;
     await tick(410);
     const before = seen.length;
-    await tick(1500);
+    // A later failed retry must not erase evidence of a missing frame.
+    failAttach = true;
+    await tick(2500);
     expect(channels.length).toBe(3);
     expect(seen.length).toBe(before);
     // A React commit is not by itself proof of progress.
@@ -298,6 +312,11 @@ it("keeps the latest quiet reading across viewer turnover and repairs from a new
     });
     await tick();
     expect(seen.at(-1)).toBe(-22);
+    // The first independent observation after Clear can precede the next
+    // Workbench commit and have an earlier clock than the old measurement.
+    channels.at(-1)({ ...frame(1, -6), liveBoundary: currentBoundary, timestampMs: 810 });
+    await tick();
+    expect(seen.at(-1)).toBe(-6);
   } finally {
     host.close();
     vi.useRealTimers();

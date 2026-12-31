@@ -77,22 +77,24 @@ export function followWebLive(startPublisher, attach, send) {
       previous.close();
       host.pause();
     }
-    clearTimeout(retry);
+    clearTimeout(retry?.timer);
     retry = null;
   }
 
   function repair(owner) {
     if (closed || reader !== owner) return;
-    // Workbench may already have the final frame the broken channel lost.
-    // A stalled meter, however, must not renew its last cached observation.
-    if (!same(interrupted, owner.boundary))
-      interrupted = { ...owner.boundary, through: owner.through() };
+    // Failure to attach says nothing about the last Workbench reading.
+    // Preserve any earlier evidence of a lost frame or stalled meter.
+    const through = owner.through();
+    if (through != null && !same(interrupted, owner.boundary))
+      interrupted = { ...owner.boundary, through };
     release();
     host.pause();
-    retry = setTimeout(() => {
+    const timer = setTimeout(() => {
       retry = null;
       reconcile();
     }, 1000);
+    retry = { timer, boundary: owner.boundary };
   }
 
   function open(boundary) {
@@ -104,7 +106,7 @@ export function followWebLive(startPublisher, attach, send) {
     const owner = {
       boundary,
       sequence: () => sequence,
-      through: () => through,
+      through: () => (installed ? through : null),
       proof() {
         if (!installed) return;
         return {
@@ -188,7 +190,7 @@ export function followWebLive(startPublisher, attach, send) {
       return;
     }
     observe(boundary, desktop.data.frameData.displayAudio);
-    if (retry && same(interrupted, boundary)) return;
+    if (same(retry?.boundary, boundary)) return;
     if (reader && same(reader.boundary, boundary)) {
       // Refresh the template without sending each frame twice.
       reader.publish(true);

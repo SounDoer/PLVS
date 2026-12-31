@@ -284,7 +284,7 @@ export function MeterRuntimeProvider({ children }) {
     );
     return registeringClearRef.current;
   };
-  const clearLiveDisplay = (preserveChannelTopology = false, fromStop = false) => {
+  const clearLiveDisplay = (preserveChannelTopology = false, fromStop = false, boundary = null) => {
     // A later File settings change may already have registered its own Clear.
     if (!fromStop) liveClearPendingRef.current = false;
     liveContinuationRef.current = null;
@@ -295,6 +295,9 @@ export function MeterRuntimeProvider({ children }) {
     transport.clearAudioDrop(fromStop);
     if (sourceSelectionRef.current.mode === "live") {
       display.clearDialogueNotice();
+      const cleared = { ...CLEARED_METER_AUDIO };
+      // Keep the running reader on the new measurement even in silence.
+      if (!fromStop && boundary) cleared[liveDrawing] = boundary;
       if (preserveChannelTopology) {
         // Applying rules clears readings for the same source. Keep the channel controls
         // stable while waiting for the first frame under the new measurement rules.
@@ -303,16 +306,14 @@ export function MeterRuntimeProvider({ children }) {
             display.latestAudioRef.current
           );
         const emptyChannels = (peakDb ?? []).map(() => -Infinity);
-        display.setAudio({
-          ...CLEARED_METER_AUDIO,
+        Object.assign(cleared, {
           peakDb: emptyChannels,
           rmsDb: emptyChannels,
           autoChannelRoles,
           loudnessLayoutKnown,
         });
-      } else {
-        display.clearAudio();
       }
+      display.setAudio(cleared);
       display.setSelectedOffset(-1);
       const clockRunning = ["starting", "running", "restarting"].includes(
         transport.getResetLifecycle()
@@ -343,7 +344,7 @@ export function MeterRuntimeProvider({ children }) {
         }
         await meter.resetMeter(
           "history",
-          (fromStop = false) => {
+          (fromStop = false, boundary) => {
             // File can already own the display by the time Live Stop replies.
             // A replacement Live meter must never accept the old reset.
             const inFile = sourceSelectionRef.current.mode === "file";
@@ -354,7 +355,7 @@ export function MeterRuntimeProvider({ children }) {
             ) {
               throw new Error("The Live source changed before the reset.");
             }
-            clearLiveDisplay(Boolean(rules), fromStop || inFile);
+            clearLiveDisplay(Boolean(rules), fromStop || inFile, boundary);
           },
           rules
         );

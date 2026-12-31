@@ -155,7 +155,8 @@ describe("MeterRuntimeProvider", () => {
     );
     const reset = vi.spyOn(result.current.assembly.liveIntakeRef.current, "reset");
     native.clear.mockRejectedValueOnce(new Error("native Clear failed"));
-    native.clear.mockImplementationOnce(async (_kind, apply) => apply());
+    const committed = { streamId: 7, resetVersion: 3 };
+    native.clear.mockImplementationOnce(async (_kind, apply) => apply(false, committed));
     native.enabled = true;
     act(() => result.current.runtime.startLive());
     act(() => {
@@ -177,6 +178,7 @@ describe("MeterRuntimeProvider", () => {
       await act(async () => expect(await result.current.runtime.clearActiveSource()).toBe(true));
 
       expect(reset).toHaveBeenCalledOnce();
+      expect(result.current.assembly.display.audio[liveDrawing]).toEqual(committed);
       expect(result.current.display.notice).toBeNull();
     } finally {
       native.enabled = false;
@@ -190,7 +192,8 @@ describe("MeterRuntimeProvider", () => {
       { wrapper }
     );
     native.enabled = true;
-    native.clear.mockImplementationOnce(async (_kind, apply) => apply());
+    const committed = { streamId: 7, resetVersion: 3 };
+    native.clear.mockImplementationOnce(async (_kind, apply) => apply(false, committed));
     act(() => result.current.runtime.startLive());
     act(() => {
       result.current.assembly.audioRef.current = {
@@ -211,6 +214,7 @@ describe("MeterRuntimeProvider", () => {
         const target = result.current.runtime.liveClearTarget();
         await result.current.runtime.clearLiveForControl(target, { channelRoles: ["C", "R"] });
       });
+      expect(result.current.assembly.display.audio[liveDrawing]).toEqual(committed);
       expect(result.current.assembly.display.audio).toMatchObject({
         peakDb: [-Infinity, -Infinity],
         autoChannelRoles: ["L", "R"],
