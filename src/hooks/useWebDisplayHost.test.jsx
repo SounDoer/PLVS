@@ -4,16 +4,22 @@ import { expect, it, vi } from "vitest";
 import { useWebDisplayHost } from "./useWebDisplayHost.js";
 import { decodePacket } from "../webDisplay/wire.js";
 
-const { layouts } = vi.hoisted(() => ({ layouts: [] }));
+const { layouts, sends, sharing } = vi.hoisted(() => ({
+  layouts: [],
+  sends: [],
+  sharing: { notify: null },
+}));
 vi.mock("../ipc/webDisplayProbe.js", () => ({
   observeWebDisplay: (notify) => {
-    notify({ running: true });
+    sharing.notify = notify;
+    notify({ running: true, session: "first" });
   },
 }));
 vi.mock("@tauri-apps/api/core", () => ({
-  invoke: async (_, { packet }) => {
+  invoke: async (_, { packet, session }) => {
+    sends.push([session, !!packet]);
     const config = packet && decodePacket(packet).config;
-    if (config) layouts.push(config.state.tree.sizes);
+    if (config?.state.tree?.sizes) layouts.push(config.state.tree.sizes);
     return [1];
   },
 }));
@@ -90,5 +96,40 @@ it("keeps a pinned panel from consuming its sibling on Dock entry and measures t
     unmount();
     root.remove();
     vi.unstubAllGlobals();
+  }
+});
+
+it("binds discovery and frames to the latest sharing session across rapid rotations", async () => {
+  sends.length = 0;
+  const workspace = {
+    tree: { type: "leaf", tabs: ["a"], activeTab: "a" },
+    panelOrder: ["a"],
+    panelsById: { a: { id: "a", moduleId: "stats" } },
+  };
+  const data = {
+    frameData: {},
+    panelChromeData: {},
+    historyData: { sourceMode: "live", selectedOffset: -1, histSourceList: [] },
+    metricsData: {},
+  };
+  const { unmount } = renderHook(() => useWebDisplayHost(data, workspace, "default", true));
+  try {
+    await waitFor(() => expect(sends.length).toBeGreaterThanOrEqual(2));
+    expect(sends.slice(0, 2)).toEqual([
+      ["first", false],
+      ["first", true],
+    ]);
+    // Two replacement notices can arrive before the dynamic import resolves.
+    sends.length = 0;
+    sharing.notify({ running: true, session: "obsolete" });
+    sharing.notify({ running: true, session: "current" });
+    await waitFor(() =>
+      expect(sends.slice(0, 2)).toEqual([
+        ["current", false],
+        ["current", true],
+      ])
+    );
+  } finally {
+    unmount();
   }
 });

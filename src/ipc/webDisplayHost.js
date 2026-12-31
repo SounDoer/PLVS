@@ -6,9 +6,9 @@ import { themeRuntime } from "../theme/themeRuntime.js";
 import { subscribePanelHoldClear } from "../lib/panelHoldClear.js";
 import { subscribePeakChange } from "../lib/levelMeterPeak.js";
 
-export function startWebDisplayHost() {
+export function startWebDisplayHost(session) {
   return startDisplayPublisher((clients, packet) =>
-    invoke("web_display_publish", { clients, packet })
+    invoke("web_display_publish", { session, clients, packet })
   );
 }
 

@@ -24,21 +24,14 @@ pub struct WebDisplay {
 pub fn web_display_publish(
   window: tauri::WebviewWindow,
   state: tauri::State<'_, WebDisplay>,
+  session: String,
   clients: Vec<u64>,
   packet: Option<String>,
 ) -> Result<Option<server::Audience>, String> {
   if window.label() != "main" {
     return Ok(None);
   }
-  let running = state
-    .running
-    .lock()
-    .map_err(|_| "Web Display unavailable")?;
-  Ok(
-    running
-      .as_ref()
-      .map(|server| server.publish(&clients, packet)),
-  )
+  state.publish(&session, &clients, packet)
 }
 
 // Ask the OS which interface it would use. UDP connect does not send a
@@ -95,6 +88,23 @@ pub fn web_display_sharing(
 }
 
 impl WebDisplay {
+  // Rotation can beat the frontend notification. Check under the same lock
+  // for discovery and payloads so a retired host cannot learn new clients.
+  fn publish(
+    &self,
+    session: &str,
+    clients: &[u64],
+    packet: Option<String>,
+  ) -> Result<Option<server::Audience>, String> {
+    let running = self.running.lock().map_err(|_| "Web Display unavailable")?;
+    Ok(
+      running
+        .as_ref()
+        .filter(|server| server.session() == session)
+        .map(|server| server.publish(clients, packet)),
+    )
+  }
+
   // Opening Settings must not even probe the network. Resolve the LAN address
   // only when the user starts a new share.
   fn share(
@@ -253,11 +263,23 @@ mod tests {
         .url,
       on.url
     );
+    assert!(state
+      .publish(on.session.as_deref().unwrap(), &[], None)
+      .unwrap()
+      .is_some());
     let replacement = state.share("rotate", on.session.as_deref(), open).unwrap();
     assert_ne!(on.url, replacement.url);
     assert!(state
       .share("readSession", on.session.as_deref(), unexpected)
       .is_err());
+    let old = on.session.as_deref().unwrap();
+    let current = replacement.session.as_deref().unwrap();
+    assert!(state.publish(old, &[], None).unwrap().is_none());
+    assert!(state
+      .publish(old, &[1], Some("late".into()))
+      .unwrap()
+      .is_none());
+    assert!(state.publish(current, &[], None).unwrap().is_some());
     let on = replacement;
     let stopped = state
       .share("stopSession", on.session.as_deref(), unexpected)
@@ -265,6 +287,10 @@ mod tests {
     assert!(state
       .share("stopSession", on.session.as_deref(), unexpected)
       .is_err());
+    assert!(state
+      .publish(on.session.as_deref().unwrap(), &[], None)
+      .unwrap()
+      .is_none());
     assert!(stopped.available && !stopped.running && stopped.url.is_none());
     assert!(!state.share("status", None, unexpected).unwrap().running);
   }

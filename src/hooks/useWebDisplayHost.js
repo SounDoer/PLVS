@@ -32,15 +32,15 @@ export function useWebDisplayHost(data, workspace, interfaceSize, suspended) {
   }, [suspended]);
   useEffect(() => {
     let revision = 0;
-    const dispose = observeWebDisplay(({ running }) => {
+    const dispose = observeWebDisplay(({ running, session }) => {
       const current = ++revision;
       host.current?.close();
       host.current = null;
-      if (!running) return;
+      if (!running || !session) return;
       import("../ipc/webDisplayHost.js")
         .then(({ startWebDisplayHost }) => {
           if (current !== revision) return;
-          host.current = startWebDisplayHost();
+          host.current = startWebDisplayHost(session);
           host.current.update(last.current);
         })
         .catch(console.error);
