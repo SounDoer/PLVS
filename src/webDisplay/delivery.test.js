@@ -219,6 +219,7 @@ it("keeps the latest quiet reading across viewer turnover and repairs from a new
     seen = [];
   let currentBoundary = boundary;
   let failAttach = true;
+  let failAck = false;
   let clients = [1],
     reject = false;
   const host = followWebLive(
@@ -234,7 +235,9 @@ it("keeps the latest quiet reading across viewer turnover and repairs from a new
           readerId: channels.length,
           boundary: currentBoundary,
         },
-        ack: async () => {},
+        ack: async () => {
+          if (failAck) throw new Error("Lost acknowledgement");
+        },
         detach: async () => {},
       };
     },
@@ -317,6 +320,31 @@ it("keeps the latest quiet reading across viewer turnover and repairs from a new
     channels.at(-1)({ ...frame(1, -6), liveBoundary: currentBoundary, timestampMs: 810 });
     await tick();
     expect(seen.at(-1)).toBe(-6);
+    // Both readers have the last frame. Losing its acknowledgement does
+    // not make the reading stale, even if playback stays quiet.
+    failAck = true;
+    channels.at(-1)({
+      ...frame(2, -4),
+      liveBoundary: currentBoundary,
+      timestampMs: 830,
+      ackRequested: true,
+    });
+    host.update({
+      ...input,
+      data: {
+        ...input.data,
+        frameData: {
+          ...input.data.frameData,
+          displayAudio: { ...next, frameElapsedMs: 830, integrated: -4 },
+        },
+      },
+    });
+    await tick(10);
+    failAck = false;
+    const delivered = seen.length;
+    await tick(1500);
+    expect(seen.length).toBeGreaterThan(delivered);
+    expect(seen.at(-1)).toBe(-4);
   } finally {
     host.close();
     vi.useRealTimers();

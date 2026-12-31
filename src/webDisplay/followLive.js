@@ -62,6 +62,9 @@ export function followWebLive(startPublisher, attach, send) {
         return [];
       }
       if (live && String(error) === "Live display changed") {
+        // Only native publication refusal invalidates the reading. A
+        // transport retry (including a lost ack) keeps the last observation.
+        interrupted = { ...current.boundary, through: current.through };
         repair(current);
         // No packet was admitted. Force discovery and a fresh baseline.
         return [];
@@ -83,11 +86,6 @@ export function followWebLive(startPublisher, attach, send) {
 
   function repair(owner) {
     if (closed || reader !== owner) return;
-    // Failure to attach says nothing about the last Workbench reading.
-    // Preserve any earlier evidence of a lost frame or stalled meter.
-    const through = owner.through();
-    if (through != null && !same(interrupted, owner.boundary))
-      interrupted = { ...owner.boundary, through };
     release();
     host.pause();
     const timer = setTimeout(() => {
@@ -99,14 +97,13 @@ export function followWebLive(startPublisher, attach, send) {
 
   function open(boundary) {
     let channel, installed;
-    let through = last.time;
     let sequence = 0;
     let advanced = performance.now();
     const grid = { id: 0, centers: null };
     const owner = {
       boundary,
       sequence: () => sequence,
-      through: () => (installed ? through : null),
+      through: last.time,
       proof() {
         if (!installed) return;
         return {
@@ -159,7 +156,7 @@ export function followWebLive(startPublisher, attach, send) {
         const resolved = applyBandGrid(frame, grid);
         sequence = frame.seq;
         advanced = performance.now();
-        through = Math.max(through, frame.timestampMs);
+        owner.through = Math.max(owner.through, frame.timestampMs);
         if (frame.timestampMs > last.time)
           observe(boundary, reduceLiveAudioFrame(last.audio, resolved));
         // Even if Desktop saw this observation first, it did not schedule
