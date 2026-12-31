@@ -222,34 +222,45 @@ it.each([0, 1, 2, 3])(
   }
 );
 
-it("coalesces a delayed Stop and resume, then accepts the new stream from its first frame", async () => {
-  const s = source();
-  const r = await open(s.native);
-  s.sample(-4);
-  s.capture();
-  const gate = Promise.withResolvers();
-  const inspect = r.client.inspect.getMockImplementation();
-  r.client.inspect.mockImplementationOnce(async () => {
-    const before = await inspect();
-    await gate.promise;
-    return before;
-  });
-  s.native.control({ streamId: null });
-  expect(r.client.inspect).toHaveBeenCalledOnce();
-  s.shared.read("a", key).clear();
-  s.capture();
-  s.native.control({ streamId: 2 });
-  r.send(1, -28);
-  gate.resolve();
-  await vi.waitFor(() => expect(r.ordinary).toEqual([1]));
-  expect(r.installed).toEqual([
-    [null, null],
-    [null, -4],
-  ]);
-  expect(r.levels()).toEqual([-28, -4]);
-  expect(r.client.inspect).toHaveBeenCalledTimes(2);
-  expect(r.failed).not.toHaveBeenCalled();
-});
+it.each([false, true])(
+  "coalesces a delayed Stop and resume with a second Stop=%s",
+  async (stopAgain) => {
+    const s = source();
+    const r = await open(s.native);
+    s.sample(-4);
+    s.capture();
+    const gate = Promise.withResolvers();
+    const inspect = r.client.inspect.getMockImplementation();
+    r.client.inspect.mockImplementationOnce(async () => {
+      const before = await inspect();
+      await gate.promise;
+      return before;
+    });
+    s.native.control({ streamId: null });
+    expect(r.client.inspect).toHaveBeenCalledOnce();
+    s.shared.read("a", key).clear();
+    s.capture();
+    s.native.control({ streamId: 2 });
+    r.send(1, -28);
+    if (stopAgain) {
+      // Both stopped replies have identical boundaries. Only the later one
+      // includes the clear and the peak that arrived while inspection waited.
+      s.sample(-28);
+      s.capture();
+      s.native.control({ streamId: null });
+    }
+    gate.resolve();
+    await vi.waitFor(() => expect(r.installed).toHaveLength(2));
+    expect(r.ordinary).toEqual(stopAgain ? [] : [1]);
+    expect(r.installed).toEqual([
+      [null, null],
+      [stopAgain ? -28 : null, -4],
+    ]);
+    expect(r.levels()).toEqual([-28, -4]);
+    expect(r.client.inspect).toHaveBeenCalledTimes(2);
+    expect(r.failed).not.toHaveBeenCalled();
+  }
+);
 
 it("honors a silent clear with the same stream and reset version, then retires a measurement", async () => {
   const s = source();
