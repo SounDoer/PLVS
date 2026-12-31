@@ -1,28 +1,7 @@
 // One long-lived Desktop reader and a second VM only during external demand.
 // The two heaps generate deterministic reader-local fixtures. No window or I/O.
 #import "context.h"
-#import <mach/mach.h>
 #include <stdatomic.h>
-
-static task_vm_info_data_t memory(void) {
-  task_vm_info_data_t info = {0};
-  mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-  require(task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&info, &count) == KERN_SUCCESS,
-          @"Cannot read own physical footprint");
-  return info;
-}
-
-static void waitUntil(double target) {
-  double ms = target - now();
-  if (ms > 0) [NSThread sleepForTimeInterval:ms / 1000];
-}
-
-static NSString *closeReaders(JSContext *ctx) {
-  [ctx[@"retire"] callWithArguments:@[]];
-  JSValue *summary = [ctx[@"finish"] callWithArguments:@[]];
-  require([summary isString], @"Missing retirement result");
-  return summary.toString;
-}
 
 int main(int argc, const char **argv) {
   @autoreleasepool {
@@ -121,17 +100,7 @@ int main(int argc, const char **argv) {
         if (readers) {
           // Wait for the fast viewer to consume the last reading. A delayed
           // third send must still be in flight in every churn cycle.
-          double deadline = now() + 500;
-          __block BOOL done = NO;
-          do {
-            dispatch_sync(external, ^{
-              @autoreleasepool {
-                done = [active[@"caughtUp"] callWithArguments:@[@(frames)]].toBool;
-              }
-            });
-            require(now() < deadline, @"Viewer failed to drain");
-            if (!done) [NSThread sleepForTimeInterval:0.001];
-          } while (!done);
+          drain(external, active, frames);
         }
         double elapsed = now() - start, busy = cpu() - cost;
         task_vm_info_data_t loaded = memory();

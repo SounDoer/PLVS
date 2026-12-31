@@ -113,7 +113,7 @@ async function open(index, mode) {
     workspace,
     running: true,
     historyRetentionSec: 600,
-    followDesktop: index === 1,
+    followDesktop: mode !== "desktop" && index === 1,
   };
   const receiveView = createViewReceiver();
   const receiveSlow = createViewReceiver();
@@ -142,6 +142,7 @@ async function open(index, mode) {
         const match = /"frameSequence":(\d+)/.exec(text);
         if (!match || !ids.includes(1)) throw Error("Missing encoded reading");
         const seq = Number(match[1]);
+        host.record?.(index, text);
         if (seq < last) throw Error("Sequence reversed");
         if (seq > last) output.add();
         last = seq;
@@ -261,10 +262,17 @@ async function open(index, mode) {
   };
 }
 
-let key;
+let key, local;
 host.start = async (readers, mode) => {
   try {
-    for (let i = 0; i < readers; i++) peers.push(await open(i, mode));
+    const matched = ["reuse", "colocated", "split"].includes(mode);
+    for (let i = 0; i < readers; i++) peers.push(await open(i, matched ? "encode" : mode));
+    if (mode === "colocated") {
+      local = await open(readers, "desktop");
+      const view = local.reader.read();
+      if (view.instruments !== view.intake) throw Error("Shared local instruments");
+      peers.push(local);
+    }
     key = peers[0]?.reader.read().display.derived.spectrumRequests[0].key;
     host.ready = true;
   } catch (e) {
@@ -274,7 +282,8 @@ host.start = async (readers, mode) => {
 };
 host.input = (seq, sent) => {
   const frame = observation(seq, key);
-  for (const peer of peers) peer.push(frame, sent);
+  // Dedicated Desktop intake gets its own copy in both placements.
+  for (const peer of peers) peer.push(peer === local ? observation(seq, key) : frame, sent);
 };
 host.caughtUp = (seq) => peers.every((peer) => peer.caughtUp(seq));
 host.retire = () => {

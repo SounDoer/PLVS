@@ -4,8 +4,10 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { build } from "vite";
+import { compare } from "./matched.mjs";
 
 assert.equal(process.platform, "darwin");
+const matched = process.argv[2] === "--compare";
 const lifecycle = process.argv[2] === "--lifecycle";
 const root = realpathSync(".");
 const artifacts = resolve("artifacts");
@@ -27,7 +29,11 @@ try {
     "Foundation",
     "-framework",
     "JavaScriptCore",
-    lifecycle ? "scripts/display-runtime/lifecycle.m" : "scripts/display-runtime/host.m",
+    matched
+      ? "scripts/display-runtime/matched.m"
+      : lifecycle
+        ? "scripts/display-runtime/lifecycle.m"
+        : "scripts/display-runtime/host.m",
     "-o",
     host,
   ]);
@@ -45,7 +51,9 @@ try {
   });
   const [chunk] = (Array.isArray(result) ? result[0] : result).output;
   writeFileSync(script, chunk.code);
-  if (lifecycle) {
+  if (matched) {
+    compare(host, script);
+  } else if (lifecycle) {
     const order = process.argv[3] ?? "0";
     assert.ok(["0", "1", "idle"].includes(order));
     const idle = order === "idle";
