@@ -16,7 +16,7 @@ export function useRemoteStatus() {
   return useSyncExternalStore(subscribe, () => state);
 }
 
-// Native dialogs take focus from the USB popover. Keep setup progress across
+// Native dialogs take focus from the Workbench. Keep setup progress across
 // Settings remounts without queueing a long installer behind Remote actions.
 let setup;
 export function useUsbSetup(session) {

@@ -323,8 +323,6 @@ export const guiActionOwners = {
     ["display.deny", "Button:Deny:dismiss"],
     ["display.allow", "Button:Allow:answer"],
     ["@help", "IconAction:label"],
-    ["@usbSetup", "Button:Try Again/Set Up…:usbSetupAction"],
-    ["@external", "LinkButton:Apple Devices in Microsoft Store:openStore"],
     ["display.showRemoteQr+display.closeRemoteQr", "IconAction:pair remote display"],
     [
       "display.forget",
@@ -338,6 +336,12 @@ export const guiActionOwners = {
       "IconAction:rename *:setRenaming",
     ],
     ["display.startRemote+display.stopRemote", "Switch:remote display:change"],
+  ],
+  "components/UsbConnection.jsx": [
+    ["@help", "IconAction:usb connection help: check status and connect a device:setOpen"],
+    ["@usbSetup", "Button:Try Again/Install:usbSetupAction"],
+    ["@external", "LinkButton:Apple Devices in Microsoft Store:openStore"],
+    ["ui.cancel", "Button:Done:onClose", "Button:Cancel/Close:onClose"],
   ],
   "components/ResetAction.jsx": [
     ["@primitive", "InlineConfirm:onReset", "ManagementIconAction:label:arm"],

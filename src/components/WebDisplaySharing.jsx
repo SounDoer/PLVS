@@ -54,7 +54,7 @@ function Invitation({ url, session }) {
     },
   });
   return (
-    <>
+    <div className="flex items-center">
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <IconAction aria-label="web display qr code" tip={open ? undefined : "Show QR Code"}>
@@ -74,7 +74,7 @@ function Invitation({ url, session }) {
         ariaLabel="copy web display link"
         writeText={writeClipboardText}
       />
-    </>
+    </div>
   );
 }
 

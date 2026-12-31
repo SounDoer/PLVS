@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { tabForTip } from "../testing/dwell.js";
 import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
@@ -114,7 +115,8 @@ it("retires a visible code on a network change and still offers direct pairing w
   expect(screen.getByText(/Windows Firewall/)).toBeTruthy();
   await refresh();
   expect(screen.queryByAltText("PLVS Remote pairing code")).toBeNull();
-  expect(screen.getByRole("alert").textContent).toContain("still pair");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText(/Local discovery/)).toBeNull();
   await waitFor(() =>
     expect(invoke).toHaveBeenLastCalledWith("remote_display", {
       action: "dismiss",
@@ -123,6 +125,7 @@ it("retires a visible code on a network change and still offers direct pairing w
   );
   pair();
   await screen.findByAltText("PLVS Remote pairing code");
+  expect(screen.getByText(/Local discovery/).textContent).toContain("still pair");
   expect(qr.toDataURL).toHaveBeenLastCalledWith(
     JSON.stringify({ invite: "fresh" }),
     expect.anything()
@@ -164,7 +167,8 @@ it.each([false, true])(
     };
     vi.mocked(invoke)
       .mockResolvedValueOnce(paired)
-      .mockResolvedValueOnce({ ...paired, devices: [{ ...tablet, display: { path: "USB" } }] });
+      .mockResolvedValueOnce({ ...paired, devices: [{ ...tablet, display: { path: "USB" } }] })
+      .mockResolvedValueOnce(paired);
     const ui = render(<RemoteDisplaySharing />);
     await act(async () => {
       await remoteAction("status");
@@ -174,19 +178,74 @@ it.each([false, true])(
     vi.mocked(invoke).mockClear();
     const usb = screen.getByRole("button", { name: /usb connection help/ });
     fireEvent.click(usb);
-    expect(screen.getByRole("dialog").textContent).toContain("USB data cable");
+    expect(screen.getByRole("dialog", { name: "USB Connection" }).textContent).toContain(
+      "USB data cable"
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(usb);
+    expect(screen.getByRole("dialog")).toBeTruthy();
     expect(invoke).not.toHaveBeenCalled();
     await act(async () => {
       await remoteAction("status");
     });
-    expect(screen.getByRole("status").textContent).toBe("USB");
-    expect(screen.getByRole("dialog").textContent).toContain("Connected over USB");
-    fireEvent.keyDown(document, { key: "Escape" });
-    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("status").textContent).toBe("1 Connected");
+    expect(screen.getAllByText("USB")).toHaveLength(1);
+    expect(usb.hasAttribute("disabled")).toBe(true);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(usb);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await act(async () => {
+      await remoteAction("status");
+    });
+    expect(usb.hasAttribute("disabled")).toBe(false);
+    expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByRole("checkbox", { checked: true })).toBeTruthy();
     ui.unmount();
   }
 );
+
+it("yields to cable approval and disables only USB when a cable joins a Wi-Fi session", async () => {
+  const wireless = { ...tablet, display: { path: "Wi-Fi" } };
+  const status = {
+    session: "mixed",
+    windows: true,
+    wireless: true,
+    usbSupported: true,
+    devices: [wireless],
+  };
+  const wired = { ...tablet, generation: "two", name: "iPhone", display: { path: "USB" } };
+  vi.mocked(invoke)
+    .mockReset()
+    .mockResolvedValueOnce(status)
+    .mockResolvedValueOnce({ ...status, approval: "pending" })
+    .mockResolvedValueOnce(status)
+    .mockResolvedValueOnce({ ...status, devices: [wireless, wired] });
+  const refresh = () =>
+    act(async () => {
+      await remoteAction("status");
+    });
+  await refresh();
+  render(<RemoteDisplaySharing />);
+  expect(screen.getByRole("status").textContent).toBe("1 Connected");
+  expect(screen.getAllByText("Wi-Fi")).toHaveLength(1);
+  const usb = screen.getByRole("button", { name: /usb connection help/ });
+  fireEvent.click(usb);
+  expect(screen.getByRole("dialog", { name: "USB Connection" })).toBeTruthy();
+  await refresh();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(usb.hasAttribute("disabled")).toBe(true);
+  await refresh();
+  expect(screen.queryByRole("dialog")).toBeNull();
+  expect(usb.hasAttribute("disabled")).toBe(false);
+  await refresh();
+  expect(screen.getByRole("status").textContent).toBe("2 Connected");
+  expect(usb.hasAttribute("disabled")).toBe(true);
+  expect(screen.getByRole("button", { name: "pair remote display" }).hasAttribute("disabled")).toBe(
+    false
+  );
+  expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", expect.anything());
+});
 
 it("explains offline connections without issuing a code or blocking revocation on Windows", async () => {
   const paired = {
@@ -205,8 +264,8 @@ it("explains offline connections without issuing a code or blocking revocation o
   });
   const ui = render(<RemoteDisplaySharing />);
   expect(screen.getByRole("status").textContent).toBe("Offline");
-  expect(screen.getByRole("alert").textContent).toContain("private IPv4");
-  expect(screen.getByRole("alert").textContent).toContain("USB icon");
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(screen.queryByText(/private IPv4|USB icon/)).toBeNull();
   expect(screen.queryByRole("button", { name: "pair remote display" })).toBeNull();
   vi.mocked(invoke).mockClear();
   for (const [name, message] of [
@@ -216,8 +275,9 @@ it("explains offline connections without issuing a code or blocking revocation o
     const trigger = screen.getByRole("button", { name });
     fireEvent.click(trigger);
     await waitFor(() => expect(screen.getByRole("dialog").textContent).toContain(message));
-    expect(screen.queryByRole("button", { name: "Set Up…" })).toBeNull();
-    fireEvent.click(trigger);
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   }
   expect(vi.mocked(invoke).mock.calls).toEqual([
     ["remote_usb_setup", { session: "windows", action: "check" }],
@@ -235,7 +295,43 @@ it("explains offline connections without issuing a code or blocking revocation o
   ui.unmount();
 });
 
-it("keeps QR available while USB setup runs and waits for an actual provider after setup", async () => {
+it("allows dismissal but never exposes installation as a generic decision or reuses an old check", async () => {
+  const session = "dismiss";
+  vi.mocked(invoke)
+    .mockReset()
+    .mockResolvedValueOnce({ session, windows: true, usbSupported: false })
+    .mockResolvedValueOnce("available")
+    .mockResolvedValueOnce("service");
+  await act(async () => {
+    await remoteAction("status");
+  });
+  let navigation;
+  function Sharing() {
+    navigation = useUiNavigation();
+    return <RemoteDisplaySharing />;
+  }
+  render(
+    <BlockingEditorsProvider>
+      <UiNavigationProvider>
+        <Sharing />
+      </UiNavigationProvider>
+    </BlockingEditorsProvider>
+  );
+  const usb = screen.getByRole("button", { name: /usb connection help/ });
+  fireEvent.click(usb);
+  await screen.findByRole("button", { name: "Install" });
+  const surface = navigation.inspectUi().surfaces.at(-1);
+  expect(surface.supportedActions).toEqual(["cancel"]);
+  expect(surface.choices ?? []).toEqual([]);
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(document.activeElement).toBe(usb));
+  fireEvent.click(usb);
+  await screen.findByText(/Apple Mobile Device Service is installed/);
+  expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
+  expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
+});
+
+it("keeps setup in one dialog and waits for an actual provider before showing USB instructions", async () => {
   const initial = { session: "setup", windows: true, usbSupported: false, wireless: true };
   let finish;
   const installer = new Promise((resolve) => {
@@ -254,33 +350,43 @@ it("keeps QR available while USB setup runs and waits for an actual provider aft
   let ui = mount();
   try {
     expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", expect.anything());
-    const usb = () => fireEvent.click(screen.getByRole("button", { name: /usb connection help/ }));
-    usb();
-    const button = await screen.findByRole("button", { name: "Set Up…" });
+    const usb = screen.getByRole("button", { name: /usb connection help/ });
+    fireEvent.click(usb);
+    const dialog = screen.getByRole("dialog", { name: "USB Connection" });
+    expect(screen.getByRole("progressbar").hasAttribute("aria-valuenow")).toBe(false);
+    const button = await screen.findByRole("button", { name: "Install" });
+    const native = readFileSync("src-tauri/src/remote_display/setup.rs", "utf8");
+    const version = native.match(/const VERSION: &str = "([\d.]+)"/)?.[1];
+    expect(version).toBeTruthy();
+    expect(dialog.textContent).toContain(version);
+    expect(dialog.textContent).toContain("40 MB");
     expect(invoke).toHaveBeenLastCalledWith("remote_usb_setup", {
       session: "setup",
       action: "check",
     });
     fireEvent.click(button);
+    expect(screen.getByRole("dialog")).toBe(dialog);
+    expect(usb.hasAttribute("disabled")).toBe(true);
     expect(invoke).toHaveBeenLastCalledWith("remote_usb_setup", {
       session: "setup",
       action: "install",
     });
     ui.unmount();
     ui = mount();
-    expect(screen.getByText(/setup is in progress/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: "pair remote display" })).toBeTruthy();
+    expect(screen.getByRole("progressbar", { name: "usb installation" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "pair remote display", hidden: true })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
     await act(async () => {
       await remoteAction("status");
     });
-    usb();
-    expect(screen.queryByRole("button", { name: "Set Up…" })).toBeNull();
+    expect(screen.getByRole("dialog").textContent).toContain("Installing");
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
     await act(async () => {
       finish("finished");
     });
     expect(screen.getByText(/Setup finished/)).toBeTruthy();
     expect(screen.getByText(/still cannot find/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Set Up…" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
     expect(screen.getByRole("button", { name: "Apple Devices in Microsoft Store" })).toBeTruthy();
     expect(screen.queryByText(/USB data cable/)).toBeNull();
     vi.mocked(invoke).mockResolvedValueOnce({ ...initial, usbSupported: true });
@@ -289,6 +395,8 @@ it("keeps QR available while USB setup runs and waits for an actual provider aft
     });
     expect(screen.queryByText(/Setup finished/)).toBeNull();
     expect(screen.getByText(/USB data cable/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.getByRole("button", { name: "pair remote display" })).toBeTruthy();
   } finally {
     finish("canceled");
     ui.unmount();
@@ -322,14 +430,14 @@ it.each(["noWinget", "failed", "canceled", "unavailable", "service", "itunes"])(
       expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
       if (offer) {
         await act(async () => {
-          fireEvent.click(screen.getByRole("button", { name: "Set Up…" }));
+          fireEvent.click(screen.getByRole("button", { name: "Install" }));
         });
         expect(invoke).toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
         expect(
-          screen.getByRole("button", { name: result === "failed" ? "Try Again" : "Set Up…" })
+          screen.getByRole("button", { name: result === "failed" ? "Try Again" : "Install" })
         ).toBeTruthy();
       } else {
-        expect(screen.queryByRole("button", { name: /Set Up|Try Again/ })).toBeNull();
+        expect(screen.queryByRole("button", { name: /Install|Try Again/ })).toBeNull();
       }
       const store = screen.queryByRole("button", { name: "Apple Devices in Microsoft Store" });
       expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", { session, action: "store" });

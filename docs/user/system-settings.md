@@ -78,8 +78,10 @@ can switch between Live and File, select a history position or manage files.
 Use Web Display for a read-only guest.
 
 With sharing on, **Ready** means you can pair your first device by QR code.
-Choose the USB icon for **USB Connection** status and cable instructions.
-You can plug in directly without opening it. Choose the QR icon to create a
+Choose the USB icon to open **USB Connection** for cable instructions or
+Windows setup. You can also plug in directly. The guide closes when PLVS
+asks you to approve a device or a USB connection starts. The USB icon stays
+dimmed while a device is connected by cable. Choose the QR icon to create a
 wireless pairing code. If wireless sharing is unavailable, the icon explains
 the network requirement. Neither icon switches an active connection.
 
@@ -96,15 +98,17 @@ the network requirement. Neither icon switches an active connection.
 **Windows USB setup** is optional. If USB already works, plug in directly.
 Otherwise, select the USB icon. PLVS checks locally for Apple support.
 
-- If **Set Up…** appears, review **Set Up USB Connection**. Choose **Install**
-  only if you have permission to install software on this PC. WinGet uses
-  the internet to download Apple Mobile Device Support (about 40 MB).
+- If **Install** appears, review the component and download size. Choose
+  **Install** only if you have permission to install software on this PC.
+  Confirm **Set Up USB Connection** in the native prompt to let WinGet
+  download Apple Mobile Device Support (about 40 MB) over the internet.
   This installs a background service and may add drivers. Review the Apple
   license and the Windows administrator prompt yourself. Cancel to keep
   using Wi-Fi without setup.
-- If setup does not finish, select the USB icon again. You can retry or
-  follow the **Apple Devices in Microsoft Store** link if available and
-  permitted. If WinGet is unavailable, use Apple Devices directly.
+- **USB Connection** shows progress and switches to cable instructions
+  when the service is ready. If setup fails, choose **Try Again** or follow
+  the **Apple Devices in Microsoft Store** link if offered and permitted.
+  If WinGet is unavailable, use Apple Devices directly.
 - If Apple software is already installed, follow the guidance for that
   installation. Open Apple Devices or iTunes and check that it recognizes
   your device. If the Apple service is unavailable, contact your administrator.
@@ -115,9 +119,9 @@ window once its background service is running. The photo access prompt
 alone does not establish trust. USB setup and device pairing are separate.
 
 Pair each device once per computer. While sharing is on, paired devices appear
-below **Remote Display** even when disconnected. The top row shows the active
-connection or the number connected. Each device row shows its own connection
-or assignment. Pairing checks the device in the current
+below **Remote Display** even when disconnected. Once connected, each device
+shows **USB** or **Wi-Fi** on its own row. Screen readers announce the number
+of connected devices. Pairing checks the device in the current
 Workbench. All Workbenches on the computer share this list. Check a device
 marked **Other Workbench** to move it here, or uncheck it to keep it paired
 and **Unassigned**. Use **Rename Device** for a local label. Clear the label
