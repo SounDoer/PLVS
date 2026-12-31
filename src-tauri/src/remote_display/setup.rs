@@ -233,7 +233,7 @@ fn handle(window: &WebviewWindow, session: &str, action: Action) -> Result<Outco
         || state.closed
         || !state
           .usb_driver
-          .guide(state.usb_available, std::time::Instant::now())
+          .guide(std::time::Instant::now())
           .is_some_and(|guide| guide.stage == super::usb_driver::Stage::Repair)
       {
         return Err(Outcome::Unavailable);

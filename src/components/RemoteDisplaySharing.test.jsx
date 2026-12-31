@@ -293,6 +293,19 @@ it("explains offline connections without issuing a code or blocking revocation o
   expect(vi.mocked(invoke).mock.calls).toEqual([
     ["remote_usb_setup", { session: "windows", action: "check" }],
   ]);
+  vi.mocked(invoke)
+    .mockReset()
+    .mockResolvedValueOnce({ ...paired, usbOnly: true })
+    .mockResolvedValueOnce(null);
+  await act(async () => {
+    await remoteAction("status");
+  });
+  fireEvent.click(screen.getByRole("button", { name: /qr code help/ }));
+  const help = await screen.findByRole("dialog");
+  expect(help.textContent).toContain("USB-only mode");
+  expect(help.textContent).not.toContain("retries automatically");
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   fireEvent.click(screen.getByRole("button", { name: "forget ipad" }));
   expect(screen.getByRole("alertdialog").textContent).not.toMatch(/Mac|USB/);
   fireEvent.click(screen.getByRole("button", { name: "Forget Device" }));
@@ -377,6 +390,10 @@ it("guides a photo-only cable outside Settings once per plug and never starts an
   await send(null);
   await send("waiting", 3);
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  // Two attached phones temporarily hide the guide. The same phone remains.
+  await send(null);
+  await send("waiting", 3);
+  expect(screen.queryByRole("dialog")).toBeNull();
   await send("repair", 3);
   expect(screen.queryByRole("dialog")).toBeNull();
   ui.rerender(<RemoteDisplaySharing />);
@@ -479,6 +496,7 @@ it("keeps setup in one dialog and waits for an actual provider before showing US
     });
     expect(screen.queryByText(/Setup finished/)).toBeNull();
     expect(screen.getByText(/USB data cable/)).toBeTruthy();
+    expect(screen.getByText(/Pair Using USB/)).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(screen.getByRole("button", { name: "pair remote display" })).toBeTruthy();
   } finally {
@@ -487,11 +505,11 @@ it("keeps setup in one dialog and waits for an actual provider before showing US
   }
 });
 
-it.each(["noWinget", "failed", "canceled", "unavailable", "service", "itunes"])(
+it.each(["noWinget", "failed", "canceled", "unavailable", "service", "itunes", "busy"])(
   "keeps Windows USB setup user initiated when the result is %s",
   async (result) => {
     const session = "test-" + result;
-    const offer = result === "failed" || result === "canceled";
+    const offer = result === "failed" || result === "canceled" || result === "busy";
     vi.mocked(invoke)
       .mockReset()
       .mockImplementation(async (cmd, args) => {
@@ -517,6 +535,13 @@ it.each(["noWinget", "failed", "canceled", "unavailable", "service", "itunes"])(
           fireEvent.click(screen.getByRole("button", { name: "Install" }));
         });
         expect(invoke).toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
+        if (result === "busy") {
+          expect(await screen.findByText(/Another setup is in progress/)).toBeTruthy();
+          expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
+          fireEvent.click(screen.getByRole("button", { name: "Close" }));
+          fireEvent.click(usb);
+          await screen.findByRole("button", { name: "Install" });
+        }
         expect(
           screen.getByRole("button", { name: result === "failed" ? "Try Again" : "Install" })
         ).toBeTruthy();

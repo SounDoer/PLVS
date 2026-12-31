@@ -29,65 +29,85 @@ pub(super) struct Guide {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Binding {
   Absent,
-  Pending,
-  Started,
+  Multiple,
+  Pending(u32),
+  Started(u32),
 }
 
 #[derive(Default)]
 pub(super) struct Monitor {
   generation: u64,
-  attached: Option<Instant>,
+  // A transient Windows devnode handle distinguishes the remaining phone
+  // after an ambiguous scan. It never leaves this monitor.
+  attached: Option<(u32, Instant)>,
   missing: Option<Instant>,
-  waiting: Option<Instant>,
+  // Only a fresh device observation can advance the driver timeout.
+  waiting: Option<(Instant, Instant)>,
   binding: Option<Binding>,
-  listed: bool,
+  listed: Option<bool>,
 }
 
 impl Monitor {
-  pub(super) fn inventory(&mut self, listed: bool) {
+  pub(super) fn inventory(&mut self, listed: Option<bool>) {
     self.listed = listed;
-    if listed {
+    if listed != Some(false) {
       self.waiting = None;
     }
   }
 
-  fn observe(&mut self, binding: Binding, now: Instant) {
-    if binding == Binding::Absent {
-      // The photo node can briefly disappear as Windows binds the composite driver.
-      let since = *self.missing.get_or_insert(now);
-      if now.duration_since(since) >= Duration::from_millis(1200) {
-        self.attached = None;
-        self.waiting = None;
+  fn observe(&mut self, binding: Option<Binding>, now: Instant) {
+    self.binding = binding;
+    let node = match binding {
+      Some(Binding::Absent) => {
+        // The photo node can briefly disappear as Windows binds the composite driver.
+        let since = *self.missing.get_or_insert(now);
+        if now.duration_since(since) >= Duration::from_millis(1200) {
+          self.attached = None;
+          self.waiting = None;
+        }
+        return;
       }
-      self.binding = None;
-      return;
-    }
+      None | Some(Binding::Multiple) => {
+        // Neither a failed scan nor several phones establish a removal or
+        // a missing driver. Wait for an unambiguous observation.
+        self.missing = None;
+        self.waiting = None;
+        return;
+      }
+      Some(Binding::Pending(node) | Binding::Started(node)) => node,
+    };
     self.missing = None;
-    if self.attached.is_none() {
-      self.attached = Some(now);
+    if self.attached.is_none_or(|(previous, _)| previous != node) {
+      self.attached = Some((node, now));
+      self.waiting = None;
       self.generation += 1;
     }
-    self.binding = Some(binding);
-    if binding == Binding::Pending && !self.listed {
-      self.waiting.get_or_insert(now);
+    // Count only time with a working provider and no listed cable. The
+    // user may take several minutes to finish installing Apple support.
+    if binding == Some(Binding::Pending(node)) && self.listed == Some(false) {
+      let (_, last) = self.waiting.get_or_insert((now, now));
+      *last = now;
     } else {
       self.waiting = None;
     }
   }
 
-  pub(super) fn guide(&self, provider: bool, now: Instant) -> Option<Guide> {
-    let age = now.duration_since(self.attached?);
-    let stage = if self.listed {
+  pub(super) fn guide(&self, now: Instant) -> Option<Guide> {
+    let age = now.duration_since(self.attached?.1);
+    let binding = self.binding?;
+    let stage = if binding == Binding::Multiple {
+      return None;
+    } else if self.listed == Some(true) {
       Stage::Ready
-    } else if self.binding.is_none() || age < Duration::from_secs(3) {
+    } else if binding == Binding::Absent || age < Duration::from_secs(3) {
       Stage::Detecting
-    } else if !provider {
+    } else if self.listed.is_none() {
       Stage::Service
-    } else if self.binding == Some(Binding::Started) {
+    } else if matches!(binding, Binding::Started(_)) {
       Stage::Ready
     } else if self
       .waiting
-      .is_some_and(|t| now.duration_since(t) >= Duration::from_secs(60))
+      .is_some_and(|(first, last)| last.duration_since(first) >= Duration::from_secs(60))
     {
       Stage::Repair
     } else {
@@ -113,7 +133,7 @@ fn mobile_id(hardware: &str) -> bool {
     )
 }
 
-fn started_service(instance: &[u16]) -> Option<String> {
+fn started_service(instance: &[u16]) -> Option<(u32, String)> {
   let (mut node, mut flags, mut problem, mut kind) = (0, 0, 0, 0);
   let mut name = [0u16; 256];
   let mut size = std::mem::size_of_val(&name) as u32;
@@ -127,7 +147,7 @@ fn started_service(instance: &[u16]) -> Option<String> {
       return None;
     }
     if flags & DN_STARTED == 0 || problem != 0 {
-      return Some(String::new());
+      return Some((node, String::new()));
     }
     match CM_Get_DevNode_PropertyW(
       node,
@@ -138,11 +158,12 @@ fn started_service(instance: &[u16]) -> Option<String> {
       0,
     ) {
       CR_SUCCESS if kind == DEVPROP_TYPE_STRING => {}
-      CR_NO_SUCH_VALUE => return Some(String::new()),
+      CR_NO_SUCH_VALUE => return Some((node, String::new())),
       _ => return None,
     }
   }
-  Some(String::from_utf16_lossy(name.split(|c| *c == 0).next()?).to_ascii_lowercase())
+  let service = String::from_utf16_lossy(name.split(|c| *c == 0).next()?).to_ascii_lowercase();
+  Some((node, service))
 }
 
 fn scan() -> Option<Binding> {
@@ -175,22 +196,24 @@ fn scan() -> Option<Binding> {
     if !mobile_id(product) {
       continue;
     }
-    let service = started_service(id)?;
+    let (node, service) = started_service(id)?;
     if interface.is_empty() {
       // A single guide cannot safely diagnose multiple attached phones.
       if parent.is_some() {
-        return Some(Binding::Absent);
+        return Some(Binding::Multiple);
       }
-      parent = Some(service);
+      parent = Some((node, service));
     } else if service == "winusb" {
       winusb = true;
     }
   }
-  Some(match parent.as_deref() {
-    None => Binding::Absent,
-    Some("usbaapl" | "usbaapl64") => Binding::Started,
-    Some("usbccgp") if winusb => Binding::Started,
-    Some(_) => Binding::Pending,
+  let Some((node, service)) = parent else {
+    return Some(Binding::Absent);
+  };
+  Some(match service.as_str() {
+    "usbaapl" | "usbaapl64" => Binding::Started(node),
+    "usbccgp" if winusb => Binding::Started(node),
+    _ => Binding::Pending(node),
   })
 }
 
@@ -204,9 +227,9 @@ pub(super) async fn watch(shared: &Shared) {
       if state.closed {
         return;
       }
-      if let Ok(Some(binding)) = sample {
-        state.usb_driver.observe(binding, Instant::now());
-      }
+      state
+        .usb_driver
+        .observe(sample.ok().flatten(), Instant::now());
     }
     tokio::time::sleep(Duration::from_millis(850)).await;
   }
@@ -237,27 +260,71 @@ mod tests {
     let mut monitor = Monitor::default();
     let start = Instant::now();
     let at = |seconds| start + Duration::from_secs(seconds);
-    assert!(monitor.guide(true, start).is_none());
-    monitor.observe(Binding::Pending, start);
-    assert_eq!(monitor.guide(true, at(2)).unwrap().stage, Stage::Detecting);
-    assert_eq!(monitor.guide(false, at(3)).unwrap().stage, Stage::Service);
-    assert_eq!(monitor.guide(true, at(3)).unwrap().stage, Stage::Waiting);
-    monitor.observe(Binding::Absent, at(14));
-    monitor.observe(Binding::Pending, at(15));
-    assert_eq!(monitor.guide(true, at(59)).unwrap().stage, Stage::Waiting);
-    assert_eq!(monitor.guide(true, at(60)).unwrap().stage, Stage::Repair);
-    monitor.inventory(true);
-    assert_eq!(monitor.guide(true, at(61)).unwrap().stage, Stage::Ready);
-    monitor.inventory(false);
-    monitor.observe(Binding::Started, at(62));
-    let ready = monitor.guide(true, at(63)).unwrap();
+    let photo = Some(Binding::Pending(7));
+    assert!(monitor.guide(start).is_none());
+    monitor.observe(photo, start);
+    assert_eq!(monitor.guide(at(2)).unwrap().stage, Stage::Detecting);
+    assert_eq!(monitor.guide(at(3)).unwrap().stage, Stage::Service);
+    // Installation took longer than the driver timeout.
+    monitor.inventory(Some(false));
+    monitor.observe(photo, at(75));
+    assert_eq!(monitor.guide(at(75)).unwrap().stage, Stage::Waiting);
+    monitor.observe(Some(Binding::Absent), at(89));
+    monitor.observe(photo, at(90));
+    monitor.observe(photo, at(134));
+    assert_eq!(monitor.guide(at(134)).unwrap().stage, Stage::Waiting);
+    monitor.observe(photo, at(135));
+    assert_eq!(monitor.guide(at(135)).unwrap().stage, Stage::Repair);
+    monitor.inventory(Some(true));
+    assert_eq!(monitor.guide(at(136)).unwrap().stage, Stage::Ready);
+    monitor.inventory(Some(false));
+    monitor.observe(Some(Binding::Started(7)), at(137));
+    let ready = monitor.guide(at(138)).unwrap();
     assert_eq!(ready.stage, Stage::Ready);
     assert_eq!(ready.generation, 1);
-    monitor.observe(Binding::Absent, at(64));
-    monitor.observe(Binding::Absent, at(66));
-    assert!(monitor.guide(true, at(66)).is_none());
-    monitor.observe(Binding::Started, at(67));
-    assert_eq!(monitor.guide(true, at(70)).unwrap().generation, 2);
-    assert_eq!(monitor.guide(true, at(70)).unwrap().stage, Stage::Ready);
+    monitor.observe(Some(Binding::Absent), at(139));
+    monitor.observe(Some(Binding::Absent), at(141));
+    assert!(monitor.guide(at(141)).is_none());
+    monitor.observe(Some(Binding::Started(7)), at(142));
+    assert_eq!(monitor.guide(at(145)).unwrap().generation, 2);
+    assert_eq!(monitor.guide(at(145)).unwrap().stage, Stage::Ready);
+  }
+
+  #[test]
+  fn failed_scans_and_provider_loss_cannot_age_into_driver_repair() {
+    let mut monitor = Monitor::default();
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    let photo = Some(Binding::Pending(1));
+    monitor.inventory(Some(false));
+    monitor.observe(photo, start);
+    assert_eq!(monitor.guide(at(61)).unwrap().stage, Stage::Waiting);
+    monitor.observe(None, at(62));
+    assert!(monitor.guide(at(65)).is_none());
+    monitor.observe(photo, at(70));
+    assert_eq!(monitor.guide(at(70)).unwrap().stage, Stage::Waiting);
+    monitor.inventory(None);
+    assert_eq!(monitor.guide(at(140)).unwrap().stage, Stage::Service);
+    monitor.inventory(Some(false));
+    monitor.observe(photo, at(141));
+    assert_eq!(monitor.guide(at(141)).unwrap().stage, Stage::Waiting);
+  }
+
+  #[test]
+  fn a_second_phone_hides_help_without_rearming_the_first_phone() {
+    let mut monitor = Monitor::default();
+    let start = Instant::now();
+    let at = |seconds| start + Duration::from_secs(seconds);
+    monitor.observe(Some(Binding::Pending(1)), start);
+    let original = monitor.guide(at(4)).unwrap().generation;
+    for second in [5, 8] {
+      monitor.observe(Some(Binding::Multiple), at(second));
+      assert!(monitor.guide(at(second)).is_none());
+    }
+    monitor.observe(Some(Binding::Pending(1)), at(9));
+    assert_eq!(monitor.guide(at(9)).unwrap().generation, original);
+    monitor.observe(Some(Binding::Multiple), at(10));
+    monitor.observe(Some(Binding::Pending(2)), at(14));
+    assert_ne!(monitor.guide(at(18)).unwrap().generation, original);
   }
 }

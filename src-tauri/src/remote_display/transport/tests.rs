@@ -227,7 +227,8 @@ async fn interrupted_approval_does_not_deny_the_next_cable_request() {
   let device = cable::simulated();
   let hello = json!({"protocol":1,"secret":STANDARD.encode([7;32])});
   for deny in [false, true] {
-    let mut stream = BufReader::new(duplex(1024).0);
+    let (desktop, _peer) = duplex(1024);
+    let mut stream = BufReader::new(desktop);
     let (result, ()) = tokio::join!(
       authorize(&host, &mut stream, Some(&device), &hello),
       async {
@@ -487,17 +488,33 @@ async fn wired_pairing_without_lan_requires_approval_once_and_survives_replug() 
   let host = Shared::new(Identity::open(dir.path()).unwrap(), None).unwrap();
   assert!(!overview(&host).wireless);
   assert!(host.status("invite", None).is_err());
-  let mut client = connect_via(&host, 9, "", Some(cable::simulated())).await;
-  let request = timeout(Duration::from_secs(2), async {
-    loop {
-      if let Some(id) = overview(&host).approval {
-        return id;
+  let wait_for_request = || {
+    timeout(Duration::from_secs(2), async {
+      loop {
+        if let Some(id) = overview(&host).approval {
+          return id;
+        }
+        tokio::task::yield_now().await;
       }
+    })
+  };
+  // Closing Remote does not unplug the cable. A new request must not inherit
+  // the previous approval or a timeout-based refusal.
+  let first_client = connect_via(&host, 9, "", Some(cable::simulated())).await;
+  let stale = wait_for_request().await.unwrap();
+  drop(first_client);
+  timeout(Duration::from_secs(2), async {
+    while overview(&host).approval.is_some() {
       tokio::task::yield_now().await;
     }
   })
   .await
-  .unwrap();
+  .expect("the closed app left an approval pending");
+  assert!(host.state.lock().unwrap().declined.is_none());
+  let mut client = connect_via(&host, 9, "", Some(cable::simulated())).await;
+  let request = wait_for_request().await.unwrap();
+  assert_ne!(stale, request);
+  assert!(host.status("allow", Some(&stale)).is_err());
   assert!(overview(&host).devices.is_empty());
   host.status("allow", Some(&request)).unwrap();
   assert_eq!(packet(&mut client).await["confirm"], true);

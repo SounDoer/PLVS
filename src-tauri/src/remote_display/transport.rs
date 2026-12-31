@@ -204,15 +204,19 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
       code.claimed = true;
     }
   }
-  if let (Some(device), Some((id, mut response))) = (device, prompt) {
+  if let (Some(device), Some((id, response))) = (device, prompt) {
     let accepted = timeout(Duration::from_secs(45), async {
-      loop {
-        tokio::select! {
-          result = &mut response => return result.unwrap_or(false),
-          _ = sleep(Duration::from_millis(350)) => {
-            if !cable::is_only_attachment(device).await { return false; }
+      tokio::select! {
+        result = response => result.unwrap_or(false),
+        // The peer must wait for our confirmation. EOF, a read error or
+        // premature data invalidates this request even with the cable present.
+        _ = stream.fill_buf() => false,
+        _ = async {
+          loop {
+            sleep(Duration::from_millis(350)).await;
+            if !cable::is_only_attachment(device).await { break; }
           }
-        }
+        } => false,
       }
     })
     .await;

@@ -88,6 +88,7 @@ struct State {
   network_revision: u64,
   completed_codes: u64,
   network_pending: bool,
+  usb_only: bool,
   usb_available: bool,
   #[cfg(windows)]
   usb_driver: usb_driver::Monitor,
@@ -153,7 +154,7 @@ impl State {
     #[cfg(windows)]
     self
       .usb_driver
-      .inventory(devices.is_some_and(|list| !list.is_empty()));
+      .inventory(devices.map(|list| !list.is_empty()));
     // Losing the provider cancels approval but cannot prove a denied device was unplugged.
     if self
       .approval
@@ -209,6 +210,7 @@ pub struct Status {
   network_revision: u64,
   completed_codes: u64,
   network_pending: bool,
+  usb_only: bool,
   discovery_failed: bool,
   usb_supported: bool,
   #[cfg(windows)]
@@ -381,6 +383,7 @@ impl Shared {
         network_revision: 0,
         completed_codes: 0,
         network_pending: endpoint.is_none(),
+        usb_only: false,
         usb_available: cfg!(target_os = "macos"),
         #[cfg(windows)]
         usb_driver: usb_driver::Monitor::default(),
@@ -500,10 +503,11 @@ impl Shared {
       network_revision: state.network_revision,
       completed_codes: state.completed_codes,
       network_pending: state.network_pending,
+      usb_only: state.usb_only,
       discovery_failed: state.discovery_failed,
       usb_supported: state.usb_available,
       #[cfg(windows)]
-      usb_guide: state.usb_driver.guide(state.usb_available, now),
+      usb_guide: state.usb_driver.guide(now),
       windows: cfg!(windows),
       devices: state.devices(),
       approval: state.approval.as_ref().map(|a| a.id.clone()),

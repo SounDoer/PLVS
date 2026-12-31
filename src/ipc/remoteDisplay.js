@@ -26,7 +26,8 @@ export function useUsbGuide() {
 export function setUsbGuideOpen(session, open) {
   if (!state?.windows || session !== state.session) return;
   guideOpen = open;
-  handledPlug = state.usbGuide?.generation;
+  if (state.usbGuide) handledPlug = state.usbGuide.generation;
+  if (!open && setup?.session === session && setup.phase === "busy") setup = null;
   for (const listener of listeners) listener();
 }
 
@@ -39,10 +40,11 @@ function followCable(next) {
   const plug = next.usbGuide;
   if (next.approval || next.devices?.some(({ display }) => display?.path === "USB")) {
     guideOpen = false;
-    handledPlug = plug?.generation;
+    if (plug) handledPlug = plug.generation;
   } else if (!plug) {
+    // An ambiguous scan can hide a still-attached device. A new attachment
+    // gets a new generation, so keep the last dismissal within this session.
     if (state?.usbGuide) guideOpen = false;
-    handledPlug = undefined;
   } else if (
     guideOpen ||
     (handledPlug !== plug.generation && ["service", "waiting", "repair"].includes(plug.stage))

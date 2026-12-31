@@ -80,13 +80,13 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger = null, s
       : stage === "waiting" || stage === "detecting"
         ? "waiting"
         : "ready";
-  const step = installing
-    ? "installing"
-    : ready
-      ? driverStep
-      : phase === "finished" && check === "available"
-        ? "missingAfterSetup"
+  const setupStep =
+    check === "available" && phase === "finished"
+      ? "missingAfterSetup"
+      : check === "available" && phase === "busy"
+        ? "busy"
         : check;
+  const step = installing ? "installing" : ready ? driverStep : setupStep;
   const offer = step === "available";
   const retry = offer && phase === "failed";
   const showStore = retry || step === "noWinget" || step === "missingAfterSetup";
@@ -142,8 +142,8 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger = null, s
         {step === "ready" && (
           <DialogBody className="mt-2">
             <ol className="list-decimal space-y-2 pl-5">
-              <li>Open PLVS Remote on your iPhone or iPad.</li>
-              <li>Plug it in with a USB data cable.</li>
+              <li>Open PLVS Remote and connect the USB data cable.</li>
+              <li>Adding another computer? Tap Pair Using USB.</li>
               <li>If prompted, click Allow in PLVS.</li>
             </ol>
           </DialogBody>

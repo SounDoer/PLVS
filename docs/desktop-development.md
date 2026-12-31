@@ -199,7 +199,8 @@ multiple authenticated cables. New USB enrollment requires one wired device.
 For a cable-only dev session, launch the dev app with
 `PLVS_REMOTE_USB_ONLY=1` in its process environment. When you turn on
 Remote Display the host starts only the cable worker. It skips LAN
-selection, listening, discovery and QR invitations. Restart without the
+selection, listening, discovery and QR invitations. The QR help explains
+that wireless pairing is disabled for this run. Restart without the
 variable to restore both paths. This setting applies only to Remote Display.
 
 The Windows dev app checks the local service, registered Store packages and

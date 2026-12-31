@@ -309,9 +309,11 @@ export function RemoteDisplaySharing() {
                   tip="Pair Using QR Code"
                   icon={<QrCode aria-hidden />}
                 >
-                  {waiting
-                    ? "Checking for a local network. Try again when sharing is ready."
-                    : "Connect both devices to the same trusted local network for QR pairing. PLVS retries automatically."}
+                  {status.usbOnly
+                    ? "QR pairing is off. Restart PLVS without USB-only mode to use Wi-Fi."
+                    : waiting
+                      ? "Checking for a local network. Try again when sharing is ready."
+                      : "Connect both devices to the same trusted local network for QR pairing. PLVS retries automatically."}
                 </ConnectionHelp>
               )}
             </div>

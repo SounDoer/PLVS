@@ -42,6 +42,7 @@ pub(super) async fn run(shared: Arc<Shared>) {
   if std::env::var_os("PLVS_REMOTE_USB_ONLY").as_deref() == Some(std::ffi::OsStr::new("1")) {
     if let Ok(mut state) = shared.state.lock() {
       state.network_pending = false;
+      state.usb_only = true;
     }
     return transport::cable_loop(shared).await;
   }

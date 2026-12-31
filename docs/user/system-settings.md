@@ -92,7 +92,9 @@ the network requirement. Neither icon switches an active connection.
   invitation. It expires after two minutes.
 - **USB (Windows and Mac)**. Unlock the device, open PLVS Remote and connect
   one iPhone or iPad using a data cable. Only trust a computer you control.
-  Click **Allow** in PLVS only for a device you recognize.
+  If Remote already knows another computer, tap **Pair Using USB** in Remote.
+  Click **Allow** in PLVS only for a device you recognize. If you close Remote
+  before approving, reopen it to request pairing again.
   After **Deny**, unplug the cable and reconnect to try again.
 
 **Windows USB setup** is optional. If USB already works, plug in directly.
@@ -106,7 +108,8 @@ even with Settings closed. You can also open it from the USB icon.
   download Apple Mobile Device Support (about 40 MB) over the internet.
   This installs a background service and may add drivers. Review the Apple
   license and the Windows administrator prompt yourself. Cancel to keep
-  using Wi-Fi without setup.
+  using Wi-Fi without setup. If another Workbench is already setting up USB,
+  finish there first.
 - **USB Connection** shows progress and switches to cable instructions
   when the service is ready. If setup fails, choose **Try Again** or follow
   the **Apple Devices in Microsoft Store** link if offered and permitted.
@@ -116,7 +119,8 @@ even with Settings closed. You can also open it from the USB icon.
   your device. If the Apple service is unavailable, contact your administrator.
   PLVS does not replace or upgrade an existing installation.
 - If **Setting up USB…** appears, keep the device connected. Windows may
-  take a moment to load its USB driver. After about a minute, **Open Windows
+  take a moment to load its USB driver. After about a minute with the Apple
+  service running and the driver still missing, **Open Windows
   Update** takes you to Windows Settings. Check for Apple driver updates and
   reconnect the device. PLVS does not start an update. Closing the guide
   keeps detection running without another prompt for the same attachment.
