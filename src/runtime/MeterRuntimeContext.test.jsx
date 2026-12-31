@@ -1,6 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, render, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { liveDrawing } from "../lib/tauriFrameApply.js";
 import {
   MeterRuntimeProvider,
   useMeterDisplayState,
@@ -244,8 +245,10 @@ describe("MeterRuntimeProvider", () => {
       );
       expect(result.current.assembly.display.audio.tpMax).toBe(-1);
 
-      native.clear.mockImplementationOnce(async (_kind, apply) => apply());
+      const committed = { streamId: 7, resetVersion: 2 };
+      native.clear.mockImplementationOnce(async (_kind, apply) => apply(false, committed));
       await act(() => result.current.runtime.resetLiveTruePeakMax());
+      expect(result.current.assembly.display.audio[liveDrawing]).toEqual(committed);
       expect(result.current.assembly.display.audio).toMatchObject({
         tpMax: -Infinity,
         mMax: -12,

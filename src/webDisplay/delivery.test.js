@@ -1,8 +1,13 @@
+import { FrameIntake } from "../lib/FrameIntake.js";
+import { startWebDisplayHost } from "../ipc/webDisplayHost.js";
+
+import { prepareDisplay } from "./projectView.js";
+import { followWebLive } from "./followLive.js";
 import { openWebDisplayConnection } from "../ipc/webDisplayConnection.js";
 import { createSectionEncoder } from "./sectionEncoding.js";
 import { createSpectrumHold } from "../lib/liveSpectrumHolds.js";
 import { displayRowRevision } from "../lib/displayRows.js";
-import { applyBandGrid } from "../lib/tauriFrameApply.js";
+import { applyBandGrid, buildTauriFrameApply } from "../lib/tauriFrameApply.js";
 import { expect, it, vi } from "vitest";
 import { createPublisher } from "./publisher.js";
 import { createViewReceiver } from "./receiveView.js";
@@ -29,6 +34,179 @@ it("packs only exact spectrum rows and keeps short channel readings at double pr
   expect(decodePacket(encodePacket({ peakDb })).peakDb).toEqual(peakDb);
   const sparse = { rmsDb: [1, 2, 3, null, 4, 5, 6, 7, 8] };
   expect(decodePacket(encodePacket(sparse))).toEqual(sparse);
+});
+
+function workbench() {
+  let displayAudio;
+  const boundary = { streamId: 7, resetVersion: 1, afterMessages: 0, measurementId: 2 };
+  const frame = (seq, value) => ({
+    liveBoundary: boundary,
+    seq,
+    integrated: value,
+    peakDb: [-9, -7],
+    timestampMs: seq * 20,
+  });
+  const { applyFrame } = buildTauriFrameApply({
+    histMaxSamples: 0,
+    visualMaxSamples: 0,
+    intake: new FrameIntake({ live: true }),
+    frameRef: { current: 0 },
+    defaultSampleRateRef: { current: 48000 },
+    latestAudioRef: { current: {} },
+    setAudio(audio) {
+      displayAudio = audio;
+    },
+  });
+  applyFrame(frame(40, -22));
+  const workspace = {
+    tree: { type: "leaf", tabs: ["a"], activeTab: "a" },
+    panelOrder: ["a"],
+    panelsById: { a: { id: "a", moduleId: "stats" } },
+  };
+  const data = {
+    frameData: { displayAudio, measurementResetEpoch: 2 },
+    panelChromeData: {},
+    historyData: { sourceMode: "live", running: true, selectedOffset: -1, histSourceList: [] },
+    metricsData: {},
+  };
+  return { input: { data, workspace }, frame, boundary };
+}
+
+it("repairs a lost Tauri index without waiting for another Desktop render or restarting measurement", async () => {
+  vi.useFakeTimers();
+  const { input, frame, boundary } = workbench();
+  const callbacks = new Map();
+  const commands = [];
+  let next = 0;
+  let audience = [];
+  let issued = 0;
+  const seen = [];
+  const checks = [];
+  const receive = createViewReceiver();
+  vi.stubGlobal("window", {
+    __TAURI_INTERNALS__: {
+      transformCallback(fn) {
+        callbacks.set(++next, fn);
+        return next;
+      },
+      unregisterCallback(id) {
+        callbacks.delete(id);
+      },
+      async invoke(command, args) {
+        if (command === "web_display_publish") {
+          const { packet, live, session } = args;
+          expect(session).toBe("active");
+          if (live?.checkSequence != null) {
+            checks.push([live.readerId, live.checkSequence, issued]);
+            if (live.checkSequence < issued) return Promise.reject("Live display changed");
+          }
+          if (packet) {
+            const decoded = decodePacket(packet);
+            const value = receive(decoded).frameData.displayAudio.integrated;
+            seen.push([live?.readerId, value, !!decoded.config]);
+          }
+          return audience;
+        }
+        commands.push([command, args]);
+        if (command === "attach_live_reader") {
+          issued = 0;
+          return { readerId: args.onFrame.id, boundary };
+        }
+      },
+    },
+  });
+  const host = startWebDisplayHost("active");
+  const tick = (ms = 1) => vi.advanceTimersByTimeAsync(ms);
+  const deliver = (id, index, value) => {
+    issued = index + 1;
+    callbacks.get(id)({ index, message: frame(issued, value) });
+  };
+  try {
+    host.update(input);
+    await tick(500);
+    expect(commands).toEqual([]);
+    audience = [10, 11];
+    await tick(410);
+    expect([...callbacks.keys()]).toEqual([1]);
+    expect(commands[0][1].requests).toBeNull();
+    expect(commands[0][1].desktopStreamId).toBeUndefined();
+    expect(seen[0]).toEqual([1, -22, true]);
+    deliver(1, 0, -18);
+    await tick();
+    expect(seen.at(-1)).toEqual([1, -18, false]);
+    await tick(2500);
+    expect(checks).toContainEqual([1, 1, 1]);
+    expect(next).toBe(1);
+    // Lose index 1. Tauri cannot drain later frames even though Rust sent them.
+    deliver(1, 2, -3);
+    await tick(500);
+    expect(checks).toContainEqual([1, 1, 3]);
+    expect(callbacks.size).toBe(0);
+    const count = seen.length;
+    await tick(1500);
+    expect([...callbacks.keys()]).toEqual([2]);
+    expect(seen.length).toBe(count);
+    deliver(2, 0, -11);
+    await tick();
+    expect(seen.at(-1)).toEqual([2, -11, true]);
+    expect(seen.flat()).not.toContain(-3);
+    audience = [];
+    await tick(450);
+    expect(callbacks.size).toBe(0);
+    expect(commands.map(([name]) => name)).toEqual([
+      "attach_live_reader",
+      "detach_live_reader",
+      "attach_live_reader",
+      "detach_live_reader",
+    ]);
+  } finally {
+    host.close();
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  }
+});
+
+it("ignores late Live attachment after switching to File, Snapshot or stopped Desktop", async () => {
+  vi.useFakeTimers();
+  const { input, boundary, frame } = workbench();
+  const pending = [];
+  const retired = [];
+  const seen = [];
+  const host = followWebLive(
+    (send) => createPublisher(send, prepareDisplay),
+    async (_, receive) =>
+      new Promise((resolve) =>
+        pending.push(() => {
+          receive(frame(1, -3));
+          resolve({ state: { readerId: 9, boundary }, detach: async () => retired.push(9) });
+        })
+      ),
+    async (_, text) => {
+      if (text) seen.push(decodePacket(text).frame.audio.integrated);
+      return [1];
+    }
+  );
+  try {
+    for (const change of [
+      { sourceMode: "file", running: false },
+      { selectedOffset: 0 },
+      { running: false },
+    ]) {
+      host.update(input);
+      await vi.advanceTimersByTimeAsync(5);
+      host.update({
+        ...input,
+        data: { ...input.data, historyData: { ...input.data.historyData, ...change } },
+      });
+      pending.shift()();
+      await vi.advanceTimersByTimeAsync(5);
+    }
+    expect(retired).toEqual([9, 9, 9]);
+    expect(seen).toEqual([-22, -22, -22]);
+  } finally {
+    host.close();
+    vi.useRealTimers();
+  }
 });
 
 function stream(send) {

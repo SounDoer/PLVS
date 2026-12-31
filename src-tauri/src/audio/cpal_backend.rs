@@ -1319,6 +1319,7 @@ pub(crate) fn run_meter_pipeline_bridge_thread(
   // and audio from across the sleep must not join it. The buffers still drain and recycle.
   let mut asleep_logged = false;
   loop {
+    frame_subscribers.progress.answer_display_probe();
     // Poll independently of successful deliveries. Oversized callbacks may all be rejected.
     #[cfg(windows)]
     let interrupted = pcm_pool.losses.timing.interruptions.load(Ordering::Relaxed) != 0

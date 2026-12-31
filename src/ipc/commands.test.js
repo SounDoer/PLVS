@@ -253,7 +253,7 @@ describe("audio engine command seam", () => {
       expect(apply).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(3000);
       await cleared;
-      expect(apply).toHaveBeenCalledExactlyOnceWith(false);
+      expect(apply).toHaveBeenCalledExactlyOnceWith(false, boundary);
       expect(invoke.mock.calls.filter(([name]) => name === "clear_audio_history")).toHaveLength(1);
     });
 

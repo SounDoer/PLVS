@@ -108,7 +108,7 @@ export async function startAudioCapture({
     pendingReset = null;
     appliedVersion = boundary.resetVersion;
     try {
-      pending.apply(final);
+      pending.apply(final, boundary);
       pending.resolve();
     } catch (error) {
       pending.reject(error);

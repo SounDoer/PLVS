@@ -126,7 +126,55 @@ impl Readers {
   }
 }
 
+// A Follow Desktop publication carries the native boundary and, after
+// a delivery gap, the last sequence actually consumed on this registration.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct LivePublication {
+  reader_id: u64,
+  stream_id: u32,
+  reset_version: u64,
+  check_sequence: Option<u64>,
+}
+
 impl LiveSession {
+  // A stalled meter is a different fault from a blocked delivery
+  // channel. Reattaching a healthy reader cannot restart the meter.
+  pub(crate) fn meter_responsive(&self, input: &LivePublication) -> bool {
+    input.check_sequence.is_none()
+      || self.progress.lock().is_ok_and(|p| {
+        p.as_ref().is_some_and(|worker| {
+          worker.id == input.stream_id && worker.responsive(std::time::Instant::now())
+        })
+      })
+  }
+
+  pub(crate) fn accepts_publication(&self, owner: &str, input: &LivePublication) -> bool {
+    let Ok(control) = self.control.lock() else {
+      return false;
+    };
+    let boundary = control.inspect();
+    if boundary.stream_id != Some(input.stream_id) || boundary.reset_version != input.reset_version
+    {
+      return false;
+    }
+    drop(control);
+    self
+      .readers
+      .with(owner, input.reader_id, |r| {
+        if r.port.desktop_stream.is_some() {
+          return Ok(false);
+        }
+        // Silence is allowed. An issued but undelivered newer frame is
+        // positive evidence that this channel needs repair.
+        Ok(input.check_sequence.is_none_or(|sequence| {
+          let p = r.port.progress();
+          p.id != input.stream_id || p.sent.load(Ordering::Acquire) <= sequence
+        }))
+      })
+      .unwrap_or(false)
+  }
+
   pub(crate) fn attach_reader(
     &self,
     owner: &str,
@@ -454,6 +502,17 @@ mod tests {
     assert!(!attached.history_pending);
     assert_eq!(attached.format.unwrap().channels, 2);
     assert!(!attached.band_grid_centers_hz.unwrap().is_empty());
+    let worker = live.begin_capture(12).unwrap();
+    let mut published = LivePublication {
+      reader_id: id,
+      stream_id: 12,
+      reset_version: first.reset_version,
+      check_sequence: Some(0),
+    };
+    assert!(live.accepts_publication("main", &published));
+    assert!(!live.accepts_publication("another", &published));
+    assert!(live.meter_responsive(&published));
+    worker.answer_display_probe();
     let mut delivery = Delivery::new(live.requests.clone());
     let frame = MeterPipeline::new(48000, 2)
       .push_pcm_f32_with_requests(
@@ -468,6 +527,11 @@ mod tests {
     delivery.losses(5, first);
     let meta = receive(&rx);
     assert_eq!(meta["readerVersion"], 1);
+    // A late reader cannot refresh its old view. A caught-up quiet
+    // reader can, even before the batched acknowledgement arrives.
+    assert!(!live.accepts_publication("main", &published));
+    published.check_sequence = Some(1);
+    assert!(live.accepts_publication("main", &published));
     assert_eq!(receive(&rx)["lossSeq"], 1);
     live.readers.ack("main", id, 12, 1, None).unwrap();
     live.readers.ack("main", id, 12, 0, Some(1)).unwrap();
@@ -484,11 +548,16 @@ mod tests {
     let state = live.inspect_reader("main", id, &history).unwrap();
     assert_eq!(state.boundary.after_messages, 2);
     assert_eq!(state.boundary.measurement_id, reset.measurement_id);
+    assert!(!live.accepts_publication("main", &published));
+    published.reset_version = reset.reset_version;
+    assert!(live.accepts_publication("main", &published));
     delivery.publish(frame.clone(), Default::default(), reset, &plan());
     let meta = receive(&rx);
     assert_eq!(meta["readerVersion"], 2);
     assert_eq!(meta["liveBoundary"]["afterMessages"], 2);
     live.control.lock().unwrap().close(12);
+    published.check_sequence = None;
+    assert!(!live.accepts_publication("main", &published));
     drop(delivery);
     assert_eq!(receive(&rx)["readerStateChanged"], true);
     assert!(live
@@ -498,6 +567,7 @@ mod tests {
       .stream_id
       .is_none());
     let resumed = live.control.lock().unwrap().open(13, true);
+    assert!(!live.accepts_publication("main", &published));
     assert_eq!(receive(&rx)["readerStateChanged"], true);
     let mut delivery = Delivery::new(live.requests.clone());
     delivery.publish(frame, Default::default(), resumed, &plan());

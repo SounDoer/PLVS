@@ -18,6 +18,7 @@ import { fileImportTracks } from "../lib/fileImportPlan.js";
 import { isTauri } from "../ipc/env.js";
 import { readHistoryGap } from "../ipc/historyGap.js";
 import { FrameIntake } from "../lib/FrameIntake.js";
+import { liveDrawing } from "../lib/tauriFrameApply.js";
 import { getSuccessfulFileSession } from "../lib/fileAnalysisSessionRegistry.js";
 import { createLiveMeasurementOwner } from "./liveMeasurementOwner.js";
 
@@ -391,7 +392,7 @@ export function MeterRuntimeProvider({ children }) {
       ) {
         throw new Error("Reset " + label + " is available during a Live measurement.");
       }
-      await meter.resetMeter(kind, () => {
+      await meter.resetMeter(kind, (_, boundary) => {
         if (sourceSelectionRef.current !== selection || audioRef.current?.meter !== meter) {
           throw new Error("The Live source changed before the reset.");
         }
@@ -401,6 +402,9 @@ export function MeterRuntimeProvider({ children }) {
             ? { samplePeakMaxByChannel: [], samplePeakMaxL: -Infinity, samplePeakMaxR: -Infinity }
             : { tpMax: -Infinity, truePeakMaxByChannel: [] }),
         };
+        // The reset can commit during silence, before another frame
+        // could replace the drawing's old native boundary.
+        if (boundary) nextAudio[liveDrawing] = boundary;
         if (display.selectedOffsetRef.current < 0) display.setAudio(nextAudio);
         else display.latestAudioRef.current = nextAudio;
         if (sample) liveMeasurementOwnerRef.current.resetSamplePeakMax();

@@ -13,7 +13,7 @@ import { ids } from "./linkedWorkspace.js";
 const decode = (body) =>
   frameFromChannelMessage(Uint8Array.from(Buffer.from(body, "base64")).buffer);
 // Node requires an explicit browser origin. Keep each viewer on loopback.
-function guest(invite, slow, show, fail) {
+export function guest(invite, slow, show, fail) {
   const url = new URL(invite);
   assert.ok(url.hostname === "127.0.0.1" && url.protocol === "http:");
   return openWebDisplayConnection("ws://" + url.host + "/ws", {
@@ -271,8 +271,7 @@ function round(cut, previous, frames, send, invite, fail) {
   };
 }
 
-export async function runLinked(host, script, page, count) {
-  assert.ok([300, 5100].includes(count));
+export function rustTestBinary() {
   const logs = execFileSync(
     "cargo",
     [
@@ -295,8 +294,13 @@ export async function runLinked(host, script, page, count) {
     .map((row) => JSON.parse(row))
     .find((row) => row.executable && row.target.src_path.endsWith("/src/lib.rs"));
   assert.ok(binary);
+  return binary.executable;
+}
+
+export async function runLinked(host, script, page, count) {
+  assert.ok([300, 5100].includes(count));
   const rust = spawn(
-    binary.executable,
+    rustTestBinary(),
     [
       "engine::live_session::readers::hold_probe::joined_probe::joined_display",
       "--exact",

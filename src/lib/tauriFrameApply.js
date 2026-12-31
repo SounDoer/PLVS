@@ -38,6 +38,10 @@ function currentValue(value) {
   return value && typeof value === "object" && "current" in value ? value.current : value;
 }
 
+// Follow Desktop needs the native boundary of the committed drawing.
+// Preserve it through local copies without extending JSON or guest payloads.
+export const liveDrawing = Symbol("Live drawing");
+
 // A skipped delivery can contain the peak. Live has authoritative channel
 // maxima even when a reader has just joined or missed the loudest frame.
 export function reduceLiveAudioFrame(previous, frame) {
@@ -235,6 +239,7 @@ export function buildTauriFrameApply({
 
     const reduce = f.liveBoundary ? reduceLiveAudioFrame : reduceMeterAudioFrame;
     const next = reduce(latestAudioRef.current, f);
+    if (f.liveBoundary) next[liveDrawing] = f.liveBoundary;
     next.frameReceivedAtMs = Date.now();
     latestAudioRef.current = next;
     onReducedFrame?.(f, next);

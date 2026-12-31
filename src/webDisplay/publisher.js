@@ -17,7 +17,8 @@ export function createPublisher(send, prepare, onError = console.error) {
     timer,
     busy = false,
     stopped = false,
-    dirty = false;
+    dirty = false,
+    queued = false;
   let groups = [],
     backfillTurn = 0,
     generation = 0;
@@ -31,7 +32,16 @@ export function createPublisher(send, prepare, onError = console.error) {
   }
   function schedule(ms) {
     clearTimeout(timer);
-    if (!busy && !stopped) timer = setTimeout(flush, ms);
+    if (busy || stopped || queued) return;
+    // Live channel delivery is already paced. A hidden window may delay
+    // zero-delay timers. Keep discovery, backfill and slow-client waits timed.
+    if (ms === 0 && latest?.live && groups.length) {
+      queued = true;
+      queueMicrotask(() => {
+        queued = false;
+        void flush();
+      });
+    } else timer = setTimeout(flush, ms);
   }
   async function flush() {
     if (busy || stopped) return;
@@ -156,7 +166,10 @@ export function createPublisher(send, prepare, onError = console.error) {
       });
       let ids;
       for (const { group, packet, cursor, more } of deliveries) {
-        const reply = await send(group.ids, packet);
+        if (!prepared || stopped) return;
+        const reply = input.live
+          ? await send(group.ids, packet, input.live.proof())
+          : await send(group.ids, packet);
         if (stopped || reply == null) {
           stopped = true;
           return;
@@ -202,11 +215,17 @@ export function createPublisher(send, prepare, onError = console.error) {
     }
   }
   return {
-    update(input) {
+    update(input, passive = false) {
       if (stopped) return;
       if (input) latest = input;
+      if (passive) return;
       dirty = true;
       if (timer === undefined || groups.length) schedule(0);
+    },
+    pause() {
+      // Continue audience discovery, but never renew an expired Live view.
+      latest = null;
+      prepared = null;
     },
     close() {
       stopped = true;

@@ -21,9 +21,11 @@ pub struct WebDisplay {
 /// Polling with an empty audience also discovers joins during silence. No listener
 /// returns None, so a normal desktop launch never needs a polling loop.
 #[tauri::command]
-pub fn web_display_publish(
+pub(crate) fn web_display_publish(
   window: tauri::WebviewWindow,
   state: tauri::State<'_, WebDisplay>,
+  app: tauri::State<'_, crate::state::AppState>,
+  live: Option<crate::engine::live_session::readers::LivePublication>,
   session: String,
   clients: Vec<u64>,
   packet: Option<String>,
@@ -31,7 +33,7 @@ pub fn web_display_publish(
   if window.label() != "main" {
     return Ok(None);
   }
-  state.publish(&session, &clients, packet)
+  state.publish_view(&app.live, live, &session, &clients, packet)
 }
 
 // Ask the OS which interface it would use. UDP connect does not send a
@@ -88,6 +90,26 @@ pub fn web_display_sharing(
 }
 
 impl WebDisplay {
+  fn publish_view(
+    &self,
+    source: &crate::engine::live_session::LiveSession,
+    live: Option<crate::engine::live_session::readers::LivePublication>,
+    session: &str,
+    clients: &[u64],
+    packet: Option<String>,
+  ) -> Result<Option<server::Audience>, String> {
+    // Release engine locks before inspecting sockets or enqueueing packets.
+    if let Some(input) = live {
+      if !source.accepts_publication("main", &input) {
+        return Err("Live display changed".into());
+      }
+      if packet.is_some() && !source.meter_responsive(&input) {
+        return Err("Live meter unresponsive".into());
+      }
+    }
+    self.publish(session, clients, packet)
+  }
+
   // Rotation can beat the frontend notification. Check under the same lock
   // for discovery and payloads so a retired host cannot learn new clients.
   fn publish(
@@ -216,6 +238,9 @@ fn asset_source<R: Runtime>(app: AppHandle<R>) -> AssetSource {
     })
   })
 }
+
+#[cfg(test)]
+mod desktop_probe;
 
 #[cfg(test)]
 mod tests {

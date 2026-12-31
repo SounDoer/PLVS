@@ -37,9 +37,30 @@ pub struct LiveOutput {
 pub struct CaptureProgress {
   pub id: u32,
   measured: std::sync::atomic::AtomicBool,
+  started: std::time::Instant,
+  pending_probe_ms: AtomicU64,
 }
 
 impl CaptureProgress {
+  // Only an idle display asks. The meter thread can answer in silence
+  // with no clock, allocation, wakeup or lock. No audio callback work.
+  pub(crate) fn answer_display_probe(&self) {
+    if self.pending_probe_ms.load(Ordering::Relaxed) != 0 {
+      self.pending_probe_ms.store(0, Ordering::Release);
+    }
+  }
+
+  fn responsive(&self, now: std::time::Instant) -> bool {
+    let ms = now.duration_since(self.started).as_millis() as u64 + 1;
+    match self
+      .pending_probe_ms
+      .compare_exchange(0, ms, Ordering::AcqRel, Ordering::Acquire)
+    {
+      Ok(_) => true,
+      Err(start) => ms.saturating_sub(start) < 2000,
+    }
+  }
+
   pub(crate) fn mark_measured(&self) {
     self.measured.store(true, Ordering::Release);
   }
@@ -120,6 +141,8 @@ impl LiveSession {
     let progress = Arc::new(CaptureProgress {
       id,
       measured: Default::default(),
+      started: std::time::Instant::now(),
+      pending_probe_ms: AtomicU64::new(0),
     });
     *self.progress.lock().map_err(|_| "delivery unavailable")? = Some(progress.clone());
     Ok(progress)
@@ -140,6 +163,27 @@ impl LiveSession {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn a_quiet_meter_answers_the_display_even_without_pcm_but_a_wedged_one_expires() {
+    use std::time::Duration;
+    let live = LiveSession::default();
+    let worker = live.begin_capture(1).unwrap();
+    let at = |ms| worker.started + Duration::from_millis(ms);
+    assert!(worker.responsive(at(0)));
+    assert!(worker.responsive(at(1999)));
+    assert!(!worker.responsive(at(2000)));
+    assert!(!worker.responsive(at(15000)));
+    worker.answer_display_probe();
+    assert!(worker.responsive(at(15001)));
+    worker.answer_display_probe();
+    assert!(worker.responsive(at(60000)));
+    assert!(!worker.measured.load(Ordering::Acquire));
+    let replacement = live.begin_capture(2).unwrap();
+    assert!(replacement.responsive(replacement.started));
+    worker.answer_display_probe();
+    assert!(!replacement.responsive(replacement.started + Duration::from_secs(3)));
+  }
 
   #[test]
   fn attachment_distinguishes_an_empty_application_from_a_measured_stream() {
