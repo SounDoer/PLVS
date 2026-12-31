@@ -23,6 +23,7 @@ export function openWebDisplayConnection(
     suspended = false,
     timeout,
     delay = 500,
+    canRetry = false,
     hasView = false;
   let stats;
   function stopStats() {
@@ -30,6 +31,7 @@ export function openWebDisplayConnection(
     stats = undefined;
   }
   function retry(full = false) {
+    canRetry = true;
     show(null, full ? "full" : hasView ? "lost" : "unavailable");
     timer = setTimeout(connect, delay);
     delay = Math.min(8000, delay * 2);
@@ -93,6 +95,7 @@ export function openWebDisplayConnection(
         if (!view) return;
         watch();
         hasView = true;
+        canRetry = false;
         delay = 500;
         show(view, undefined, stats?.commit);
       } catch (error) {
@@ -113,7 +116,6 @@ export function openWebDisplayConnection(
   }
   function disconnect(code = 1000) {
     stopStats();
-    suspended = true;
     clearTimeout(timeout);
     clearTimeout(timer);
     const current = socket;
@@ -127,6 +129,8 @@ export function openWebDisplayConnection(
   // The browser can cache the page as it stands and show it again after sharing has ended.
   function suspend() {
     if (stopped) return;
+    suspended = true;
+    canRetry = hasView;
     disconnect(pageHidden);
     show(null, hasView ? "lost" : "connecting");
   }
@@ -134,8 +138,10 @@ export function openWebDisplayConnection(
   return {
     close: stop,
     retry() {
-      if (stopped || suspended || socket) return;
-      clearTimeout(timer);
+      // Retry stays visible while the automatic attempt waits for its first view.
+      if (stopped || suspended || !canRetry) return;
+      canRetry = false;
+      disconnect();
       delay = 500;
       show(null, "connecting");
       connect();

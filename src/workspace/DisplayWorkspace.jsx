@@ -14,7 +14,14 @@ function Gap({ direction }) {
 function DisplayLeaf({ node, state, style }) {
   const { enlarged, setEnlarged, memory } = useContext(ViewingContext);
   const { tabs, activeTab } = node;
-  const [selection, select] = useState(() => memory?.tabs.get(tabs[0]) ?? null);
+  const [selection, select] = useState(() => {
+    if (!memory) return null;
+    // A host reorder can change the first tab while the guest is offline.
+    for (const id of tabs) {
+      if (memory.tabs.has(id)) return memory.tabs.get(id);
+    }
+    return null;
+  });
   const selected =
     selection &&
     tabs.includes(selection.id) &&
@@ -22,9 +29,9 @@ function DisplayLeaf({ node, state, style }) {
   if (selection && !selected) select(null);
   useLayoutEffect(() => {
     if (!memory) return;
-    if (selection) memory.tabs.set(tabs[0], selection);
-    else memory.tabs.delete(tabs[0]);
-  }, [memory, tabs, selection]);
+    for (const id of tabs) memory.tabs.delete(id);
+    if (selected) memory.tabs.set(selection.id, selection);
+  }, [memory, tabs, selection, selected]);
   const panelId = tabs.includes(enlarged) ? enlarged : selected ? selection.id : activeTab;
   const expanded = panelId === enlarged;
   const view = usePanelView(state, panelId, expanded ? null : enlarged);

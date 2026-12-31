@@ -67,11 +67,21 @@ it("waits when full, cancels a duplicate retry and retires a stopped invitation"
   client.retry();
   vi.advanceTimersByTime(1000);
   expect(sockets).toHaveLength(3);
-  sockets[2].onclose({ code: 4004 });
+  sockets[2].onclose({ code: 1006 });
+  vi.advanceTimersByTime(500);
+  expect(sockets).toHaveLength(4);
+  expect(show).toHaveBeenLastCalledWith(null, "unavailable");
+  client.retry();
+  expect(sockets[3].close).toHaveBeenCalledTimes(1);
+  sockets[3].onclose({ code: 4004 });
+  expect(show).toHaveBeenLastCalledWith(null, "connecting");
+  client.retry();
+  expect(sockets).toHaveLength(5);
+  sockets[4].onclose({ code: 4004 });
   expect(show).toHaveBeenLastCalledWith(null, "ended");
   client.retry();
   vi.runAllTimers();
-  expect(sockets).toHaveLength(3);
+  expect(sockets).toHaveLength(5);
 });
 
 it("presents the invitation as a protocol header, never in a request URL", () => {

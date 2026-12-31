@@ -219,7 +219,9 @@ When a viewer falls behind, PLVS slows updates to that browser. Meters may skip 
 as the connection recovers. Missing points still in the visible history fill in
 automatically. Other viewers keep receiving updates. After a disconnect or 12 seconds
 without an update, the page hides old readings and reconnects automatically.
-It restores local tab choices and enlargement when the same session and panels return.
+Choose **Retry** to start a fresh attempt even if the automatic retry is still waiting.
+The page restores local tab choices and enlargement when the same session and panels
+return, even if the desktop reordered the tabs while the browser was disconnected.
 
 If a viewer cannot join, see [Web Display troubleshooting](troubleshooting.md#web-display).
 If a viewer repeatedly reconnects, check the PLVS log for **Web Display disconnect**.

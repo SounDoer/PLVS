@@ -426,10 +426,23 @@ it("shares read-only labels independently of history, restoring only local choic
     const updated = receive(tick);
     expect(updated.webLabels.footer).toEqual(labels.footer);
     page.unmount();
-    const restored = render(element(updated));
+    // Desktop reorders the group while the browser is disconnected.
+    const reordered = {
+      ...updated,
+      state: {
+        ...updated.state,
+        tree: { ...updated.state.tree, tabs: ["tab1", "tab0"] },
+      },
+    };
+    const restored = render(element(reordered));
     expect(restored.getByText("00:01:11")).toBeTruthy();
     expect(restored.getByLabelText("restore layout")).toBeTruthy();
-    expect(restored.getAllByRole("tab")[1].getAttribute("aria-selected")).toBe("true");
+    expect(restored.getAllByRole("tab")[0].getAttribute("aria-selected")).toBe("true");
+    fireEvent.click(restored.getByLabelText("restore layout"));
+    expect(restored.getAllByRole("tab")[0].getAttribute("aria-selected")).toBe("true");
+    restored.unmount();
+    const rejoined = render(element(updated));
+    expect(rejoined.getAllByRole("tab")[1].getAttribute("aria-selected")).toBe("true");
     labels.footer.activePresetName = "Renamed";
     const renamed = await publish();
     expect(renamed.config).toBeUndefined();
@@ -438,10 +451,10 @@ it("shares read-only labels independently of history, restoring only local choic
     transport.sourceLabel = "File";
     labels.footer.sourceLabel = "";
     labels.summary = { fileName: "Mix.wav", metadata: "Stereo", warnings: [], metrics: [] };
-    restored.rerender(element(receive(await publish())));
+    rejoined.rerender(element(receive(await publish())));
     expect(summary).toHaveBeenCalled();
-    expect(restored.getByLabelText("File Summary").textContent).toContain("Mix.wav");
-    expect(restored.queryByText("Studio Input")).toBeNull();
+    expect(rejoined.getByLabelText("File Summary").textContent).toContain("Mix.wav");
+    expect(rejoined.queryByText("Studio Input")).toBeNull();
     expect(JSON.stringify(packets)).not.toMatch(/private|stopLive|actionKind|canClear/);
   } finally {
     vi.restoreAllMocks();
