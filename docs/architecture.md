@@ -328,6 +328,9 @@ section in the current baseline and still compares against each viewer's
 accepted state. Unmarked rows, including mutable Decay, always take the full
 encoding path. Revisions never replace measurement IDs or delivery sequences.
 
+Dock reconciliation publishes only changed native state. Republishing an identical
+state can invalidate the display configuration and restart each viewer's history.
+
 `webDisplay/publisher.js` coalesces pending React publications and sends current readings
 alongside bounded history pages. It encodes all viewer groups before awaiting the first
 IPC call because Live history can roll over and shift row indices during that wait.

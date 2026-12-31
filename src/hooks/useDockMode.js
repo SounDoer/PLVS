@@ -92,7 +92,12 @@ export function useDockMode({ assertSceneOperationAllowed = () => {} } = {}) {
     (snapshot) => {
       if (snapshot?.ready !== true || !snapshot.state || typeof snapshot.state !== "object") return;
       const normalized = normalizeDockState(snapshot.state);
-      commitDock(normalized);
+      // macOS polls even after leaving Dock. Publishing an unchanged record
+      // invalidates display inputs and makes viewers rebuild their history.
+      const current = dockRef.current;
+      if (Object.entries(normalized).some(([key, value]) => current[key] !== value)) {
+        commitDock(normalized);
+      }
       if (!normalized.enabled) setDockSuspendedState(false);
     },
     [commitDock]

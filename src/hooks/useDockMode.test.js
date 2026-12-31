@@ -187,7 +187,7 @@ describe("useDockMode", () => {
     expect(result.current.dockEdge).toBe("bottom");
   });
 
-  it("continues syncing macOS Dock after a rejected native read", async () => {
+  it("recovers macOS Dock sync without republishing unchanged polling snapshots", async () => {
     vi.useFakeTimers();
     const state = (monitor) => ({ ready: true, state: { enabled: true, edge: "top", monitor } });
     Object.defineProperty(navigator, "platform", { configurable: true, value: "MacIntel" });
@@ -203,6 +203,11 @@ describe("useDockMode", () => {
         await vi.advanceTimersByTimeAsync(2_500);
       });
       expect(result.current.dockMonitor).toBe("new");
+      const settled = result.current;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1_000);
+      });
+      expect(result.current).toBe(settled);
     } finally {
       unmount();
       vi.useRealTimers();
