@@ -94,6 +94,17 @@ fn lock(file: &Arc<File>) -> io::Result<Transaction> {
   Ok(Transaction(file.clone()))
 }
 
+// A new catalogue has no stamp. A partial write cannot authorize startup
+// or refresh. Read under the same transaction lock in both paths.
+fn catalogue_version(mut file: &File) -> io::Result<[u8; 16]> {
+  let mut version = [0; 16];
+  if file.metadata()?.len() != 0 {
+    file.rewind()?;
+    file.read_exact(&mut version)?;
+  }
+  Ok(version)
+}
+
 fn load(path: &Path) -> io::Result<Record> {
   #[cfg(unix)]
   {
@@ -176,6 +187,7 @@ impl Identity {
     let file = windows::open_file(&dir.join("catalog"), &mut options)?;
     let catalog = Arc::new(file);
     let guard = lock(&catalog)?;
+    let version = catalogue_version(&catalog)?;
     let mut record = match load(&path) {
       Ok(record) => record,
       Err(error) if migrate && error.kind() == io::ErrorKind::NotFound => {
@@ -218,10 +230,6 @@ impl Identity {
         save(&path, &record)?;
       }
     }
-    let mut version = [0; 16];
-    if catalog.metadata()?.len() == 16 {
-      (&*catalog).read_exact(&mut version)?;
-    }
     Ok((
       Self {
         catalog,
@@ -260,12 +268,7 @@ impl Identity {
   // a crash or a failed replacement can only cause a redundant reload.
   pub fn refresh(&mut self) -> io::Result<Transaction> {
     let guard = lock(&self.catalog)?;
-    let mut file = &*self.catalog;
-    file.rewind()?;
-    let mut version = [0; 16];
-    if file.metadata()?.len() != 0 {
-      file.read_exact(&mut version)?;
-    }
+    let version = catalogue_version(&self.catalog)?;
     if self.version != version {
       let record = load(&self.path)?;
       if record.cert != self.record.cert || record.paired != self.record.paired {

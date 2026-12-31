@@ -173,10 +173,14 @@ impl State {
   }
 
   fn sync(&mut self) -> io::Result<Transaction> {
-    let guard = self
-      .identity
-      .refresh()
-      .inspect_err(|_| self.displays.clear())?;
+    let guard = self.identity.refresh().inspect_err(|_| {
+      // Dismissal may never reach us. Retire the code here and close its
+      // popover even if access returns between two successful UI polls.
+      if self.invitation.take().is_some() {
+        self.completed_codes += 1;
+      }
+      self.displays.clear();
+    })?;
     self
       .displays
       .retain(|d| self.identity.assigned(&d.generation).is_some());

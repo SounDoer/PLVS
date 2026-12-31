@@ -285,6 +285,26 @@ async fn private_invitation_is_session_bound_and_revocable_without_returning_the
 }
 
 #[tokio::test]
+async fn catalogue_outage_retires_the_visible_code_before_recovery() {
+  let (dir, host) = fixture();
+  let code = invite(&host);
+  let path = dir.path().join("remote-display/catalog");
+  let stamp = std::fs::read(&path).unwrap();
+  std::fs::write(&path, [1]).unwrap();
+  assert!(overview(&host).unavailable);
+  // Even if the popover cleanup never arrives, the code is already gone.
+  std::fs::write(&path, stamp).unwrap();
+  assert_eq!(overview(&host).completed_codes, 1);
+  let mut client = connect(&host, 1, &code).await;
+  assert_eq!(packet(&mut client).await["error"], "Pairing Declined");
+  assert!(host
+    .status("issue", Some(&host.session))
+    .unwrap()
+    .invitation
+    .is_some());
+}
+
+#[tokio::test]
 async fn expired_dismissed_and_interrupted_invitations_never_grant_access() {
   let (_dir, host) = fixture();
   let expired = invite(&host);

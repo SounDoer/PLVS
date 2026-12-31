@@ -274,8 +274,14 @@ fn workbench_consent_survives_restart_and_never_crosses_roots() {
   let stopped = open(root.path(), "default")("status", None).unwrap();
   assert!(!stopped.running && stopped.usb_only);
 
-  // An older host can block startup after consent has already been saved.
   let previous = open(root.path(), "default")("start", None).unwrap();
+  let catalogue = root.path().join("remote-display/catalog");
+  let stamp = std::fs::read(&catalogue).unwrap();
+  std::fs::write(&catalogue, [1]).unwrap();
+  let incomplete = open(root.path(), "default")("status", None).unwrap();
+  assert!(incomplete.enabled && incomplete.unavailable && !incomplete.running);
+  std::fs::write(&catalogue, stamp).unwrap();
+  // An older host can also block startup after consent has been saved.
   let lease = std::fs::OpenOptions::new()
     .read(true)
     .write(true)

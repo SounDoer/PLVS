@@ -104,7 +104,8 @@ the network requirement. Neither icon switches an active connection.
   same trusted IPv4 network as the computer. The computer can use Ethernet.
   Open **Pair Using QR Code** and scan the code in PLVS Remote. Allow camera
   and local network access. Keep the code private. Closing it cancels a pending
-  invitation. It expires after two minutes.
+  invitation. It expires after two minutes. If PLVS loses access to saved
+  pairings, it cancels the code. Open a fresh code when access returns.
 - **USB (Windows and Mac)**. Unlock the device, open PLVS Remote and connect
   one iPhone or iPad using a data cable. Only trust a computer you control.
   If Remote already knows another computer, tap **Pair Using USB** in Remote.

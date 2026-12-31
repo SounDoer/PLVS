@@ -767,6 +767,14 @@ async fn simultaneous_devices_transfer_revoke_and_restore_independent_views() {
   assert_eq!(list[1].name, "iPad 2");
   assert!(list.iter().all(|p| p.elsewhere));
   assert_eq!(one.connect(endpoint(&b), "").await.1["available"], false);
+  // A rename in another Workbench changes the second reader's visible suffix.
+  let connection = y.display(&a).connection;
+  let stale = json!({"session":a.session,"selector":list[1].selector});
+  let rename = json!({"session":b.session,"generation":list[0].generation,"alias":"Console"});
+  b.status("rename", Some(&rename.to_string())).unwrap();
+  assert_eq!(overview(&a).devices[1].name, "iPad");
+  assert!(a.status("forget", Some(&stale.to_string())).is_err());
+  assert_eq!(y.display(&a).connection, connection);
   // Both workbenches finished their preflight before either saved a name.
   let pending = json!({"session":a.session,"generation":list[1].generation,
                        "expectedAlias":list[1].alias,"alias":"Stage"});
