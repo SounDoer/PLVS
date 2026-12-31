@@ -281,6 +281,14 @@ it("keeps the latest quiet reading across viewer turnover and repairs from a new
     clients = [3];
     await tick(410);
     expect(seen.at(-1)).toBe(-8);
+    // The last Workbench commit can land after the new registration is
+    // ready. Playback has ended, so no independent frame will follow.
+    commit(940, -5);
+    await tick(410);
+    expect(seen.at(-1)).toBe(-5);
+    commit(920, -8);
+    await tick(410);
+    expect(seen.at(-1)).toBe(-5);
     // No old reading can cross a reset, even with the same input stream.
     currentBoundary = { ...boundary, resetVersion: 2 };
     const next = { ...input.data.frameData.displayAudio, [liveDrawing]: currentBoundary };

@@ -19,6 +19,14 @@ export function followWebLive(startPublisher, attach, send) {
   // Registration sequences restart at one. Only the native frame clock
   // is comparable across two readers of the same stream and reset.
   let last;
+  function observe(boundary, audio) {
+    const time = audio.frameElapsedMs ?? -1;
+    if (!same(last?.boundary, boundary) || time > last.time) {
+      last = { boundary, audio, time };
+    }
+    if (same(interrupted, boundary) && last.time > interrupted.through) interrupted = null;
+  }
+
   let listening = false;
   let closed = false;
   const host = startPublisher(async (clients, packet, stamp) => {
@@ -49,7 +57,7 @@ export function followWebLive(startPublisher, attach, send) {
       if (live && String(error) === "Live meter unresponsive") {
         // Discovery remains active. Keep the channel open for the first
         // new frame, unless the final viewer leaves in the meantime.
-        interrupted = current.boundary;
+        interrupted = { ...current.boundary, through: last.time };
         host.pause();
         return [];
       }
@@ -75,7 +83,10 @@ export function followWebLive(startPublisher, attach, send) {
 
   function repair(owner) {
     if (closed || reader !== owner) return;
-    interrupted = owner.boundary;
+    // Workbench may already have the final frame the broken channel lost.
+    // A stalled meter, however, must not renew its last cached observation.
+    if (!same(interrupted, owner.boundary))
+      interrupted = { ...owner.boundary, through: owner.through() };
     release();
     host.pause();
     retry = setTimeout(() => {
@@ -86,14 +97,14 @@ export function followWebLive(startPublisher, attach, send) {
 
   function open(boundary) {
     let channel, installed;
-    if (!same(last?.boundary, boundary))
-      last = { boundary, audio: desktop.data.frameData.displayAudio };
+    let through = last.time;
     let sequence = 0;
     let advanced = performance.now();
     const grid = { id: 0, centers: null };
     const owner = {
       boundary,
       sequence: () => sequence,
+      through: () => through,
       proof() {
         if (!installed) return;
         return {
@@ -109,16 +120,6 @@ export function followWebLive(startPublisher, attach, send) {
         if (reader !== owner || !installed) return;
         const { data } = desktop;
         const local = data.frameData.displayAudio;
-        // Workbench may have the final observation before silence. Accept
-        // it only if strictly newer than the one the blocked reader saw.
-        if (
-          ((!sequence && !passive) || same(interrupted, boundary)) &&
-          local.frameElapsedMs != null &&
-          local.frameElapsedMs > (last.audio.frameElapsedMs ?? -1)
-        ) {
-          last.audio = local;
-          interrupted = null;
-        }
         if (same(interrupted, boundary)) return;
         const { audio } = last;
         const frameData =
@@ -153,12 +154,14 @@ export function followWebLive(startPublisher, attach, send) {
         }
         if (frame.lossSeq || received <= channel.state.boundary.afterMessages) return false;
         if (!grid.id && grid.centers) grid.id = frame.bandGridId;
-        applyBandGrid(frame, grid);
+        const resolved = applyBandGrid(frame, grid);
         sequence = frame.seq;
         advanced = performance.now();
-        if (frame.timestampMs <= (last.audio.frameElapsedMs ?? -1)) return;
-        last.audio = reduceLiveAudioFrame(last.audio, frame);
-        interrupted = null;
+        through = Math.max(through, frame.timestampMs);
+        if (frame.timestampMs > last.time)
+          observe(boundary, reduceLiveAudioFrame(last.audio, resolved));
+        // Even if Desktop saw this observation first, it did not schedule
+        // delivery. The independent channel owns the Live publication clock.
         owner.publish();
       },
       failed: () => repair(owner),
@@ -184,6 +187,7 @@ export function followWebLive(startPublisher, attach, send) {
       } else host.update(desktop);
       return;
     }
+    observe(boundary, desktop.data.frameData.displayAudio);
     if (retry && same(interrupted, boundary)) return;
     if (reader && same(reader.boundary, boundary)) {
       // Refresh the template without sending each frame twice.
