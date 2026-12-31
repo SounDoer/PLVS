@@ -61,11 +61,13 @@ impl Pairing {
     }
   }
   // A CLI inspection is a snapshot. Bind its opaque selector to the saved
-  // alias without rotating the attachment generation on a harmless rename.
+  // alias and visible name without rotating the live attachment generation.
   pub fn selector(&self) -> String {
     let mut hash = Sha256::new();
     hash.update(self.generation.as_bytes());
     hash.update(self.alias.as_bytes());
+    hash.update([0]);
+    hash.update(self.label().as_bytes());
     URL_SAFE_NO_PAD.encode(hash.finalize())
   }
 
@@ -382,4 +384,26 @@ fn stopped_legacy_pairing_can_be_renamed_or_revoked_before_first_enable() {
       assert_eq!(pair.assignment.as_deref(), Some("studio"));
     }
   }
+}
+
+#[test]
+fn a_changed_reported_name_invalidates_cli_edits_without_retiring_the_reader() {
+  let dir = tempfile::tempdir().unwrap();
+  let mut host = Identity::open(dir.path()).unwrap();
+  let guard = host.refresh().unwrap();
+  let device = Pairing::new([7; 32], "default", "Remote");
+  let generation = device.generation.clone();
+  let selector = device.selector();
+  host.update(&guard, |pairs| pairs.push(device)).unwrap();
+  drop(guard);
+  let idle = super::Manager::new(dir.path().to_owned(), "other".into());
+  let session = idle.control("status", None).unwrap().unwrap().session;
+  let guard = host.refresh().unwrap();
+  host
+    .update(&guard, |pairs| pairs[0].name = "iPhone".to_owned())
+    .unwrap();
+  drop(guard);
+  let stale = serde_json::json!({"session":session,"selector":selector}).to_string();
+  assert!(idle.control("forget", Some(&stale)).is_err());
+  assert_eq!(host.assigned(&generation).unwrap().label(), "iPhone");
 }
