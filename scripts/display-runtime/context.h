@@ -8,7 +8,7 @@ static double now(void) {
   return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6;
 }
 
-static double cpu(void) {
+static inline double cpu(void) {
   return clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) / 1e6;
 }
 

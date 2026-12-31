@@ -5,10 +5,20 @@ import { join, resolve } from "node:path";
 import process from "node:process";
 import { build } from "vite";
 import { compare } from "./matched.mjs";
+import { windowProbe } from "./window.mjs";
 
 assert.equal(process.platform, "darwin");
+const windowed = process.argv[2] === "--window";
 const matched = process.argv[2] === "--compare";
 const lifecycle = process.argv[2] === "--lifecycle";
+const source = process.argv[2] ?? "--schedule";
+const files = new Map([
+  ["--window", "window.m"],
+  ["--compare", "matched.m"],
+  ["--lifecycle", "lifecycle.m"],
+  ["--schedule", "host.m"],
+]);
+assert.ok(files.has(source), "Unknown probe");
 const root = realpathSync(".");
 const artifacts = resolve("artifacts");
 mkdirSync(artifacts, { recursive: true });
@@ -29,29 +39,42 @@ try {
     "Foundation",
     "-framework",
     "JavaScriptCore",
-    matched
-      ? "scripts/display-runtime/matched.m"
-      : lifecycle
-        ? "scripts/display-runtime/lifecycle.m"
-        : "scripts/display-runtime/host.m",
+    ...(windowed
+      ? ["-framework", "AppKit", "-framework", "WebKit", "-mmacosx-version-min=14.0"]
+      : []),
+    "scripts/display-runtime/" + files.get(source),
     "-o",
     host,
   ]);
-  const result = await build({
-    configFile: false,
-    define: { "process.env.NODE_ENV": JSON.stringify("production") },
-    logLevel: "error",
-    resolve: { alias: { "@": resolve("src") } },
-    build: {
-      write: false,
-      minify: false,
-      target: "esnext",
-      lib: { entry: "scripts/display-runtime/probe.js", name: "probe", formats: ["iife"] },
-    },
-  });
-  const [chunk] = (Array.isArray(result) ? result[0] : result).output;
-  writeFileSync(script, chunk.code);
-  if (matched) {
+  async function bundle(entry, file) {
+    const result = await build({
+      configFile: false,
+      define: { "process.env.NODE_ENV": JSON.stringify("production") },
+      logLevel: "error",
+      resolve: { alias: { "@": resolve("src") } },
+      build: {
+        write: false,
+        minify: false,
+        target: "esnext",
+        lib: { entry, name: "probe", formats: ["iife"] },
+      },
+    });
+    const [chunk] = (Array.isArray(result) ? result[0] : result).output;
+    writeFileSync(file, chunk.code);
+  }
+  await bundle("scripts/display-runtime/probe.js", script);
+  if (windowed) {
+    const page = join(dir, "window.js");
+    await bundle("scripts/display-runtime/window.js", page);
+    windowProbe(
+      host,
+      script,
+      page,
+      Number(process.argv[3] ?? 15),
+      process.argv[4] ?? "hidden",
+      process.argv[5] ?? "direct"
+    );
+  } else if (matched) {
     compare(host, script);
   } else if (lifecycle) {
     const order = process.argv[3] ?? "0";

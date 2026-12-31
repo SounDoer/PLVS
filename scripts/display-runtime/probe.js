@@ -11,20 +11,22 @@ import { decodePacket } from "../../src/webDisplay/wire.js";
 const host = globalThis;
 const timers = new Map();
 let token = 0;
-host.performance = { now: host.monotonic };
-host.queueMicrotask = (fn) => Promise.resolve().then(fn).catch(fail);
-host.setTimeout = (fn, ms = 0) => {
-  timers.set(++token, fn);
-  host.wake(token, ms);
-  return token;
-};
-host.clearTimeout = (id) => timers.delete(id);
-host.fire = (id) => {
-  const fn = timers.get(id);
-  timers.delete(id);
-  fn?.();
-};
-host.atob = (s) => String.fromCharCode(...Uint8Array.fromBase64(s));
+if (typeof document === "undefined") {
+  host.performance = { now: host.monotonic };
+  host.queueMicrotask = (fn) => Promise.resolve().then(fn).catch(fail);
+  host.setTimeout = (fn, ms = 0) => {
+    timers.set(++token, fn);
+    host.wake(token, ms);
+    return token;
+  };
+  host.clearTimeout = (id) => timers.delete(id);
+  host.fire = (id) => {
+    const fn = timers.get(id);
+    timers.delete(id);
+    fn?.();
+  };
+  host.atob = (s) => String.fromCharCode(...Uint8Array.fromBase64(s));
+}
 
 let failure;
 function fail(error) {
@@ -143,6 +145,7 @@ async function open(index, mode) {
         if (!match || !ids.includes(1)) throw Error("Missing encoded reading");
         const seq = Number(match[1]);
         host.record?.(index, text);
+        host.observeSend?.(index, seq);
         if (seq < last) throw Error("Sequence reversed");
         if (seq > last) output.add();
         last = seq;
@@ -228,6 +231,8 @@ async function open(index, mode) {
       if (mode === "desktop") {
         output.add();
         last = view.displayAudio.frameSequence;
+      } else if (index === 1 && host.renderReading) {
+        host.renderReading(data, publisher);
       } else publisher.update({ data });
     },
   });
