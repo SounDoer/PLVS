@@ -202,7 +202,7 @@ inspection and the expected revision. These actions use the Remote Display contr
 | `display rename --name <name>` | Set a local name across Workbenches, up to 64 UTF-16 code units.                          |
 | `display reset-name`           | Clear the local name and use the reported name.                                           |
 
-An assignment change invalidates the old selector. Inspect again before editing or forgetting the device.
+An assignment or name change invalidates the old selector. Inspect again before editing or forgetting the device.
 Names are for display only and may be numbered to distinguish duplicates.
 
 Use `display remote-connection --session <session> --mode <auto|usbOnly>` with

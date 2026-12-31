@@ -115,7 +115,7 @@ it("reports only current display status and never returns invitations or peer co
           session: "remote",
           devices: [
             {
-              generation: "one",
+              selector: "one",
               name: "Tablet",
               assigned: true,
               elsewhere: false,
@@ -123,7 +123,7 @@ it("reports only current display status and never returns invitations or peer co
               display: { path: "USB", controls: "private" },
             },
             {
-              generation: "two",
+              selector: "two",
               name: "Phone",
               assigned: false,
               elsewhere: true,
@@ -223,7 +223,7 @@ it("requires revision and the right selector for each risky action before dispat
         token: fields.device
           ? JSON.stringify({
               session: "first",
-              generation: "two",
+              selector: "two",
               alias: action === "rename" ? (fields.name ?? "") : undefined,
             })
           : (Object.values(fields)[0] ?? null),
@@ -322,4 +322,13 @@ it.each(["Web", "Remote"])("opens and closes only the current %s Settings code",
   await run(show, params);
   await run("display.close" + kind + "Qr", params);
   expect(control.setOpen.mock.calls).toEqual([[true], [false]]);
+});
+
+it("warns that a temporary stop may not survive a restart", async () => {
+  const { run } = fixture();
+  const message = "Sharing stopped. Could not save the setting. Sharing may resume on restart.";
+  vi.mocked(invoke).mockRejectedValueOnce(message);
+  await expect(
+    run("display.stopRemote", { session: "first", expectedRevision: 8 })
+  ).rejects.toMatchObject({ message });
 });

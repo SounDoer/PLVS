@@ -16,8 +16,8 @@ function remoteStatus(status) {
     connection: status?.usbOnly ? "usbOnly" : "auto",
     connectionLocked: status?.forcedUsb === true,
     session: status?.session ?? null,
-    devices: (status?.devices ?? []).map(({ generation, name, assigned, elsewhere, display }) => ({
-      device: generation,
+    devices: (status?.devices ?? []).map(({ selector, name, assigned, elsewhere, display }) => ({
+      device: selector,
       name,
       assigned,
       elsewhere,
@@ -145,7 +145,7 @@ async function change(ctx) {
               params.device !== undefined
                 ? JSON.stringify({
                     session: params.session,
-                    generation: params.device,
+                    selector: params.device,
                     alias: method === "display.resetName" ? "" : params.name,
                   })
                 : (params.request ?? params.invitationId ?? params.session)
@@ -154,6 +154,10 @@ async function change(ctx) {
         };
     return { requestId: ctx.requestId, result: { revision: ctx.clock.current(), ...result } };
   } catch (error) {
+    const warning = "Sharing stopped. Could not save the setting. Sharing may resume on restart.";
+    if (method === "display.stopRemote" && String(error) === warning) {
+      throw semanticFailure("controlUnavailable", "$.params", warning, -32012);
+    }
     const busy = String(error) === "Remote Display is in use in another Workbench";
     throw semanticFailure(
       "controlUnavailable",

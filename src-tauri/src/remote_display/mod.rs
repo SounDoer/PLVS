@@ -233,6 +233,7 @@ pub struct Status {
 #[derive(Serialize)]
 struct DeviceStatus {
   id: String,
+  selector: String,
   generation: String,
   name: String,
   alias: String,
@@ -242,9 +243,17 @@ struct DeviceStatus {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum EditTarget {
+  Generation(String),
+  Selector(String),
+}
+
+#[derive(serde::Deserialize)]
 struct Edit {
   session: String,
-  generation: String,
+  #[serde(flatten)]
+  target: EditTarget,
   alias: Option<String>,
   #[serde(rename = "expectedAlias")]
   expected_alias: Option<String>,
@@ -267,6 +276,7 @@ impl Identity {
         let assigned = item.assignment.as_ref() == Some(&self.workspace);
         DeviceStatus {
           id: item.id.clone(),
+          selector: item.selector(),
           generation: item.generation.clone(),
           name,
           alias: item.alias.clone(),
@@ -289,7 +299,10 @@ impl Identity {
     let index = self
       .devices()
       .iter()
-      .position(|p| p.generation == edit.generation)
+      .position(|p| match &edit.target {
+        EditTarget::Generation(generation) => &p.generation == generation,
+        EditTarget::Selector(selector) => &p.selector() == selector,
+      })
       .ok_or("Device changed. Check the pairing and try again.")?;
     let workspace = self.workspace.clone();
     let assigned = self.devices()[index].assignment.as_ref() == Some(&workspace);

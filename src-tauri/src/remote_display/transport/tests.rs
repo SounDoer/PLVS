@@ -900,7 +900,11 @@ fn idle_workbench_can_rename_and_revoke_without_starting_a_host() {
     json!({"session":status.session,"generation":generation,"expectedAlias":"","alias":"Desk"})
       .to_string();
   assert!(idle.control("assign", Some(&token)).is_err());
+  let stale_cli =
+    json!({"session":status.session,"selector":status.devices[0].selector,"alias":"Old"})
+      .to_string();
   idle.control("rename", Some(&token)).unwrap();
+  assert!(idle.control("rename", Some(&stale_cli)).is_err());
   assert_eq!(overview(&shared).devices[0].name, "Desk");
   assert!(idle.control("rename", Some(&token)).is_err());
   assert!(idle
@@ -912,4 +916,33 @@ fn idle_workbench_can_rename_and_revoke_without_starting_a_host() {
   assert!(overview(&shared).devices.is_empty());
   assert!(idle.control("forget", Some(&token)).is_err());
   assert!(idle.runtime.lock().unwrap().host.is_none());
+}
+
+#[test]
+fn switching_to_usb_only_drops_invitations_but_keeps_cable_progress() {
+  use super::super::{Host, Manager};
+  let (dir, shared) = fixture();
+  let manager = Manager::new(dir.path().to_owned(), "default".into());
+  let generation = enroll(&shared);
+  let (usb, mut frames) = Attachment::open(shared.clone(), true, &generation).unwrap();
+  let revision = status(&shared).revision;
+  let _ = invite(&shared);
+  let (mode, mut observed) = tokio::sync::watch::channel(false);
+  manager.runtime.lock().unwrap().host = Some(Host {
+    mode,
+    shared: shared.clone(),
+    job: tauri::async_runtime::spawn(std::future::pending()),
+  });
+  let cable = manager
+    .control("usbOnly", Some(&shared.session))
+    .unwrap()
+    .unwrap();
+  assert!(*observed.borrow_and_update());
+  assert!(cable.usb_only && !cable.wireless && cable.expires_in_seconds.is_none());
+  assert!(shared.status("invite", None).is_err());
+  assert_eq!(status(&shared).path, Some("USB"));
+  shared
+    .publish(&revision, &[usb.id], Some("next".into()))
+    .unwrap();
+  assert_eq!(&*frames.try_recv().unwrap(), "next");
 }

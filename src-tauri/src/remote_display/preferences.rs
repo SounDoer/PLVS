@@ -68,9 +68,8 @@ impl Manager {
         Err("Device changed".into())
       };
     }
-    let mut identity =
+    let (mut identity, guard) =
       Identity::load_workspace(&self.root, &self.workspace, false).map_err(|e| e.to_string())?;
-    let guard = identity.refresh().map_err(|e| e.to_string())?;
     if let Some((action, edit)) = edit {
       identity.edit(&guard, action, edit)?;
     }

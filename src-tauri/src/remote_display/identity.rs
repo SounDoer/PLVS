@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use subtle::ConstantTimeEq;
 
+use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use rustls::pki_types::{CertificateDer, PrivatePkcs8KeyDer};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -32,6 +33,8 @@ pub(super) struct Pairing {
   pub id: String,
   digest: [u8; 32],
   pub assignment: Option<String>,
+  #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+  first_workbench_pending: bool,
   // Also changes on a round trip to another Workbench between polls.
   pub generation: String,
   pub alias: String,
@@ -46,6 +49,7 @@ impl Pairing {
       id: super::nonce(),
       digest,
       assignment: Some(workspace.into()),
+      first_workbench_pending: false,
       generation: super::nonce(),
       alias: String::new(),
       name: if name.is_empty() || name.len() > 256 || name.contains(char::is_control) {
@@ -56,6 +60,15 @@ impl Pairing {
       selections: BTreeMap::new(),
     }
   }
+  // A CLI inspection is a snapshot. Bind its opaque selector to the saved
+  // alias without rotating the attachment generation on a harmless rename.
+  pub fn selector(&self) -> String {
+    let mut hash = Sha256::new();
+    hash.update(self.generation.as_bytes());
+    hash.update(self.alias.as_bytes());
+    URL_SAFE_NO_PAD.encode(hash.finalize())
+  }
+
   pub fn label(&self) -> &str {
     if self.alias.is_empty() {
       &self.name
@@ -111,10 +124,14 @@ impl Identity {
   }
 
   pub fn for_workspace(root: &Path, workspace: &str) -> io::Result<Self> {
-    Self::load_workspace(root, workspace, true)
+    Self::load_workspace(root, workspace, true).map(|(identity, _)| identity)
   }
 
-  pub fn load_workspace(root: &Path, workspace: &str, migrate: bool) -> io::Result<Self> {
+  pub fn load_workspace(
+    root: &Path,
+    workspace: &str,
+    migrate: bool,
+  ) -> io::Result<(Self, Transaction)> {
     let dir = root.join("remote-display");
     #[cfg(unix)]
     let (path, lease) = {
@@ -154,7 +171,7 @@ impl Identity {
     #[cfg(windows)]
     let file = windows::open_file(&dir.join("catalog"), &mut options)?;
     let catalog = Arc::new(file);
-    let _guard = lock(&catalog)?;
+    let guard = lock(&catalog)?;
     let mut record = match load(&path) {
       Ok(record) => record,
       Err(error) if migrate && error.kind() == io::ErrorKind::NotFound => {
@@ -171,24 +188,47 @@ impl Identity {
       }
       Err(error) => return Err(error),
     };
-    if let Some(digest) = record.paired.take_if(|_| migrate) {
-      record
+    // Present a legacy credential without claiming it for the inspecting
+    // Workbench. Inspection alone must leave the original file untouched.
+    if let Some(digest) = record.paired.take() {
+      let mut pair = Pairing::new(digest, workspace, "Remote");
+      let mut key = Sha256::new();
+      key.update(b"plvs-legacy-row");
+      key.update(&record.cert);
+      key.update(digest);
+      pair.generation = URL_SAFE_NO_PAD.encode(key.finalize());
+      pair.id.clone_from(&pair.generation);
+      pair.assignment = None;
+      pair.first_workbench_pending = true;
+      record.devices.push(pair);
+    }
+    if migrate {
+      if let Some(pair) = record
         .devices
-        .push(Pairing::new(digest, workspace, "Remote"));
-      save(&path, &record)?;
+        .iter_mut()
+        .find(|p| p.first_workbench_pending)
+      {
+        pair.assignment = Some(workspace.into());
+        pair.generation = super::nonce();
+        pair.first_workbench_pending = false;
+        save(&path, &record)?;
+      }
     }
     let mut version = [0; 16];
     if catalog.metadata()?.len() == 16 {
       (&*catalog).read_exact(&mut version)?;
     }
-    Ok(Self {
-      catalog,
-      version,
-      workspace: workspace.into(),
-      path,
-      record,
-      _lease: lease,
-    })
+    Ok((
+      Self {
+        catalog,
+        version,
+        workspace: workspace.into(),
+        path,
+        record,
+        _lease: lease,
+      },
+      guard,
+    ))
   }
 
   pub fn tls(&self) -> io::Result<TlsAcceptor> {
@@ -313,4 +353,33 @@ fn legacy_pairing_keeps_pin_secret_and_first_assignment_after_restart() {
   assert_eq!(other.devices().len(), 1);
   assert_eq!(other.devices()[0].id, id);
   assert_eq!(other.devices()[0].assignment.as_deref(), Some("studio"));
+}
+
+#[test]
+fn stopped_legacy_pairing_can_be_renamed_or_revoked_before_first_enable() {
+  for forget in [true, false] {
+    let dir = tempfile::tempdir().unwrap();
+    let mut old = Identity::open(dir.path()).unwrap();
+    old.record.paired = Some([42; 32]);
+    save(&old.path, &old.record).unwrap();
+    let path = old.path.clone();
+    drop(old);
+    let idle = super::Manager::new(dir.path().to_owned(), "office".into());
+    let status = idle.control("status", None).unwrap().unwrap();
+    assert!(!status.running && !status.devices[0].assigned);
+    assert!(load(&path).unwrap().paired.is_some());
+    let edit = serde_json::json!({"session":status.session, "selector":status.devices[0].selector, "alias":"Desk"}).to_string();
+    idle
+      .control(if forget { "forget" } else { "rename" }, Some(&edit))
+      .unwrap();
+    assert!(idle.runtime.lock().unwrap().host.is_none());
+    let studio = Identity::for_workspace(dir.path(), "studio").unwrap();
+    if forget {
+      assert!(studio.find(&[42; 32]).is_none());
+    } else {
+      let pair = studio.find(&[42; 32]).unwrap();
+      assert_eq!(pair.label(), "Desk");
+      assert_eq!(pair.assignment.as_deref(), Some("studio"));
+    }
+  }
 }
