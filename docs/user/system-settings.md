@@ -96,7 +96,9 @@ the network requirement. Neither icon switches an active connection.
   After **Deny**, unplug the cable and reconnect to try again.
 
 **Windows USB setup** is optional. If USB already works, plug in directly.
-Otherwise, select the USB icon. PLVS checks locally for Apple support.
+While Remote Display is on, PLVS checks for Apple support locally. If your
+device needs setup, **USB Connection** opens automatically after a few seconds,
+even with Settings closed. You can also open it from the USB icon.
 
 - If **Install** appears, review the component and download size. Choose
   **Install** only if you have permission to install software on this PC.
@@ -113,6 +115,11 @@ Otherwise, select the USB icon. PLVS checks locally for Apple support.
   installation. Open Apple Devices or iTunes and check that it recognizes
   your device. If the Apple service is unavailable, contact your administrator.
   PLVS does not replace or upgrade an existing installation.
+- If **Setting up USB…** appears, keep the device connected. Windows may
+  take a moment to load its USB driver. After about a minute, **Open Windows
+  Update** takes you to Windows Settings. Check for Apple driver updates and
+  reconnect the device. PLVS does not start an update. Closing the guide
+  keeps detection running without another prompt for the same attachment.
 
 PLVS keeps checking for USB support. You can close the Apple Devices
 window once its background service is running. The photo access prompt

@@ -8,6 +8,8 @@ mod network;
 #[cfg(windows)]
 pub(crate) mod setup;
 mod transport;
+#[cfg(windows)]
+mod usb_driver;
 
 use crate::web_display::server::Audience;
 use base64::{
@@ -87,6 +89,8 @@ struct State {
   completed_codes: u64,
   network_pending: bool,
   usb_available: bool,
+  #[cfg(windows)]
+  usb_driver: usb_driver::Monitor,
   discovery_failed: bool,
   closed: bool,
   invitation: Option<Invitation>,
@@ -146,6 +150,10 @@ impl Display {
 impl State {
   fn observe_cables(&mut self, devices: Option<&[cable::Device]>) {
     self.usb_available = devices.is_some();
+    #[cfg(windows)]
+    self
+      .usb_driver
+      .inventory(devices.is_some_and(|list| !list.is_empty()));
     // Losing the provider cancels approval but cannot prove a denied device was unplugged.
     if self
       .approval
@@ -203,6 +211,8 @@ pub struct Status {
   network_pending: bool,
   discovery_failed: bool,
   usb_supported: bool,
+  #[cfg(windows)]
+  usb_guide: Option<usb_driver::Guide>,
   windows: bool,
   devices: Vec<DeviceStatus>,
   approval: Option<String>,
@@ -372,6 +382,8 @@ impl Shared {
         completed_codes: 0,
         network_pending: endpoint.is_none(),
         usb_available: cfg!(target_os = "macos"),
+        #[cfg(windows)]
+        usb_driver: usb_driver::Monitor::default(),
         discovery_failed: false,
         closed: false,
         invitation: None,
@@ -490,6 +502,8 @@ impl Shared {
       network_pending: state.network_pending,
       discovery_failed: state.discovery_failed,
       usb_supported: state.usb_available,
+      #[cfg(windows)]
+      usb_guide: state.usb_driver.guide(state.usb_available, now),
       windows: cfg!(windows),
       devices: state.devices(),
       approval: state.approval.as_ref().map(|a| a.id.clone()),

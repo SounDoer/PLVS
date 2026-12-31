@@ -338,9 +338,16 @@ export const guiActionOwners = {
     ["display.startRemote+display.stopRemote", "Switch:remote display:change"],
   ],
   "components/UsbConnection.jsx": [
-    ["@help", "IconAction:usb connection help: check status and connect a device:setOpen"],
+    [
+      "@help",
+      "IconAction:usb connection help: check status and connect a device:focus>setUsbGuideOpen",
+    ],
     ["@usbSetup", "Button:Try Again/Install:usbSetupAction"],
-    ["@external", "LinkButton:Apple Devices in Microsoft Store:openStore"],
+    [
+      "@external",
+      "LinkButton:Apple Devices in Microsoft Store:openStore",
+      "Button:Open Windows Update:openUpdate",
+    ],
     ["ui.cancel", "Button:Done:onClose", "Button:Cancel/Close:onClose"],
   ],
   "components/ResetAction.jsx": [

@@ -12,6 +12,7 @@ import { hasKnownModulesOnly } from "../workspace/panelInstances.js";
 import { usePersonalControls } from "./usePersonalControls.js";
 import { Reader } from "./RemoteProbe.jsx";
 import { CableApproval } from "../components/RemoteDisplaySharing.jsx";
+import { WindowsUsbGuide } from "../components/UsbConnection.jsx";
 
 export default function PersonalDisplay(props) {
   useEffect(observePersonalDisplay, []);
@@ -19,6 +20,7 @@ export default function PersonalDisplay(props) {
   if (!status) return null;
   return (
     <>
+      {status.windows && <WindowsUsbGuide key={status.session} status={status} />}
       {status.approval ? <CableApproval key={status.approval} token={status.approval} /> : null}
       {status.devices.map(({ assigned, display }) =>
         assigned && display?.path ? (

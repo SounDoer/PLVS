@@ -22,6 +22,16 @@ const IO: Duration = Duration::from_secs(8);
 const LINE: u64 = 4096;
 
 pub(super) async fn cable_loop(shared: Arc<Shared>) {
+  #[cfg(windows)]
+  tokio::join!(
+    super::usb_driver::watch(&shared),
+    connect_cables(shared.clone())
+  );
+  #[cfg(not(windows))]
+  connect_cables(shared).await;
+}
+
+async fn connect_cables(shared: Arc<Shared>) {
   let mut tasks = tokio::task::JoinSet::new();
   let mut active: Vec<(Device, tokio::task::AbortHandle)> = vec![];
   loop {

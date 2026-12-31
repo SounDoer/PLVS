@@ -16,6 +16,42 @@ export function useRemoteStatus() {
   return useSyncExternalStore(subscribe, () => state);
 }
 
+// The Windows guide belongs to the sharing session, even with Settings closed.
+let guideOpen = false;
+let handledPlug;
+export function useUsbGuide() {
+  return useSyncExternalStore(subscribe, () => guideOpen);
+}
+
+export function setUsbGuideOpen(session, open) {
+  if (!state?.windows || session !== state.session) return;
+  guideOpen = open;
+  handledPlug = state.usbGuide?.generation;
+  for (const listener of listeners) listener();
+}
+
+function followCable(next) {
+  if (next?.session !== state?.session) {
+    guideOpen = false;
+    handledPlug = undefined;
+  }
+  if (!next?.windows) return;
+  const plug = next.usbGuide;
+  if (next.approval || next.devices?.some(({ display }) => display?.path === "USB")) {
+    guideOpen = false;
+    handledPlug = plug?.generation;
+  } else if (!plug) {
+    if (state?.usbGuide) guideOpen = false;
+    handledPlug = undefined;
+  } else if (
+    guideOpen ||
+    (handledPlug !== plug.generation && ["service", "waiting", "repair"].includes(plug.stage))
+  ) {
+    guideOpen = true;
+    handledPlug = plug.generation;
+  }
+}
+
 // Native dialogs take focus from the Workbench. Keep setup progress across
 // Settings remounts without queueing a long installer behind Remote actions.
 let setup;
@@ -26,7 +62,8 @@ export function useUsbSetup(session) {
 }
 
 export async function usbSetupAction(session, action) {
-  if (!session || session !== state?.session || !state.windows || state.usbSupported)
+  if (!session || session !== state?.session || !state.windows) return "unavailable";
+  if (action === "windowsUpdate" ? state.usbGuide?.stage !== "repair" : state.usbSupported)
     return "unavailable";
   if (setup?.phase === "installing") return "busy";
   const update = (phase) => {
@@ -57,6 +94,7 @@ function enqueue(action, token, returnStatus) {
       const { invitation, ...rest } = result ?? {};
       const status = result ? rest : null;
       if (JSON.stringify(status) !== JSON.stringify(state)) {
+        followCable(status);
         state = status;
         if (
           setup &&

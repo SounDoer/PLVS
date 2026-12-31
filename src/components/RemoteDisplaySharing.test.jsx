@@ -7,7 +7,8 @@ import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
 import { UiNavigationProvider, useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
 import { invoke } from "@tauri-apps/api/core";
 import qr from "qrcode";
-import { CableApproval, RemoteDisplaySharing } from "./RemoteDisplaySharing.jsx";
+import { CableApproval, RemoteDisplaySharing as SharingRow } from "./RemoteDisplaySharing.jsx";
+import { WindowsUsbGuide } from "./UsbConnection.jsx";
 import { remoteAction, useRemoteStatus } from "../ipc/remoteDisplay.js";
 
 vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
@@ -17,6 +18,16 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
 vi.mock("qrcode", () => ({
   default: { toDataURL: vi.fn(async () => "data:image/png;base64,AA==") },
 }));
+
+function RemoteDisplaySharing({ settings = true }) {
+  const status = useRemoteStatus();
+  return (
+    <>
+      {settings && <SharingRow />}
+      {status?.windows && <WindowsUsbGuide key={status.session} status={status} />}
+    </>
+  );
+}
 
 it("keeps the single-use code out of status and retires it when Settings closes", async () => {
   const running = { session: "first", wireless: true, paired: false };
@@ -329,6 +340,79 @@ it("allows dismissal but never exposes installation as a generic decision or reu
   await screen.findByText(/Apple Mobile Device Service is installed/);
   expect(screen.queryByRole("button", { name: "Install" })).toBeNull();
   expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
+});
+
+it("guides a photo-only cable outside Settings once per plug and never starts an update", async () => {
+  const session = "driver";
+  const status = { session, windows: true, usbSupported: true };
+  const send = async (stage, generation = 1, extra = {}) => {
+    vi.mocked(invoke).mockResolvedValueOnce({
+      ...status,
+      usbGuide: stage ? { generation, stage } : null,
+      ...extra,
+    });
+    await act(async () => {
+      await remoteAction("status");
+    });
+  };
+  vi.mocked(invoke).mockReset();
+  await send("detecting");
+  const ui = render(<RemoteDisplaySharing settings={false} />);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await send("ready");
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await send(null);
+  await send("waiting", 2);
+  const dialog = screen.getByRole("dialog", { name: "USB Connection" });
+  expect(screen.getByRole("progressbar", { name: "usb driver setup" })).toBeTruthy();
+  await send("repair", 2);
+  expect(screen.getByRole("dialog")).toBe(dialog);
+  expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", expect.anything());
+  vi.mocked(invoke).mockResolvedValueOnce("unavailable");
+  fireEvent.click(screen.getByRole("button", { name: "Open Windows Update" }));
+  expect(invoke).toHaveBeenLastCalledWith("remote_usb_setup", { session, action: "windowsUpdate" });
+  expect(await screen.findByRole("alert")).toBeTruthy();
+  await send("ready", 2, { approval: "candidate" });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await send(null);
+  await send("waiting", 3);
+  fireEvent.click(screen.getByRole("button", { name: "Close" }));
+  await send("repair", 3);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  ui.rerender(<RemoteDisplaySharing />);
+  fireEvent.click(screen.getByRole("button", { name: /usb connection help/ }));
+  expect(screen.getByRole("button", { name: "Open Windows Update" })).toBeTruthy();
+  await send(null);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await send("waiting", 4);
+  expect(screen.getByRole("progressbar")).toBeTruthy();
+  vi.mocked(invoke).mockResolvedValueOnce(null);
+  await act(async () => {
+    await remoteAction("stop");
+  });
+  expect(screen.queryByRole("dialog")).toBeNull();
+  ui.unmount();
+});
+
+it("checks for missing Apple support on attachment without installing it", async () => {
+  const session = "service";
+  vi.mocked(invoke)
+    .mockReset()
+    .mockResolvedValueOnce({
+      session,
+      windows: true,
+      usbSupported: false,
+      usbGuide: { generation: 1, stage: "service" },
+    })
+    .mockResolvedValueOnce("available");
+  await act(async () => {
+    await remoteAction("status");
+  });
+  const ui = render(<RemoteDisplaySharing settings={false} />);
+  expect(await screen.findByRole("button", { name: "Install" })).toBeTruthy();
+  expect(invoke).toHaveBeenLastCalledWith("remote_usb_setup", { session, action: "check" });
+  expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
+  ui.unmount();
 });
 
 it("keeps setup in one dialog and waits for an actual provider before showing USB instructions", async () => {

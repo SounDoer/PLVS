@@ -155,6 +155,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Last Used                   | Most recently connected computer in PLVS Remote                                                              | 上次使用           |                             |
 | Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                                | 扫码配对           |                             |
 | USB Connection              | Guides cable pairing and optional Windows setup for Remote Display                                           | USB 连接           |                             |
+| Open Windows Update         | Opens Windows Settings to check for driver updates                                                           | 打开 Windows 更新  |                             |
 | Download Size               | Estimated amount to download for Windows USB setup                                                           | 下载大小           |                             |
 | Set Up USB Connection       | Native confirmation for installing Apple Mobile Device Support on Windows                                    | 设置 USB 连接      |                             |
 | Ready                       | Remote Display can offer a QR code and has no paired devices yet                                             | 已就绪             |                             |

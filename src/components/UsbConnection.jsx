@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Usb } from "lucide-react";
-import { usbSetupAction, useUsbSetup } from "../ipc/remoteDisplay.js";
+import { setUsbGuideOpen, usbSetupAction, useUsbGuide, useUsbSetup } from "../ipc/remoteDisplay.js";
 import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { Button } from "./ui/button.jsx";
 import {
@@ -19,6 +19,8 @@ import { LinkButton } from "./ui/link-button.jsx";
 import { ProgressBar } from "./ui/progress-bar.jsx";
 
 const descriptions = {
+  waiting: "Setting up USB…",
+  repair: "Your iPhone or iPad needs a USB driver.",
   ready: "USB is ready.",
   checking: "Checking USB support…",
   available: "Install Apple Mobile Device Support to use USB.",
@@ -54,9 +56,11 @@ function SetupDetails() {
   );
 }
 
-function UsbConnectionDialog({ session, ready, phase, onClose, trigger }) {
+function UsbConnectionDialog({ session, ready, phase, onClose, trigger = null, stage = null }) {
   const installing = phase === "installing";
   const [check, setCheck] = useState("checking");
+  const [returnFocus] = useState(() => document.activeElement);
+  const [updateFailed, setUpdateFailed] = useState(false);
   useEffect(() => {
     if (ready || installing) return;
     let active = true;
@@ -70,16 +74,26 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger }) {
   }, [session, ready, installing]);
 
   // A successful installer exit alone doesn't mean the service is ready.
+  const driverStep =
+    stage === "repair"
+      ? "repair"
+      : stage === "waiting" || stage === "detecting"
+        ? "waiting"
+        : "ready";
   const step = installing
     ? "installing"
     : ready
-      ? "ready"
+      ? driverStep
       : phase === "finished" && check === "available"
         ? "missingAfterSetup"
         : check;
   const offer = step === "available";
   const retry = offer && phase === "failed";
   const showStore = retry || step === "noWinget" || step === "missingAfterSetup";
+  async function openUpdate() {
+    const response = await usbSetupAction(session, "windowsUpdate");
+    setUpdateFailed(response !== "settingsOpened");
+  }
   async function openStore() {
     const response = await usbSetupAction(session, "store");
     setCheck(response === "storeOpened" ? response : "storeFailed");
@@ -96,7 +110,7 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger }) {
     busy: installing,
     target: { phase: "decision" },
     supportedActions: installing ? [] : ["cancel"],
-    choices: { none: "Only the local user may start USB setup or open Microsoft Store." },
+    choices: { none: "Only the local user can start setup or open external apps." },
     onCancel: installing ? undefined : onClose,
   });
   return (
@@ -111,7 +125,7 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger }) {
         layer={LAYER_CONFIRMATION}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          trigger.current?.focus();
+          (trigger?.current ?? returnFocus)?.focus?.();
         }}
       >
         <DialogHeader>
@@ -135,6 +149,22 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger }) {
           </DialogBody>
         )}
         {offer && <SetupDetails />}
+        {step === "waiting" && (
+          <DialogBody>
+            <ProgressBar label="usb driver setup" />
+            <DialogNotice>Keep your iPhone or iPad connected.</DialogNotice>
+          </DialogBody>
+        )}
+        {step === "repair" && (
+          <DialogBody className="mt-2">
+            <ol className="list-decimal space-y-2 pl-5">
+              <li>Open Windows Update.</li>
+              <li>Check for Apple driver updates.</li>
+              <li>Reconnect your iPhone or iPad.</li>
+            </ol>
+            {updateFailed && <p role="alert">Open Windows Update in Settings.</p>}
+          </DialogBody>
+        )}
         {(step === "checking" || installing) && (
           <DialogBody>
             <ProgressBar label={installing ? "usb installation" : "checking usb support"} />
@@ -159,6 +189,7 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger }) {
                 {offer || step === "checking" ? "Cancel" : "Close"}
               </Button>
             )}
+            {step === "repair" && <Button onClick={openUpdate}>Open Windows Update</Button>}
             {offer && (
               <Button onClick={() => usbSetupAction(session, "install")}>
                 {retry ? "Try Again" : "Install"}
@@ -171,10 +202,28 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger }) {
   );
 }
 
+export function WindowsUsbGuide({ status }) {
+  const open = useUsbGuide();
+  const phase = useUsbSetup(status.session);
+  if (status.approval || status.devices?.some(({ display }) => display?.path === "USB"))
+    return null;
+  if (!open && phase !== "installing") return null;
+  return (
+    <UsbConnectionDialog
+      session={status.session}
+      ready={status.usbSupported}
+      phase={phase}
+      stage={status.usbGuide?.stage}
+      onClose={() => setUsbGuideOpen(status.session, false)}
+    />
+  );
+}
+
 export function UsbConnection({ status, connected }) {
   const trigger = useRef(null);
   const phase = useUsbSetup(status.session);
-  const [open, setOpen] = useState(phase === "installing");
+  const windowsOpen = useUsbGuide();
+  const [open, setOpen] = useState(false);
   const dismiss = connected || !!status.approval;
   const disabled = dismiss || phase === "installing";
   useEffect(() => {
@@ -187,17 +236,21 @@ export function UsbConnection({ status, connected }) {
         ref={trigger}
         aria-label="usb connection help: check status and connect a device"
         aria-haspopup="dialog"
-        tip={disabled || open ? undefined : "USB Connection"}
+        tip={disabled || open || windowsOpen ? undefined : "USB Connection"}
         className="disabled:pointer-events-none"
         disabled={disabled}
-        onClick={() => setOpen(true)}
+        onClick={(event) => {
+          if (!status.windows) return setOpen(true);
+          event.currentTarget.focus();
+          setUsbGuideOpen(status.session, true);
+        }}
       >
         <Usb aria-hidden />
       </IconAction>
-      {open && !dismiss && (
+      {!status.windows && open && !dismiss && (
         <UsbConnectionDialog
           session={status.session}
-          ready={!status.windows || status.usbSupported}
+          ready
           phase={phase}
           onClose={() => setOpen(false)}
           trigger={trigger}

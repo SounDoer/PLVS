@@ -40,6 +40,7 @@ pub(crate) enum Action {
   Check,
   Install,
   Store,
+  WindowsUpdate,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
@@ -56,6 +57,7 @@ pub(crate) enum Outcome {
   Failed,
   Finished,
   StoreOpened,
+  SettingsOpened,
 }
 
 // Only look up these specific package families for the current user. Resolve
@@ -222,6 +224,27 @@ fn install(
 
 fn handle(window: &WebviewWindow, session: &str, action: Action) -> Result<Outcome, Outcome> {
   let manager = window.state::<Manager>();
+  if matches!(action, Action::WindowsUpdate) {
+    {
+      let host = manager.host.lock().map_err(|_| Outcome::Unavailable)?;
+      let shared = &host.as_ref().ok_or(Outcome::Unavailable)?.shared;
+      let state = shared.state.lock().map_err(|_| Outcome::Unavailable)?;
+      if shared.session != session
+        || state.closed
+        || !state
+          .usb_driver
+          .guide(state.usb_available, std::time::Instant::now())
+          .is_some_and(|guide| guide.stage == super::usb_driver::Stage::Repair)
+      {
+        return Err(Outcome::Unavailable);
+      }
+    }
+    window
+      .opener()
+      .open_url("ms-settings:windowsupdate", None::<&str>)
+      .map_err(|_| Outcome::Unavailable)?;
+    return Ok(Outcome::SettingsOpened);
+  }
   let current = || {
     let host = manager.host.lock().map_err(|_| Outcome::Unavailable)?;
     let shared = &host.as_ref().ok_or(Outcome::Unavailable)?.shared;
