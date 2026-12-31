@@ -59,7 +59,7 @@ function observation(seq, key) {
 }
 
 // Only the Live fields this fixture exercises. No React, actions or File adapter.
-function liveData(view, settings) {
+export function liveData(view, settings) {
   const x = displayReaderInputs(view, settings);
   const { snapshot, instruments } = x;
   return {

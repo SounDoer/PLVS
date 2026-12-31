@@ -12,6 +12,7 @@ import { buildDeviceSpectrum } from "../../src/hardwareDisplay/panels/spectrum.j
 import { resolveDisplayConfig } from "../../src/runtime/displayConfig.js";
 import { projectConfig, projectView } from "../../src/webDisplay/projectView.js";
 import { displayLayout } from "../../src/workspace/displayLayout.js";
+import { ids, workspace } from "./linkedWorkspace.js";
 
 const log = execFileSync(
   "cargo",
@@ -52,20 +53,6 @@ assert.deepEqual([...packets.keys()].sort(), [
   "stop",
 ]);
 const { pcm, live, stop, resume, clear, recovery, old, fresh } = Object.fromEntries(packets);
-const ids = ["a", "b"];
-const controls = {
-  spectrumView: "lr",
-  spectrumMaxHold: "hold",
-  spectrumTiltDbPerOctave: 0,
-  spectrumYMinDb: -84,
-  spectrumYMaxDb: 0,
-};
-const workspace = {
-  tree: { type: "leaf", tabs: ids, activeTab: "a" },
-  panelOrder: ids,
-  panelsById: Object.fromEntries(ids.map((id) => [id, { id, moduleId: "spectrum" }])),
-  panelControlsById: Object.fromEntries(ids.map((id) => [id, controls])),
-};
 const display = resolveDisplayConfig({ workspace }, live.state.format);
 assert.equal(display.requests.spectrum.length, 1);
 const { key } = display.requests.spectrum[0];

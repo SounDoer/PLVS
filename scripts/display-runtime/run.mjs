@@ -4,15 +4,18 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "nod
 import { join, resolve } from "node:path";
 import process from "node:process";
 import { build } from "vite";
+import { runLinked } from "./linked.mjs";
 import { compare } from "./matched.mjs";
 import { windowProbe } from "./window.mjs";
 
 assert.equal(process.platform, "darwin");
-const windowed = process.argv[2] === "--window";
+const linked = process.argv[2] === "--linked";
+const windowed = linked || process.argv[2] === "--window";
 const matched = process.argv[2] === "--compare";
 const lifecycle = process.argv[2] === "--lifecycle";
 const source = process.argv[2] ?? "--schedule";
 const files = new Map([
+  ["--linked", "window.m"],
   ["--window", "window.m"],
   ["--compare", "matched.m"],
   ["--lifecycle", "lifecycle.m"],
@@ -62,8 +65,15 @@ try {
     const [chunk] = (Array.isArray(result) ? result[0] : result).output;
     writeFileSync(file, chunk.code);
   }
-  await bundle("scripts/display-runtime/probe.js", script);
-  if (windowed) {
+  await bundle(
+    linked ? "scripts/display-runtime/linked.js" : "scripts/display-runtime/probe.js",
+    script
+  );
+  if (linked) {
+    const page = join(dir, "desktop.js");
+    await bundle("scripts/display-runtime/linkedDesktop.js", page);
+    await runLinked(host, script, page, Number(process.argv[3] ?? 300));
+  } else if (windowed) {
     const page = join(dir, "window.js");
     await bundle("scripts/display-runtime/window.js", page);
     windowProbe(

@@ -467,3 +467,6 @@ fn generated_pcm_stop_resume_and_stale_tickets() {
   assert!(current.encode(&live, &history, "follow").is_err());
   live.readers.detach_window("follow");
 }
+
+#[path = "joined_probe.rs"]
+mod joined_probe;

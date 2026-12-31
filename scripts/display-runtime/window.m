@@ -3,6 +3,29 @@
 #import <WebKit/WebKit.h>
 #import "context.h"
 
+static void positionPanel(NSPanel *panel, int phase, BOOL minimize) {
+  BOOL hidden = phase % 2;
+  dispatch_sync(dispatch_get_main_queue(), ^{
+    if (minimize && phase == 1) [panel miniaturize:nil];
+    else if (minimize && phase == 2) [panel deminiaturize:nil];
+    else if (hidden) [panel orderOut:nil];
+    else [panel orderFront:nil];
+  });
+  __block BOOL confirmed = NO;
+  double limit = now() + 3000;
+  do {
+    [NSThread sleepForTimeInterval:0.02];
+    dispatch_sync(dispatch_get_main_queue(), ^{
+      require(!panel.keyWindow, @"Unexpected key window");
+      confirmed = minimize && phase == 1 ? panel.miniaturized :
+        (!panel.miniaturized && panel.visible != hidden);
+    });
+    require(now() < limit, @"Incorrect panel state");
+  } while (!confirmed);
+}
+
+#import "linked.h"
+
 @interface ProbePanel : NSPanel
 @end
 @implementation ProbePanel
@@ -40,6 +63,7 @@
 - (void)userContentController:(WKUserContentController *)controller
      didReceiveScriptMessage:(WKScriptMessage *)message {
   (void)controller;
+  if (self.loaded) { reply(message.body); return; }
   require([message.body isEqual:@"ready"], [message.body description]);
   self.loaded = YES;
 }
@@ -69,25 +93,8 @@ static void run(WKWebView *web, NSPanel *panel, NSString *script, int hold, BOOL
   BOOL fetch = handler.completed != nil;
   int seq = 0;
   for (int phase = 0; phase < 4; phase++) {
-    BOOL hidden = phase % 2;
-    BOOL quiet = phase == 3;
-    dispatch_sync(dispatch_get_main_queue(), ^{
-      if (minimize && phase == 1) [panel miniaturize:nil];
-      else if (minimize && phase == 2) [panel deminiaturize:nil];
-      else if (hidden) [panel orderOut:nil];
-      else [panel orderFront:nil];
-    });
-    __block BOOL confirmed = NO;
-    double limit = now() + 3000;
-    do {
-      [NSThread sleepForTimeInterval:0.02];
-      dispatch_sync(dispatch_get_main_queue(), ^{
-        require(!panel.keyWindow, @"Unexpected key window");
-        confirmed = minimize && phase == 1 ? panel.miniaturized :
-          (!panel.miniaturized && panel.visible != hidden);
-      });
-      require(now() < limit, @"Incorrect panel state");
-    } while (!confirmed);
+    BOOL hidden = phase % 2, quiet = phase == 3;
+    positionPanel(panel, phase, minimize);
     double start = now();
     for (int i = 1; i <= (hidden ? hold : 250); i++) {
       @autoreleasepool {
@@ -189,7 +196,8 @@ int main(int argc, const char **argv) {
           dispatch_sync(dispatch_get_main_queue(), ^{ loaded = handler.loaded; });
           require(now() < limit, @"WebKit did not start");
         }
-        run(web, panel, script, hold, minimize, handler);
+        if (!strcmp(argv[5], "linked")) runLinked(web, panel, script);
+        else run(web, panel, script, hold, minimize, handler);
         dispatch_async(dispatch_get_main_queue(), ^{
           [panel close];
           [NSApp terminate:nil];
