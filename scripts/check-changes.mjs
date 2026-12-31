@@ -13,6 +13,7 @@ const frontendFiles = new Set([
   "eslint-plugin-plvs-adr-theme.js",
   "eslint.config.js",
   "scripts/eslint-desktop-controls.mjs",
+  "scripts/check-web-display.mjs",
   "index.html",
   "web-display.html",
   "jsconfig.json",
@@ -31,7 +32,6 @@ const sharedBuildInputs = new Set([
 // The Dock check needs AppKit even when only its test or runner changes.
 const nativeFiles = new Set([
   "rust-toolchain.toml",
-  ".github/workflows/ci.yml",
   "scripts/macosDockPolicy.test.js",
   "scripts/macos/check-dock-policy.mjs",
 ]);
@@ -135,7 +135,11 @@ const contractFiles = new Set([
 function laneForPath(path) {
   if (path === "firmware/catalog.json" || noticePath.test(path))
     return { frontend: false, native: false, known: true };
-  if (classifierFiles.has(path) || sharedBuildInputs.has(path))
+  if (
+    path === ".github/workflows/ci.yml" ||
+    classifierFiles.has(path) ||
+    sharedBuildInputs.has(path)
+  )
     return { frontend: true, native: true, known: true };
   if (
     path.startsWith("src-tauri/") ||

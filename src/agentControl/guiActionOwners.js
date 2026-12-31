@@ -845,6 +845,11 @@ export const guiActionOwners = {
     ],
     ["tray.open", "MenuRow:toggle", "MenuRow:onOpenPicker/onToggleBranch"],
   ],
+  "webDisplay/ConnectionScreen.jsx": [["@receiver", "Button:Retry:onRetry"]],
+  "webDisplay/WebWorkspace.jsx": [
+    ["@receiver", "IconButton:exit fullscreen/enter fullscreen:setFailed"],
+  ],
+  "webDisplay/main.jsx": [["@receiver", "ConnectionScreen:retry"]],
   "workspace/DesktopPanelActions.jsx": [
     [
       "ui.show.panelFullscreen+ui.close",
@@ -917,5 +922,6 @@ export const exceptions = {
   "@preview": "Local presentation or sample content with no corresponding persistent change.",
   "@previewBuild": "A preview entry point without a running desktop command bridge.",
   "@primitive": "Shared presentation primitive. Classify the operation at the caller.",
-  "@receiver": "Guest tab selection and expansion belong to the receiving client.",
+  "@receiver":
+    "Guest tab selection, expansion, browser fullscreen and connection retries belong to the receiving client.",
 };

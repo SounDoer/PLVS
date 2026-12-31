@@ -10,6 +10,8 @@ const scripts = dirname(fileURLToPath(import.meta.url));
 describe("real PLVS visual automation boundary", () => {
   it("keeps browser automation out of product walkthroughs", async () => {
     const fixtureScripts = new Set([
+      // A built guest with an intercepted page and synthetic WebSocket peer.
+      "check-web-display.mjs",
       "desktop-perf-rig.mjs",
       "generate-sharesets-previews.mjs",
       "measure-surface-arm.mjs",

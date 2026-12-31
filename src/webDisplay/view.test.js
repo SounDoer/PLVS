@@ -1,6 +1,8 @@
 /** @vitest-environment jsdom */
 import { render, renderHook, cleanup, fireEvent } from "@testing-library/react";
 import { WebWorkspace } from "./WebWorkspace.jsx";
+import * as bars from "../components/ShellBars.jsx";
+import * as fileRow from "../components/FileSummaryRow.jsx";
 import { createElement } from "react";
 import { HistoryDataProvider } from "../workspace/AudioDataContext.jsx";
 import { usePanelHistoryData } from "../hooks/usePanelHistoryData.js";
@@ -363,6 +365,10 @@ it("sends personal label changes and Live receipts without restarting panel hist
 
 it("shares read-only labels independently of history, restoring only local choices after rejoin", async () => {
   vi.useFakeTimers();
+  // Keep the shared components real. A Web-only copy can look correct until Desktop changes.
+  const header = vi.spyOn(bars, "ShellHeader");
+  const footer = vi.spyOn(bars, "ShellFooter");
+  const summary = vi.spyOn(fileRow, "DisplayFileSummary");
   const { data, state } = fixture(["stats", "stats"]);
   const packets = [];
   const guest = startDisplayPublisher(async (_, packet) => {
@@ -401,6 +407,13 @@ it("shares read-only labels independently of history, restoring only local choic
     const first = await publish();
     const view = receive(first);
     const page = render(element(view));
+    expect(view.webTransport).toEqual({
+      sourceLabel: "Live",
+      statusLabel: "00:01:10",
+      chromeState: "live",
+    });
+    expect(header).toHaveBeenCalled();
+    expect(footer).toHaveBeenCalled();
     expect(page.getByText("Studio Input")).toBeTruthy();
     expect(page.getByText("00:01:10")).toBeTruthy();
     expect(page.queryByRole("button", { name: /stop|clear|start/i })).toBeNull();
@@ -426,10 +439,12 @@ it("shares read-only labels independently of history, restoring only local choic
     labels.footer.sourceLabel = "";
     labels.summary = { fileName: "Mix.wav", metadata: "Stereo", warnings: [], metrics: [] };
     restored.rerender(element(receive(await publish())));
+    expect(summary).toHaveBeenCalled();
     expect(restored.getByLabelText("File Summary").textContent).toContain("Mix.wav");
     expect(restored.queryByText("Studio Input")).toBeNull();
     expect(JSON.stringify(packets)).not.toMatch(/private|stopLive|actionKind|canClear/);
   } finally {
+    vi.restoreAllMocks();
     cleanup();
     guest.close();
     vi.useRealTimers();

@@ -97,6 +97,7 @@ describe("change scope", () => {
       scope: "frontend",
       lanes: { contracts: true, frontend: true, native: false },
     });
+    expect(classifyPaths(["scripts/check-web-display.mjs"]).lanes.frontend).toBe(true);
     for (const file of [
       "package-lock.json",
       "shared/channel-layouts.json",
@@ -166,7 +167,7 @@ describe("change scope", () => {
   it("exercises native jobs when the owning CI workflow changes", () => {
     expect(classifyPaths([".github/workflows/ci.yml"])).toMatchObject({
       scope: "native",
-      lanes: { contracts: true, native: true },
+      lanes: { contracts: true, frontend: true, native: true },
     });
   });
 

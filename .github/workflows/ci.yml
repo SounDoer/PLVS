@@ -192,6 +192,11 @@ jobs:
       - name: Build desktop and Web Display (Vite)
         run: npm run build:dev
 
+      - name: Check Web Display design, layout and read-only controls
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:web-display
+
   rust:
     needs: [scope, licenses]
     if: needs.scope.outputs.native == 'true'

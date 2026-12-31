@@ -71,6 +71,7 @@
     "profile:webview": "node scripts/webview-cpu-profile.mjs",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:web-display": "node scripts/check-web-display.mjs",
     "test:coverage": "vitest run --coverage",
     "test:mutations": "node scripts/test-mutations.mjs",
     "test:quality": "node scripts/test-quality.mjs",

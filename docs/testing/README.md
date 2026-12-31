@@ -32,6 +32,29 @@ For generated signals, official File measurements and comparisons between builds
 | Hardware Display       | A late message restores a disconnected display               | Deliver events out of order, check the active connection and verify [hardware behavior](../desktop-development.md#hardware-display).                                                                                                                                                                  |
 | Installer and updates  | An upgrade breaks an existing installation                   | Check package contracts and follow [packaged update acceptance](../release-operations.md#packaged-update-acceptance) on the intended platform.                                                                                                                                                        |
 
+## Web Display browser checks
+
+The frontend CI job builds the guest in memory and exercises it in Chromium.
+For a local run, install the headless shell for the locked Playwright version or
+use an installed Chrome with `npm run test:web-display -- --chrome`.
+
+```sh
+npx playwright install --only-shell chromium
+npm run test:web-display
+npm test -- src/webDisplay/ src/ipc/webDisplay
+```
+
+The [browser check](../../scripts/check-web-display.mjs) intercepts requests and
+simulates the WebSocket peer. It checks all connection screens at five viewport
+sizes, then Live, Snapshot and File across interface sizes and themes. It checks
+computed colors, text sizes, usable space, local actions and the absence of
+measurement controls and outgoing commands. The [delivery test](../../src/webDisplay/view.test.js)
+also exercises the real publisher and shared presentation components.
+
+Use a trusted LAN with test material for physical acceptance. Check browser
+toolbars, touch, rotation, sleep and reconnects on devices. Keep invitations and
+QR codes out of logs, screenshots and reports.
+
 ## From a change to evidence
 
 1. Describe the initial state, action and observable result. For a bug, reproduce the
