@@ -1,23 +1,5 @@
 // macOS scheduling probe only. No AppKit, WebView, capture or network.
-#import <Foundation/Foundation.h>
-#import <JavaScriptCore/JavaScriptCore.h>
-#include <sys/resource.h>
-#include <time.h>
-
-static double now(void) {
-  return clock_gettime_nsec_np(CLOCK_UPTIME_RAW) / 1e6;
-}
-
-static double cpu(void) {
-  return clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) / 1e6;
-}
-
-static void require(BOOL ok, NSString *message) {
-  if (!ok) {
-    fprintf(stderr, "%s\n", message.UTF8String);
-    exit(1);
-  }
-}
+#import "context.h"
 
 int main(int argc, const char **argv) {
   @autoreleasepool {
@@ -35,29 +17,7 @@ int main(int argc, const char **argv) {
     require(script != nil, @"Missing bundle");
     double boot = now();
     dispatch_sync(runtime, ^{
-      context = [JSContext new];
-      context.exceptionHandler = ^(JSContext *ctx, JSValue *error) {
-        (void)ctx;
-        require(NO, [NSString stringWithFormat:@"%@\n%@", error, error[@"stack"]]);
-      };
-      context[@"monotonic"] = ^double { return now(); };
-      context[@"blockPresentation"] = ^{
-        [NSThread sleepForTimeInterval:0.22];
-      };
-      __weak JSContext *weakContext = context;
-      context[@"wake"] = ^(int token, double ms) {
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(ms * NSEC_PER_MSEC)),
-                       gateTimer ? ui : runtime, ^{
-          dispatch_async(runtime, ^{
-            @autoreleasepool {
-              [weakContext[@"fire"] callWithArguments:@[@(token)]];
-            }
-          });
-        });
-      };
-      [context evaluateScript:script];
-      [context[@"start"] callWithArguments:@[@(readers), mode]];
-      require([context[@"ready"] toBool], [context[@"error"] toString]);
+      context = startContext(script, readers, mode, runtime, gateTimer ? ui : runtime);
     });
     double start = now(), cost = cpu(), last = start, maxGap = 0;
     const int count = 250;

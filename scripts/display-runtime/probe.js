@@ -137,12 +137,23 @@ async function open(index, mode) {
       if (retired) throw Error("Retired publisher sent a packet");
       const clients = index === 0 ? [1, 2] : [1];
       if (!text) return clients;
+      // Measure the sender without charging it for simulated browser decoding.
+      if (mode === "encode") {
+        const match = /"frameSequence":(\d+)/.exec(text);
+        if (!match || !ids.includes(1)) throw Error("Missing encoded reading");
+        const seq = Number(match[1]);
+        if (seq < last) throw Error("Sequence reversed");
+        if (seq > last) output.add();
+        last = seq;
+        host.firstPublished ??= performance.now();
+        return clients;
+      }
       const packet = decodePacket(text);
       const seq = packet.frame.audio.frameSequence;
       if (text.includes("private-fixture") || packet.dashboard)
         throw Error("Unexpected disclosure");
       // Simulate one full viewer queue and one independent, slow IPC reply.
-      const blocked = ids.includes(2) && seq >= 100 && seq < 125 ? [2] : [];
+      const blocked = mode !== "steady" && ids.includes(2) && seq >= 100 && seq < 125 ? [2] : [];
       deferred += blocked.length;
       if (ids.includes(2) && !blocked.length) {
         const slow = receiveSlow(decodePacket(text));
@@ -162,7 +173,13 @@ async function open(index, mode) {
           last = seq;
           if (seq === 250) rows = verifyHistory(view);
         }
-        if (index === 2 && seq >= 100 && !stalled) {
+        host.firstPublished ??= performance.now();
+        if (mode === "churn" && index === 2) {
+          await new Promise((resolve) => {
+            host.complete = resolve;
+            host.replyLater();
+          });
+        } else if (index === 2 && mode !== "steady" && seq >= 100 && !stalled) {
           stalled = true;
           if (mode === "blocking") host.blockPresentation();
           else await new Promise((resolve) => setTimeout(resolve, 220));
@@ -205,11 +222,17 @@ async function open(index, mode) {
       };
     },
     publish(view) {
-      if (view.displayAudio?.frameSequence) publisher.update({ data: liveData(view, settings) });
+      if (!view.displayAudio?.frameSequence) return;
+      const data = liveData(view, settings);
+      if (mode === "desktop") {
+        output.add();
+        last = view.displayAudio.frameSequence;
+      } else publisher.update({ data });
     },
   });
   return {
     reader,
+    caughtUp: (seq) => last === seq || (mode === "churn" && index === 2 && last > 0),
     push(frame, sent) {
       input.add();
       maxLag = Math.max(maxLag, performance.now() - sent);
@@ -253,6 +276,7 @@ host.input = (seq, sent) => {
   const frame = observation(seq, key);
   for (const peer of peers) peer.push(frame, sent);
 };
+host.caughtUp = (seq) => peers.every((peer) => peer.caughtUp(seq));
 host.retire = () => {
   for (const peer of peers.toReversed()) peer.retire();
 };
