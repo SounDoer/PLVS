@@ -2,13 +2,55 @@
 // test meter and invited loopback guests. Only the IPC bridge is substituted.
 import { FrameIntake } from "../../src/lib/FrameIntake.js";
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createInterface } from "node:readline";
 import { setTimeout as wait } from "node:timers/promises";
 import { startWebDisplayHost } from "../../src/ipc/webDisplayHost.js";
 import { buildTauriFrameApply } from "../../src/lib/tauriFrameApply.js";
-import { guest, rustTestBinary } from "./linked.mjs";
+import { openWebDisplayConnection } from "../../src/ipc/webDisplayConnection.js";
+
+function rustTestBinary() {
+  const logs = execFileSync(
+    "cargo",
+    [
+      "test",
+      "--manifest-path",
+      "src-tauri/Cargo.toml",
+      "--locked",
+      "--offline",
+      "--jobs",
+      "3",
+      "--lib",
+      "--no-run",
+      "--message-format=json",
+    ],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
+  );
+  const binary = logs
+    .trim()
+    .split("\n")
+    .map((row) => JSON.parse(row))
+    .find(
+      (row) => row.executable && row.target.src_path.replaceAll("\\", "/").endsWith("/src/lib.rs")
+    );
+  assert.ok(binary);
+  return binary.executable;
+}
+
+function guest(invite, show) {
+  const url = new URL(invite);
+  assert.ok(url.hostname === "127.0.0.1" && url.protocol === "http:" && url.hash);
+  return openWebDisplayConnection("ws://" + url.host + "/ws", {
+    invitation: url.hash.slice(1),
+    WebSocketImpl: class {
+      constructor(address, protocols) {
+        return new WebSocket(address, { protocols, headers: { Origin: url.origin } });
+      }
+    },
+    show,
+  });
+}
 
 const child = spawn(
   rustTestBinary(),
@@ -109,16 +151,11 @@ try {
     expired = new Map();
   for (const rows of output)
     viewers.push(
-      guest(
-        share.url,
-        false,
-        (view, status) => {
-          if (status === "lost" && !expired.has(rows)) expired.set(rows, performance.now());
-          else if (view)
-            rows.push({ peak: view.frameData.displayAudio.peakDb[0], time: performance.now() });
-        },
-        fail
-      )
+      guest(share.url, (view, status) => {
+        if (status === "lost" && !expired.has(rows)) expired.set(rows, performance.now());
+        else if (view)
+          rows.push({ peak: view.frameData.displayAudio.peakDb[0], time: performance.now() });
+      })
     );
   const workspace = {
     tree: { type: "leaf", tabs: ["meter"], activeTab: "meter" },

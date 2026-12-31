@@ -372,10 +372,6 @@ pub(crate) fn detach_live_reader(
 }
 
 #[cfg(test)]
-#[path = "hold_probe.rs"]
-mod hold_probe;
-
-#[cfg(test)]
 mod tests {
   use super::*;
   use crate::{

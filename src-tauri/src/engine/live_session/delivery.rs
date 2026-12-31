@@ -685,6 +685,65 @@ mod tests {
   }
 
   #[test]
+  fn blocked_desktop_does_not_hold_back_external_frames() {
+    block_one_reader(true);
+  }
+
+  #[test]
+  fn blocked_external_does_not_hold_back_desktop_frames() {
+    block_one_reader(false);
+  }
+
+  fn block_one_reader(block_desktop: bool) {
+    use crate::engine::{live_history::Session, live_session::LiveSession};
+    use std::time::Duration;
+    let live = LiveSession::default();
+    let history = Session::new(std::env::temp_dir());
+    let boundary = live.control.lock().unwrap().open(10, false);
+    let attach = |desktop: bool| {
+      // With a rendezvous channel a reader cannot complete a send until
+      // its consumer is ready. Both registrations belong to one Workbench.
+      let (tx, rx) = sync_channel(0);
+      let state = live
+        .attach_reader(
+          "main",
+          &history,
+          None,
+          desktop.then(|| (10, Arc::default())),
+          move |m| tx.send(m).map_err(|e| e.to_string()),
+        )
+        .unwrap();
+      (state.reader_id, rx)
+    };
+    let (slow, stalled) = attach(block_desktop);
+    let (fast, ready) = attach(!block_desktop);
+    let mut delivery = Delivery::new(live.requests.clone());
+    let plan = live.requests.lock().unwrap().plan.clone();
+    let frame = frame();
+    let wait = Duration::from_secs(3);
+    for seq in 1..=MAX_FRAMES_INFLIGHT + 2 {
+      assert_eq!(
+        delivery.publish(frame.clone(), Progress::default(), boundary, &plan),
+        Some(!block_desktop || seq <= MAX_FRAMES_INFLIGHT)
+      );
+      ready.recv_timeout(wait).unwrap();
+      live.readers.ack("main", fast, 10, seq, None).unwrap();
+    }
+    // Returning credit must restore the stalled route without a new registration.
+    for seq in 1..=MAX_FRAMES_INFLIGHT {
+      stalled.recv_timeout(wait).unwrap();
+      live.readers.ack("main", slow, 10, seq, None).unwrap();
+    }
+    assert_eq!(
+      delivery.publish(frame, Progress::default(), boundary, &plan),
+      Some(true)
+    );
+    ready.recv_timeout(wait).unwrap();
+    stalled.recv_timeout(wait).unwrap();
+    live.readers.detach_window("main");
+  }
+
+  #[test]
   fn desktop_send_failure_retires_only_that_reader_until_rejoin() {
     use crate::engine::{live_history::Session, live_session::LiveSession};
     use std::time::{Duration, Instant};
