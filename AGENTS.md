@@ -60,6 +60,9 @@ guide and automate checks where practical.
   `aria-label` lowercase. Use [glossary](docs/glossary.md) terms and add new terms in the same commit.
 - After changing shared design values, assets, controls or guidelines, run `npm run design:check`
   with a trusted sibling `../PLVS-Hardware`. Report differences or an unavailable checkout.
+  For the native Remote connection screen, use the same commands with `-- --remote` to target
+  a trusted sibling PLVS-Remote instead. Check both consumers after shared changes. Review
+  listed rules before `npm run design:sync -- --remote --reviewed`. Keep touch layout native.
   Desktop can ship independently. For hardware sync, read the Hardware checkout's `AGENTS.md`
   and follow the [Guition LCD V2 workflow](docs/design-system/README.md#guition-lcd-v2-displays)
   before updating either display's assets. For coordinated pushes, verify the required Desktop

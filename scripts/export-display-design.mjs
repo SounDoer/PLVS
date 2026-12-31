@@ -1,4 +1,5 @@
 // A read-only export. The firmware checkout and its toolchains are optional.
+import process from "node:process";
 import { INTERFACE_SIZE_OPTIONS } from "../src/settings/defaults.js";
 import { UI_PREFERENCES } from "../src/preferences/data.js";
 import { interfaceScale } from "../src/preferences/interfaceScale.js";
@@ -29,33 +30,43 @@ const roles = {
 // Before Config there is no Workbench. Use the opaque Dark surface underneath
 // --ui-surface-panel and the same theme bindings as the connected display.
 const dark = compileTheme(BUILTIN_THEMES_V2["plvs-dark"]).css;
-const boot = {};
-for (const role of [
-  "background",
-  "panel",
-  "text",
-  "mutedText",
-  "annotation",
-  "accent",
-  "feedbackWarning",
-  "feedbackDanger",
-]) {
-  const token = /^var\((--[\w-]+)\)$/.exec(roles[role])?.[1];
-  const value = dark[token === "--ui-surface-panel" ? "--card" : token];
-  if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`Expected opaque boot color for ${role}`);
-  boot[role] = value;
-}
+const remote = process.argv.includes("--remote");
+function palette(css) {
+  const boot = {};
+  for (const role of [
+    "background",
+    "panel",
+    "text",
+    "mutedText",
+    "annotation",
+    "accent",
+    "feedbackWarning",
+    "feedbackDanger",
+    ...(remote ? ["readySurface", "accentText"] : []),
+  ]) {
+    const token = /^var\((--[\w-]+)\)$/.exec(roles[role])?.[1];
+    const value = css[token === "--ui-surface-panel" ? "--card" : token];
+    if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`Expected opaque boot color for ${role}`);
+    boot[role] = value;
+  }
 
+  return boot;
+}
+const boot = palette(dark);
 const { spaceRem, radii, chart } = UI_PREFERENCES;
 if (!/^\d+px$/.test(radii.card)) throw new Error("Expected a pixel card radius");
 console.log(
   JSON.stringify(
     {
       schema: 1,
-      profiles,
-      roles,
-      boot,
-      chart,
+      ...(remote
+        ? {
+            dark: boot,
+            light: palette(compileTheme(BUILTIN_THEMES_V2["plvs-light"]).css),
+            fontM: interfaceScale("default").fontM,
+            icon: profiles.default.icon,
+          }
+        : { profiles, roles, boot, chart }),
       spacing: spaceRem.map((rem) => rem * 16),
       surfaceRadius: parseInt(radii.card, 10),
     },
