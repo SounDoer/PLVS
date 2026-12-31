@@ -16,12 +16,14 @@ export function useRemoteStatus() {
   return useSyncExternalStore(subscribe, () => state);
 }
 
-// Keep the decision for one attachment separate from its current visibility.
-// A failed or ambiguous scan temporarily has no generation. Opening help
-// manually before plugging in also works, with an undefined generation.
-let guide;
+// A scan can temporarily lose the single-device result. Manual help in
+// that interval has no device and must leave the attachment decision alone.
+let cableGuide;
+let manualHelpOpen = false;
 function guideVisible() {
-  return guide?.open === true && guide.generation === state?.usbGuide?.generation;
+  const plug = state?.usbGuide;
+  if (!plug) return manualHelpOpen;
+  return cableGuide?.open === true && cableGuide.generation === plug.generation;
 }
 export function useUsbGuide() {
   return useSyncExternalStore(subscribe, guideVisible);
@@ -29,22 +31,34 @@ export function useUsbGuide() {
 
 export function setUsbGuideOpen(session, open) {
   if (!state?.windows || session !== state.session) return;
-  guide = { generation: state.usbGuide?.generation, open };
+  if (state.usbGuide) cableGuide = { generation: state.usbGuide.generation, open };
+  else manualHelpOpen = open;
   if (!open && setup?.session === session && setup.phase === "busy") setup = null;
   for (const listener of listeners) listener();
 }
 
 function followCable(next) {
-  if (next?.session !== state?.session) guide = undefined;
+  if (next?.session !== state?.session) {
+    cableGuide = undefined;
+    manualHelpOpen = false;
+  }
   if (!next?.windows) return;
   const plug = next.usbGuide;
   if (next.approval || next.devices?.some(({ display }) => display?.path === "USB")) {
-    guide = { generation: plug?.generation ?? guide?.generation, open: false };
-  } else if (plug && plug.generation !== guide?.generation) {
-    const manual = guide?.open && guide.generation === undefined;
-    if (manual || ["service", "waiting", "repair"].includes(plug.stage)) {
-      guide = { generation: plug.generation, open: true };
-    }
+    manualHelpOpen = false;
+    const generation = plug?.generation ?? cableGuide?.generation;
+    if (generation !== undefined) cableGuide = { generation, open: false };
+    return;
+  }
+  if (!plug) return;
+  // Keep an already visible manual dialog open when the cable is identified.
+  if (
+    manualHelpOpen ||
+    (plug.generation !== cableGuide?.generation &&
+      ["service", "waiting", "repair"].includes(plug.stage))
+  ) {
+    cableGuide = { generation: plug.generation, open: true };
+    manualHelpOpen = false;
   }
 }
 

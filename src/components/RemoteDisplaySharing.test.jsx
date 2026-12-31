@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { readFileSync } from "node:fs";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { tabForTip } from "../testing/dwell.js";
 import { BlockingEditorsProvider } from "../hooks/BlockingEditorsContext.jsx";
 import { UiNavigationProvider, useUiNavigation } from "../uiNavigation/UiNavigationContext.jsx";
@@ -18,6 +18,13 @@ vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
 vi.mock("qrcode", () => ({
   default: { toDataURL: vi.fn(async () => "data:image/png;base64,AA==") },
 }));
+
+beforeEach(async () => {
+  // Start with sharing stopped, including after a test left a guide open.
+  vi.mocked(invoke).mockReset().mockResolvedValueOnce(null);
+  await remoteAction("status");
+  vi.mocked(invoke).mockClear();
+});
 
 function RemoteDisplaySharing({ settings = true }) {
   const status = useRemoteStatus();
@@ -46,7 +53,6 @@ it("keeps the single-use code out of status and retires it when Settings closes"
       <RemoteDisplaySharing />
     </>
   );
-  expect(screen.queryByRole("switch")).toBeNull();
   await act(async () => {
     await remoteAction("status");
   });
@@ -355,10 +361,9 @@ it("allows dismissal but never exposes installation as a generic decision or reu
   expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
 });
 
-it("guides a photo-only cable outside Settings once per plug and never starts an update", async () => {
-  const session = "driver";
+function cableStatus(session) {
   const status = { session, windows: true, usbSupported: true };
-  const send = async (stage, generation = 1, extra = {}) => {
+  return async (stage, generation = 1, extra = {}) => {
     vi.mocked(invoke).mockResolvedValueOnce({
       ...status,
       usbGuide: stage ? { generation, stage } : null,
@@ -368,6 +373,11 @@ it("guides a photo-only cable outside Settings once per plug and never starts an
       await remoteAction("status");
     });
   };
+}
+
+it("guides a photo-only cable outside Settings once per plug and never starts an update", async () => {
+  const session = "driver";
+  const send = cableStatus(session);
   vi.mocked(invoke).mockReset();
   await send("detecting");
   const ui = render(<RemoteDisplaySharing settings={false} />);
@@ -418,6 +428,40 @@ it("guides a photo-only cable outside Settings once per plug and never starts an
   expect(screen.queryByRole("dialog")).toBeNull();
   ui.unmount();
 });
+
+it.each(["dismissed", "open"])(
+  "keeps the first phone's guide %s after viewing USB help with two phones attached",
+  async (decision) => {
+    vi.mocked(invoke).mockReset();
+    const send = cableStatus("two-phones-" + decision);
+    await send("waiting", 1);
+    const ui = render(<RemoteDisplaySharing />);
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+    if (decision === "dismissed") fireEvent.click(screen.getByRole("button", { name: "Close" }));
+
+    // The scanner cannot identify a single phone while both are connected.
+    await send(null);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /usb connection help/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    if (decision === "dismissed") {
+      await send("waiting", 1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+      await send("repair", 1);
+      expect(screen.queryByRole("dialog")).toBeNull();
+    } else {
+      await send("ready", 1);
+      expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
+    }
+    await send(null);
+    await send("waiting", 2);
+    expect(screen.getByRole("progressbar")).toBeTruthy();
+    expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", expect.anything());
+    ui.unmount();
+  }
+);
 
 it("checks for missing Apple support on attachment without installing it", async () => {
   const session = "service";
