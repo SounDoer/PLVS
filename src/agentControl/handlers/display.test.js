@@ -332,3 +332,34 @@ it("warns that a temporary stop may not survive a restart", async () => {
     run("display.stopRemote", { session: "first", expectedRevision: 8 })
   ).rejects.toMatchObject({ message });
 });
+
+it("exposes and revokes saved consent even if Remote cannot start", async () => {
+  const { run } = fixture();
+  const blocked = {
+    session: "blocked",
+    enabled: true,
+    running: false,
+    unavailable: true,
+    usbOnly: true,
+  };
+  vi.mocked(invoke).mockImplementation(async (name, params) => {
+    if (name === "web_display_sharing") return {};
+    return params && "action" in params && params.action === "stop"
+      ? { ...blocked, enabled: false, session: "off" }
+      : blocked;
+  });
+  const { result } = await run("display.inspect");
+  expect(result.remote).toMatchObject({
+    session: "blocked",
+    enabled: true,
+    running: false,
+    available: false,
+    connection: "usbOnly",
+  });
+  const stopped = await run("display.stopRemote", {
+    expectedRevision: 8,
+    session: result.remote.session,
+  });
+  expect(stopped.result.remote).toMatchObject({ enabled: false, running: false, session: "off" });
+  expect(invoke).toHaveBeenCalledWith("remote_display", { action: "stop", token: "blocked" });
+});

@@ -62,12 +62,14 @@ impl Pairing {
   }
   // A CLI inspection is a snapshot. Bind its opaque selector to the saved
   // alias and visible name without rotating the live attachment generation.
-  pub fn selector(&self) -> String {
+  pub fn selector(&self, display_name: &str) -> String {
     let mut hash = Sha256::new();
     hash.update(self.generation.as_bytes());
     hash.update(self.alias.as_bytes());
     hash.update([0]);
     hash.update(self.label().as_bytes());
+    hash.update([0]);
+    hash.update(display_name.as_bytes());
     URL_SAFE_NO_PAD.encode(hash.finalize())
   }
 
@@ -393,11 +395,12 @@ fn a_changed_reported_name_invalidates_cli_edits_without_retiring_the_reader() {
   let guard = host.refresh().unwrap();
   let device = Pairing::new([7; 32], "default", "Remote");
   let generation = device.generation.clone();
-  let selector = device.selector();
   host.update(&guard, |pairs| pairs.push(device)).unwrap();
   drop(guard);
   let idle = super::Manager::new(dir.path().to_owned(), "other".into());
-  let session = idle.control("status", None).unwrap().unwrap().session;
+  let status = idle.control("status", None).unwrap().unwrap();
+  let session = status.session;
+  let selector = &status.devices[0].selector;
   let guard = host.refresh().unwrap();
   host
     .update(&guard, |pairs| pairs[0].name = "iPhone".to_owned())
@@ -406,4 +409,39 @@ fn a_changed_reported_name_invalidates_cli_edits_without_retiring_the_reader() {
   let stale = serde_json::json!({"session":session,"selector":selector}).to_string();
   assert!(idle.control("forget", Some(&stale)).is_err());
   assert_eq!(host.assigned(&generation).unwrap().label(), "iPhone");
+}
+
+#[test]
+fn renumbered_devices_require_fresh_cli_selectors_without_retiring_readers() {
+  for action in ["rename", "forget"] {
+    let dir = tempfile::tempdir().unwrap();
+    let mut host = Identity::open(dir.path()).unwrap();
+    let guard = host.refresh().unwrap();
+    host
+      .update(&guard, |pairs| {
+        pairs.push(Pairing::new([7; 32], "default", "iPad"));
+        pairs.push(Pairing::new([8; 32], "default", "iPad"));
+      })
+      .unwrap();
+    drop(guard);
+    let idle = super::Manager::new(dir.path().to_owned(), "other".into());
+    let before = idle.control("status", None).unwrap().unwrap();
+    let second = &before.devices[1];
+    assert_eq!(second.name, "iPad 2");
+    let stale =
+      serde_json::json!({"session":before.session,"selector":second.selector}).to_string();
+    let first = serde_json::json!({"session":before.session,"selector":before.devices[0].selector,"alias":"Studio"}).to_string();
+    let changed = idle.control(action, Some(&first)).unwrap().unwrap();
+    let current = changed.devices.last().unwrap();
+    assert_eq!(current.name, "iPad");
+    assert_eq!(current.generation, second.generation);
+    assert!(idle.control("forget", Some(&stale)).is_err());
+    let fresh =
+      serde_json::json!({"session":changed.session,"selector":current.selector,"alias":"Booth"})
+        .to_string();
+    let saved = idle.control("rename", Some(&fresh)).unwrap().unwrap();
+    let renamed = saved.devices.last().unwrap();
+    assert_eq!(renamed.name, "Booth");
+    assert_eq!(renamed.generation, second.generation);
+  }
 }

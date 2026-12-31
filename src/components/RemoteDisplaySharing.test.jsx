@@ -794,3 +794,38 @@ it("keeps sharing off while managing paired devices and hides wireless actions i
   );
   ui.unmount();
 });
+
+it.each([false, true])(
+  "allows stopping when pairings become unavailable (running=%s)",
+  async (running) => {
+    const blocked = {
+      session: "blocked",
+      running,
+      enabled: true,
+      unavailable: true,
+      usbOnly: true,
+      devices: [],
+    };
+    vi.mocked(invoke).mockImplementation(async (_, params) =>
+      params && "action" in params && params.action === "stop"
+        ? { ...blocked, session: "stopped", enabled: false, running: false }
+        : blocked
+    );
+    await remoteAction("status");
+    const ui = render(<RemoteDisplaySharing />);
+    const toggle = screen.getByRole("switch", { name: "remote display", checked: true });
+    expect(screen.getByRole("alert").textContent).toMatch(
+      running ? /saved pairings/i : /automatic sharing/i
+    );
+    expect(screen.queryByRole("button", { name: /usb connection help/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: "pair remote display" })).toBeNull();
+    fireEvent.click(toggle);
+    await screen.findByRole("switch", { name: "remote display", checked: false });
+    expect(invoke).toHaveBeenCalledWith("remote_display", { action: "stop", token: "blocked" });
+    expect(invoke).not.toHaveBeenCalledWith(
+      "remote_display",
+      expect.objectContaining({ action: "start" })
+    );
+    ui.unmount();
+  }
+);

@@ -209,7 +209,9 @@ struct Request {
 #[derive(Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+  enabled: bool,
   running: bool,
+  unavailable: bool,
   forced_usb: bool,
   session: String,
   wireless: bool,
@@ -260,23 +262,28 @@ struct Edit {
 }
 
 impl Identity {
-  fn rows(&self, displays: &[Display]) -> Vec<DeviceStatus> {
+  fn named_devices(&self) -> impl Iterator<Item = (&Pairing, String)> {
     let mut used = std::collections::HashSet::new();
-    self
-      .devices()
-      .iter()
-      .map(|item| {
-        let mut name = item.label().to_owned();
-        for n in 2.. {
-          if used.insert(name.clone()) {
-            break;
-          }
-          name = format!("{} {n}", item.label());
+    self.devices().iter().map(move |item| {
+      let mut name = item.label().to_owned();
+      for n in 2.. {
+        if used.insert(name.clone()) {
+          break;
         }
+        name = format!("{} {n}", item.label());
+      }
+      (item, name)
+    })
+  }
+
+  fn rows(&self, displays: &[Display]) -> Vec<DeviceStatus> {
+    self
+      .named_devices()
+      .map(|(item, name)| {
         let assigned = item.assignment.as_ref() == Some(&self.workspace);
         DeviceStatus {
           id: item.id.clone(),
-          selector: item.selector(),
+          selector: item.selector(&name),
           generation: item.generation.clone(),
           name,
           alias: item.alias.clone(),
@@ -296,14 +303,16 @@ impl Identity {
   }
 
   fn edit(&mut self, guard: &Transaction, action: &str, edit: Edit) -> Result<()> {
-    let index = self
-      .devices()
-      .iter()
-      .position(|p| match &edit.target {
-        EditTarget::Generation(generation) => &p.generation == generation,
-        EditTarget::Selector(selector) => &p.selector() == selector,
-      })
-      .ok_or("Device changed. Check the pairing and try again.")?;
+    let index = match &edit.target {
+      EditTarget::Generation(generation) => self
+        .devices()
+        .iter()
+        .position(|p| &p.generation == generation),
+      EditTarget::Selector(selector) => self
+        .named_devices()
+        .position(|(p, name)| &p.selector(&name) == selector),
+    }
+    .ok_or("Device changed. Check the pairing and try again.")?;
     let workspace = self.workspace.clone();
     let assigned = self.devices()[index].assignment.as_ref() == Some(&workspace);
     if action == "assign" && assigned {
@@ -432,7 +441,23 @@ impl Shared {
     if matches!(action, "liveAccepted" | "liveRefused") {
       state.finish_live(token, action == "liveAccepted")?;
     }
-    let guard = state.sync().map_err(|e| e.to_string())?;
+    let guard = match state.sync() {
+      Ok(guard) => guard,
+      // Access can fail after the host starts, even before its first poll.
+      // Keep stop available without exposing cached peers or invitations.
+      Err(_) if matches!(action, "status" | "start") => {
+        return Ok(Status {
+          enabled: true,
+          running: true,
+          unavailable: true,
+          session: self.session.clone(),
+          forced_usb: preferences::forced_usb(),
+          usb_only: state.usb_only,
+          ..Status::default()
+        });
+      }
+      Err(error) => return Err(error.to_string()),
+    };
     let mut invitation = None;
     match action {
       "status" | "start" | "liveAccepted" | "liveRefused" => (),
@@ -514,7 +539,9 @@ impl Shared {
     let now = Instant::now();
     let active = state.invitation.as_ref().filter(|code| code.expires > now);
     Ok(Status {
+      enabled: true,
       running: true,
+      unavailable: false,
       forced_usb: preferences::forced_usb(),
       invitation_id: active.and_then(|i| i.agent_id.clone()),
       expires_in_seconds: active.map(|i| (i.expires - now).as_millis().div_ceil(1000) as u64),

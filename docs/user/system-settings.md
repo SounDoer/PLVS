@@ -72,6 +72,9 @@ Choose **Connection** before turning on **Remote Display**.
   QR pairing for this Workbench. Unplugging disconnects the device even with Wi-Fi on.
 
 Sharing starts off. Each Workbench remembers both settings on restart.
+If PLVS cannot open saved pairings, the switch still shows your saved choice.
+Turn it off to prevent sharing from starting automatically when access returns.
+
 Stable, preview and dev apps have independent settings and pairings. Pair each app separately.
 The computer appears under its system name with **· Preview** or **· Dev** where applicable.
 A name you set in Remote takes precedence. Updating the same app preserves its pairings.

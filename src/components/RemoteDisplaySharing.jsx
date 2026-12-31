@@ -226,6 +226,8 @@ export function RemoteDisplaySharing() {
   const [forgetTarget, setForget] = useState(null);
   const [error, setError] = useState("");
   const running = !!status && status.running !== false;
+  const enabled = status?.enabled ?? running;
+  const ready = running && !status?.unavailable;
   // Other Workbenches can edit the same catalogue. Refresh only while Settings
   // is open when sharing is off. Running hosts already poll for peer actions.
   const idle = status?.running === false;
@@ -296,12 +298,12 @@ export function RemoteDisplaySharing() {
         }
       >
         <div className="flex items-center gap-1">
-          {running ? (
+          {ready ? (
             <span role="status" className={connected.length ? "sr-only" : "text-muted-foreground"}>
               {connected.length ? `${connected.length} Connected` : idleLabel}
             </span>
           ) : null}
-          {running ? (
+          {ready ? (
             <div className="flex items-center">
               <UsbConnection
                 key={status.session}
@@ -330,8 +332,8 @@ export function RemoteDisplaySharing() {
           ) : null}
           <Switch
             aria-label="remote display"
-            checked={running}
-            disabled={pending}
+            checked={enabled}
+            disabled={pending || (status?.unavailable && !enabled)}
             onCheckedChange={(on) => change(on ? "start" : "stop")}
           />
         </div>
@@ -370,7 +372,10 @@ export function RemoteDisplaySharing() {
       ))}
       {error || status?.unavailable ? (
         <p role="alert" className="break-words text-[length:var(--ui-font-m)] text-destructive">
-          {error || "Could not load Remote Display. Check access to your saved pairings."}
+          {error ||
+            (enabled && !running
+              ? "Remote Display could not start. Turn it off to prevent automatic sharing when access returns."
+              : "Could not load Remote Display. Check access to your saved pairings.")}
         </p>
       ) : null}
       {forget ? (

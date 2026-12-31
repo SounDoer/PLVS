@@ -10,9 +10,11 @@ import { webDisplaySharing } from "../../ipc/webDisplayProbe.js";
 // Project by inclusion. Both services also handle private invitations, and Remote
 // includes peer commands and presentation data which are not Agent Control state.
 function remoteStatus(status) {
+  const running = !!status && status.running !== false;
   return {
-    available: true,
-    running: !!status && status.running !== false,
+    available: status?.unavailable !== true,
+    enabled: status?.enabled ?? running,
+    running,
     connection: status?.usbOnly ? "usbOnly" : "auto",
     connectionLocked: status?.forcedUsb === true,
     session: status?.session ?? null,

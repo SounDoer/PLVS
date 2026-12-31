@@ -277,7 +277,8 @@ Windows USB setup is a separate local user action. Agent Control cannot
 launch the installer or answer its native confirmation. Setup never
 approves a device or issues a pairing code.
 Check session identity under the service lock before stopping or forgetting. Project each
-device's current assignment generation as its opaque selector. Assignment, local naming
+device's assignment generation, alias, label and numbered display name as one opaque selector.
+Recompute the name under the pairing lock when validating an edit. Assignment, local naming
 and revocation use the same session and generation checks as Settings under the shared
 pairing transaction. Repeating an existing assignment preserves its reader. Only its owning
 Workbench can unassign a device. Log the fixed operation name without the alias or selector. A stale selector

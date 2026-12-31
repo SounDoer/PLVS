@@ -126,7 +126,9 @@ impl Manager {
     let mut next = prefs;
     match action {
       "start" => next.enabled = true,
-      "stop" if runtime.host.is_some() && token == Some(session) => next.enabled = false,
+      "stop" if (runtime.host.is_some() || prefs.enabled) && token == Some(session) => {
+        next.enabled = false
+      }
       "stop" => return Err("Remote Display session changed".into()),
       "usbOnly" | "auto" => {
         if forced || token != Some(session) {
@@ -138,7 +140,13 @@ impl Manager {
     }
     let usb_only = next.usb_only || forced;
     let prepared = if next.enabled && runtime.host.is_none() {
-      Some(self.prepare(usb_only)?)
+      match self.prepare(usb_only) {
+        Ok(shared) => Some(shared),
+        // A restored opt-in can outlive access to the pairing catalogue.
+        // Keep its idle session usable for stop without starting transports.
+        Err(_) if action == "status" => None,
+        Err(error) => return Err(error),
+      }
     } else {
       None
     };
@@ -201,11 +209,22 @@ impl Manager {
       "status" | "stop" | "usbOnly" | "auto" => None,
       _ => return Err("Remote Display stopped".into()),
     };
+    let devices = if next.enabled {
+      // Preparation already failed. Do not retry the catalogue in this poll.
+      None
+    } else if edit.is_some() {
+      Some(self.idle_devices(edit)?)
+    } else {
+      // Failure to list devices must not mask a successful stop.
+      self.idle_devices(None).ok()
+    };
     Ok(Some(Status {
+      enabled: next.enabled,
+      unavailable: devices.is_none(),
       session: runtime.idle_session.clone(),
       usb_only,
       forced_usb: forced,
-      devices: self.idle_devices(edit)?,
+      devices: devices.unwrap_or_default(),
       ..Status::default()
     }))
   }
@@ -254,6 +273,49 @@ fn workbench_consent_survives_restart_and_never_crosses_roots() {
   drop(restored);
   let stopped = open(root.path(), "default")("status", None).unwrap();
   assert!(!stopped.running && stopped.usb_only);
+
+  // An older host can block startup after consent has already been saved.
+  let previous = open(root.path(), "default")("start", None).unwrap();
+  let lease = std::fs::OpenOptions::new()
+    .read(true)
+    .write(true)
+    .open(root.path().join("remote-display/owner"))
+    .unwrap();
+  lease.try_lock().unwrap();
+  let blocked = open(root.path(), "default");
+  let pending = blocked("status", None).unwrap();
+  assert!(pending.enabled && pending.unavailable && !pending.running && pending.usb_only);
+  assert!(blocked("stop", Some(&previous.session)).is_err());
+  let off = blocked("stop", Some(&pending.session)).unwrap();
+  assert!(!off.enabled && off.unavailable && !off.running && off.usb_only);
+  assert_ne!(off.session, pending.session);
+  assert!(blocked("stop", Some(&pending.session)).is_err());
+  drop(lease);
+  assert!(!blocked("status", None).unwrap().running);
+  drop(blocked);
+  let reopened = open(root.path(), "default")("status", None).unwrap();
+  assert!(!reopened.enabled && !reopened.unavailable && !reopened.running && reopened.usb_only);
+}
+
+#[test]
+fn a_failed_catalogue_refresh_keeps_the_running_session_stoppable() {
+  let dir = tempfile::tempdir().unwrap();
+  let manager = Manager::new(dir.path().to_owned(), "default".into());
+  let apply = |action, token| {
+    manager
+      .apply_with(action, token, None, |_, _| std::future::pending())
+      .map(|s| s.unwrap())
+  };
+  let active = apply("start", None).unwrap();
+  // A partial transaction stamp prevents refresh under the catalogue lock.
+  std::fs::write(dir.path().join("remote-display/catalog"), [1]).unwrap();
+  let failed = apply("status", None).unwrap();
+  assert!(failed.enabled && failed.running && failed.unavailable);
+  assert_eq!(failed.session, active.session);
+  assert!(failed.devices.is_empty() && failed.invitation.is_none());
+  assert!(apply("issue", Some(&failed.session)).is_err());
+  let stopped = apply("stop", Some(&failed.session)).unwrap();
+  assert!(!stopped.running && !stopped.enabled);
 }
 
 #[test]

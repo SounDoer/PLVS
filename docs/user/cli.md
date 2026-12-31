@@ -176,7 +176,9 @@ its revision, Web and Remote sessions, pending USB request and Hardware Display 
 On Windows and macOS, `remote.devices` lists each paired device's name, assignment,
 current route in this Workbench and opaque `device` selector. When sharing is off you can still inspect, rename
 and forget devices. Assignments require sharing. Each Workbench remembers
-`remote.running` and `remote.connection` across launches. The command returns no invitation, link or QR code.
+`remote.enabled` and `remote.connection` across launches. Check `remote.running` to see whether
+the host started. If `remote.available` is false but `remote.enabled` is true, you can still
+use the returned session to stop sharing. The command returns no invitation, link or QR code.
 
 Every action below takes `--expected-revision <n> --json`. Use only a session or request from
 the same Workbench. Inspect again after a refusal. Changes to a connection can occur between
@@ -202,8 +204,9 @@ inspection and the expected revision. These actions use the Remote Display contr
 | `display rename --name <name>` | Set a local name across Workbenches, up to 64 UTF-16 code units.                          |
 | `display reset-name`           | Clear the local name and use the reported name.                                           |
 
-An assignment or name change invalidates the old selector. Inspect again before editing or forgetting the device.
-Names are for display only and may be numbered to distinguish duplicates.
+An assignment or name change invalidates the old selector. This includes renumbering when
+another device with the same name is renamed or forgotten. Inspect again before editing or
+forgetting the device.
 
 Use `display remote-connection --session <session> --mode <auto|usbOnly>` with
 `--expected-revision <n> --json` even while stopped. USB Only disconnects wireless
