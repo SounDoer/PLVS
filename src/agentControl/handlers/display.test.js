@@ -74,22 +74,27 @@ it.each([
   await expect(run("display.startRemote", { expectedRevision: 8 })).rejects.toMatchObject({
     reason: "controlUnavailable",
   });
-  expect(invoke).not.toHaveBeenCalled();
-});
-
-it("offers wireless Remote on Windows dev and refuses both USB decisions", async () => {
-  const { run, methods } = fixture("windows");
-  expect(methods).toContain("display.startRemote");
-  expect(methods).toContain("display.issueRemote");
-  for (const action of ["assign", "unassign", "rename", "resetName", "forget"])
-    expect(methods).toContain("display." + action);
   for (const method of ["display.allow", "display.deny"]) {
-    expect(methods).not.toContain(method);
     await expect(run(method, { expectedRevision: 8, request: "pending" })).rejects.toMatchObject({
       reason: "controlUnavailable",
     });
   }
   expect(invoke).not.toHaveBeenCalled();
+});
+
+it("offers wireless Remote and request-bound USB decisions on Windows dev", async () => {
+  const { run, methods } = fixture("windows");
+  expect(methods).toContain("display.startRemote");
+  expect(methods).toContain("display.issueRemote");
+  for (const action of ["assign", "unassign", "rename", "resetName", "forget"])
+    expect(methods).toContain("display." + action);
+  for (const action of ["allow", "deny"]) {
+    const method = "display." + action;
+    expect(methods).toContain(method);
+    vi.mocked(invoke).mockResolvedValueOnce({ session: "current" });
+    await run(method, { expectedRevision: 8, request: "pending" });
+    expect(invoke).toHaveBeenLastCalledWith("remote_display", { action, token: "pending" });
+  }
 });
 
 it("reports only current display status and never returns invitations or peer contents", async () => {

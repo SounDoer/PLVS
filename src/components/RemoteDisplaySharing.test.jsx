@@ -85,7 +85,7 @@ it("keeps both USB decisions out of generic navigation without changing local Es
 });
 
 it("retires a visible code on a network change and still offers direct pairing when discovery fails", async () => {
-  const status = { session: "same", usbSupported: false, paired: false };
+  const status = { session: "same", windows: true, usbSupported: true, paired: false };
   const online = { ...status, wireless: true, networkRevision: 1 };
   const moved = { ...online, networkRevision: 2, discoveryFailed: true };
   vi.mocked(invoke)
@@ -149,26 +149,41 @@ it("binds each USB decision to the prompt the user actually saw", async () => {
 
 const tablet = { name: "iPad", assigned: true, generation: "one", alias: "" };
 
-it("shows USB Only for a retained pairing without a wireless listener", async () => {
-  const paired = { session: "second", devices: [tablet], wireless: false, usbSupported: true };
-  vi.mocked(invoke)
-    .mockResolvedValueOnce(paired)
-    .mockResolvedValueOnce({ ...paired, devices: [{ ...tablet, display: { path: "USB" } }] });
-  const ui = render(<RemoteDisplaySharing />);
-  await act(async () => {
-    await remoteAction("status");
-  });
-  expect(screen.getByRole("status").textContent).toBe("USB Only");
-  expect(screen.getByRole("button", { name: "forget ipad" })).toBeTruthy();
-  await act(async () => {
-    await remoteAction("status");
-  });
-  expect(screen.getByRole("status").textContent).toBe("USB");
-  ui.unmount();
-});
+it.each([false, true])(
+  "shows USB Only without a wireless listener (Windows %s)",
+  async (windows) => {
+    const paired = {
+      session: "second",
+      windows,
+      devices: [tablet],
+      wireless: false,
+      usbSupported: true,
+    };
+    vi.mocked(invoke)
+      .mockResolvedValueOnce(paired)
+      .mockResolvedValueOnce({ ...paired, devices: [{ ...tablet, display: { path: "USB" } }] });
+    const ui = render(<RemoteDisplaySharing />);
+    await act(async () => {
+      await remoteAction("status");
+    });
+    expect(screen.getByRole("status").textContent).toBe("USB Only");
+    expect(screen.getByRole("button", { name: "forget ipad" })).toBeTruthy();
+    await act(async () => {
+      await remoteAction("status");
+    });
+    expect(screen.getByRole("status").textContent).toBe("USB");
+    ui.unmount();
+  }
+);
 
 it("allows offline revocation without offering USB or a pairing code on Windows", async () => {
-  const paired = { session: "windows", devices: [tablet], wireless: false, usbSupported: false };
+  const paired = {
+    session: "windows",
+    windows: true,
+    devices: [tablet],
+    wireless: false,
+    usbSupported: false,
+  };
   vi.mocked(invoke).mockResolvedValueOnce(paired).mockResolvedValueOnce(null);
   await act(async () => {
     await remoteAction("status");
@@ -176,6 +191,7 @@ it("allows offline revocation without offering USB or a pairing code on Windows"
   const ui = render(<RemoteDisplaySharing />);
   expect(screen.getByRole("status").textContent).toBe("Offline");
   expect(screen.getByRole("alert").textContent).toContain("private IPv4");
+  expect(screen.getByRole("alert").textContent).toContain("Apple Devices");
   expect(screen.queryByRole("button", { name: "pair remote display" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "forget ipad" }));
   expect(screen.getByRole("alertdialog").textContent).not.toMatch(/Mac|USB/);

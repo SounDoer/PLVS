@@ -141,7 +141,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Ask to Send Crash Reports   | The option to ask for permission to send a saved report after a crash                                        | 发送崩溃报告前询问 |                             |
 | MCP Setup                   | The Agent Control entry a chat app needs to use PLVS through MCP, shown for copying                          | MCP 设置           | connector, plugin           |
 | Desktop Display             | PLVS on the computer running the Workbench; labels shorten it to Desktop, as in Follow Desktop               | 桌面端             |                             |
-| Remote Display              | A paired iPhone or iPad showing a Workbench over Wi-Fi or Mac USB, and the Settings section that turns it on | 远程显示屏         |                             |
+| Remote Display              | A paired iPhone or iPad showing a Workbench over Wi-Fi or USB, and the Settings section that enables sharing | 远程显示屏         |                             |
 | Web Display                 | An optional read-only browser view of a Workbench on a trusted local network                                 | 网页显示屏         |                             |
 | Hardware Display            | The metering screen PLVS drives over USB, and the Settings section that turns it on                          | 硬件显示屏         | device, monitor, screen     |
 | PLVS Remote                 | The iPhone and iPad app that connects as a Remote Display                                                    | PLVS Remote        |                             |
@@ -150,7 +150,7 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | No Reply                    | PLVS Remote did not receive an action result before the timeout                                              | 未收到响应         |                             |
 | Follow Desktop              | Mirrors the selected Workbench's layout and Loudness Profile on a paired display or Hardware Display         | 跟随桌面端         |                             |
 | Paired Desktops             | Computers remembered by PLVS Remote                                                                          | 已配对的电脑       |                             |
-| Pair Using USB              | Pairs an additional Mac over a data cable                                                                    | 使用 USB 配对      |                             |
+| Pair Using USB              | Pairs another computer over a data cable                                                                     | 使用 USB 配对      |                             |
 | Rename Desktop              | Changes a computer’s local name in PLVS Remote                                                               | 重命名电脑         |                             |
 | Last Used                   | Most recently connected computer in PLVS Remote                                                              | 上次使用           |                             |
 | Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                                | 扫码配对           |                             |

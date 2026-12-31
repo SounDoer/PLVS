@@ -131,6 +131,38 @@ fn usb_approval_is_single_use_and_bound_to_the_current_request() {
 }
 
 #[test]
+fn usb_provider_loss_cancels_approval_without_resetting_denial_or_wireless() {
+  let (_dir, host) = fixture();
+  let generation = enroll(&host);
+  let (_wifi, _rx) = Attachment::open(host.clone(), false, &generation).unwrap();
+  let cable = cable::simulated();
+  let observe = |devices: Option<&[Device]>| {
+    host.state.lock().unwrap().observe_cables(devices);
+    overview(&host)
+  };
+  let wired = std::slice::from_ref(&cable);
+  assert!(observe(Some(wired)).usb_supported);
+  let (reply, _pending) = oneshot::channel();
+  host.state.lock().unwrap().approval = Some(Approval {
+    id: "pending".into(),
+    device: cable.clone(),
+    reply,
+  });
+  let unavailable = observe(None);
+  assert!(!unavailable.usb_supported && unavailable.wireless);
+  assert!(unavailable.approval.is_none());
+  assert!(host.status("allow", Some("pending")).is_err());
+  assert_eq!(status(&host).path, Some("Wi-Fi"));
+  host.state.lock().unwrap().declined = Some(cable.clone());
+  observe(None);
+  assert!(observe(Some(wired)).usb_supported);
+  assert!(host.state.lock().unwrap().declined.is_some());
+  observe(Some(&[]));
+  assert!(host.state.lock().unwrap().declined.is_none());
+  assert_eq!(status(&host).path, Some("Wi-Fi"));
+}
+
+#[test]
 fn stopping_preserves_pairings_and_forgetting_requires_the_current_session_and_generation() {
   use super::super::{Host, Manager};
   let (dir, shared) = fixture();
@@ -447,6 +479,51 @@ async fn live_commands_require_the_correct_session_client_revision_and_baseline_
   let mut invalid = live;
   invalid["action"] = json!("chooseFile");
   assert!(serde_json::from_value::<super::super::live::Command>(invalid).is_err());
+}
+
+#[tokio::test]
+async fn wired_pairing_without_lan_requires_approval_once_and_survives_replug() {
+  let dir = tempfile::tempdir().unwrap();
+  let host = Shared::new(Identity::open(dir.path()).unwrap(), None).unwrap();
+  assert!(!overview(&host).wireless);
+  assert!(host.status("invite", None).is_err());
+  let mut client = connect_via(&host, 9, "", Some(cable::simulated())).await;
+  let request = timeout(Duration::from_secs(2), async {
+    loop {
+      if let Some(id) = overview(&host).approval {
+        return id;
+      }
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .unwrap();
+  assert!(overview(&host).devices.is_empty());
+  host.status("allow", Some(&request)).unwrap();
+  assert_eq!(packet(&mut client).await["confirm"], true);
+  client
+    .write_all(b"{\"confirm\":true}\nPLVS-USB-DISPLAY/1\n")
+    .await
+    .unwrap();
+  client.flush().await.unwrap();
+  let first = packet(&mut client).await;
+  assert_eq!(first["port"], 0);
+  assert_eq!(first["address"], "");
+  assert_eq!(status(&host).path, Some("USB"));
+  drop(client);
+  timeout(Duration::from_secs(2), async {
+    while status(&host).path.is_some() {
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .unwrap();
+  let mut replug = connect_via(&host, 9, "", Some(cable::simulated())).await;
+  let next = packet(&mut replug).await;
+  assert_eq!(next["assignment"], first["assignment"]);
+  assert_ne!(next["revision"], first["revision"]);
+  assert!(overview(&host).approval.is_none());
+  assert_eq!(status(&host).path, Some("USB"));
 }
 
 #[tokio::test]

@@ -84,6 +84,7 @@ struct State {
   network_revision: u64,
   completed_codes: u64,
   network_pending: bool,
+  usb_available: bool,
   discovery_failed: bool,
   closed: bool,
   invitation: Option<Invitation>,
@@ -141,6 +142,21 @@ impl Display {
 }
 
 impl State {
+  fn observe_cables(&mut self, devices: Option<&[cable::Device]>) {
+    self.usb_available = devices.is_some();
+    // Losing the provider cancels approval but cannot prove a denied device was unplugged.
+    if self
+      .approval
+      .as_ref()
+      .is_some_and(|approval| !matches!(devices, Some([only]) if *only == approval.device))
+    {
+      self.approval = None;
+    }
+    if let Some(devices) = devices {
+      let _ = cable::candidate(devices, &mut self.declined);
+    }
+  }
+
   fn sync(&mut self) -> io::Result<Transaction> {
     let guard = self
       .identity
@@ -185,6 +201,7 @@ pub struct Status {
   network_pending: bool,
   discovery_failed: bool,
   usb_supported: bool,
+  windows: bool,
   devices: Vec<DeviceStatus>,
   approval: Option<String>,
   invitation_id: Option<String>,
@@ -352,6 +369,7 @@ impl Shared {
         network_revision: 0,
         completed_codes: 0,
         network_pending: endpoint.is_none(),
+        usb_available: cfg!(target_os = "macos"),
         discovery_failed: false,
         closed: false,
         invitation: None,
@@ -469,7 +487,8 @@ impl Shared {
       completed_codes: state.completed_codes,
       network_pending: state.network_pending,
       discovery_failed: state.discovery_failed,
-      usb_supported: cfg!(target_os = "macos"),
+      usb_supported: state.usb_available,
+      windows: cfg!(windows),
       devices: state.devices(),
       approval: state.approval.as_ref().map(|a| a.id.clone()),
       invitation,

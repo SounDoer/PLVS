@@ -1,5 +1,5 @@
 //! A changing LAN replaces only wireless connections. The Workbench, pairing,
-//! selected view and any active Mac cable connection outlive the listener.
+//! selected view and any active cable connection outlive the listener.
 use super::{bonjour, transport, Shared};
 use std::{
   io::ErrorKind,
@@ -51,14 +51,11 @@ pub(super) async fn run(shared: Arc<Shared>) {
       tokio::time::sleep(Duration::from_secs(3)).await;
     }
   };
-  #[cfg(target_os = "macos")]
   tokio::join!(
     monitor,
     supervise(shared.clone(), rx),
     transport::cable_loop(shared)
   );
-  #[cfg(windows)]
-  tokio::join!(monitor, supervise(shared, rx));
 }
 
 struct Binding {

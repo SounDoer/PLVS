@@ -276,7 +276,7 @@ export function RemoteDisplaySharing() {
             <PairCode
               key={`${status.networkRevision}-${status.completedCodes}`}
               session={status.session}
-              windows={!status.usbSupported}
+              windows={status.windows}
             />
           ) : null}
           <Switch
@@ -299,6 +299,8 @@ export function RemoteDisplaySharing() {
       {offline ? (
         <p role="alert" className="text-[length:var(--ui-font-m)] text-muted-foreground">
           Connect to a private IPv4 network over Ethernet or Wi-Fi. PLVS retries automatically.
+          {status.windows &&
+            " For USB, open Apple Devices and check that it recognizes your device."}
         </p>
       ) : null}
       {status?.discoveryFailed && !connected.length ? (

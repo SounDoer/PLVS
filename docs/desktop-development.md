@@ -167,8 +167,13 @@ orders access across processes. A change stamp invalidates cached records
 before atomic replacement. Every transfer rotates the assignment identifier
 so a round trip between polls still retires old publishers and claims. Windows encrypts this
 record with current-user DPAPI before writing it. macOS uses private files.
-Only macOS starts the cable worker, which uses the system USB multiplexing
-service and excludes network devices. Wi-Fi uses a private IPv4 listener and
+Both hosts start a cable worker independent of the network listener.
+USBMux uses the macOS system socket or TCP 127.0.0.1:27015 on Windows.
+Before sending any request, Windows checks the server PID of the connected
+socket against the Apple Mobile Device Service or the Apple Devices or
+iTunes package identity. An unavailable or unrecognized provider disables
+only USB. PLVS filters out network devices reported by the multiplexer.
+Wi-Fi uses a private IPv4 listener and
 a short-lived invitation with a direct endpoint. The certificate-derived
 service label has a port suffix for concurrent listeners. Discovery uses Bonjour on macOS
 or the Windows DNS-SD API. Windows also prefers the same port on restart in
@@ -181,14 +186,14 @@ Bind only one address and request DNS-SD on that interface. Retry failed
 registrations independently so a discovery error cannot end a working stream.
 A change of address, interface or power state retires wireless peers and
 invitations before rebinding. The sharing session, selected views, pairings
-and independent Mac cable worker stay alive.
+and independent cable worker stay alive.
 
 The pairing code authorizes a device. Never share a
 screenshot of it. Forget Device revokes only that credential. Paired clients can probe
 availability over pinned TLS without creating a display or prompting for
 approval. Only the assigned Workbench can open a stream. Its encrypted
 welcome includes the opaque assignment ID. This allows automatic resume
-after restart while retaining explicit reconnect for legacy lease changes. A Mac can serve
+after restart while retaining explicit reconnect for legacy lease changes. A host can serve
 multiple authenticated cables. New USB enrollment requires one wired device.
 
 Only the paired publisher includes a Preset list. Its independent display reader
@@ -243,7 +248,16 @@ DNS enabled. These opt-in tests announce a temporary service and exercise a
 local TLS client against an isolated Workbench host.
 
 ```sh
-cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --features dev-identity remote_display:: -- --ignored --skip paired_display_client --test-threads=1
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --features dev-identity remote_display:: -- --ignored --skip paired_display_client --skip cable:: --test-threads=1
+```
+
+Check the USB provider separately with an active Apple service. The first
+test needs no hardware. The second requires exactly one wired iPhone or
+iPad. Neither test initiates PLVS pairing.
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --features dev-identity cable::tests::local_provider_returns_a_valid_inventory -- --ignored
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib --features dev-identity cable::tests::unique_wired_attachment -- --ignored
 ```
 
 Separately check camera enrollment, rediscovery after an address change,

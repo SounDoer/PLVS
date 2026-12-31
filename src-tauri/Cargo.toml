@@ -45,6 +45,7 @@ dev-identity = [
   "windows-sys/Win32_NetworkManagement_Ndis", "windows-sys/Win32_Networking_WinSock",
   "windows-sys/Win32_NetworkManagement_Dns", "windows-sys/Win32_NetworkManagement_IpHelper",
   "windows-sys/Win32_Security_Cryptography", "windows-sys/Win32_System_SystemInformation",
+  "windows-sys/Win32_System_Services", "windows-sys/Win32_Storage_Packaging_Appx",
 ]
 # Installable test packages use an identity isolated from both local development and stable PLVS.
 # The feature also compiles the updater out of Preview builds.
@@ -123,13 +124,13 @@ dirs = "7"
 
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 # PLVS Remote internal alpha. Both hosts use the same pinned TLS protocol.
+plist = { version = "1.10", optional = true }
 rcgen = { version = "0.14", default-features = false, features = ["ring"], optional = true }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"], optional = true }
 uuid = { version = "1", features = ["v4"], optional = true }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 tauri-nspanel = "=2.1.1"
-plist = { version = "1.10", optional = true }
 libc = "0.2"
 # NSProcessInfo activities, which keep the hardware display's link on time (hardware_display/link.rs).
 objc2-foundation = { version = "0.3.2", default-features = false, features = ["std", "NSObjCRuntime", "NSProcessInfo", "NSString"] }

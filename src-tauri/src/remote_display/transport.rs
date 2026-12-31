@@ -21,15 +21,25 @@ use tokio::{
 const IO: Duration = Duration::from_secs(8);
 const LINE: u64 = 4096;
 
-#[cfg(target_os = "macos")]
 pub(super) async fn cable_loop(shared: Arc<Shared>) {
   let mut tasks = tokio::task::JoinSet::new();
   let mut active: Vec<(Device, tokio::task::AbortHandle)> = vec![];
   loop {
     sleep(Duration::from_millis(400)).await;
     while tasks.try_join_next().is_some() {}
-    let Ok(Some(devices)) = timeout(IO, cable::inventory()).await else {
-      continue;
+    let inventory = timeout(IO, cable::inventory()).await.ok().flatten();
+    let (devices, declined) = {
+      let Ok(mut state) = shared.state.lock() else {
+        return;
+      };
+      if state.closed {
+        return;
+      }
+      state.observe_cables(inventory.as_deref());
+      let Some(devices) = inventory else {
+        continue;
+      };
+      (devices, state.declined.clone())
     };
     active.retain(|(device, task)| {
       if !devices.contains(device) {
@@ -37,23 +47,6 @@ pub(super) async fn cable_loop(shared: Arc<Shared>) {
       }
       !task.is_finished()
     });
-    let declined = {
-      let Ok(mut state) = shared.state.lock() else {
-        return;
-      };
-      if state.closed {
-        return;
-      }
-      if state
-        .approval
-        .as_ref()
-        .is_some_and(|a| !devices.contains(&a.device))
-      {
-        state.approval = None;
-      }
-      let _ = cable::candidate(&devices, &mut state.declined);
-      state.declined.clone()
-    };
     for device in devices {
       if declined.as_ref() == Some(&device) || active.iter().any(|(d, _)| *d == device) {
         continue;
@@ -121,14 +114,13 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     .filter(|s| !s.is_empty() && s.len() <= 256 && !s.contains(char::is_control));
   // Wired enrollment still needs one identifiable physical attachment.
   // An existing pairing is authenticated independently of inventory order.
-  #[cfg(all(target_os = "macos", not(test)))]
   let unique = if let Some(cable) = device {
-    timeout(IO, cable::attached()).await.ok().flatten().as_ref() == Some(cable)
+    timeout(IO, cable::is_only_attachment(cable))
+      .await
+      .unwrap_or(false)
   } else {
     false
   };
-  #[cfg(any(windows, test))]
-  let unique = true;
   let mut prompt = None;
   {
     let mut state = host.state.lock().ok()?;
@@ -208,7 +200,7 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
         tokio::select! {
           result = &mut response => return result.unwrap_or(false),
           _ = sleep(Duration::from_millis(350)) => {
-            if cable::attached().await.as_ref() != Some(device) { return false; }
+            if !cable::is_only_attachment(device).await { return false; }
           }
         }
       }
@@ -233,8 +225,10 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   if message(stream).await?.get("confirm")?.as_bool() != Some(true) {
     return None;
   }
-  if device.is_some() && timeout(IO, cable::attached()).await.ok()?.as_ref() != device {
-    return None;
+  if let Some(device) = device {
+    if !timeout(IO, cable::is_only_attachment(device)).await.ok()? {
+      return None;
+    }
   }
   let mut state = host.state.lock().ok()?;
   let guard = state.sync().ok()?;

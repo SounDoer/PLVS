@@ -120,14 +120,11 @@ async function change(ctx) {
   const { method, params } = ctx.request;
   assertExpectedRevision(ctx, "Workbench", { required: true });
   const web = method.endsWith("Web");
-  const usb = method === "display.allow" || method === "display.deny";
-  if (!web && !remoteDisplaySupported(ctx.snap.runtime, usb)) {
+  if (!web && !remoteDisplaySupported(ctx.snap.runtime)) {
     throw semanticFailure(
       "controlUnavailable",
       "$.method",
-      usb
-        ? "USB pairing requires the macOS dev app."
-        : "Remote Display requires the Windows or macOS dev app.",
+      "Remote Display requires the Windows or macOS dev app.",
       -32012
     );
   }

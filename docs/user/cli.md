@@ -185,7 +185,7 @@ reads without a revision change.
 | ------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `display start-web`                                    | Share the Workbench with invited read-only browsers on the private network.                                                                                            |
 | `display stop-web --session <session>`                 | Disconnect this audience and invalidate its invitation.                                                                                                                |
-| `display start-remote`                                 | Enable wireless access where available and USB on macOS.                                                                                                               |
+| `display start-remote`                                 | Enable wireless and USB access where available.                                                                                                                        |
 | `display stop-remote --session <session>`              | Disconnect this Workbench’s devices and keep their pairings.                                                                                                           |
 | `display allow --request <request>`                    | Accept this pending cable request. The paired device can view the Workbench and control Live, including Clear, over USB and Wi-Fi. Inspect again to verify connection. |
 | `display deny --request <request>`                     | Decline this pending cable request. Generic UI cancellation cannot decide a cable request.                                                                             |
@@ -204,7 +204,7 @@ inspection and the expected revision. These actions use the Remote Display contr
 An assignment change invalidates the old selector. Inspect again before editing or forgetting the device.
 Names are for display only and may be numbered to distinguish duplicates.
 
-Remote actions require the Windows or macOS dev app. Only macOS supports USB decisions.
+Remote actions, including USB decisions, require the Windows or macOS dev app.
 Check `capabilities` for available methods. Starting a service does not approve future devices.
 In MCP use `plvs_query` for `display.inspect` and
 `plvs_change_risky` for sharing and pairing.

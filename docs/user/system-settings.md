@@ -82,9 +82,17 @@ Use Web Display for a read-only guest.
   Open **Pair Using QR Code** and scan the code in PLVS Remote. Allow camera
   and local network access. Keep the code private. Closing it cancels a pending
   invitation. It expires after two minutes.
-- **USB (Mac only)**. Open the app and connect one device with a data cable. Trust the Mac if
-  prompted by the system. Click **Allow** in PLVS only for a device you recognize.
+- **USB (Windows and Mac)**. Unlock the device, open PLVS Remote and connect
+  one iPhone or iPad using a data cable. Only trust a computer you control.
+  Click **Allow** in PLVS only for a device you recognize.
   After **Deny**, unplug the cable and reconnect to try again.
+
+Windows USB needs Apple mobile device support. If your PC already has a
+working Apple service, keep it. Otherwise, open **Apple Devices** from
+the Microsoft Store at least once and check that it recognizes the connected
+device. The photo access prompt alone does not establish trust. You can close
+the Apple Devices window once its background service is running. PLVS retries
+the USB connection automatically. It does not install drivers or start services.
 
 Pair each device once per computer. Pairing checks the device in the current
 Workbench. All Workbenches on the computer share this list. Check a device
@@ -107,10 +115,10 @@ trying again.
 Windows uses Wi-Fi pairing without Apple Devices, iTunes or a separate Bonjour
 installation. If Windows Firewall prompts you, allow PLVS Dev only on a trusted
 private network. PLVS picks one active physical Ethernet or Wi-Fi adapter.
-A VPN or virtual adapter alone will not enable sharing. **Offline** means
-PLVS could not start its network listener. It tries again automatically.
-You can still forget a paired device. On Mac, **USB Only** means the cable
-connection is still available. With both paths available on Mac, the app
+A VPN or virtual adapter alone will not enable wireless sharing. **Offline**
+means neither connection is currently available. You can still forget a
+paired device. **USB Only** means the USB service is available without a
+wireless listener. With both paths available, the app
 prefers USB and can resume over Wi-Fi when unplugged.
 
 After a network change or wake, PLVS checks the connection and keeps your
@@ -133,7 +141,7 @@ PLVS Remote remembers several computers. On launch it prefers a paired USB
 connection, then the last computer if available, then the only available
 computer. Choose one if several remain. After a drop it retries the selected
 computer only. Disconnect to pick a different computer, rename it or forget
-it. Use **Pair Using USB** to add another Mac by cable.
+it. Use **Pair Using USB** to add another computer by cable.
 
 Choose **Follow Desktop** or a saved Preset in the app. PLVS remembers this
 choice for each device and Workbench on this computer. The first connection

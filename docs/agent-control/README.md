@@ -269,7 +269,7 @@ refused by the shared concurrency limit is instead an application error with pub
 
 [Display commands](../user/cli.md#display-sharing-and-status) reuse the Settings services.
 Windows and macOS dev apps register the native Remote service. Gate discovery and execution
-together. Only macOS exposes USB decisions. The current USB request identifies one pending
+together for both wireless and USB. The current USB request identifies one pending
 decision. The native service consumes it under its state lock.
 Approval acknowledges the decision, and pairing completes separately.
 Keep both approval and denial out of generic navigation, including cancellation.
