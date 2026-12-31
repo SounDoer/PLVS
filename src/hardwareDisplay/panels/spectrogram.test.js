@@ -126,17 +126,49 @@ describe("buildDeviceSpectrogramRows", () => {
     expect(seqs.length).toBe(625);
   });
 
-  it("backfills only as many rows as the panel's plot on the display has columns", () => {
+  it("keeps the 3D backfill within the panel's time extent", () => {
     // A 352 px frame has a 300 px plot: runs of 9 rows over 2500, at most one row per column.
     const { seqs } = backfillOf(
-      build(history(3000, 500), createSpectrogramStreams(), controls({ historyWindowSec: 120 }), {
-        timeExtent: 300,
-      })
+      build(
+        history(3000, 500),
+        createSpectrogramStreams(),
+        controls({ historyWindowSec: 120, spectrogramMode: "lines" }),
+        { timeExtent: 300 }
+      )
     );
     expect(seqs.every((seq) => (seq + 1) % 9 === 0 || seq === 3499)).toBe(true);
     expect(seqs.length).toBe(278);
     expect(seqs.at(-1)).toBeGreaterThanOrEqual(1000);
   });
+
+  it.each([350, 1900])(
+    "restores the same Live heatmap columns after reconnecting at row %i",
+    (count) => {
+      const opts = { timeExtent: 595 };
+      const view = controls({ historyWindowSec: 60 });
+      const streams = createSpectrogramStreams();
+      const send = (length, target) => build(history(length), target, view, opts);
+      const initial = backfillOf(send(1, streams));
+      const middle = liveOf(send(count / 2, streams));
+      const live = liveOf(send(count, streams));
+      // As in the firmware, the newest row in a time column wins. Only the
+      // last plot width is visible, regardless of the epoch's time origin.
+      const visible = (messages) => {
+        const columns = new Map();
+        for (const { seqs, times } of messages) {
+          seqs.forEach((seq, i) => {
+            const col = Math.floor((times[i] * 595) / 60000);
+            columns.set(col, Math.max(columns.get(col) ?? -1, seq));
+          });
+        }
+        const right = Math.max(...columns.keys());
+        return Array.from({ length: 595 }, (_, i) => columns.get(right - i));
+      };
+      const restored = backfillOf(send(count, createSpectrogramStreams()));
+      expect(restored.seqs.length).toBeLessThanOrEqual(595);
+      expect(visible([restored])).toEqual(visible([initial, middle, live]));
+    }
+  );
 
   it("starts a fresh epoch when returning from a Snapshot older than the visible window", () => {
     const streams = createSpectrogramStreams();

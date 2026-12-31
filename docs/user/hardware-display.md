@@ -25,7 +25,9 @@ During Live, PLVS sends new Loudness, Waveform and Spectrogram history
 without waiting for the next desktop redraw. On a busy computer, the graphs
 may advance several steps together as they catch up.
 
-In a Live Snapshot, use **Live** to return to the current reading. PLVS
+If the display reconnects during a Live Snapshot, PLVS rebuilds the
+Spectrogram heatmap from the frozen history, newest columns first.
+Use **Live** to return to the current reading. PLVS
 refuses late Start or Stop requests while you review a Snapshot. Wait for
 a start or stop to finish before using another control. In File mode, use
 Desktop to select files, move the cursor or clear results. Switching to File

@@ -135,7 +135,7 @@ export function createSpectrogramStreams() {
         pendingPast: [],
         palette: null,
         lookup: null,
-        /** @type {number | undefined} The epoch's oldest backfill row timestamp: times count from it. */
+        /** @type {number | undefined} Time origin shared by backfill and subsequent live rows. */
         base: undefined,
       };
       streams.set(panelId, fresh);
@@ -335,9 +335,6 @@ export function buildDeviceSpectrogramRows({
   /** @type {number[]} */
   const past = stream.pendingPast;
   if (stream.sentUntil < 0) {
-    // Backfill: about one row per column, the newest of each run, anchored to sequence numbers.
-    // Runs round up, so a backfill sends no more rows than the plot has columns. Rows up to two
-    // columns apart join across the gap on the display.
     const from =
       mediaStartMs === null
         ? Math.max(first, end - windowRows)
@@ -349,13 +346,35 @@ export function buildDeviceSpectrogramRows({
         const offset = count === 1 ? 0 : Math.round((i * (end - from - 1)) / (count - 1));
         past.push(end - 1 - offset);
       }
+    } else if (
+      controls.spectrogramMode === "heatmap" &&
+      Number.isFinite(timeExtent) &&
+      end > first
+    ) {
+      // Match the firmware's columnOf and placeRow. The newest row wins within
+      // each column. Moving the origin by whole windows keeps the grid stable
+      // across reconnects, even when Snapshot renumbers the retained history.
+      const windowMs = Math.round(windowSec * 1000);
+      const msPerColumn = (Math.fround(windowSec) * 1000) / columns;
+      const newestMs = Math.round(history.timestampAt(end - first - 1));
+      const base = (Math.floor(newestMs / windowMs) - 1) * windowMs;
+      stream.base = base;
+      let previous = Infinity;
+      const newestColumn = Math.floor((newestMs - base) / msPerColumn + 1e-9);
+      for (let seq = end - 1; seq >= first; seq -= 1) {
+        const time = Math.round(history.timestampAt(seq - first) - base);
+        const column = Math.floor(time / msPerColumn + 1e-9);
+        if (column <= newestColumn - columns) break;
+        if (column < previous) past.push(seq);
+        previous = column;
+      }
     } else {
+      // 3D and displays without plot dimensions use sequence-based sampling.
       const bucket = Math.max(1, Math.ceil(windowRows / columns));
       for (let seq = end - 1; seq >= from; seq -= 1) {
         if ((seq + 1) % bucket === 0 || seq === end - 1) past.push(seq);
       }
     }
-    // Anchor this epoch to the oldest row in the replacement window.
     if (stream.base === undefined && from < end) {
       const oldest = history.timestampAt(from - first);
       if (Number.isFinite(oldest)) stream.base = mediaStartMs ?? oldest;

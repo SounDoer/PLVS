@@ -811,7 +811,7 @@ Waveform. A message carries at most 32 rows.
 | 4   | rowBytes   | uint   | Bytes per row                                                                          |
 | 5   | rows       | bytes  | The rows, `rowBytes` each                                                              |
 | 6   | palette    | bytes  | Optional: 256 RGB triples, with an epoch's first rows, on a Theme change and every 2 s |
-| 7   | times      | [uint] | Each row's time in ms from the epoch's oldest backfill row; missing: 40 ms per `seqs`  |
+| 7   | times      | [uint] | Each row's time in ms from the epoch's time origin. Without it, use 40 ms per `seqs`.  |
 
 Spectrogram rows are the 40 ms history rows (`getSpectrogramSnapsForKey`) of the panel's
 effective key, each as 256 colour steps over the frequency range, highest bin first. Each bin
@@ -826,12 +826,15 @@ key, the frequency range, the floor, the tilt or the window. When a Snapshot or 
 leaves a full window of unsent rows, PLVS starts a new Spectrogram epoch with a fresh time
 origin and palette. Otherwise the display would treat all but the newest backfill row as
 duplicates inside the previous epoch. Shorter gaps catch up in ascending order.
-PLVS then backfills a new epoch with the newest
-row of each run of rows, anchored to sequence numbers. Runs hold `window ÷ columns` rows rounded
-up, where the window's rows come from the measured row period and the columns are the panel's
-plot width on the display (its frame width by the display's layout rule, less 52 px; 800 when
-unknown). A backfill therefore sends at most one row per column the display can show: for a 60 s window,
-about 420 rows for a panel 84% of the screen wide and about 625 (160 KB) full screen. The backfill goes newest first, in a message of its own after
+
+For a Live heatmap with known plot dimensions, PLVS backfills the newest row in
+each visible time column. It uses the display's millisecond timestamps and the
+plot's time extent in pixels. The epoch origin moves in whole windows so a
+reconnect preserves the column boundaries even if a Snapshot renumbers rows.
+File windows use their start time and sample both endpoints when space allows.
+Live 3D and unknown plot dimensions use sequence-based runs of
+`ceil(window rows ÷ columns)`, with 800 columns as the fallback.
+The backfill goes newest first, in a message of its own after
 the epoch's first message (which carries the palette). The link sends backfill rows last: only
 when no new rows wait and the budget holds 6 KB beyond a message, so every panel's next frame
 still fits. Filling one panel's past therefore never costs another panel a frame; the live end
