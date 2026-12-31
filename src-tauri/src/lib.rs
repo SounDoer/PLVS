@@ -812,7 +812,11 @@ pub fn run() {
       // Dock accessories take focus when shown on macOS. The strip's next click
       // must activate its control as well as its window (including Hide Toolbar).
       #[cfg(target_os = "macos")]
-      let builder = builder.accept_first_mouse(true);
+      let builder = builder
+        .accept_first_mouse(true)
+        // The Workbench discovers new viewers even when Live is stopped and
+        // no viewer is connected. Allow throttling without suspending that loop.
+        .background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Throttle);
       #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
       let builder = builder.transparent(true);
 

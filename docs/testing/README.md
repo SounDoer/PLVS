@@ -55,6 +55,15 @@ Use a trusted LAN with test material for physical acceptance. Check browser
 toolbars, touch, rotation, sleep and reconnects on devices. Keep invitations and
 QR codes out of logs, screenshots and reports.
 
+On macOS, check the host with the optimized dev app and a leased test signal.
+Open two browsers, enlarge Spectrum in one, run Live for 15 seconds, stop it
+and wait 10 seconds. Minimize the Workbench for at least 330 seconds. Leave
+the host untouched, including Agent Control polls, which can wake the WebView.
+Check that both sockets keep receiving views without reconnecting. Join from
+a new page before restoring the window and verify that the panels appear.
+Confirm the original layouts after restore. Repeat with the window hidden,
+then visible. Also test joining after the same idle period with no viewers.
+
 ## From a change to evidence
 
 1. Describe the initial state, action and observable result. For a bug, reproduce the

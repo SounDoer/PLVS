@@ -242,9 +242,13 @@ messages. **updates** counts browser refresh callbacks with at least one newly
 committed view. A quiet or frozen view can have few updates. A busy browser
 can delay both message handling and refresh callbacks.
 
-Turn off **Web Display** to disconnect everyone and retire the link. Sharing continues when you
-hide the window. It ends when the Workbench exits. Start again for a fresh link if the old one
-was forwarded or the network changed. Stopping cannot remove copies a viewer already saved.
+Sharing continues when you minimize or hide the Workbench, even after you stop Live.
+On macOS, Live updates can become less smooth in the background. Restore the
+Workbench window for smoother updates.
+
+Turn off **Web Display** to disconnect everyone and retire the link. Sharing ends
+when the Workbench exits. Start again for a fresh link if the old one was forwarded
+or the network changed. Stopping cannot remove copies a viewer already saved.
 
 ## Hardware Display
 
