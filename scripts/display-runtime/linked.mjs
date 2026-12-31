@@ -106,22 +106,27 @@ function round(cut, previous, frames, send, invite, fail) {
   let quiet,
     retiring = false,
     attached = 0,
-    settled = false;
+    settled = false,
+    rejected = false;
+  const lastViews = new Map();
   const expired = new Set();
   function join(id) {
     guests.set(
       id,
       guest(
         invite,
-        id === 2 && stream !== 3,
+        id === 2 && stream <= 2,
         (view, status) => {
           if (view) {
+            assert.ok(!quiet, "Retired input kept refreshing a viewer");
             check(id, view);
+            if (stream === 4 && view.frameData.displayAudio.frameSequence === frames)
+              lastViews.set(id, (lastViews.get(id) ?? 0) + 1);
             advance();
             return;
           }
           assert.ok(
-            quiet && stream === 3 && status === "lost",
+            quiet && (stream === 3 || (stream === 4 && rejected)) && status === "lost",
             "Unexpected viewer state " + status
           );
           const elapsed = performance.now() - quiet;
@@ -129,8 +134,9 @@ function round(cut, previous, frames, send, invite, fail) {
           expired.add(id);
           guests.get(id).close();
           if (expired.size === 2) {
-            console.log(JSON.stringify({ expired: 2, ms: Math.round(elapsed) }));
-            send("done");
+            console.log(JSON.stringify({ stream, expired: 2, ms: Math.round(elapsed), rejected }));
+            if (stream === 4) send("retire");
+            else send("done");
           }
         },
         fail
@@ -170,11 +176,11 @@ function round(cut, previous, frames, send, invite, fail) {
         time = now;
         last = seq;
       }
-      if (stream !== 3 && seq >= 175 && guests.has(2)) {
+      if (stream <= 2 && seq >= 175 && guests.has(2)) {
         guests.get(2).close();
         guests.delete(2);
       }
-      if (stream !== 3 && seq >= 200 && !guests.has(3)) join(3);
+      if (stream <= 2 && seq >= 200 && !guests.has(3)) join(3);
     } else if (id === 2 && seq >= 135 && seq < 175) summary.recovered++;
     else if (id === 3) summary.rejoined++;
   }
@@ -195,7 +201,7 @@ function round(cut, previous, frames, send, invite, fail) {
       } else summary.follow = seq;
       if (kind === "F" || stream !== 2) send(kind + " " + seq);
     } else if (kind === "P") {
-      assert.ok(!quiet, "Publication after retirement");
+      assert.ok(!quiet || (stream === 4 && !rejected), "Publication after retirement");
       if (!retiring) send(line);
     } else if (kind === "retired") {
       if (stream === 3) quiet = performance.now();
@@ -219,8 +225,15 @@ function round(cut, previous, frames, send, invite, fail) {
       !viewed &&
       summary.desktop === (stream === 2 ? 120 : frames) &&
       summary.follow === frames &&
-      last === frames
+      last === frames &&
+      (stream !== 4 || (lastViews.size === 2 && Math.min(...lastViews.values()) >= 3))
     ) {
+      if (stream === 4) {
+        assert.equal(summary.native, frames);
+        assert.ok(summary.unique > frames * 0.9);
+        console.log(JSON.stringify({ ...summary, quietReceipts: [...lastViews.values()] }));
+        quiet = performance.now();
+      }
       viewed = true;
       send("viewed");
     }
@@ -229,8 +242,8 @@ function round(cut, previous, frames, send, invite, fail) {
       assert.equal(summary.native, frames);
       assert.ok(summary.unique > frames * 0.9, "Healthy viewer stalled");
       if (stream === 1) assert.equal(summary.hidden, summary.desktopAcks);
-      if (stream !== 3) assert.ok(summary.duringStall >= 65);
-      if (stream !== 3) assert.ok(summary.deferred && summary.recovered && summary.rejoined);
+      if (stream <= 2) assert.ok(summary.duringStall >= 65);
+      if (stream <= 2) assert.ok(summary.deferred && summary.recovered && summary.rejoined);
       stop = null;
       console.log(JSON.stringify(summary));
       retiring = true;
@@ -239,8 +252,11 @@ function round(cut, previous, frames, send, invite, fail) {
   }
   return {
     reply,
-    deferred() {
-      summary.deferred++;
+    accepted(audience) {
+      if (audience == null) {
+        assert.ok(stream === 4 && quiet && !rejected);
+        rejected = true;
+      } else if (audience.deferred) summary.deferred++;
     },
     observe,
     finish(packet) {
@@ -344,12 +360,12 @@ export async function runLinked(host, script, page, count) {
           invite = Buffer.from(body, "base64").toString();
           return;
         }
-        if (kind === "A" && JSON.parse(body).deferred) active.deferred();
+        if (kind === "A") active.accepted(JSON.parse(body));
         if (kind === "B") {
           active?.close();
           const cut = decode(body);
           assert.equal(cut.state.boundary.streamId, ++stream);
-          active = round(cut, previous, [count, 300, 90][stream - 1], send, invite, fail);
+          active = round(cut, previous, [count, 300, 90, 90][stream - 1], send, invite, fail);
         } else if (kind === "F") active.observe(decode(body));
         else if (kind === "S") {
           const cut = decode(body);
@@ -360,7 +376,7 @@ export async function runLinked(host, script, page, count) {
       }),
     ]);
     if (failure) throw failure;
-    assert.ok(completed && stream === 3);
+    assert.ok(completed && stream === 4);
   } finally {
     active?.close();
     clearTimeout(timeout);

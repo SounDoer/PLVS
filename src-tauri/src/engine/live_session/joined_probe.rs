@@ -41,13 +41,25 @@ fn joined_display() {
     }
     assert_eq!(server.dropped_frames(), 0);
   };
+  let (live, history, first) = setup();
+  let live = Arc::new(live);
+  let source = live.clone();
   std::thread::spawn(move || {
     for line in std::io::stdin().lock().lines() {
       let line = line.unwrap();
       if let Some(payload) = line.strip_prefix("P ") {
+        let (reader, payload) = payload.split_once(' ').unwrap();
         let (clients, packet) = payload.split_once(' ').unwrap();
         let ids = serde_json::from_str::<Vec<u64>>(clients).unwrap();
-        let audience = publisher.publish(&ids, (!packet.is_empty()).then(|| packet.to_owned()));
+        // A quiet input can still be valid. Test attachment ownership rather
+        // than interpreting silence as failure. Never hold the reader lock
+        // while a socket queue is being serviced.
+        let authorized = source
+          .readers
+          .with("F", reader.parse().unwrap(), |_| Ok(()))
+          .is_ok();
+        let audience = authorized
+          .then(|| publisher.publish(&ids, (!packet.is_empty()).then(|| packet.to_owned())));
         println!("LINK A {}", serde_json::to_string(&audience).unwrap());
       } else if line == "retire" {
         // All previous publications have a reply before closing the VM.
@@ -57,12 +69,11 @@ fn joined_display() {
       }
     }
   });
-  let (live, history, first) = setup();
   let mut rows = Rows::default();
   let mut meter = MeterPipeline::new(48000, 2);
   let mut pcm = vec![0.; 1920];
-  for (stream, frames) in [(1, count), (2, 300), (3, 90)] {
-    if stream == 3 {
+  for (stream, frames) in [(1, count), (2, 300), (3, 90), (4, 90)] {
+    if stream >= 3 {
       rows = Rows::default();
       meter = MeterPipeline::new(48000, 2);
     }
@@ -151,7 +162,7 @@ fn joined_display() {
       } else if stream == 2 && (198..=223).contains(&seq) {
         // A peak only the healthy reader sees before the stopped checkpoint.
         0.95
-      } else if stream == 3 {
+      } else if stream >= 3 {
         0.025
       } else {
         0.12
@@ -189,6 +200,20 @@ fn joined_display() {
         frames
       }
     );
+    if stream == 4 {
+      // Lose the native registration without delivering Stop, closing the
+      // publisher or touching either socket. Its cached view is still Live.
+      live.readers.detach("F", ticket.id);
+      assert_eq!(
+        live.control.lock().unwrap().inspect().stream_id,
+        Some(stream)
+      );
+      gate(&rx, "done");
+      audience(0);
+      live.control.lock().unwrap().close(stream);
+      live.readers.detach_window("D");
+      continue;
+    }
     live.control.lock().unwrap().close(stream);
     let stop = live.control.lock().unwrap().inspect();
     let cut = checkpoint("S", stop, &rows);

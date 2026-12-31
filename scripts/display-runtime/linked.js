@@ -17,7 +17,7 @@ const failed = (error) =>
 
 host.begin = (body) => open(decode(body)).catch(failed);
 async function open(cut) {
-  const stress = cut.state.boundary.streamId !== 3;
+  const stress = cut.state.boundary.streamId <= 2;
   const publisher = createPublisher(
     (ids, text) =>
       new Promise((resolve) => {
@@ -25,7 +25,9 @@ async function open(cut) {
         // Add inert whitespace during the stall to fill OS socket buffers too.
         const seq = Number(/"frameSequence":(\d+)/.exec(text)?.[1]);
         const padding = stress && seq >= 55 && seq < 135 ? " ".repeat(128 * 1024) : "";
-        host.reply("P " + JSON.stringify(ids) + " " + (text ?? "") + padding);
+        host.reply(
+          "P " + cut.state.readerId + " " + JSON.stringify(ids) + " " + (text ?? "") + padding
+        );
       }),
     (input, prior) => prepareDisplay(input, prior),
     failed
