@@ -64,7 +64,7 @@ function inspectControls(root, table = METHOD_TABLE) {
     "button,input:not([type=hidden]),textarea,select,a[href],[role=button],[role=switch],[role=combobox],[role=slider],[role=checkbox],[role=menuitem]"
   )) {
     const label = node.getAttribute("aria-label") || node.textContent.trim();
-    // Tooltip buttons have no product mutation. Their label includes the explanation.
+    // Help buttons only disclose local instructions. Their label includes a summary.
     if (node.localName === "button" && node.getAttribute("aria-label")?.includes(" help: "))
       continue;
     const target = node.dataset.uiTarget?.startsWith("setting:")
@@ -187,6 +187,8 @@ it("covers controls across Settings states", () => {
     devices: [{ name: "iPad", assigned: false, generation: "two", alias: "" }],
     wireless: true,
   });
+  check(<SettingsPanel {...props} />);
+  phone.mockReturnValue({ windows: true, wireless: false, usbSupported: true, devices: [] });
   check(<SettingsPanel {...props} />);
   phone.mockReturnValue({ wireless: true, devices: [] });
   hardware.mockReturnValue({

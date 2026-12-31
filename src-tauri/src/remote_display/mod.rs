@@ -5,6 +5,8 @@ mod cable;
 mod identity;
 mod live;
 mod network;
+#[cfg(windows)]
+pub(crate) mod setup;
 mod transport;
 
 use crate::web_display::server::Audience;

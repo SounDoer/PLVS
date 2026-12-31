@@ -311,6 +311,8 @@ pub fn run() {
         any(target_os = "macos", target_os = "windows")
       ))]
       remote_display::remote_display,
+      #[cfg(all(feature = "dev-identity", windows))]
+      remote_display::setup::remote_usb_setup,
       #[cfg(all(
         feature = "dev-identity",
         any(target_os = "macos", target_os = "windows")

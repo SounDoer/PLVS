@@ -77,6 +77,12 @@ from a Snapshot to Live. Clear resets the Workbench measurement. Only the deskto
 can switch between Live and File, select a history position or manage files.
 Use Web Display for a read-only guest.
 
+With sharing on, **Ready** means you can pair your first device by QR code.
+Choose the USB icon for **USB Connection** status and cable instructions.
+You can plug in directly without opening it. Choose the QR icon to create a
+wireless pairing code. If wireless sharing is unavailable, the icon explains
+the network requirement. Neither icon switches an active connection.
+
 - **Wi-Fi (Windows and Mac)**. Connect the phone or tablet to Wi-Fi on the
   same trusted IPv4 network as the computer. The computer can use Ethernet.
   Open **Pair Using QR Code** and scan the code in PLVS Remote. Allow camera
@@ -87,14 +93,31 @@ Use Web Display for a read-only guest.
   Click **Allow** in PLVS only for a device you recognize.
   After **Deny**, unplug the cable and reconnect to try again.
 
-Windows USB needs Apple mobile device support. If your PC already has a
-working Apple service, keep it. Otherwise, open **Apple Devices** from
-the Microsoft Store at least once and check that it recognizes the connected
-device. The photo access prompt alone does not establish trust. You can close
-the Apple Devices window once its background service is running. PLVS retries
-the USB connection automatically. It does not install drivers or start services.
+**Windows USB setup** is optional. If USB already works, plug in directly.
+Otherwise, select the USB icon. PLVS checks locally for Apple support.
 
-Pair each device once per computer. Pairing checks the device in the current
+- If **Set Up…** appears, review **Set Up USB Connection**. Choose **Install**
+  only if you have permission to install software on this PC. WinGet uses
+  the internet to download Apple Mobile Device Support (about 40 MB).
+  This installs a background service and may add drivers. Review the Apple
+  license and the Windows administrator prompt yourself. Cancel to keep
+  using Wi-Fi without setup.
+- If setup does not finish, select the USB icon again. You can retry or
+  follow the **Apple Devices in Microsoft Store** link if available and
+  permitted. If WinGet is unavailable, use Apple Devices directly.
+- If Apple software is already installed, follow the guidance for that
+  installation. Open Apple Devices or iTunes and check that it recognizes
+  your device. If the Apple service is unavailable, contact your administrator.
+  PLVS does not replace or upgrade an existing installation.
+
+PLVS keeps checking for USB support. You can close the Apple Devices
+window once its background service is running. The photo access prompt
+alone does not establish trust. USB setup and device pairing are separate.
+
+Pair each device once per computer. While sharing is on, paired devices appear
+below **Remote Display** even when disconnected. The top row shows the active
+connection or the number connected. Each device row shows its own connection
+or assignment. Pairing checks the device in the current
 Workbench. All Workbenches on the computer share this list. Check a device
 marked **Other Workbench** to move it here, or uncheck it to keep it paired
 and **Unassigned**. Use **Rename Device** for a local label. Clear the label

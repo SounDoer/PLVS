@@ -8,7 +8,7 @@ use tokio::net::TcpStream as Stream;
 use tokio::net::UnixStream as Stream;
 
 #[cfg(windows)]
-mod windows;
+pub(super) mod windows;
 
 #[derive(Clone, PartialEq, Eq)]
 pub(super) struct Device(u32, String);

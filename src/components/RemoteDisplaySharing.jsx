@@ -1,11 +1,18 @@
 import { useEffect, useState } from "react";
-import { Pencil, QrCode, Unlink } from "lucide-react";
-import { remoteAction, remoteDisplayControl, useRemoteStatus } from "../ipc/remoteDisplay.js";
+import { Pencil, QrCode, Unlink, Usb } from "lucide-react";
+import {
+  remoteAction,
+  remoteDisplayControl,
+  useRemoteStatus,
+  usbSetupAction,
+  useUsbSetup,
+} from "../ipc/remoteDisplay.js";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
 import { Checkbox } from "./ui/checkbox.jsx";
 import { Button } from "./ui/button.jsx";
 import { IconAction } from "./ui/icon-action.jsx";
+import { LinkButton } from "./ui/link-button.jsx";
 import { Switch } from "./ui/switch.jsx";
 import {
   Dialog,
@@ -58,6 +65,118 @@ export function CableApproval({ token }) {
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function ConnectionHelp({ label, tip, icon, children }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <IconAction aria-label={label} tip={tip}>
+          {icon}
+        </IconAction>
+      </PopoverTrigger>
+      <PopoverContent side="top" aria-label={label} className="w-60 text-[length:var(--ui-font-m)]">
+        {children}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+const setupMessages = {
+  checking: "Checking USB support…",
+  available: "USB needs Apple Mobile Device Support. You can install it here without iTunes.",
+  service:
+    "Apple Mobile Device Service is installed. If USB stays unavailable, check that the service is running or contact your administrator.",
+  appleDevices:
+    "Open Apple Devices and check that it recognizes your iPhone or iPad. PLVS retries automatically.",
+  itunes:
+    "Open iTunes and check that it recognizes your iPhone or iPad. PLVS retries automatically.",
+  noWinget: "WinGet is unavailable. Install Apple Devices from Microsoft Store and open it once.",
+  unavailable:
+    "PLVS could not verify USB support. Check your Apple software or contact your administrator.",
+  busy: "USB setup is busy. Reopen this panel after setup finishes.",
+  storeOpened: "Install Apple Devices and open it once. PLVS retries automatically.",
+  storeFailed: "Search for Apple Devices by Apple Inc. in Microsoft Store and open it once.",
+  installing: "USB setup is in progress. Check the Windows prompts.",
+  failed: "Setup did not finish. Select the USB icon to try again or get Apple Devices.",
+  finished: "Setup finished. If USB stays unavailable, select the USB icon for help.",
+  missingAfterSetup:
+    "PLVS still cannot find the Apple USB service. Check with your administrator or use Apple Devices.",
+};
+
+function WindowsUsbSetup({ session }) {
+  const phase = useUsbSetup(session);
+  const [check, setCheck] = useState("checking");
+  useEffect(() => {
+    if (phase === "installing") return;
+    let active = true;
+    setCheck("checking");
+    void usbSetupAction(session, "check").then((result) => {
+      if (active) setCheck(result);
+    });
+    return () => {
+      active = false;
+    };
+  }, [session, phase]);
+  const result =
+    phase === "installing"
+      ? phase
+      : phase === "finished" && check === "available"
+        ? "missingAfterSetup"
+        : check;
+  const retry = phase === "failed";
+  async function openStore() {
+    const response = await usbSetupAction(session, "store");
+    setCheck(response === "storeOpened" ? response : "storeFailed");
+  }
+  return (
+    <>
+      <p aria-live="polite">{setupMessages[result] ?? setupMessages.unavailable}</p>
+      {result === "available" ? (
+        <Button className="mt-2" onClick={() => usbSetupAction(session, "install")}>
+          {retry ? "Try Again" : "Set Up…"}
+        </Button>
+      ) : null}
+      {result === "noWinget" ||
+      result === "missingAfterSetup" ||
+      (result === "available" && retry) ? (
+        <div className="mt-2">
+          <LinkButton className="underline" onClick={openStore}>
+            Apple Devices in Microsoft Store
+          </LinkButton>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
+function UsbHelp({ status, connected }) {
+  const missing = status.windows && !status.usbSupported && !connected;
+  return (
+    <ConnectionHelp
+      label="usb connection help: check status and connect a device"
+      tip="USB Connection"
+      icon={<Usb aria-hidden />}
+    >
+      {connected ? (
+        <p>
+          Connected over USB. Paired devices reconnect automatically when you plug them back in.
+        </p>
+      ) : missing ? (
+        <WindowsUsbSetup session={status.session} />
+      ) : (
+        <p>
+          Unlock your iPhone or iPad, open PLVS Remote and connect it with a USB data cable. Wi-Fi
+          is optional.
+        </p>
+      )}
+      {!missing && (
+        <p className="mt-2 text-muted-foreground">
+          To pair a new device, connect only that device. Choose Allow in PLVS if you recognize it.
+        </p>
+      )}
+    </ConnectionHelp>
   );
 }
 
@@ -200,6 +319,7 @@ function DeviceRow({ device, pending, change, onForget }) {
 
 export function RemoteDisplaySharing() {
   const status = useRemoteStatus();
+  const setupPhase = useUsbSetup(status?.session);
   const [pending, setPending] = useState(false);
   const [forgetTarget, setForget] = useState(null);
   const [error, setError] = useState("");
@@ -217,7 +337,7 @@ export function RemoteDisplaySharing() {
     : status?.wireless
       ? devices.length
         ? "Paired"
-        : "Connect"
+        : "Ready"
       : offline
         ? "Offline"
         : "USB Only";
@@ -272,12 +392,29 @@ export function RemoteDisplaySharing() {
                   : idleLabel}
             </span>
           ) : null}
+          {status ? (
+            <UsbHelp
+              key={status.session}
+              status={status}
+              connected={connected.some((device) => device.display.path === "USB")}
+            />
+          ) : null}
           {status?.wireless ? (
             <PairCode
               key={`${status.networkRevision}-${status.completedCodes}`}
               session={status.session}
               windows={status.windows}
             />
+          ) : status ? (
+            <ConnectionHelp
+              label="qr code help: wireless pairing unavailable"
+              tip="Pair Using QR Code"
+              icon={<QrCode aria-hidden />}
+            >
+              {waiting
+                ? "Checking for a local network. Try again when sharing is ready."
+                : "Wireless sharing is unavailable. For QR pairing, both devices need to be on the same trusted local network."}
+            </ConnectionHelp>
           ) : null}
           <Switch
             aria-label="remote display"
@@ -296,11 +433,14 @@ export function RemoteDisplaySharing() {
           onForget={({ generation }) => setForget({ generation, session: status.session })}
         />
       ))}
-      {offline ? (
+      {status?.windows && !status.usbSupported && setupMessages[setupPhase] ? (
+        <p aria-live="polite" className="text-[length:var(--ui-font-m)] text-muted-foreground">
+          {setupMessages[setupPhase]}
+        </p>
+      ) : offline ? (
         <p role="alert" className="text-[length:var(--ui-font-m)] text-muted-foreground">
           Connect to a private IPv4 network over Ethernet or Wi-Fi. PLVS retries automatically.
-          {status.windows &&
-            " For USB, open Apple Devices and check that it recognizes your device."}
+          {status.windows && " For a cable connection, select the USB icon."}
         </p>
       ) : null}
       {status?.discoveryFailed && !connected.length ? (

@@ -5,7 +5,9 @@ use tokio::net::TcpStream;
 use windows_sys::{
   core::w,
   Win32::{
-    Foundation::{CloseHandle, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS},
+    Foundation::{
+      CloseHandle, ERROR_INSUFFICIENT_BUFFER, ERROR_SERVICE_DOES_NOT_EXIST, ERROR_SUCCESS,
+    },
     NetworkManagement::IpHelper::{GetTcpTable2, MIB_TCPROW2, MIB_TCPTABLE2, MIB_TCP_STATE_ESTAB},
     Storage::Packaging::Appx::GetPackageFamilyName,
     System::{
@@ -18,7 +20,9 @@ use windows_sys::{
   },
 };
 
-const PORT: u16 = 27015;
+pub(in crate::remote_display) const PORT: u16 = 27015;
+pub(in crate::remote_display) const APPLE_DEVICES: &str = "AppleInc.AppleDevices_nzyj5cx40ttqa";
+pub(in crate::remote_display) const ITUNES: &str = "AppleInc.iTunes_nzyj5cx40ttqa";
 
 pub(super) async fn connect() -> io::Result<TcpStream> {
   let stream = TcpStream::connect((Ipv4Addr::LOCALHOST, PORT)).await?;
@@ -76,17 +80,28 @@ fn server_pid(server: u16, client: u16) -> Option<u32> {
 }
 
 fn service_owner(pid: u32) -> bool {
+  matches!(service_status(), Ok(Some(status)) if status.dwCurrentState == SERVICE_RUNNING && status.dwProcessId == pid)
+}
+
+// Only an explicit "does not exist" is evidence for offering setup.
+pub(in crate::remote_display) fn service_status() -> io::Result<Option<SERVICE_STATUS_PROCESS>> {
   // SAFETY: request status only. Each successfully opened handle is closed here.
   unsafe {
     let scm = OpenSCManagerW(null(), null(), SC_MANAGER_CONNECT);
     if scm.is_null() {
-      return false;
+      return Err(io::Error::last_os_error());
     }
     let service = OpenServiceW(scm, w!("Apple Mobile Device Service"), SERVICE_QUERY_STATUS);
-    CloseServiceHandle(scm);
     if service.is_null() {
-      return false;
+      let error = io::Error::last_os_error();
+      CloseServiceHandle(scm);
+      return if error.raw_os_error() == Some(ERROR_SERVICE_DOES_NOT_EXIST as i32) {
+        Ok(None)
+      } else {
+        Err(error)
+      };
     }
+    CloseServiceHandle(scm);
     let mut status = SERVICE_STATUS_PROCESS::default();
     let mut needed = 0;
     let ok = QueryServiceStatusEx(
@@ -96,8 +111,13 @@ fn service_owner(pid: u32) -> bool {
       size_of_val(&status) as u32,
       &mut needed,
     );
+    let result = if ok != 0 {
+      Ok(Some(status))
+    } else {
+      Err(io::Error::last_os_error())
+    };
     CloseServiceHandle(service);
-    ok != 0 && status.dwCurrentState == SERVICE_RUNNING && status.dwProcessId == pid
+    result
   }
 }
 
@@ -115,7 +135,7 @@ fn packaged_owner(pid: u32) -> bool {
     result == ERROR_SUCCESS
       && matches!(
         String::from_utf16_lossy(&family[..len as usize - 1]).as_str(),
-        "AppleInc.AppleDevices_nzyj5cx40ttqa" | "AppleInc.iTunes_nzyj5cx40ttqa"
+        APPLE_DEVICES | ITUNES
       )
   }
 }

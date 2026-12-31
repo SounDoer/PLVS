@@ -39,7 +39,10 @@ it("keeps the single-use code out of status and retires it when Settings closes"
     await remoteAction("status");
   });
   fireEvent.click(screen.getByRole("switch", { name: "remote display" }));
-  fireEvent.click(await screen.findByRole("button", { name: "pair remote display" }));
+  const pair = await screen.findByRole("button", { name: "pair remote display" });
+  expect(screen.getByText("Ready").getAttribute("role")).toBe("status");
+  expect(screen.getByRole("button", { name: /usb connection help/ })).toBeTruthy();
+  fireEvent.click(pair);
   await screen.findByAltText("PLVS Remote pairing code");
   expect(qr.toDataURL).toHaveBeenCalledWith(JSON.stringify(invitation), expect.anything());
   expect(screen.getByTestId("public-status").textContent).toBe(JSON.stringify(running));
@@ -168,15 +171,24 @@ it.each([false, true])(
     });
     expect(screen.getByRole("status").textContent).toBe("USB Only");
     expect(screen.getByRole("button", { name: "forget ipad" })).toBeTruthy();
+    vi.mocked(invoke).mockClear();
+    const usb = screen.getByRole("button", { name: /usb connection help/ });
+    fireEvent.click(usb);
+    expect(screen.getByRole("dialog").textContent).toContain("USB data cable");
+    expect(invoke).not.toHaveBeenCalled();
     await act(async () => {
       await remoteAction("status");
     });
     expect(screen.getByRole("status").textContent).toBe("USB");
+    expect(screen.getByRole("dialog").textContent).toContain("Connected over USB");
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(screen.getByRole("checkbox", { checked: true })).toBeTruthy();
     ui.unmount();
   }
 );
 
-it("allows offline revocation without offering USB or a pairing code on Windows", async () => {
+it("explains offline connections without issuing a code or blocking revocation on Windows", async () => {
   const paired = {
     session: "windows",
     windows: true,
@@ -184,15 +196,32 @@ it("allows offline revocation without offering USB or a pairing code on Windows"
     wireless: false,
     usbSupported: false,
   };
-  vi.mocked(invoke).mockResolvedValueOnce(paired).mockResolvedValueOnce(null);
+  vi.mocked(invoke)
+    .mockResolvedValueOnce(paired)
+    .mockResolvedValueOnce("appleDevices")
+    .mockResolvedValueOnce(null);
   await act(async () => {
     await remoteAction("status");
   });
   const ui = render(<RemoteDisplaySharing />);
   expect(screen.getByRole("status").textContent).toBe("Offline");
   expect(screen.getByRole("alert").textContent).toContain("private IPv4");
-  expect(screen.getByRole("alert").textContent).toContain("Apple Devices");
+  expect(screen.getByRole("alert").textContent).toContain("USB icon");
   expect(screen.queryByRole("button", { name: "pair remote display" })).toBeNull();
+  vi.mocked(invoke).mockClear();
+  for (const [name, message] of [
+    [/usb connection help/, "Apple Devices"],
+    [/qr code help/, "trusted local network"],
+  ]) {
+    const trigger = screen.getByRole("button", { name });
+    fireEvent.click(trigger);
+    await waitFor(() => expect(screen.getByRole("dialog").textContent).toContain(message));
+    expect(screen.queryByRole("button", { name: "Set Up…" })).toBeNull();
+    fireEvent.click(trigger);
+  }
+  expect(vi.mocked(invoke).mock.calls).toEqual([
+    ["remote_usb_setup", { session: "windows", action: "check" }],
+  ]);
   fireEvent.click(screen.getByRole("button", { name: "forget ipad" }));
   expect(screen.getByRole("alertdialog").textContent).not.toMatch(/Mac|USB/);
   fireEvent.click(screen.getByRole("button", { name: "Forget Device" }));
@@ -205,6 +234,117 @@ it("allows offline revocation without offering USB or a pairing code on Windows"
   await waitFor(() => expect(screen.queryByRole("status")).toBeNull());
   ui.unmount();
 });
+
+it("keeps QR available while USB setup runs and waits for an actual provider after setup", async () => {
+  const initial = { session: "setup", windows: true, usbSupported: false, wireless: true };
+  let finish;
+  const installer = new Promise((resolve) => {
+    finish = resolve;
+  });
+  vi.mocked(invoke)
+    .mockReset()
+    .mockImplementation(async (command, args) => {
+      if (command === "remote_display") return initial;
+      return "action" in args && args.action === "check" ? "available" : installer;
+    });
+  await act(async () => {
+    await remoteAction("status");
+  });
+  const mount = () => render(<RemoteDisplaySharing />);
+  let ui = mount();
+  try {
+    expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", expect.anything());
+    const usb = () => fireEvent.click(screen.getByRole("button", { name: /usb connection help/ }));
+    usb();
+    const button = await screen.findByRole("button", { name: "Set Up…" });
+    expect(invoke).toHaveBeenLastCalledWith("remote_usb_setup", {
+      session: "setup",
+      action: "check",
+    });
+    fireEvent.click(button);
+    expect(invoke).toHaveBeenLastCalledWith("remote_usb_setup", {
+      session: "setup",
+      action: "install",
+    });
+    ui.unmount();
+    ui = mount();
+    expect(screen.getByText(/setup is in progress/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: "pair remote display" })).toBeTruthy();
+    await act(async () => {
+      await remoteAction("status");
+    });
+    usb();
+    expect(screen.queryByRole("button", { name: "Set Up…" })).toBeNull();
+    await act(async () => {
+      finish("finished");
+    });
+    expect(screen.getByText(/Setup finished/)).toBeTruthy();
+    expect(screen.getByText(/still cannot find/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Set Up…" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Apple Devices in Microsoft Store" })).toBeTruthy();
+    expect(screen.queryByText(/USB data cable/)).toBeNull();
+    vi.mocked(invoke).mockResolvedValueOnce({ ...initial, usbSupported: true });
+    await act(async () => {
+      await remoteAction("status");
+    });
+    expect(screen.queryByText(/Setup finished/)).toBeNull();
+    expect(screen.getByText(/USB data cable/)).toBeTruthy();
+  } finally {
+    finish("canceled");
+    ui.unmount();
+  }
+});
+
+it.each(["noWinget", "failed", "canceled", "unavailable", "service", "itunes"])(
+  "keeps Windows USB setup user initiated when the result is %s",
+  async (result) => {
+    const session = "test-" + result;
+    const offer = result === "failed" || result === "canceled";
+    vi.mocked(invoke)
+      .mockReset()
+      .mockImplementation(async (cmd, args) => {
+        if (cmd === "remote_display")
+          return { session, windows: true, wireless: true, usbSupported: false };
+        if (!("action" in args)) throw Error("Missing setup action");
+        if (args.action === "check") return offer ? "available" : result;
+        if (args.action === "store") return "storeOpened";
+        return result;
+      });
+    await act(async () => {
+      await remoteAction("status");
+    });
+    const ui = render(<RemoteDisplaySharing />);
+    try {
+      const usb = screen.getByRole("button", { name: /usb connection help/ });
+      await act(async () => {
+        fireEvent.click(usb);
+      });
+      expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
+      if (offer) {
+        await act(async () => {
+          fireEvent.click(screen.getByRole("button", { name: "Set Up…" }));
+        });
+        expect(invoke).toHaveBeenCalledWith("remote_usb_setup", { session, action: "install" });
+        expect(
+          screen.getByRole("button", { name: result === "failed" ? "Try Again" : "Set Up…" })
+        ).toBeTruthy();
+      } else {
+        expect(screen.queryByRole("button", { name: /Set Up|Try Again/ })).toBeNull();
+      }
+      const store = screen.queryByRole("button", { name: "Apple Devices in Microsoft Store" });
+      expect(invoke).not.toHaveBeenCalledWith("remote_usb_setup", { session, action: "store" });
+      if (result === "noWinget" || result === "failed") {
+        expect(store).toBeTruthy();
+        await act(async () => {
+          fireEvent.click(store);
+        });
+        expect(invoke).toHaveBeenLastCalledWith("remote_usb_setup", { session, action: "store" });
+      } else expect(store).toBeNull();
+    } finally {
+      ui.unmount();
+    }
+  }
+);
 
 it("requires a matching native claim from a connected paired host", async () => {
   const status = {

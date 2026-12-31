@@ -322,6 +322,9 @@ export const guiActionOwners = {
   "components/RemoteDisplaySharing.jsx": [
     ["display.deny", "Button:Deny:dismiss"],
     ["display.allow", "Button:Allow:answer"],
+    ["@help", "IconAction:label"],
+    ["@usbSetup", "Button:Try Again/Set Up…:usbSetupAction"],
+    ["@external", "LinkButton:Apple Devices in Microsoft Store:openStore"],
     ["display.showRemoteQr+display.closeRemoteQr", "IconAction:pair remote display"],
     [
       "display.forget",
@@ -909,6 +912,7 @@ export const guiActionOwners = {
 // are test policy, never permission to change the application or the OS.
 export const exceptions = {
   "@authority": "Only a user can enable Agent Control.",
+  "@usbSetup": "Only the user can request and confirm third-party installation on Windows.",
   "@copyHex":
     "Gap: draft color values are readable but copying hex to the clipboard has no dedicated command.",
   "@crash": "The crash fallback can appear before the normal command bridge is available.",
@@ -917,7 +921,7 @@ export const exceptions = {
   "@diagnostics":
     "Gap: feedback draft fields exclude showing and refreshing the diagnostic preview.",
   "@external": "Opens an external document outside PLVS. These links have no fixed help action.",
-  "@help": "A tooltip explains a control without performing its action.",
+  "@help": "Opens contextual help. Any further actions inside a popover are classified separately.",
   "@dismiss": "Local event handling or abandoning an inline edit without committing state.",
   "@preview": "Local presentation or sample content with no corresponding persistent change.",
   "@previewBuild": "A preview entry point without a running desktop command bridge.",

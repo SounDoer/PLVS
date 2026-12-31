@@ -273,6 +273,9 @@ together for both wireless and USB. The current USB request identifies one pendi
 decision. The native service consumes it under its state lock.
 Approval acknowledges the decision, and pairing completes separately.
 Keep both approval and denial out of generic navigation, including cancellation.
+Windows USB setup is a separate local user action. Agent Control cannot
+launch the installer or answer its native confirmation. Setup never
+approves a device or issues a pairing code.
 Check session identity under the service lock before stopping or forgetting. Project each
 device's current assignment generation as its opaque selector. Assignment, local naming
 and revocation use the same session and generation checks as Settings under the shared

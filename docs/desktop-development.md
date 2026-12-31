@@ -202,6 +202,16 @@ Remote Display the host starts only the cable worker. It skips LAN
 selection, listening, discovery and QR invitations. Restart without the
 variable to restore both paths. This setting applies only to Remote Display.
 
+The Windows dev app checks the local service, registered Store packages and
+loopback port before offering USB setup. Only a native user confirmation
+can launch the pinned interactive WinGet install. No Apple payload ships in
+PLVS. Check the x64 installer source, publisher, license, hash, administrator
+prompt, cancellation and recovery on a clean PC before changing the pin in
+`remote_display/setup.rs`. WinGet success alone cannot establish readiness.
+The cable worker must validate the provider and read a USB inventory.
+The optional `existing_windows_service_blocks_setup_on_a_prepared_pc` test
+requires WinGet and AMDS. It never invokes the installer.
+
 Only the paired publisher includes a Preset list. Its independent display reader
 uses the same settings and analysis inputs as Hardware Display. A return to Follow
 Desktop replaces that reader's view. Each connection needs a fresh baseline.
