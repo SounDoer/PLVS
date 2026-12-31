@@ -122,7 +122,8 @@ even with Settings closed. You can also open it from the USB icon.
   take a moment to load its USB driver. After about a minute with the Apple
   service running and the driver still missing, **Open Windows
   Update** takes you to Windows Settings. Check for Apple driver updates and
-  reconnect the device. PLVS does not start an update. Closing the guide
+  reconnect the device. PLVS does not start an update. If you connect a
+  second device, the guide pauses until only one remains. Closing the guide
   keeps detection running without another prompt for the same attachment.
 
 PLVS keeps checking for USB support. You can close the Apple Devices

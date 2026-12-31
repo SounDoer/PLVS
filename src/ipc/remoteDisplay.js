@@ -16,41 +16,35 @@ export function useRemoteStatus() {
   return useSyncExternalStore(subscribe, () => state);
 }
 
-// The Windows guide belongs to the sharing session, even with Settings closed.
-let guideOpen = false;
-let handledPlug;
+// Keep the decision for one attachment separate from its current visibility.
+// A failed or ambiguous scan temporarily has no generation. Opening help
+// manually before plugging in also works, with an undefined generation.
+let guide;
+function guideVisible() {
+  return guide?.open === true && guide.generation === state?.usbGuide?.generation;
+}
 export function useUsbGuide() {
-  return useSyncExternalStore(subscribe, () => guideOpen);
+  return useSyncExternalStore(subscribe, guideVisible);
 }
 
 export function setUsbGuideOpen(session, open) {
   if (!state?.windows || session !== state.session) return;
-  guideOpen = open;
-  if (state.usbGuide) handledPlug = state.usbGuide.generation;
+  guide = { generation: state.usbGuide?.generation, open };
   if (!open && setup?.session === session && setup.phase === "busy") setup = null;
   for (const listener of listeners) listener();
 }
 
 function followCable(next) {
-  if (next?.session !== state?.session) {
-    guideOpen = false;
-    handledPlug = undefined;
-  }
+  if (next?.session !== state?.session) guide = undefined;
   if (!next?.windows) return;
   const plug = next.usbGuide;
   if (next.approval || next.devices?.some(({ display }) => display?.path === "USB")) {
-    guideOpen = false;
-    if (plug) handledPlug = plug.generation;
-  } else if (!plug) {
-    // An ambiguous scan can hide a still-attached device. A new attachment
-    // gets a new generation, so keep the last dismissal within this session.
-    if (state?.usbGuide) guideOpen = false;
-  } else if (
-    guideOpen ||
-    (handledPlug !== plug.generation && ["service", "waiting", "repair"].includes(plug.stage))
-  ) {
-    guideOpen = true;
-    handledPlug = plug.generation;
+    guide = { generation: plug?.generation ?? guide?.generation, open: false };
+  } else if (plug && plug.generation !== guide?.generation) {
+    const manual = guide?.open && guide.generation === undefined;
+    if (manual || ["service", "waiting", "repair"].includes(plug.stage)) {
+      guide = { generation: plug.generation, open: true };
+    }
   }
 }
 

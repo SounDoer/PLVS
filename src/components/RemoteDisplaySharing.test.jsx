@@ -376,6 +376,11 @@ it("guides a photo-only cable outside Settings once per plug and never starts an
   expect(screen.queryByRole("dialog")).toBeNull();
   await send(null);
   await send("waiting", 2);
+  expect(screen.getByRole("progressbar", { name: "usb driver setup" })).toBeTruthy();
+  // A scan gap hides the guide but is not a user dismissal.
+  await send(null);
+  expect(screen.queryByRole("dialog")).toBeNull();
+  await send("waiting", 2);
   const dialog = screen.getByRole("dialog", { name: "USB Connection" });
   expect(screen.getByRole("progressbar", { name: "usb driver setup" })).toBeTruthy();
   await send("repair", 2);
@@ -399,6 +404,9 @@ it("guides a photo-only cable outside Settings once per plug and never starts an
   ui.rerender(<RemoteDisplaySharing />);
   fireEvent.click(screen.getByRole("button", { name: /usb connection help/ }));
   expect(screen.getByRole("button", { name: "Open Windows Update" })).toBeTruthy();
+  await send(null);
+  await send("ready", 3);
+  expect(screen.getByRole("button", { name: "Done" })).toBeTruthy();
   await send(null);
   expect(screen.queryByRole("dialog")).toBeNull();
   await send("waiting", 4);
