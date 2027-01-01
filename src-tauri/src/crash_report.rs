@@ -882,9 +882,9 @@ mod tests {
   #[test]
   fn redacts_windows_home_paths_with_either_separator_and_case() {
     let input =
-      r#"C:\Users\ShenXiChen\Music\mix.wav and c:/users/shenxichen/AppData/Local/PLVS/log.log"#;
+      r#"C:\Users\ExampleUser\Music\mix.wav and c:/users/exampleuser/AppData/Local/PLVS/log.log"#;
 
-    let redacted = redact_home_paths(input, r#"C:\Users\ShenXiChen"#, true);
+    let redacted = redact_home_paths(input, r#"C:\Users\ExampleUser"#, true);
 
     assert_eq!(
       redacted,
@@ -894,10 +894,10 @@ mod tests {
 
   #[test]
   fn redacts_macos_home_paths() {
-    let input = "/Users/shenxichen/Music/mix.wav";
+    let input = "/Users/exampleuser/Music/mix.wav";
 
     assert_eq!(
-      redact_home_paths(input, "/Users/shenxichen", false),
+      redact_home_paths(input, "/Users/exampleuser", false),
       "~/Music/mix.wav"
     );
   }
@@ -905,16 +905,16 @@ mod tests {
   #[test]
   fn save_redacts_before_the_final_json_is_written() {
     let directory = TestDirectory::new();
-    let store = CrashStore::new(&directory.0, r#"C:\Users\ShenXiChen"#, true);
+    let store = CrashStore::new(&directory.0, r#"C:\Users\ExampleUser"#, true);
     let mut report = sample_report("20260916T120000Z-01234567");
-    report.error.message = r#"failed below C:\Users\ShenXiChen\Music"#.into();
+    report.error.message = r#"failed below C:\Users\ExampleUser\Music"#.into();
 
     let path = store.save(&report, true).unwrap();
     let bytes = fs::read(&path).unwrap();
     let stored: CrashReport = serde_json::from_slice(&bytes).unwrap();
 
     assert_eq!(stored.error.message, r#"failed below ~\Music"#);
-    assert!(!String::from_utf8(bytes).unwrap().contains("ShenXiChen"));
+    assert!(!String::from_utf8(bytes).unwrap().contains("ExampleUser"));
   }
 
   #[test]
@@ -1070,13 +1070,13 @@ mod tests {
   #[test]
   fn healthy_startup_enriches_and_redacts_a_pending_report() {
     let directory = TestDirectory::new();
-    let store = CrashStore::new(&directory.0, r#"C:\Users\ShenXiChen"#, true);
+    let store = CrashStore::new(&directory.0, r#"C:\Users\ExampleUser"#, true);
     let report = sample_report("20260916T120000Z-01234567");
     store.save(&report, true).unwrap();
     fs::write(
       directory.0.join("PLVS.log"),
       format!(
-        "{}\nopened C:\\Users\\ShenXiChen\\Music\\mix.wav\n",
+        "{}\nopened C:\\Users\\ExampleUser\\Music\\mix.wav\n",
         session_start_marker(&report.session_id)
       ),
     )
