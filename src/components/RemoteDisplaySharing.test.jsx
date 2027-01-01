@@ -118,17 +118,20 @@ it("keeps both USB decisions out of generic navigation without changing local Es
   );
 });
 
-it("retires a visible code on a network change and still offers direct pairing when discovery fails", async () => {
+it.each([
+  ["a network change with failed discovery", { networkRevision: 2, discoveryFailed: true }],
+  ["an interrupted scan on the same network", { completedCodes: 1 }],
+])("retires the visible code and allows a fresh scan after %s", async (_, change) => {
   const status = { session: "same", windows: true, usbSupported: true, paired: false };
-  const online = { ...status, wireless: true, networkRevision: 1 };
-  const moved = { ...online, networkRevision: 2, discoveryFailed: true };
+  const online = { ...status, wireless: true, networkRevision: 1, completedCodes: 0 };
+  const refreshed = { ...online, ...change };
   vi.mocked(invoke)
     .mockResolvedValueOnce({ ...status, networkPending: true })
     .mockResolvedValueOnce(online)
     .mockResolvedValueOnce({ ...online, invitation: { invite: "retired" } })
-    .mockResolvedValueOnce(moved)
-    .mockResolvedValueOnce(moved)
-    .mockResolvedValueOnce({ ...moved, invitation: { invite: "fresh" } })
+    .mockResolvedValueOnce(refreshed)
+    .mockResolvedValueOnce(refreshed)
+    .mockResolvedValueOnce({ ...refreshed, invitation: { invite: "fresh" } })
     .mockResolvedValueOnce(null);
   const ui = render(<RemoteDisplaySharing />);
   const refresh = () =>

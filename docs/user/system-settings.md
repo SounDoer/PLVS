@@ -107,6 +107,9 @@ the network requirement. Neither icon switches an active connection.
   code. In PLVS Remote, tap **Scan QR Code** and scan it within two minutes.
   Allow camera and local network access. Keep the code private. Closing the
   popover or losing access to saved pairings cancels a pending invitation.
+  If the connection drops after a scan, the popover closes when PLVS
+  detects the interruption or the confirmation times out. Open a fresh
+  code and scan again.
   If PLVS cannot save a new pairing or update a paired device's name,
   the scanned code expires immediately. For a new pairing, open a fresh
   code and scan again once access returns.

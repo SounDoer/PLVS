@@ -335,19 +335,63 @@ async fn expired_dismissed_and_interrupted_invitations_never_grant_access() {
   let mut interrupted = connect(&host, 1, &token).await;
   assert_eq!(packet(&mut interrupted).await["confirm"], true);
   host.status("dismiss", Some(&token)).unwrap();
+  let replacement = host.status("issue", Some(&host.session)).unwrap();
+  let id = replacement.invitation_id.unwrap();
+  let completed = replacement.completed_codes;
+  // Another scan is already awaiting confirmation when the old reply arrives.
+  let payload = replacement.invitation.unwrap();
+  let token = payload["invite"].as_str().unwrap();
+  let mut abandoned = connect(&host, 1, token).await;
+  assert_eq!(packet(&mut abandoned).await["confirm"], true);
   interrupted
     .write_all(b"{\"confirm\":true}\n")
     .await
     .unwrap();
   interrupted.flush().await.unwrap();
   assert_eq!(packet(&mut interrupted).await["error"], "Pairing Declined");
-  let token = invite(&host);
-  let mut abandoned = connect(&host, 1, &token).await;
-  assert_eq!(packet(&mut abandoned).await["confirm"], true);
+  assert_eq!(overview(&host).invitation_id.as_ref(), Some(&id));
+  assert_eq!(overview(&host).completed_codes, completed);
+  assert!(host.status("showCode", Some(&host.session)).is_err());
   drop(abandoned);
-  let mut retry = connect(&host, 1, &token).await;
+  timeout(Duration::from_secs(2), async {
+    while overview(&host).invitation_id.is_some() {
+      tokio::task::yield_now().await;
+    }
+  })
+  .await
+  .expect("a disconnected scan must release its invitation");
+  assert_eq!(overview(&host).completed_codes, completed + 1);
+  let mut retry = connect(&host, 1, token).await;
   assert_eq!(packet(&mut retry).await["error"], "Pairing Declined");
   assert!(overview(&host).devices.is_empty());
+  let fresh = host
+    .status("showCode", Some(&host.session))
+    .unwrap()
+    .invitation
+    .unwrap();
+  let mut next = connect(&host, 1, fresh["invite"].as_str().unwrap()).await;
+  assert_eq!(packet(&mut next).await["confirm"], true);
+  next.write_all(b"{\"confirm\":true}\n").await.unwrap();
+  next.flush().await.unwrap();
+  assert_eq!(packet(&mut next).await["personal"], true);
+  assert_eq!(overview(&host).devices.len(), 1);
+}
+
+#[tokio::test]
+async fn cancelling_confirmation_releases_the_code_for_cli_issuance() {
+  let (_dir, host) = fixture();
+  let code = invite(&host);
+  let hello = json!({"secret":STANDARD.encode([7;32]),"invite":code});
+  let (desktop, mut peer) = duplex(1024);
+  let mut stream = BufReader::new(desktop);
+  tokio::select! {
+    _ = authorize(&host, &mut stream, None, &hello) => panic!("expected a pending scan"),
+    request = packet(&mut peer) => assert_eq!(request["confirm"], true),
+  }
+  let next = host.status("issue", Some(&host.session)).unwrap();
+  assert_eq!(next.completed_codes, 1);
+  assert!(next.invitation_id.is_some());
+  assert!(next.devices.is_empty());
 }
 
 #[tokio::test]

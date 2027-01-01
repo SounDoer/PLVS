@@ -111,6 +111,34 @@ enum PairingError {
   Declined,
 }
 
+// Only the handshake that claimed a code can retire it on disconnect,
+// timeout or task cancellation. A replacement may already be on screen.
+struct PendingScan<'a> {
+  host: &'a Shared,
+  token: &'a str,
+}
+
+impl PendingScan<'_> {
+  fn matches(&self, code: &super::Invitation) -> bool {
+    code.claimed && bool::from(self.token.as_bytes().ct_eq(code.token.as_bytes()))
+  }
+}
+
+impl Drop for PendingScan<'_> {
+  fn drop(&mut self) {
+    if let Ok(mut state) = self.host.state.lock() {
+      if state
+        .invitation
+        .as_ref()
+        .is_some_and(|code| self.matches(code))
+      {
+        state.invitation = None;
+        state.completed_codes += 1;
+      }
+    }
+  }
+}
+
 async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   host: &Shared,
   stream: &mut BufReader<S>,
@@ -138,6 +166,8 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     false
   };
   let mut prompt = None;
+  // Declare before the state guards so they unlock before cleanup runs.
+  let mut scan = None;
   {
     let mut state = host.state.lock().map_err(|_| Busy)?;
     if state.closed {
@@ -210,6 +240,7 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
       // Consume the code immediately, but keep dismissal and expiry
       // effective until the peer completes the confirmation exchange.
       code.claimed = true;
+      scan = Some(PendingScan { host, token });
     }
   }
   if let (Some(device), Some((id, response))) = (device, prompt) {
@@ -267,11 +298,8 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
       return Err(Declined);
     }
     let code = state.invitation.as_ref().ok_or(Declined)?;
-    let token = hello["invite"].as_str().ok_or(Declined)?;
-    if !code.claimed
-      || Instant::now() >= code.expires
-      || !bool::from(token.as_bytes().ct_eq(code.token.as_bytes()))
-    {
+    let pending = scan.as_ref().ok_or(Declined)?;
+    if !pending.matches(code) || Instant::now() >= code.expires {
       return Err(Declined);
     }
     // The confirmed code is spent even if the catalogue cannot be saved.

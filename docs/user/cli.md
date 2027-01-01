@@ -237,7 +237,9 @@ or closing a code. Include `--expected-ui-generation <n>` from `ui inspect` for 
 Anyone holding a valid invitation with network access can join within its scope. Remote
 pairing allows Live control. Keep explicit results private. Terminal output, chat history,
 clipboard managers and screenshots can retain them. A QR action acknowledges a request to
-open the popover. Verify pairing separately using `display inspect`.
+open the popover. Verify pairing separately using `display inspect`. If a scan
+disconnects before confirmation, PLVS retires that invitation on disconnect
+or timeout. Use `display issue-remote` to request a fresh one.
 
 ### Desktop actions
 
