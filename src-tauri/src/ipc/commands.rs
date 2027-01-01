@@ -167,8 +167,6 @@ pub fn preview_audio_device(device_id: String) -> Result<AudioDevicePreview, Str
 }
 
 pub(crate) fn read_audio_device_preview(device_id: &str) -> Result<AudioDevicePreview, String> {
-  use cpal::traits::DeviceTrait;
-
   let (device, supported) = crate::audio::device_enum::resolve_device(device_id)?;
   let label = crate::audio::device_enum::device_list_label(&device)?;
   let output = device_id.is_empty()
@@ -230,7 +228,9 @@ pub(crate) fn read_audio_device_preview(device_id: &str) -> Result<AudioDevicePr
   Ok(AudioDevicePreview {
     label,
     reference_roles,
-    endpoint_id: device.id().ok().map(|id| id.to_string()),
+    endpoint_id: crate::audio::device_enum::endpoint_id(&device)
+      .ok()
+      .map(|id| id.to_string()),
     monitor_signature: output.then(|| format!("{signature_prefix}{}", plan.signature())),
     sample_rate_hz,
     channels,

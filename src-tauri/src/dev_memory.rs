@@ -78,6 +78,31 @@ mod tests {
   use super::*;
 
   #[test]
+  #[ignore = "run alone on Windows with a real output device and the capture rig lease"]
+  fn repeated_endpoint_reads_preserve_identity_without_growing_the_heap() {
+    use crate::audio::device_enum::endpoint_id;
+    use cpal::traits::{DeviceTrait, HostTrait};
+
+    let device = cpal::default_host()
+      .output_devices()
+      .unwrap()
+      .next()
+      .expect("a WASAPI output is required");
+    // Use CPAL once as the compatibility reference, before measuring.
+    let expected = device.id().unwrap();
+    assert_eq!(endpoint_id(&device).unwrap(), expected);
+    let allocated = || snapshot(None).heap_allocated_bytes.unwrap();
+    let before = allocated();
+    for _ in 0..5000 {
+      assert_eq!(endpoint_id(&device).unwrap(), expected);
+    }
+    // Allow incidental COM activity. Retaining one endpoint string per call
+    // grew the isolated process heap by 560,000 bytes on the Windows rig.
+    let growth = allocated().saturating_sub(before);
+    assert!(growth < 64 * 1024, "endpoint reads retained {growth} bytes");
+  }
+
+  #[test]
   fn counts_only_live_requested_bytes_through_growth_and_shrink() {
     let a = TrackedSystem::default();
     let small = Layout::from_size_align(64, 8).unwrap();

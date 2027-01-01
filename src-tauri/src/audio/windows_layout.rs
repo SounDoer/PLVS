@@ -1,7 +1,7 @@
 //! WASAPI speaker positions for the exact cpal endpoint, not a device-name match.
 use super::capture::valid_mix_roles;
+use super::device_enum::endpoint_id;
 use super::source_layout::{wave_layout, wave_roles, MonitoringPlan, NativeLayout};
-use cpal::traits::DeviceTrait;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::RPC_E_CHANGED_MODE;
 use windows::Win32::Media::Audio::{
@@ -19,7 +19,8 @@ pub(crate) fn read_device(
   channels: u16,
   output: bool,
 ) -> Option<NativeLayout> {
-  read_roles(device.id().ok()?.id(), channels, output, false).map(|observation| observation.layout)
+  read_roles(endpoint_id(device).ok()?.id(), channels, output, false)
+    .map(|observation| observation.layout)
 }
 
 pub(crate) fn read_capture_device(
@@ -27,7 +28,8 @@ pub(crate) fn read_capture_device(
   channels: u16,
   output: bool,
 ) -> Option<NativeLayout> {
-  read_roles(device.id().ok()?.id(), channels, output, true).map(|observation| observation.layout)
+  read_roles(endpoint_id(device).ok()?.id(), channels, output, true)
+    .map(|observation| observation.layout)
 }
 
 pub(crate) struct OutputLayout {
@@ -46,7 +48,7 @@ impl OutputLayout {
 }
 
 pub(crate) fn read_output(device: &cpal::Device, channels: u16) -> Option<OutputLayout> {
-  read_roles(device.id().ok()?.id(), channels, true, false)
+  read_roles(endpoint_id(device).ok()?.id(), channels, true, false)
 }
 
 fn supports_mix_stereo(layout: &NativeLayout, configured_mask: Option<u32>) -> bool {

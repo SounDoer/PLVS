@@ -276,8 +276,36 @@ pub(crate) fn append_input_devices(out: &mut Vec<DeviceInfo>) -> Result<(), Stri
   Ok(())
 }
 
+#[cfg(not(windows))]
+pub(crate) fn endpoint_id(device: &cpal::Device) -> Result<cpal::DeviceId, String> {
+  device.id().map_err(|error| error.to_string())
+}
+
+// CPAL 0.18.2's WASAPI Device::id leaves the GetId allocation behind on every
+// device-watch pass. Use CPAL's own endpoint (including default resolution)
+// until its implementation frees the string on both conversion paths.
+#[cfg(windows)]
+pub(crate) fn endpoint_id(device: &cpal::Device) -> Result<cpal::DeviceId, String> {
+  use windows::Win32::System::Com::CoTaskMemFree;
+
+  let cpal::platform::DeviceInner::Wasapi(wasapi) = device.as_inner();
+  let endpoint = wasapi.immdevice().ok_or("Default device not found")?;
+  // SAFETY: GetId returns a caller-owned, null-terminated UTF-16 string.
+  // Copy it before freeing it, and only then propagate a decoding error.
+  let id = unsafe {
+    let raw = endpoint.GetId().map_err(|error| error.to_string())?;
+    let result = raw.to_string();
+    CoTaskMemFree(Some(raw.as_ptr().cast()));
+    result
+  };
+  id.map(|value| cpal::DeviceId::new(cpal::HostId::Wasapi, value))
+    .map_err(|error| error.to_string())
+}
+
 pub(crate) fn native_endpoint_key(device: &cpal::Device) -> Option<String> {
-  device.id().ok().map(|id| device_id::endpoint_key(id.id()))
+  endpoint_id(device)
+    .ok()
+    .map(|id| device_id::endpoint_key(id.id()))
 }
 
 #[cfg(not(target_os = "linux"))]

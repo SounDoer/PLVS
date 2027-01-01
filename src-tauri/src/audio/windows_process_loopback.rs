@@ -5,7 +5,6 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use cpal::traits::DeviceTrait;
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager};
 use windows::core::{implement, IUnknown, Interface, Ref, HRESULT, PCWSTR};
@@ -909,7 +908,7 @@ fn open_mix_device(
       plan.indices
     }
   };
-  let endpoint = device.id().map_err(|error| error.to_string())?;
+  let endpoint = super::device_enum::endpoint_id(&device)?;
   let id: Vec<u16> = endpoint.id().encode_utf16().chain(Some(0)).collect();
   let (client, channels, mask) = unsafe {
     let enumerator: IMMDeviceEnumerator =
