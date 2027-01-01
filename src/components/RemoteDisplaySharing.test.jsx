@@ -36,12 +36,13 @@ function RemoteDisplaySharing({ settings = true }) {
   );
 }
 
-it("keeps the single-use code out of status and retires it when Settings closes", async () => {
-  const running = { session: "first", wireless: true, paired: false };
+it("keeps a fresh code private and open when issuance reports an earlier interrupted scan", async () => {
+  const running = { session: "first", wireless: true, paired: false, completedCodes: 1 };
   const invitation = { invite: "fixture", pin: "pin" };
   vi.mocked(invoke)
     .mockResolvedValueOnce(null)
-    .mockResolvedValueOnce(running)
+    // The previous scan ended after the last poll but before this request.
+    .mockResolvedValueOnce({ ...running, completedCodes: 0 })
     .mockResolvedValueOnce({ ...running, invitation })
     .mockResolvedValueOnce(running);
   function Status() {

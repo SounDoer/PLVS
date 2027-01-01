@@ -78,14 +78,18 @@ function ConnectionHelp({ label, tip, icon, children }) {
   );
 }
 
-function PairCode({ session }) {
+function PairCode({ session, completedCodes }) {
   const [open, setOpen] = useState(false);
+  const [code, setCode] = useState(null);
+  const retired = !!code && code.completedCodes !== completedCodes;
+  useEffect(() => {
+    if (retired) setOpen(false);
+  }, [retired]);
   useUiNavigationTarget("remoteQr", {
     session,
-    open: !!open,
+    open: !!open && !retired,
     setOpen: (show) => setOpen(show ? session : false),
   });
-  const [code, setCode] = useState(null);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
@@ -95,10 +99,11 @@ function PairCode({ session }) {
     };
     async function load() {
       try {
-        invitation =
+        const issued =
           typeof open === "string"
             ? await remoteAction("showCode", open)
             : await remoteAction("invite");
+        invitation = issued.invitation;
         if (cancelled) {
           dismiss();
           return;
@@ -106,7 +111,7 @@ function PairCode({ session }) {
         if (!invitation) throw Error("Connection unavailable");
         const { default: qr } = await import("qrcode");
         const url = await qr.toDataURL(JSON.stringify(invitation), { margin: 4, scale: 5 });
-        if (!cancelled) setCode(url);
+        if (!cancelled) setCode({ url, completedCodes: issued.completedCodes });
       } catch {
         if (!cancelled) setCode("");
       }
@@ -121,7 +126,7 @@ function PairCode({ session }) {
     };
   }, [open]);
   return (
-    <Popover open={!!open} onOpenChange={setOpen}>
+    <Popover open={!!open && !retired} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <IconAction aria-label="pair remote display" tip={open ? undefined : "Pair Using QR Code"}>
           <QrCode aria-hidden />
@@ -139,7 +144,7 @@ function PairCode({ session }) {
         ) : (
           <div className="aspect-square w-full">
             {code ? (
-              <img className="size-full rounded-xs" src={code} alt="PLVS Remote pairing code" />
+              <img className="size-full rounded-xs" src={code.url} alt="PLVS Remote pairing code" />
             ) : null}
           </div>
         )}
@@ -304,8 +309,9 @@ export function RemoteDisplaySharing() {
               />
               {status.usbOnly ? null : status.wireless ? (
                 <PairCode
-                  key={`${status.networkRevision}-${status.completedCodes}`}
+                  key={`${status.session}-${status.networkRevision}`}
                   session={status.session}
+                  completedCodes={status.completedCodes}
                 />
               ) : (
                 <ConnectionHelp

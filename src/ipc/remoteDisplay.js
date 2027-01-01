@@ -122,6 +122,10 @@ function enqueue(action, token, returnStatus) {
         };
       }
       if (returnStatus) return status;
+      if (action === "invite" || action === "showCode") {
+        // The issuance response can be the first update after an older scan.
+        return { invitation, completedCodes: status?.completedCodes };
+      }
       if (action === "claimLive") {
         return (
           status?.devices?.some(({ assigned, display }) => {
