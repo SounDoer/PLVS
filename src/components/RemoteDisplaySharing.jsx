@@ -222,7 +222,7 @@ export function RemoteDisplaySharing() {
   const ready = running && !status?.unavailable;
   // Other Workbenches can edit the same catalogue. Refresh only while Settings
   // is open when sharing is off. Running hosts already poll for peer actions.
-  const idle = status?.running === false;
+  const idle = status?.running === false && !enabled;
   useEffect(() => {
     if (!idle) return;
     const refresh = () => remoteAction("status").catch(console.error);

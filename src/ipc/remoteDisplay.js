@@ -132,8 +132,10 @@ function enqueue(action, token, returnStatus) {
       }
       return invitation;
     } finally {
-      if (active && state?.running) {
-        poll = setTimeout(refresh, 300);
+      if (active && (state?.running || state?.enabled)) {
+        // A restored opt-in can be waiting for its catalogue before the
+        // host starts. Retry via status so a subsequent stop still wins.
+        poll = setTimeout(refresh, state.running ? 300 : 3000);
       }
     }
   });

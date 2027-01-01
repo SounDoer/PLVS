@@ -37,6 +37,8 @@ pub(super) struct Pairing {
   first_workbench_pending: bool,
   // Also changes on a round trip to another Workbench between polls.
   pub generation: String,
+  #[serde(default)]
+  name_revision: u64,
   pub alias: String,
   pub name: String,
   pub selections: BTreeMap<String, String>,
@@ -51,6 +53,7 @@ impl Pairing {
       assignment: Some(workspace.into()),
       first_workbench_pending: false,
       generation: super::nonce(),
+      name_revision: 0,
       alias: String::new(),
       name: if name.is_empty() || name.len() > 256 || name.contains(char::is_control) {
         "Remote".into()
@@ -65,6 +68,7 @@ impl Pairing {
   pub fn selector(&self, display_name: &str) -> String {
     let mut hash = Sha256::new();
     hash.update(self.generation.as_bytes());
+    hash.update(self.name_revision.to_le_bytes());
     hash.update(self.alias.as_bytes());
     hash.update([0]);
     hash.update(self.label().as_bytes());
@@ -308,6 +312,23 @@ impl Identity {
     file.write_all(&version)?;
     let previous = self.record.devices.clone();
     change(&mut self.record.devices);
+    // Persist name changes even when two edits between polls restore the same
+    // label. A rename or removal can also renumber another device. Keep live
+    // attachments and selectors for unaffected devices intact.
+    let before: BTreeMap<_, _> = Self::named_devices(&previous)
+      .map(|(item, name)| (&item.id, (item, name)))
+      .collect();
+    let renamed: Vec<_> = Self::named_devices(self.devices())
+      .enumerate()
+      .filter_map(|(index, (item, name))| {
+        let (old, label) = before.get(&item.id)?;
+        (old.alias != item.alias || old.name != item.name || *label != name).then_some(index)
+      })
+      .collect();
+    for index in renamed {
+      let item = &mut self.record.devices[index];
+      item.name_revision = item.name_revision.wrapping_add(1);
+    }
     if let Err(error) = save(&self.path, &self.record) {
       self.record.devices = previous;
       return Err(error);
@@ -414,6 +435,16 @@ fn a_changed_reported_name_invalidates_cli_edits_without_retiring_the_reader() {
   let stale = serde_json::json!({"session":session,"selector":selector}).to_string();
   assert!(idle.control("forget", Some(&stale)).is_err());
   assert_eq!(host.assigned(&generation).unwrap().label(), "iPhone");
+  let guard = host.refresh().unwrap();
+  host
+    .update(&guard, |pairs| pairs[0].name = "Remote".into())
+    .unwrap();
+  drop(guard);
+  assert!(idle.control("forget", Some(&stale)).is_err());
+  assert_eq!(
+    idle.control("status", None).unwrap().unwrap().devices[0].generation,
+    generation
+  );
 }
 
 #[test]
@@ -441,6 +472,16 @@ fn renumbered_devices_require_fresh_cli_selectors_without_retiring_readers() {
     assert_eq!(current.name, "iPad");
     assert_eq!(current.generation, second.generation);
     assert!(idle.control("forget", Some(&stale)).is_err());
+    if action == "rename" {
+      let reset = serde_json::json!({"session":changed.session,"selector":changed.devices[0].selector,"alias":""}).to_string();
+      let restored = idle.control("rename", Some(&reset)).unwrap().unwrap();
+      assert_eq!(restored.devices[1].name, second.name);
+      assert!(idle.control("forget", Some(&stale)).is_err());
+      assert!(idle.control("rename", Some(&first)).is_err());
+      assert_eq!(restored.devices[1].generation, second.generation);
+    }
+    let changed = idle.control("status", None).unwrap().unwrap();
+    let current = changed.devices.last().unwrap();
     let fresh =
       serde_json::json!({"session":changed.session,"selector":current.selector,"alias":"Booth"})
         .to_string();

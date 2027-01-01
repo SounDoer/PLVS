@@ -9,7 +9,7 @@ import { invoke } from "@tauri-apps/api/core";
 import qr from "qrcode";
 import { CableApproval, RemoteDisplaySharing as SharingRow } from "./RemoteDisplaySharing.jsx";
 import { WindowsUsbGuide } from "./UsbConnection.jsx";
-import { remoteAction, useRemoteStatus } from "../ipc/remoteDisplay.js";
+import { observePersonalDisplay, remoteAction, useRemoteStatus } from "../ipc/remoteDisplay.js";
 
 vi.mock("@tauri-apps/api/core", async (importOriginal) => ({
   ...(await importOriginal()),
@@ -805,6 +805,39 @@ it("keeps sharing off while managing paired devices and hides wireless actions i
     expect.objectContaining({ action: "start" })
   );
   ui.unmount();
+});
+
+it("recovers saved sharing without opening Settings and stops retrying after opt-out", async () => {
+  vi.useFakeTimers();
+  const waiting = { enabled: true, running: false, unavailable: true };
+  const stopped = { ...waiting, enabled: false };
+  vi.mocked(invoke)
+    .mockResolvedValueOnce(waiting)
+    .mockResolvedValueOnce({ enabled: true, running: true })
+    .mockResolvedValueOnce(waiting)
+    .mockResolvedValueOnce(stopped);
+  const observe = observePersonalDisplay();
+  function State() {
+    const status = useRemoteStatus();
+    return <output>{status?.running ? "Running" : "Idle"}</output>;
+  }
+  const ui = render(<State />);
+  try {
+    await act(() => vi.advanceTimersByTimeAsync(2999));
+    expect(screen.getByText("Idle")).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(1));
+    expect(screen.getByText("Running")).toBeTruthy();
+    await act(() => vi.advanceTimersByTimeAsync(300));
+    expect(screen.getByText("Idle")).toBeTruthy();
+    await act(() => remoteAction("stop"));
+    vi.mocked(invoke).mockClear();
+    await act(() => vi.advanceTimersByTimeAsync(6000));
+    expect(invoke).not.toHaveBeenCalled();
+  } finally {
+    observe();
+    ui.unmount();
+    vi.useRealTimers();
+  }
 });
 
 it.each([false, true])(

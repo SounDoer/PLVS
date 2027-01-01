@@ -155,20 +155,9 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     }
     if let Some(known) = state.identity.find(&digest) {
       let generation = known.generation.clone();
-      if let Some(name) = name.filter(|name| *name != known.name && hello["probe"] != true) {
-        state
-          .identity
-          .update(&guard, |pairs| {
-            let pair = pairs
-              .iter_mut()
-              .find(|p| p.generation == generation)
-              .unwrap();
-            pair.name = name.to_owned();
-          })
-          .map_err(|_| Busy)?;
-      }
-      // A scan by an existing peer refreshes its endpoint. Do not leave
-      // the scanned invitation usable by a second device.
+      let rename = name.filter(|name| *name != known.name && hello["probe"] != true);
+      // A saved device can retry without the code even if its name cannot
+      // be saved. Retire only the matching scan before the fallible write.
       if device.is_none()
         && hello["probe"] != true
         && state.invitation.as_ref().is_some_and(|code| {
@@ -179,6 +168,18 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
       {
         state.invitation = None;
         state.completed_codes += 1;
+      }
+      if let Some(name) = rename {
+        state
+          .identity
+          .update(&guard, |pairs| {
+            let pair = pairs
+              .iter_mut()
+              .find(|p| p.generation == generation)
+              .unwrap();
+            pair.name = name.to_owned();
+          })
+          .map_err(|_| Busy)?;
       }
       return Ok(generation);
     }
@@ -273,6 +274,9 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     {
       return Err(Declined);
     }
+    // The confirmed code is spent even if the catalogue cannot be saved.
+    state.invitation = None;
+    state.completed_codes += 1;
   }
   let item = Pairing::new(digest, &state.identity.workspace, name.unwrap_or("Remote"));
   let generation = item.generation.clone();
@@ -280,10 +284,6 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     .identity
     .update(&guard, |pairs| pairs.push(item))
     .map_err(|_| Busy)?;
-  if device.is_none() {
-    state.invitation = None;
-    state.completed_codes += 1;
-  }
   Ok(generation)
 }
 

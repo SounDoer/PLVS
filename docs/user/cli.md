@@ -205,8 +205,8 @@ inspection and the expected revision. These actions use the Remote Display contr
 | `display reset-name`           | Clear the local name and use the reported name.                                           |
 
 An assignment or name change invalidates the old selector. This includes renumbering when
-another device with the same name is renamed or forgotten. Inspect again before editing or
-forgetting the device.
+another device with the same name is renamed or forgotten. Restoring a previous name or
+number does not reactivate an old selector. Inspect again before editing or forgetting the device.
 
 Use `display remote-connection --session <session> --mode <auto|usbOnly>` with
 `--expected-revision <n> --json` even while stopped. USB Only disconnects wireless

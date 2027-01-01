@@ -73,8 +73,8 @@ Choose **Connection** before turning on **Remote Display**.
 
 Sharing starts off. Each Workbench remembers both settings on restart.
 If PLVS cannot open saved pairings, the switch still shows your saved choice.
-Paired devices can retry while access is unavailable. Turn sharing off to
-prevent it from starting automatically when access returns.
+If sharing is on, PLVS retries even with Settings closed. Paired devices can
+reconnect when access returns. Turn sharing off to stop automatic retries.
 
 Stable, preview and dev apps have independent settings and pairings. Pair each app separately.
 The computer appears under its system name with **· Preview** or **· Dev** where applicable.
@@ -107,8 +107,9 @@ the network requirement. Neither icon switches an active connection.
   code. In PLVS Remote, tap **Scan QR Code** and scan it within two minutes.
   Allow camera and local network access. Keep the code private. Closing the
   popover or losing access to saved pairings cancels a pending invitation.
-  If PLVS cannot save the pairing, open a fresh code and scan again once
-  access returns.
+  If PLVS cannot save a new pairing or update a paired device's name,
+  the scanned code expires immediately. For a new pairing, open a fresh
+  code and scan again once access returns.
 - **USB (Windows and Mac)**. Unlock the device, open PLVS Remote and connect
   one iPhone or iPad using a data cable. Only trust a computer you control.
   If Remote already knows another computer, tap **Pair Using USB** in Remote.

@@ -39,6 +39,19 @@ impl Remote {
     invite: &str,
     probe: bool,
   ) -> (TlsStream<TcpStream>, Value) {
+    self
+      .hello(addr, invite, probe, "iPad", !invite.is_empty())
+      .await
+  }
+
+  async fn hello(
+    &self,
+    addr: SocketAddr,
+    invite: &str,
+    probe: bool,
+    name: &str,
+    enroll: bool,
+  ) -> (TlsStream<TcpStream>, Value) {
     timeout(IO, async {
       let raw = TcpStream::connect(addr).await.unwrap();
       raw.set_nodelay(true).unwrap();
@@ -49,8 +62,8 @@ impl Remote {
         .unwrap();
       let cert = &stream.get_ref().1.peer_certificates().unwrap()[0];
       assert_eq!(STANDARD.encode(Sha256::digest(cert.as_ref())), self.pin);
-      let hello = json!({"protocol":1, "secret":self.secret, "layouts":true, "device":"iPad",
-        "invite":invite, "probe":probe, "enroll":!invite.is_empty()});
+      let hello = json!({"protocol":1, "secret":self.secret, "layouts":true, "device":name,
+        "invite":invite, "probe":probe, "enroll":enroll});
       stream
         .write_all(format!("{hello}\n").as_bytes())
         .await
@@ -288,15 +301,10 @@ async fn occupied_saved_port_preserves_pairing_and_uses_the_new_listener() {
   server.await.unwrap();
 }
 
-#[tokio::test]
-async fn failed_first_pairing_requires_a_fresh_code_instead_of_waiting_for_a_saved_peer() {
-  let dir = tempfile::tempdir().unwrap();
-  let (host, tx, server) = workbench(dir.path(), "studio").await;
-  let code = host.status("invite", None).unwrap().invitation.unwrap();
-  let remote = Remote::new(&host, &code);
-  let addr = address(&code);
-  let token = code["invite"].as_str().unwrap();
-
+async fn with_blocked_save<T>(
+  dir: &tempfile::TempDir,
+  attempt: impl std::future::Future<Output = T>,
+) -> T {
   // Block atomic replacement of this fixture's identity without affecting the catalogue.
   let path = dir.path().join("remote-display").join(if cfg!(windows) {
     "identity.dpapi"
@@ -306,18 +314,74 @@ async fn failed_first_pairing_requires_a_fresh_code_instead_of_waiting_for_a_sav
   let backup = path.with_extension("backup");
   std::fs::rename(&path, &backup).unwrap();
   std::fs::create_dir(&path).unwrap();
-  let reply = remote.connect(addr, token).await.1;
+  let reply = attempt.await;
   std::fs::remove_dir(&path).unwrap();
   std::fs::rename(backup, path).unwrap();
+  reply
+}
+
+#[tokio::test]
+async fn failed_first_pairing_requires_a_fresh_code_instead_of_waiting_for_a_saved_peer() {
+  let dir = tempfile::tempdir().unwrap();
+  let (host, tx, server) = workbench(dir.path(), "studio").await;
+  let code = host.status("invite", None).unwrap().invitation.unwrap();
+  let remote = Remote::new(&host, &code);
+  let addr = address(&code);
+  let token = code["invite"].as_str().unwrap();
+
+  let reply = with_blocked_save(&dir, remote.connect(addr, token)).await.1;
 
   assert_eq!(reply["error"], "Pairing Declined");
   assert!(overview(&host).devices.is_empty());
+  assert_eq!(overview(&host).completed_codes, 1);
+  assert!(overview(&host).expires_in_seconds.is_none());
   assert_eq!(
     remote.connect(addr, token).await.1["error"],
     "Pairing Declined"
   );
-  let mut client = remote.attach(&host, addr, &invite(&host)).await;
+  let fresh = host
+    .status("showCode", Some(&host.session))
+    .unwrap()
+    .invitation
+    .unwrap();
+  let mut client = remote
+    .attach(&host, addr, fresh["invite"].as_str().unwrap())
+    .await;
   client.frame(&host, 0).await;
+  drop(tx);
+  server.await.unwrap();
+}
+
+#[tokio::test]
+async fn failed_name_save_consumes_only_the_rescanned_code() {
+  let dir = tempfile::tempdir().unwrap();
+  let (host, tx, server) = workbench(dir.path(), "studio").await;
+  let (remote, client) = pair(&host).await;
+  drop(client);
+  let addr = endpoint(&host);
+  let code = host.status("invite", None).unwrap().invitation.unwrap();
+  let token = code["invite"].as_str().unwrap();
+  let completed = overview(&host).completed_codes;
+  let reply = with_blocked_save(&dir, remote.hello(addr, token, false, "iPhone", false))
+    .await
+    .1;
+  assert_eq!(reply["error"], "Display Busy");
+  let current = overview(&host);
+  assert_eq!(current.completed_codes, completed + 1);
+  assert_eq!(current.devices[0].name, "iPad");
+  let other = Remote::new(&host, &code);
+  assert_eq!(
+    other.connect(addr, token).await.1["error"],
+    "Pairing Declined"
+  );
+  assert!(host
+    .status("issue", Some(&host.session))
+    .unwrap()
+    .invitation
+    .is_some());
+  let mut resumed = remote.attach(&host, addr, "").await;
+  resumed.frame(&host, 0).await;
+  assert!(overview(&host).expires_in_seconds.is_some());
   drop(tx);
   server.await.unwrap();
 }

@@ -266,9 +266,9 @@ struct Edit {
 }
 
 impl Identity {
-  fn named_devices(&self) -> impl Iterator<Item = (&Pairing, String)> {
+  fn named_devices(devices: &[Pairing]) -> impl Iterator<Item = (&Pairing, String)> {
     let mut used = std::collections::HashSet::new();
-    self.devices().iter().map(move |item| {
+    devices.iter().map(move |item| {
       let mut name = item.label().to_owned();
       for n in 2.. {
         if used.insert(name.clone()) {
@@ -281,8 +281,7 @@ impl Identity {
   }
 
   fn rows(&self, displays: &[Display]) -> Vec<DeviceStatus> {
-    self
-      .named_devices()
+    Self::named_devices(self.devices())
       .map(|(item, name)| {
         let assigned = item.assignment.as_ref() == Some(&self.workspace);
         DeviceStatus {
@@ -312,9 +311,9 @@ impl Identity {
         .devices()
         .iter()
         .position(|p| &p.generation == generation),
-      EditTarget::Selector(selector) => self
-        .named_devices()
-        .position(|(p, name)| &p.selector(&name) == selector),
+      EditTarget::Selector(selector) => {
+        Self::named_devices(self.devices()).position(|(p, name)| &p.selector(&name) == selector)
+      }
     }
     .ok_or("Device changed. Check the pairing and try again.")?;
     let workspace = self.workspace.clone();
