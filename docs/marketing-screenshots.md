@@ -127,18 +127,17 @@ and, with `python -m http.server 4173 --bind 127.0.0.1 --directory artifacts/web
 ## Change the music or the fixtures
 
 No audio is stored in Git. The song and its stems live in the owner's
-audio archive at `smb://QNAP00._smb._tcp.local/xichen/PLVS/assets/audio`,
-with stems under `full-band-crescendo/stems/` and a README naming each file.
+private audio archive, with stems under `full-band-crescendo/stems/` and a README naming each file.
 `full-band-crescendo.source.json` pins the song, stems and arranged bed by SHA-256. With the archive:
 
 ```sh
-npm run homepage:fixture -- --archive /Volumes/xichen/PLVS/assets/audio
-npm run sharesets:fixture -- --archive /Volumes/xichen/PLVS/assets/audio
+npm run homepage:fixture -- --archive /path/to/audio-archive
+npm run sharesets:fixture -- --archive /path/to/audio-archive
 ```
 
-These examples assume the NAS's `xichen` share is mounted at `/Volumes/xichen` on macOS.
-On other machines, pass the local mount path or a restored copy of the `assets/audio/` directory, not
-the SMB URL. This section owns the archive's location and layout.
+Pass the local mount path of the archive or a restored copy of its `assets/audio/` directory, not
+a network URL. The maintainer's private records hold the archive's location. This section owns its
+layout.
 
 `PLVS_AUDIO_ARCHIVE` can stand in for `--archive`. Without `--write` they only check that the
 committed fixtures match; with it they regenerate them. Both commands mix every bed in memory from
