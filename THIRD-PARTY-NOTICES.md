@@ -12,7 +12,8 @@ are supplementary and do not replace these component-specific materials.
 This file describes the current source tree. For older installers, use the matching archive in
 the [historical license supplements](https://github.com/SounDoer/PLVS/releases/tag/license-supplements-20261014).
 Those supplements correct the earlier Apache-only description of TEN VAD and record unresolved
-historical provenance limitations. TEN VAD was removed in PLVS v0.20.0.
+historical provenance limitations. TEN VAD was removed in PLVS v0.20.0, and the
+releases that contained it have been withdrawn.
 
 ## Bundled fonts
 
@@ -131,6 +132,32 @@ Feather-derived icon attribution and embedded third-party notices in Rust packag
 For MPL-2.0 components it provides the exact version's source-package download URL. Those sources
 are available under MPL-2.0. The inventory is a conservative cross-platform superset; some packages
 are used only during compilation or on targets PLVS does not distribute.
+
+## Source adapted from shadcn/ui
+
+Some interface components in `src/components/ui/`, the `cn` helper in `src/lib/utils.js` and the
+base color values in `src/theme/shadcnSemanticPreset.js` are adapted from
+[shadcn/ui](https://github.com/shadcn-ui/ui). This code is copied into PLVS and modified. It does
+not appear in the dependency inventory. It is licensed under the MIT License:
+
+> Copyright (c) 2023 shadcn
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+> and associated documentation files (the "Software"), to deal in the Software without
+> restriction, including without limitation the rights to use, copy, modify, merge, publish,
+> distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the
+> Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or
+> substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING
+> BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+> NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM,
+> DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+> OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+## Updating these notices
 
 Dependency changes require review of the version-specific license materials before running
 `npm run licenses:generate`. `npm run check` rejects unreviewed components, changed notices, stale

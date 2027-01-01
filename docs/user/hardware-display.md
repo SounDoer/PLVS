@@ -160,6 +160,12 @@ product and batch. A V2 or V3 suffix on a board label, chip revision,
 screen size, controller name or running firmware alone cannot establish
 the LCD revision. If you can’t verify the combination, stop before writing.
 
+## Firmware license
+
+PLVS Firmware is free to use on the supported displays. It is separate from the open-source
+desktop app and its source is not published. See the
+[firmware license](https://github.com/SounDoer/PLVS/blob/main/firmware/README.md#license).
+
 ## First installation
 
 PLVS Firmware ships separately from the desktop app. If there is no published

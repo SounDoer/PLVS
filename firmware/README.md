@@ -8,6 +8,17 @@ The two LCD V2 models share a version and release notes. Each needs its own imag
 | Guition ESP32-P4 7"    | `guition-jc1060p470c-i-w-y-lcd2` |
 | Guition ESP32-P4 10.1" | `guition-jc8012p4a1c-i-w-y-lcd2` |
 
+## License
+
+The PLVS Firmware binaries attached to `firmware-v<VERSION>` releases are free to download and
+use, including commercially, on the supported displays listed above. You may keep copies for
+installation and recovery. Modifying or redistributing them requires permission from the PLVS
+maintainer. The firmware source is not published, and the repository's MIT License does not cover
+these binaries. They are provided "as is", without warranty of any kind.
+
+Third-party components keep their own licenses, listed per model in [notices](notices/). Nothing
+here limits the rights those licenses grant.
+
 ## Release contract
 
 Use the tag `firmware-v<VERSION>` and title `PLVS Firmware v<VERSION>` in

@@ -94,6 +94,7 @@ PLVS stands on the shoulders of excellent open-source work. In particular:
 - [**RustFFT**](https://github.com/ejmahler/RustFFT) & [**RealFFT**](https://github.com/HEnquist/realfft) — the FFT engine behind the spectrum and spectrogram (MIT / Apache-2.0).
 - [**Rubato**](https://github.com/HEnquist/rubato) — sample-rate conversion (MIT).
 - [**Tauri**](https://v2.tauri.app/) — the desktop application framework (MIT / Apache-2.0).
+- [**shadcn/ui**](https://ui.shadcn.com/) — the starting point for several interface components (MIT).
 
 Thanks to all the maintainers and contributors of these projects.
 
@@ -101,3 +102,7 @@ Thanks to all the maintainers and contributors of these projects.
 
 PLVS is available under the [MIT License](LICENSE). Release packages also include
 [third-party notices](THIRD-PARTY-NOTICES.md) and the referenced complete license texts.
+
+PLVS Firmware for Hardware Display is a separate download outside the MIT License. It is free to
+use on supported displays, and its source is not published. See the
+[firmware license](firmware/README.md#license).
