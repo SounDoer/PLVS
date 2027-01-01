@@ -449,7 +449,10 @@ export function RemoteDisplaySharing({ registerOpen = undefined }) {
   }
   const failedDevice =
     open && error?.device && devices.find((d) => d.generation === error.device.generation);
-  const warning = (!failedDevice && error?.message) || connectionWarning(status);
+  const warning = connectionWarning(status);
+  const actionError = !failedDevice && error?.message && (
+    <RemoteWarning>{error.message}</RemoteWarning>
+  );
   const toggle = (
     <Switch
       aria-label="remote display"
@@ -488,6 +491,7 @@ export function RemoteDisplaySharing({ registerOpen = undefined }) {
         </div>
       </SettingsRow>
       {!open && warning && <RemoteWarning>{warning}</RemoteWarning>}
+      {!open && actionError}
       <Dialog
         open={open}
         onOpenChange={(next) => {
@@ -581,6 +585,7 @@ export function RemoteDisplaySharing({ registerOpen = undefined }) {
                 </SelectContent>
               </Select>
             </SettingsRow>
+            {actionError}
           </div>
           {devices.length > 0 ? (
             <DialogBody

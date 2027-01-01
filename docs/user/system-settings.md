@@ -126,8 +126,8 @@ directly. Warnings below the dialog title explain which connections are availabl
 While Remote Display is on, PLVS checks for Apple support locally. If your
 device needs setup, **USB Connection** opens automatically after a few seconds,
 even with Settings closed. Choose **Set Up USB** in the warning to reopen the guide
-while setup is needed. The guide closes when PLVS asks you to approve a device or a
-USB connection starts.
+while setup is needed. The link stays available if a settings change fails.
+The guide closes when PLVS asks you to approve a device or a USB connection starts.
 
 - If **Install** appears, review the component and download size. Choose
   **Install** only if you have permission to install software on this PC.

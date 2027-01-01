@@ -385,6 +385,18 @@ it("explains offline connections without issuing a code or blocking revocation o
   expect(vi.mocked(invoke).mock.calls).toEqual([
     ["remote_usb_setup", { session: "windows", action: "check" }],
   ]);
+  vi.mocked(invoke).mockReset().mockRejectedValueOnce("Could not stop sharing.");
+  fireEvent.click(screen.getByRole("switch", { name: "remote display" }));
+  await screen.findByText("Could not stop sharing.");
+  expect(screen.getByRole("button", { name: "Set Up USB" })).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "close remote display settings" }));
+  expect(screen.getByRole("button", { name: "Set Up USB" })).toBeTruthy();
+  openSettings();
+  vi.mocked(invoke).mockResolvedValueOnce("appleDevices");
+  fireEvent.click(screen.getByRole("button", { name: "Set Up USB" }));
+  await screen.findByText(/Apple Devices/);
+  fireEvent.keyDown(document, { key: "Escape" });
+  await waitFor(() => expect(screen.getAllByRole("dialog")).toHaveLength(1));
   vi.mocked(invoke)
     .mockReset()
     .mockResolvedValueOnce({ ...paired, usbOnly: true })
