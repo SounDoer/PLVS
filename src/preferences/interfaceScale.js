@@ -2,6 +2,8 @@ import { normalizeInterfaceSize } from "../settings/defaults.js";
 
 function scale(fontS, fontM, fontL, heightS, icon, chartStart) {
   const heightM = heightS + 4;
+  // Fixed insets and icon targets still need room when Small uses 12px text.
+  const widthBase = Math.max(fontM, 13);
   const toggle = 2 * Math.round(heightS / 3);
   return Object.freeze({
     fontS,
@@ -11,9 +13,9 @@ function scale(fontS, fontM, fontL, heightS, icon, chartStart) {
     icon,
     heightM,
     heightL: heightS + 8,
-    widthS: fontM * 24,
-    widthM: fontM * 32,
-    widthL: fontM * 40,
+    widthS: widthBase * 24,
+    widthM: widthBase * 32,
+    widthL: widthBase * 40,
     toggle,
     switchWidth: toggle * 2 - 4,
     toggleThumb: toggle - 4,

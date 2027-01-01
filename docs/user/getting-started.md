@@ -143,9 +143,11 @@ signal source (see [Signal Source](signal-source.md)) and press Start when you'r
 
 On a fresh first launch, **Welcome to PLVS** offers five preferences: **Interface Size**,
 **Appearance**, **Auto Check for Updates**, **Auto Download Updates**, and **Ask to Send Crash Reports**.
-Appearance starts at **Follow System**, Interface Size at **Default**, automatic checking on,
-automatic downloading off, and crash-report prompting on. Appearance and Interface Size apply
-immediately so you can see their effect. **Ask to Send Crash Reports** controls whether PLVS asks before
+As in Settings, select the value to the right of **Interface Size** or **Appearance** to change it.
+The defaults are **Default** and **Follow System**, respectively. Both changes apply immediately.
+When the welcome dialog opens, press Tab to reach **Interface Size** or Shift+Tab to reach **Continue**.
+PLVS starts with automatic checking and crash-report prompting on and automatic downloading off.
+**Ask to Send Crash Reports** controls whether PLVS asks before
 sending a report after a crash; it does not send reports automatically. Select **Continue** to save
 your choices and proceed to the Quick Tour invitation. Escape and clicking outside do not dismiss
 the prompt. No automatic update request is made before confirmation. Existing users keep their

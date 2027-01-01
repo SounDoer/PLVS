@@ -12,6 +12,6 @@ it("shares the four spacing steps with layout calculations", () => {
 });
 describe("UI_PREFERENCES settings drawer", () => {
   it("uses the Small profile width as the compact baseline", () => {
-    expect(UI_PREFERENCES.scale.widthS).toBe(288);
+    expect(UI_PREFERENCES.scale.widthS).toBe(312);
   });
 });

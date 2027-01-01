@@ -41,7 +41,12 @@ describe("CloseConfirmDialog", () => {
     expect(
       screen.getByRole("switch", { name: "remember this choice", checked: false })
     ).toBeTruthy();
-    expect(screen.getByRole("dialog", { name: "Close PLVS?" })).toBeTruthy();
+    const dialog = screen.getByRole("dialog", { name: "Close PLVS?" });
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(dialog, { key: "Tab", shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Quit" }));
+    fireEvent.keyDown(document.activeElement, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByLabelText("close action"));
   });
 
   it("explains Workbench removal and saves only after a name is supplied", () => {
@@ -60,6 +65,7 @@ describe("CloseConfirmDialog", () => {
     expect(screen.getByText(/local settings will be removed/)).toBeTruthy();
     expect(screen.queryByText("Remember This Choice")).toBeNull();
     fireEvent.click(screen.getByText("Save as Preset…"));
+    expect(document.activeElement).toBe(screen.getByLabelText("New preset name"));
     fireEvent.click(screen.getByText("Save and Quit"));
     expect(save).not.toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("New preset name"), { target: { value: "Mix" } });

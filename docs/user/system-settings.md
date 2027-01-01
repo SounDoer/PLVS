@@ -37,6 +37,10 @@ import review use their existing accessories, temporarily hiding Settings until 
 
 Settings rows move their controls below the label when the text and controls need more room.
 
+Most dialogs open without highlighting a control. Press Tab to reach the first available
+control or Shift+Tab to reach the last. Some prompts focus a safe action such as **Cancel**
+or **Deny** immediately. A name field can also take focus so you can start typing.
+
 Ordinary dropdowns and setting fields are transparent with hidden borders at rest. Hovering shows
 a contrasting neutral background without revealing the border. Opening, editing, or using
 keyboard focus adds the border. A focus ring appears around the focused control only while you move
@@ -648,6 +652,7 @@ available in normal windows. Older Windows versions keep their default outline b
 Buttons and fields share a height, and icon buttons keep a square target.
 Settings, editors, confirmation and import/export
 dialogs, feedback, update details, and status lists adjust their widths with the selected size.
+**Small** keeps 12px body text and reserves extra room for labels and controls to share a row.
 Menus fit their content within size-aware limits. In short windows, the Presets list scrolls
 between its title and Add Preset. Floating editors adjust their height to the window and
 scroll long pages inside the frame. The timer reserves space for three hour digits and expands for longer sessions.

@@ -37,7 +37,9 @@ describe("theme color contract", () => {
   it("paints the focus ring only during keyboard navigation", () => {
     const css = readFileSync(new URL("../../index.css", import.meta.url), "utf8");
     const rule =
-      css.match(/html\[data-keyboard-nav="true"\] :focus-visible \{[\s\S]*?\n\}/)?.[0] ?? "";
+      css.match(
+        /html\[data-keyboard-nav="true"\] :not\(\[data-slot="dialog-content"\]\):focus-visible \{[\s\S]*?\n\}/
+      )?.[0] ?? "";
 
     expect(rule).toContain("outline: 2px solid var(--ring)");
     // Nothing else may raise an outline: one selector, gated on the navigation attribute.

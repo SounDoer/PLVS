@@ -137,7 +137,7 @@ export function CloseConfirmDialog({
         data-dock-authoring-dialog={docked || undefined}
       >
         <DialogTitle>{retiring ? "Quit Workbench?" : "Close PLVS?"}</DialogTitle>
-        <DialogBody data-ui-target="scroll:close-confirm" className="mt-2">
+        <DialogBody compact data-ui-target="scroll:close-confirm">
           {error ? (
             <div role="alert" className="text-destructive">
               {error}

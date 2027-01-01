@@ -32,6 +32,34 @@ function useBackdropContainer(getElement) {
   return container;
 }
 
+// Radix loops Tab between controls, but Shift+Tab from the shell has no previous
+// control. Handle just the first step in either direction, then leave the loop to Radix.
+/** @param {React.KeyboardEvent<HTMLDivElement>} event */
+function enterDialog(event) {
+  const dialog = event.currentTarget;
+  if (
+    event.target !== dialog ||
+    event.key !== "Tab" ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.nativeEvent.isComposing ||
+    event.defaultPrevented
+  )
+    return;
+
+  event.preventDefault();
+  const controls = Array.from(dialog.querySelectorAll("*"));
+  if (event.shiftKey) controls.reverse();
+  for (const control of controls) {
+    if (!(control instanceof HTMLElement) || control.tabIndex < 0 || control.matches(":disabled"))
+      continue;
+    // Hidden or inert descendants cannot take focus. Keep looking in that case.
+    control.focus();
+    if (dialog.ownerDocument.activeElement !== dialog) break;
+  }
+}
+
 /**
  * The one modal shell: scrim, stacking layer, placement, surface, radius and padding.
  *
@@ -51,6 +79,8 @@ const DialogContent = React.forwardRef(function DialogContent(
     overlayProps,
     className,
     children,
+    onOpenAutoFocus,
+    onKeyDown,
     ...props
   },
   ref
@@ -80,6 +110,23 @@ const DialogContent = React.forwardRef(function DialogContent(
       <DialogPrimitive.Portal>
         <DialogPrimitive.Content
           ref={ref}
+          data-slot="dialog-content"
+          onOpenAutoFocus={(event) => {
+            onOpenAutoFocus?.(event);
+            // Alerts put the safe choice first. Other dialogs start on the shell
+            // unless an editor or an explicit focus handler already chose a target.
+            if (event.defaultPrevented || props.role === "alertdialog") return;
+            const dialog = event.currentTarget;
+            if (!(dialog instanceof HTMLElement)) return;
+            event.preventDefault();
+            if (!dialog.contains(dialog.ownerDocument.activeElement)) {
+              dialog.focus({ preventScroll: true });
+            }
+          }}
+          onKeyDown={(event) => {
+            onKeyDown?.(event);
+            enterDialog(event);
+          }}
           className={cn(
             "fixed flex max-h-[min(var(--ui-height-cap),calc(100dvh-16px))] flex-col overflow-y-auto rounded-md px-3 py-2 text-[length:var(--ui-font-m)]",
             centered && "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2",
@@ -133,13 +180,19 @@ function DialogHeader({ className, ...props }) {
   return <div className={cn("shrink-0", className)} {...props} />;
 }
 
-/** Leave a readable row in tiny windows, where the shell can scroll as a fallback. */
-/** @param {React.ComponentPropsWithoutRef<"div">} props */
-function DialogBody({ className, ...props }) {
+/**
+ * Leave a readable row in tiny windows. Compact forms borrow 4px from the
+ * surrounding insets for focus rings without moving the controls.
+ * @param {React.ComponentPropsWithoutRef<"div"> & { compact?: boolean }} props
+ */
+function DialogBody({ compact = false, className, ...props }) {
   return (
     <div
       className={cn(
-        "mt-3 min-h-[var(--ui-height-m)] overflow-y-auto [overflow-wrap:anywhere]",
+        "overflow-y-auto [overflow-wrap:anywhere]",
+        compact
+          ? "-mx-1 mt-1 -mb-1 min-h-[calc(var(--ui-height-m)+8px)] scroll-p-1 p-1"
+          : "mt-3 min-h-[var(--ui-height-m)]",
         className
       )}
       {...props}

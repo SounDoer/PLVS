@@ -181,7 +181,7 @@ function ExportPicker({ itemsByType = {}, status = "", onExport = () => {}, onCl
         <DialogHeader className="cursor-move" {...dragHandlers}>
           <DialogTitle>Export Saved Items</DialogTitle>
         </DialogHeader>
-        <DialogBody className="-mx-1 mt-2 px-1" data-ui-target="scroll:library-export">
+        <DialogBody compact data-ui-target="scroll:library-export">
           {groups.map((group) => {
             const { type, label, items, ids, all } = group;
             const disabled = busy || !items.length;

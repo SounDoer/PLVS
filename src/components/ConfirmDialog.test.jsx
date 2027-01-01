@@ -54,9 +54,11 @@ describe("ConfirmDialog", () => {
     expect(order).toEqual(["open:false", "confirm"]);
   });
 
-  it("dismisses without confirming", () => {
+  it("focuses Cancel and dismisses without confirming", () => {
     const { onConfirm, onOpenChange } = setup();
-    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    expect(document.activeElement).toBe(cancel);
+    fireEvent.click(cancel);
     expect(onConfirm).not.toHaveBeenCalled();
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

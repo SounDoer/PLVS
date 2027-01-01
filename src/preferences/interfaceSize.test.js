@@ -12,7 +12,7 @@ describe("interface size profiles", () => {
     // The editors' columns are sized in em, so their contents grow with the
     // Interface Size while a fixed panel width would not: the rule rows ran out
     // of room for the metric names at extra-large before this scaled too.
-    const widths = ["default", "large", "extra-large"].map(
+    const widths = ["small", "default", "large", "extra-large"].map(
       (size) => resolveInterfacePreferences(UI_PREFERENCES, size).scale.widthM
     );
 
@@ -53,18 +53,19 @@ describe("interface size profiles", () => {
     expect(normalizeInterfaceSize(null)).toBe("default");
   });
 
-  it("uses the former baseline for Small", () => {
+  it("keeps Small text at 12px while allowing room for fixed spacing in Settings", () => {
     const resolved = resolveInterfacePreferences(UI_PREFERENCES, "small");
 
     expect(resolved).toBe(UI_PREFERENCES);
-    expect(resolved.scale.widthS).toBe(288);
+    expect(resolved.scale.fontM).toBe(12);
+    expect(resolved.scale.widthS).toBe(312);
   });
 
   it("defaults to one scale without mutating the baseline", () => {
     expect(resolveInterfacePreferences(UI_PREFERENCES, "invalid").scale).toEqual(
       resolveInterfacePreferences(UI_PREFERENCES, "default").scale
     );
-    expect(UI_PREFERENCES.scale.widthS).toBe(288);
+    expect(UI_PREFERENCES.scale.widthS).toBe(312);
   });
 
   it("aligns titles with the chart start in each profile", () => {

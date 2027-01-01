@@ -24,14 +24,19 @@ Choose a level by property, independently of the user's current profile.
 | --------------------------------------------- | --------------------------------------------------------- | ------: |
 | Height M                                      | Height S + 4                                              |      30 |
 | Height L                                      | Height S + 8                                              |      34 |
-| Width S                                       | Font M × 24                                               |     336 |
-| Width M                                       | Font M × 32                                               |     448 |
-| Width L                                       | Font M × 40                                               |     560 |
+| Width Base                                    | max(Font M, 13)                                           |      14 |
+| Width S                                       | Width Base × 24                                           |     336 |
+| Width M                                       | Width Base × 32                                           |     448 |
+| Width L                                       | Width Base × 40                                           |     560 |
 | Switch height, checkbox side and slider thumb | Two thirds of Height S, rounded to the nearest even pixel |      18 |
 | Switch width                                  | Twice switch height − 4                                   |      32 |
 | Switch thumb                                  | Switch height − 4                                         |      14 |
 | Slider track thickness                        | Half the slider thumb                                     |       9 |
 | Editor and dialog height cap                  | Height M × 20                                             |     600 |
+
+Width Base is used only for preferred surface widths. Small keeps 12px text
+and uses a 13px base for widths of 312, 416 and 520px. This leaves room for
+fixed spacing and icon targets. Surfaces still fit the available viewport.
 
 [interfaceScale.js](../../src/preferences/interfaceScale.js) computes these dimensions.
 [interfaceSize.js](../../src/preferences/interfaceSize.js) resolves the selected profile

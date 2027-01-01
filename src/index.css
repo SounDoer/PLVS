@@ -250,8 +250,9 @@ html[data-surface="tray-workbench"] #root {
 
 /* The one focus ring. It appears only while the user is navigating with Tab -- the attribute is
    kept by src/lib/keyboardNavigation.js -- so shortcuts and pointer use never raise it. Unlayered,
-   so it outranks the suppression above. */
-html[data-keyboard-nav="true"] :focus-visible {
+   so it outranks the suppression above. A dialog can open during keyboard navigation.
+   Its shell holds focus until Tab enters a control and has no ring of its own. */
+html[data-keyboard-nav="true"] :not([data-slot="dialog-content"]):focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 1px;
 }

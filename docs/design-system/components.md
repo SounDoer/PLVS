@@ -194,8 +194,25 @@ inside a tooltip. See [overflow](layout.md#overflow) for wrapping and clipping.
 [DialogContent](../../src/components/ui/dialog.jsx) owns the scrim, layer, centering,
 Radius M and the 12px horizontal and 8px vertical insets. The sizes `sm`, `md`
 and `lg` map to Width S, M and L. With `custom`, the caller owns both the width
-and its cap. Choose the layout by what the user needs to decide. The six
-reference windows below use four compositions of the same primitives.
+and its cap.
+
+### Initial focus
+
+Open an ordinary modal with focus on the dialog itself. Keep the shell and its controls
+free of focus highlights, even when the opener had a keyboard ring. The first Tab moves
+to the first available control. Shift+Tab from the shell moves to the last. From there,
+keep focus inside the modal and use the shared [keyboard feedback](#focus). Closing a
+child menu returns focus to its trigger. Preserve the dialog's return target on dismissal.
+
+Use an explicit initial target only when the user can start typing immediately or a
+decision needs a safe default. Put the safe action first in an `alertdialog` (Cancel or
+Deny). For a different target, prevent the default in `onOpenAutoFocus` and focus that
+control, as the crash report does for Later.
+
+### Composition
+
+Choose the layout by what the user needs to decide. The six reference windows below
+use four compositions of the same primitives.
 
 | Layout               | Reference windows                       | Composition                                                                                                            |
 | -------------------- | --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -209,8 +226,9 @@ Use the following spacing inside the [surface insets](layout.md#surface-selectio
 - Use DialogTitle alone or group it with its description or drag handle in DialogHeader.
   The title occupies at least Height S at Font M, semibold, Primary. DialogDescription
   uses Font M, regular, Secondary, with 4px above it. A long description can scroll with the body.
-- Use DialogBody for the scroll region. Leave 12px after introductory text or 8px
-  before a compact form or picker without an introduction. Prefer alignment and space
+- Use DialogBody for the scroll region. Leave 12px after introductory text. For a
+  form or picker directly below a title, use `<DialogBody compact>` for an 8px gap
+  and 4px of clearance inside the scroll region for the focus ring. Prefer alignment and space
   over nested frames, shaded headers or alternating fills. Use at least Height M for
   single-line list rows. Allow wrapping for longer content. Align counts to the right
   with tabular digits. Equal counts do not establish that two collections match.

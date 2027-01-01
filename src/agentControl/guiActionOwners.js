@@ -707,6 +707,7 @@ export const guiActionOwners = {
   "components/theme-editor/ThemeWarningSummary.jsx": [["@preview", "LinkButton:Review:onJump"]],
   "components/ui/button.jsx": [["@primitive", "button"]],
   "components/ui/checkbox.jsx": [["@primitive", "input"]],
+  "components/ui/dialog.jsx": [["@primitive", "Content:children:onKeyDown>enterDialog"]],
   "components/ui/drag-handle.jsx": [["@primitive", "IconAction"]],
   "components/ui/icon-action.jsx": [["@primitive", "button"]],
   "components/ui/link-button.jsx": [["@primitive", "button"]],

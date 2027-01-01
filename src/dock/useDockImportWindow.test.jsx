@@ -13,7 +13,7 @@ it("resizes the native import host when Interface Size changes without changing 
   await waitFor(() =>
     expect(mock.invoke).toHaveBeenCalledWith(
       "set_dock_import_window",
-      expect.objectContaining({ contentWidth: 384 })
+      expect.objectContaining({ contentWidth: 416 })
     )
   );
   rerender({ ...options, payload: { key: "review:a", interfaceSize: "extra-large" } });

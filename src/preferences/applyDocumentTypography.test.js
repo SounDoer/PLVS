@@ -44,7 +44,7 @@ describe("normal-mode typography variables", () => {
   it("applies the preferred settings drawer width", () => {
     applyLayoutToDocument(UI_PREFERENCES);
 
-    expect(document.documentElement.style.getPropertyValue(DRAWER_WIDTH_VAR)).toBe("288px");
+    expect(document.documentElement.style.getPropertyValue(DRAWER_WIDTH_VAR)).toBe("312px");
   });
 
   it("publishes shared chart widths in CSS pixels", () => {

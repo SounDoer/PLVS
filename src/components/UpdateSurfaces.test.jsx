@@ -228,12 +228,16 @@ describe("first-launch update choice", () => {
     expect(mock.settings.setUpdatePreferences).not.toHaveBeenCalled();
     expect(mock.crashReportSetting.setEnabled).not.toHaveBeenCalled();
   });
-  it("returns keyboard focus to the appearance selector after Escape", async () => {
+  it("starts Welcome on the dialog, tabs to Interface Size and restores focus after Escape", async () => {
     render(
       <BlockingEditorsProvider>
         <Harness />
       </BlockingEditorsProvider>
     );
+    const dialog = screen.getByRole("dialog", { name: "Welcome to PLVS" });
+    expect(document.activeElement).toBe(dialog);
+    fireEvent.keyDown(dialog, { key: "Tab" });
+    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "interface size" }));
     const trigger = screen.getByRole("combobox", { name: "appearance" });
     trigger.focus();
     fireEvent.keyDown(trigger, { key: "ArrowDown" });

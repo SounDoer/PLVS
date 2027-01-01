@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { CircleHelp } from "lucide-react";
 import { HoverTip } from "./HoverTip.jsx";
+import { SettingsRow } from "./settings/SettingsRow.jsx";
 import { IconAction } from "./ui/icon-action";
 import { Switch } from "./ui/switch";
 import { Button } from "./ui/button";
@@ -129,11 +130,11 @@ export function UpdateSetupContent({
   return (
     <>
       <DialogBody
+        compact
         data-ui-target={scrollTarget}
-        className="mt-2 flex flex-col gap-1 text-[length:var(--ui-font-m)]"
+        className="flex flex-col gap-1 text-[length:var(--ui-font-m)]"
       >
-        <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4 text-muted-foreground">
-          <span>Interface Size</span>
+        <SettingsRow label="Interface Size">
           <Select value={interfaceSize} onValueChange={onInterfaceSizeChange} disabled={busy}>
             <SelectTrigger aria-label="interface size" variant="flush">
               <SelectValue />
@@ -146,9 +147,8 @@ export function UpdateSetupContent({
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="flex min-h-[var(--ui-height-m)] items-center justify-between gap-4 text-muted-foreground">
-          <span>Appearance</span>
+        </SettingsRow>
+        <SettingsRow label="Appearance">
           <Select value={appearance} onValueChange={onAppearanceChange} disabled={busy}>
             <SelectTrigger aria-label="appearance" variant="flush">
               <SelectValue />
@@ -159,7 +159,7 @@ export function UpdateSetupContent({
               <SelectItem value="plvs-dark">Dark</SelectItem>
             </SelectContent>
           </Select>
-        </div>
+        </SettingsRow>
         <UpdatePreferencesControls
           preferences={preferences}
           onChange={onChange}

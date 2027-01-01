@@ -40,9 +40,9 @@ it("retains the separate preview viewport and the Feedback sizing behavior", () 
 
 it("grows and shrinks authoring windows independently of their currently clipped contents", () => {
   for (const [view, small, large] of [
-    ["feedback", 304, 448],
-    ["theme", 400, 592],
-    ["profile", 400, 592],
+    ["feedback", 328, 448],
+    ["theme", 432, 592],
+    ["profile", 432, 592],
   ]) {
     expect(
       deriveAuthoringLayout({ ...content, view, interfaceSize: "extra-large", width: 250 }).width
