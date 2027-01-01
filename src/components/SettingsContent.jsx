@@ -883,6 +883,7 @@ export function SettingsContent({
   const closingIntentRef = useRef(false);
   const sectionNodesRef = useRef(new Map());
   const pendingSectionRef = useRef(null);
+  const [openRemote, setOpenRemote] = useState(null);
   const [activeSection, setActiveSection] = useState(SETTINGS_FIRST_SECTION);
   // Single-choice controls the pointer can reach and `ui show dropdown` can open.
   const closeBehaviorDropdown = useDropdownNavigation("setting:behavior.closeBehavior");
@@ -1124,8 +1125,9 @@ export function SettingsContent({
     dismissible: true,
     supportedActions: ["close"],
     target: { section: activeSection },
-    choices:
-      activeSection === "transfer"
+    choices: [
+      ...(openRemote ? [{ id: "remote-display", label: "Remote Display", run: openRemote }] : []),
+      ...(activeSection === "transfer"
         ? [
             {
               id: "reset-configuration",
@@ -1134,7 +1136,8 @@ export function SettingsContent({
               run: askResetConfiguration,
             },
           ]
-        : undefined,
+        : []),
+    ],
     onClose: () => handleOpenChange(false),
   });
 
@@ -1630,6 +1633,22 @@ export function SettingsContent({
           </>
         ) : null}
 
+        <div className={cn(SECTION_CLASS, "border-t border-border pt-2 empty:hidden")}>
+          {settingsOpen ? <RemoteDisplaySharing registerOpen={setOpenRemote} /> : null}
+          {settingsOpen ? <WebDisplaySharing /> : null}
+          {hardwareDisplayAvailable() ? (
+            <HardwareDisplaySection
+              bindSection={bindSection}
+              settingsOpen={settingsOpen}
+              hardwarePresets={hardwarePresets}
+              hardwarePresetBlocked={hardwarePresetBlocked}
+              onHardwarePreset={onHardwarePreset}
+              firmwareSummary={firmwareSummary}
+              onDisplayFirmware={onDisplayFirmware}
+            />
+          ) : null}
+        </div>
+
         <SettingsDivider />
 
         {/* Import, export and reset */}
@@ -1766,21 +1785,6 @@ export function SettingsContent({
           </>
         ) : null}
 
-        <div className={cn(SECTION_CLASS, "border-t border-border pt-2 empty:hidden")}>
-          {settingsOpen ? <RemoteDisplaySharing /> : null}
-          {settingsOpen ? <WebDisplaySharing /> : null}
-          {hardwareDisplayAvailable() ? (
-            <HardwareDisplaySection
-              bindSection={bindSection}
-              settingsOpen={settingsOpen}
-              hardwarePresets={hardwarePresets}
-              hardwarePresetBlocked={hardwarePresetBlocked}
-              onHardwarePreset={onHardwarePreset}
-              firmwareSummary={firmwareSummary}
-              onDisplayFirmware={onDisplayFirmware}
-            />
-          ) : null}
-        </div>
         {/* Footer */}
         {appVersion ? (
           <>

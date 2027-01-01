@@ -1,12 +1,23 @@
-import { useEffect, useState } from "react";
-import { Pencil, QrCode, Unlink } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  Check,
+  LoaderCircle,
+  Pencil,
+  QrCode,
+  Settings,
+  TriangleAlert,
+  Unlink,
+  X,
+} from "lucide-react";
 import { remoteAction, remoteDisplayControl, useRemoteStatus } from "../ipc/remoteDisplay.js";
 import { useUiNavigationTarget, useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { SettingsLabelWithTip, SettingsRow } from "./settings/SettingsRow.jsx";
 import { Checkbox } from "./ui/checkbox.jsx";
 import { Button } from "./ui/button.jsx";
 import { IconAction } from "./ui/icon-action.jsx";
-import { UsbConnection } from "./UsbConnection.jsx";
+import { ManagementIconAction } from "./ManagementRow.jsx";
+import { HoverTip } from "./HoverTip.jsx";
+import { UsbSetupLink } from "./UsbConnection.jsx";
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "./ui/select.jsx";
 import { Switch } from "./ui/switch.jsx";
 import {
@@ -16,6 +27,8 @@ import {
   DialogDescription,
   DialogFooter,
   DialogTitle,
+  DialogHeader,
+  DialogNotice,
 } from "./ui/dialog.jsx";
 import { LAYER_CONFIRMATION } from "./ui/layers.js";
 import { Popover, PopoverContent, PopoverTrigger } from "./ui/popover.jsx";
@@ -78,17 +91,45 @@ function ConnectionHelp({ label, tip, icon, children }) {
   );
 }
 
-function PairCode({ session, completedCodes }) {
-  const [open, setOpen] = useState(false);
+// Keep the Settings QR command available before the manager mounts. A request
+// belongs to one network binding and is revoked when its parent dialog closes.
+function usePairCode(status, inDialog, setDialog) {
+  const [request, setRequest] = useState(null);
   const [code, setCode] = useState(null);
-  const retired = !!code && code.completedCodes !== completedCodes;
+  const available =
+    status?.wireless &&
+    !status.usbOnly &&
+    !status.unavailable &&
+    status.running !== false &&
+    !status.networkPending;
+  const current =
+    available &&
+    inDialog &&
+    request &&
+    request.session === status.session &&
+    request.networkRevision === status.networkRevision;
+  const retired = !!code && code.completedCodes !== status?.completedCodes;
+  const open = current && !retired ? request.open : false;
   useEffect(() => {
-    if (retired) setOpen(false);
-  }, [retired]);
-  useUiNavigationTarget("remoteQr", {
-    session,
-    open: !!open && !retired,
-    setOpen: (show) => setOpen(show ? session : false),
+    if (!open && request) setRequest(null);
+  }, [open, request]);
+  function change(show, agent = false) {
+    if (show) setDialog(true);
+    setRequest(
+      show
+        ? {
+            session: status.session,
+            networkRevision: status.networkRevision,
+            open: agent ? status.session : true,
+          }
+        : null
+    );
+  }
+  useUiNavigationTarget(available ? "remoteQr" : null, {
+    session: status?.session,
+    inDialog,
+    open: !!open,
+    setOpen: (show) => change(show, true),
   });
   useEffect(() => {
     if (!open) return;
@@ -117,7 +158,7 @@ function PairCode({ session, completedCodes }) {
       }
     }
     void load();
-    const timeout = setTimeout(() => setOpen(false), 120000);
+    const timeout = setTimeout(() => setRequest(null), 120000);
     return () => {
       cancelled = true;
       clearTimeout(timeout);
@@ -125,8 +166,12 @@ function PairCode({ session, completedCodes }) {
       setCode(null);
     };
   }, [open]);
+  return { open: !!open, code, onOpenChange: change };
+}
+
+function PairCode({ open, code, onOpenChange }) {
   return (
-    <Popover open={!!open && !retired} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={onOpenChange}>
       <PopoverTrigger asChild>
         <IconAction aria-label="pair remote display" tip={open ? undefined : "Pair Using QR Code"}>
           <QrCode aria-hidden />
@@ -153,75 +198,190 @@ function PairCode({ session, completedCodes }) {
   );
 }
 
-function DeviceRow({ device, running, pending, change, onForget }) {
+function DeviceRow({ device, running, pending, change, onForget, error }) {
   // Compare the draft with the value at focus, not a later poll from a peer.
   const [renaming, setRenaming] = useState(null);
+  const input = useRef(null);
   const { assigned, elsewhere, name, alias, display } = device;
+  function commitRename() {
+    const value = input.current.value.trim();
+    setRenaming(null);
+    if (value !== renaming.initial && value !== renaming.alias && value !== alias)
+      change("rename", renaming, value);
+  }
+  function cancelRename() {
+    setRenaming(null);
+  }
   const label = name.toLowerCase();
+  const tip = !running
+    ? "Enable Remote Display to change assignments."
+    : elsewhere
+      ? "Move to This Workbench"
+      : assigned
+        ? "Unassign from This Workbench"
+        : "Assign to This Workbench";
   return (
-    <div className="flex min-h-[var(--ui-height-m)] items-center text-[length:var(--ui-font-m)]">
-      <Checkbox
-        aria-label={`assign ${label} to this workbench`}
-        checked={assigned}
-        disabled={!running || pending}
-        onChange={(event) => change(event.target.checked ? "assign" : "unassign", device)}
-      />
-      {renaming ? (
-        <input
-          className="plvs-input mx-2 min-w-0 flex-1"
-          aria-label={`device name for ${label}`}
-          autoFocus
-          defaultValue={renaming.alias}
-          placeholder={name}
-          maxLength={64}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing) return;
-            if (event.key === "Enter") event.currentTarget.blur();
-            if (event.key === "Escape") {
-              event.stopPropagation();
-              event.currentTarget.value = renaming.alias;
-              event.currentTarget.blur();
-            }
-          }}
-          onBlur={(event) => {
-            setRenaming(null);
-            const value = event.currentTarget.value.trim();
-            if (value !== renaming.alias && value !== alias) change("rename", renaming, value);
-          }}
-        />
-      ) : (
-        <>
-          <MiddleTruncatedText text={name} className="mx-2 min-w-0 flex-1" />
-          <span className="mr-1 text-muted-foreground">
-            {elsewhere ? "Other Workbench" : assigned ? (display?.path ?? "Offline") : "Unassigned"}
-          </span>
-          <IconAction
-            aria-label={`rename ${label}`}
-            tip="Rename Device"
-            disabled={pending}
-            onClick={() => setRenaming({ generation: device.generation, alias })}
+    <div>
+      <div className="flex min-h-[var(--ui-height-m)] items-center text-[length:var(--ui-font-m)]">
+        <HoverTip tip={tip} className="flex shrink-0">
+          <Checkbox
+            aria-label={`assign ${label} to this workbench`}
+            checked={assigned}
+            disabled={!running || pending}
+            onChange={(event) => change(event.target.checked ? "assign" : "unassign", device)}
+          />
+        </HoverTip>
+        {renaming ? (
+          <div
+            data-remote-rename=""
+            className="compact-actions flex min-w-0 flex-1 items-center"
+            onBlur={(event) => {
+              if (!event.currentTarget.contains(event.relatedTarget)) commitRename();
+            }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
+              if (event.key === "Escape") {
+                event.stopPropagation();
+                cancelRename();
+              }
+            }}
           >
-            <Pencil aria-hidden />
-          </IconAction>
-        </>
-      )}
-      <IconAction
-        aria-label={`forget ${label}`}
-        tip="Forget Device"
-        disabled={pending}
-        onClick={() => onForget(device)}
-      >
-        <Unlink aria-hidden />
-      </IconAction>
+            <input
+              ref={input}
+              className="plvs-input mx-2 min-w-0 flex-1"
+              aria-label={`device name for ${label}`}
+              autoFocus
+              defaultValue={renaming.initial}
+              onFocus={(event) => event.currentTarget.select()}
+              placeholder={name}
+              maxLength={64}
+              onKeyDown={(event) => {
+                if (!event.nativeEvent.isComposing && event.key === "Enter") commitRename();
+              }}
+            />
+            <ManagementIconAction
+              label="save rename"
+              tip="Save"
+              icon={<Check aria-hidden />}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={commitRename}
+            />
+            <ManagementIconAction
+              label="cancel rename"
+              tip="Cancel"
+              icon={<X aria-hidden />}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={cancelRename}
+            />
+          </div>
+        ) : (
+          <>
+            <MiddleTruncatedText text={name} className="mx-2 min-w-0 flex-1" />
+            <span className="mr-1 shrink-0 text-muted-foreground">
+              {elsewhere
+                ? "Other Workbench"
+                : assigned
+                  ? (display?.path ?? "Offline")
+                  : "Unassigned"}
+            </span>
+            <div className="compact-actions flex shrink-0 items-center">
+              <ManagementIconAction
+                label={`rename ${label}`}
+                tip="Rename Device"
+                icon={<Pencil aria-hidden />}
+                disabled={pending}
+                onClick={() =>
+                  setRenaming({ generation: device.generation, alias, initial: alias || name })
+                }
+              />
+              <ManagementIconAction
+                label={`forget ${label}`}
+                tip="Forget Device"
+                icon={<Unlink aria-hidden />}
+                disabled={pending}
+                onClick={() => onForget(device)}
+              />
+            </div>
+          </>
+        )}
+      </div>
+      {error && <RemoteWarning>{error}</RemoteWarning>}
     </div>
   );
 }
 
-export function RemoteDisplaySharing() {
+function RemoteWarning({ children }) {
+  return (
+    <div
+      role="alert"
+      className="flex items-start gap-2 text-[length:var(--ui-font-m)] text-[color:var(--ui-feedback-warning)] [overflow-wrap:anywhere]"
+    >
+      <TriangleAlert aria-hidden className="mt-[0.25em] size-[1em] shrink-0" />
+      <div>{children}</div>
+    </div>
+  );
+}
+
+function connectionWarning(status) {
+  if (status?.unavailable)
+    return status.enabled && !status.running
+      ? "Remote Display could not start. Turn it off to prevent automatic sharing when access returns."
+      : "Could not load Remote Display. Check access to your saved pairings.";
+  if (!status || status.running === false) return null;
+
+  const noNetwork = !status.networkPending && !status.usbOnly && !status.wireless;
+  const stage = status.usbGuide?.stage;
+  if (
+    status.windows &&
+    !status.approval &&
+    !status.devices?.some((d) => d.display?.path === "USB") &&
+    (!status.usbSupported || ["service", "waiting", "repair"].includes(stage))
+  ) {
+    return (
+      <>
+        {noNetwork && "No local network. "}
+        {stage === "waiting" ? "Setting up USB…" : "USB needs setup."}{" "}
+        <UsbSetupLink status={status} />
+      </>
+    );
+  }
+  if (noNetwork)
+    return status.usbSupported
+      ? "No local network. USB is still available."
+      : "No local network or USB connection available.";
+  if (status.usbOnly && status.usbSupported === false) return "USB is unavailable.";
+  return null;
+}
+
+export function RemoteDisplaySharing({ registerOpen = undefined }) {
   const status = useRemoteStatus();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef(null);
+  const pair = usePairCode(status, open, setOpen);
+  const available = status !== undefined;
+  useEffect(() => {
+    if (!available || !registerOpen) return;
+    registerOpen(() => () => setOpen(true));
+    return () => registerOpen(null);
+  }, [available, registerOpen]);
   const [pending, setPending] = useState(false);
   const [forgetTarget, setForget] = useState(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState(null);
+  function close() {
+    setOpen(false);
+    setForget(null);
+  }
+  useUiSurface({
+    active: open,
+    kind: "remoteDisplay",
+    origin: "nested",
+    developmentFixture: { none: "Open Remote Display from Settings on a supported Workbench." },
+    blocking: true,
+    dismissible: true,
+    supportedActions: ["close"],
+    choices: { none: "Sharing and device changes use the audited display commands." },
+    onClose: close,
+  });
   const running = !!status && status.running !== false;
   const enabled = status?.enabled ?? running;
   const ready = running && !status?.unavailable;
@@ -255,7 +415,7 @@ export function RemoteDisplaySharing() {
         : "USB Only";
   async function change(action, device = null, alias = undefined) {
     setPending(true);
-    setError("");
+    setError(null);
     try {
       const session = status?.session;
       if (action === "rename") {
@@ -263,7 +423,10 @@ export function RemoteDisplaySharing() {
         const latest = await remoteDisplayControl("status");
         const current = latest?.devices?.find((item) => item.generation === device.generation);
         if (latest?.session !== session || !current || current.alias !== device.alias) {
-          setError("Device changed. Check its current name before renaming it again.");
+          setError({
+            device,
+            message: "Device changed. Check its current name before renaming it again.",
+          });
           return;
         }
       }
@@ -279,101 +442,176 @@ export function RemoteDisplaySharing() {
           : session
       );
     } catch (reason) {
-      setError(String(reason));
+      setError({ device, message: String(reason) });
     } finally {
       setPending(false);
     }
   }
+  const failedDevice =
+    open && error?.device && devices.find((d) => d.generation === error.device.generation);
+  const warning = (!failedDevice && error?.message) || connectionWarning(status);
+  const toggle = (
+    <Switch
+      aria-label="remote display"
+      checked={enabled}
+      disabled={pending || (status?.unavailable && !enabled)}
+      onCheckedChange={(on) => change(on ? "start" : "stop")}
+    />
+  );
+  const announcement = ready && (
+    <span role="status" className="sr-only">
+      {connected.length ? `${connected.length} Connected` : idleLabel}
+    </span>
+  );
   return (
     <>
       <SettingsRow
         labelNode={
           <SettingsLabelWithTip
             label="Remote Display"
-            tip="Check a device to move it to this Workbench. Each assigned device can view file summaries, choose a Preset and start, stop or clear Live measurements."
+            tip="Share this Workbench with PLVS Remote. Assigned devices can view file summaries, choose a Preset and start, stop or clear Live measurements."
           />
         }
       >
         <div className="flex items-center gap-1">
-          {ready ? (
-            <span role="status" className={connected.length ? "sr-only" : "text-muted-foreground"}>
-              {connected.length ? `${connected.length} Connected` : idleLabel}
-            </span>
-          ) : null}
-          {ready ? (
-            <div className="flex items-center">
-              <UsbConnection
-                key={status.session}
-                status={status}
-                connected={connected.some((device) => device.display.path === "USB")}
-              />
-              {status.usbOnly ? null : status.wireless ? (
-                <PairCode
-                  key={`${status.session}-${status.networkRevision}`}
-                  session={status.session}
-                  completedCodes={status.completedCodes}
-                />
-              ) : (
-                <ConnectionHelp
-                  label="qr code help: wireless pairing unavailable"
-                  tip="Pair Using QR Code"
-                  icon={<QrCode aria-hidden />}
-                >
-                  {waiting
-                    ? "Checking for a local network. Try again when sharing is ready."
-                    : "Connect both devices to the same trusted local network for QR pairing. PLVS retries automatically."}
-                </ConnectionHelp>
-              )}
-            </div>
-          ) : null}
-          <Switch
-            aria-label="remote display"
-            checked={enabled}
-            disabled={pending || (status?.unavailable && !enabled)}
-            onCheckedChange={(on) => change(on ? "start" : "stop")}
-          />
+          {!open && announcement}
+          <IconAction
+            ref={trigger}
+            aria-label="remote display settings"
+            tip="Remote Display Settings"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            <Settings aria-hidden />
+          </IconAction>
+          {toggle}
         </div>
       </SettingsRow>
-      <SettingsRow
-        labelNode={
-          <SettingsLabelWithTip
-            label="Connection"
-            tip="Auto prefers USB and uses Wi-Fi when the cable is disconnected. USB Only stops wireless sharing for this Workbench and disconnects its Wi-Fi devices."
-          />
-        }
+      {!open && warning && <RemoteWarning>{warning}</RemoteWarning>}
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!next) close();
+        }}
       >
-        <Select
-          value={status?.usbOnly ? "usbOnly" : "auto"}
-          disabled={pending || status?.forcedUsb || status?.unavailable}
-          onValueChange={(mode) => change(mode)}
+        <DialogContent
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            trigger.current?.focus();
+          }}
+          onEscapeKeyDown={(event) => {
+            if (event.target instanceof Element && event.target.closest("[data-remote-rename]"))
+              event.preventDefault();
+          }}
         >
-          <SelectTrigger aria-label="remote display connection" variant="flush">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent position="popper" variant="flush">
-            <SelectItem value="auto">Auto</SelectItem>
-            <SelectItem value="usbOnly">USB Only</SelectItem>
-          </SelectContent>
-        </Select>
-      </SettingsRow>
-      {devices.map((device) => (
-        <DeviceRow
-          key={`${status.session}:${device.generation}`}
-          device={device}
-          running={running}
-          pending={pending}
-          change={change}
-          onForget={({ generation }) => setForget({ generation, session: status.session })}
-        />
-      ))}
-      {error || status?.unavailable ? (
-        <p role="alert" className="break-words text-[length:var(--ui-font-m)] text-destructive">
-          {error ||
-            (enabled && !running
-              ? "Remote Display could not start. Turn it off to prevent automatic sharing when access returns."
-              : "Could not load Remote Display. Check access to your saved pairings.")}
-        </p>
-      ) : null}
+          <DialogHeader>
+            <div className="flex items-center justify-between">
+              <DialogTitle>Remote Display</DialogTitle>
+              <IconAction
+                aria-label="close remote display settings"
+                tip="Close"
+                showTipOnFocus={false}
+                onClick={close}
+              >
+                <X aria-hidden />
+              </IconAction>
+            </div>
+            {warning && (
+              <div className="mt-1">
+                <RemoteWarning>{warning}</RemoteWarning>
+              </div>
+            )}
+          </DialogHeader>
+          <div className="mt-2 flex shrink-0 flex-col gap-1">
+            <SettingsRow label="Enable">
+              <div className="flex items-center gap-1">
+                {announcement}
+                {ready &&
+                  !status.usbOnly &&
+                  (waiting ? (
+                    <span className="grid size-[var(--ui-height-s)] place-items-center">
+                      <LoaderCircle
+                        aria-hidden
+                        className="size-[var(--ui-icon)] motion-safe:animate-spin text-muted-foreground"
+                      />
+                    </span>
+                  ) : status.wireless ? (
+                    <PairCode {...pair} />
+                  ) : (
+                    <ConnectionHelp
+                      label="qr code help: wireless pairing unavailable"
+                      tip="Pair Using QR Code"
+                      icon={<QrCode aria-hidden />}
+                    >
+                      Connect both devices to the same trusted local network for QR pairing. PLVS
+                      retries automatically.
+                    </ConnectionHelp>
+                  ))}
+                {toggle}
+              </div>
+            </SettingsRow>
+            <SettingsRow label="Connection">
+              <Select
+                value={status?.usbOnly ? "usbOnly" : "auto"}
+                disabled={pending || status?.forcedUsb || status?.unavailable}
+                onValueChange={(mode) => change(mode)}
+              >
+                <SelectTrigger aria-label="remote display connection" variant="flush">
+                  <SelectValue>{status?.usbOnly ? "USB Only" : "Auto"}</SelectValue>
+                </SelectTrigger>
+                <SelectContent
+                  align="end"
+                  variant="flush"
+                  className="w-[min(21em,calc(100vw-16px))] text-[length:var(--ui-font-m)]"
+                >
+                  <SelectItem value="auto" textValue="Auto">
+                    Auto
+                    <span className="block whitespace-normal text-muted-foreground">
+                      Prefer USB. Switch to Wi-Fi when the cable is disconnected.
+                    </span>
+                  </SelectItem>
+                  <SelectItem value="usbOnly" textValue="USB Only">
+                    USB Only
+                    <span className="block whitespace-normal text-muted-foreground">
+                      Disconnect Wi-Fi devices and turn off wireless pairing for this Workbench.
+                    </span>
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </SettingsRow>
+          </div>
+          {devices.length > 0 ? (
+            <DialogBody
+              className="mt-2 space-y-1 border-t border-border pt-2"
+              role="group"
+              aria-label="paired devices"
+            >
+              {devices.map((device) => (
+                <DeviceRow
+                  key={`${status.session}:${device.generation}`}
+                  device={device}
+                  running={running}
+                  pending={pending}
+                  change={change}
+                  error={failedDevice === device ? error.message : null}
+                  onForget={({ generation }) => setForget({ generation, session: status.session })}
+                />
+              ))}
+            </DialogBody>
+          ) : ready ? (
+            <DialogBody className="mt-2 border-t border-border pt-3 pb-1 text-center text-muted-foreground">
+              {status.usbOnly || (!waiting && !status.wireless)
+                ? status.windows && !status.usbSupported
+                  ? "Set up USB to pair a device."
+                  : "Open PLVS Remote and connect a USB data cable."
+                : status.windows && !status.usbSupported
+                  ? "Scan the QR code in PLVS Remote to pair over Wi-Fi."
+                  : "Connect via USB or scan the QR code in PLVS Remote."}
+            </DialogBody>
+          ) : null}
+        </DialogContent>
+      </Dialog>
       {forget ? (
         <ConfirmDialog
           open
@@ -382,9 +620,13 @@ export function RemoteDisplaySharing() {
           description={
             <>
               Revoke access for <bdi className="[overflow-wrap:anywhere]">{forget.name}</bdi> on
-              this computer? Other devices stay paired. Remove the saved pairing in PLVS Remote
-              before pairing again.
+              this computer? Remove the saved pairing in PLVS Remote before pairing again.
             </>
+          }
+          notice={
+            <DialogNotice warning>
+              This device will lose access to all Workbenches in this app.
+            </DialogNotice>
           }
           confirmLabel="Forget Device"
           onConfirm={() => change("forget", forget)}

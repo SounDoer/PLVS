@@ -23,6 +23,7 @@ export const TOOLBAR_MENUS = Object.freeze([
 
 export const UI_SURFACE_KINDS = Object.freeze([
   "settings",
+  "remoteDisplay",
   "panelSettings",
   "themeEditor",
   "loudnessProfileEditor",

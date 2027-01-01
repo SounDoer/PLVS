@@ -151,9 +151,9 @@ describe("SettingsPanel", () => {
       "shortcuts",
       "analysis",
       "agent-control",
+      "hardware-display",
       "transfer",
       "about",
-      "hardware-display",
     ]);
   });
 

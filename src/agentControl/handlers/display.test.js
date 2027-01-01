@@ -307,7 +307,8 @@ it.each(["Web", "Remote"])("opens and closes only the current %s Settings code",
     }),
     setQr: ({ show }) => control.setOpen(show),
   };
-  const inspectUi = () => ({ uiGeneration: 5, surfaces: [{ kind: "settings" }] });
+  let top = "settings";
+  const inspectUi = () => ({ uiGeneration: top === "settings" ? 5 : 6, surfaces: [{ kind: top }] });
   state.uiNavigation = { inspectUi, activeControl: () => control };
   vi.mocked(invoke).mockResolvedValue({ session: "test" });
   const params = { session: "test", expectedRevision: 8, expectedUiGeneration: 5 };
@@ -320,7 +321,20 @@ it.each(["Web", "Remote"])("opens and closes only the current %s Settings code",
   });
   expect(control.setOpen).not.toHaveBeenCalled();
   await run(show, params);
-  await run("display.close" + kind + "Qr", params);
+  if (kind === "Remote") {
+    control.inDialog = true;
+    top = "remoteDisplay";
+    await expect(run("display.closeRemoteQr", params)).rejects.toMatchObject({
+      reason: "uiGenerationConflict",
+    });
+    await expect(
+      run("display.showWebQr", { ...params, expectedUiGeneration: 6 })
+    ).rejects.toMatchObject({ reason: "controlUnavailable" });
+  }
+  await run("display.close" + kind + "Qr", {
+    ...params,
+    expectedUiGeneration: inspectUi().uiGeneration,
+  });
   expect(control.setOpen.mock.calls).toEqual([[true], [false]]);
 });
 

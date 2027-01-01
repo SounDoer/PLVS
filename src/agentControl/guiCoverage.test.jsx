@@ -37,6 +37,8 @@ const actions = new Map(
     ["copy agent control prompt starter", "desktop.copyPrompt"],
     ["Quick Tour", "ui.quickTour.start"],
     ["remote display", "display.startRemote"],
+    ["remote display settings", "ui.decide"],
+    ["close remote display settings", "ui.close"],
     ["remote display connection", "display.remoteConnection"],
     ["remote display:on", "display.stopRemote"],
     ["web display", "display.startWeb"],
@@ -178,6 +180,8 @@ it("covers controls across Settings states", () => {
   const seen = new Set();
   function check(view) {
     const ui = render(view);
+    const remoteSettings = screen.queryByRole("button", { name: "remote display settings" });
+    if (remoteSettings) fireEvent.click(remoteSettings);
     const report = inspectControls(document);
     expect(report.unowned).toEqual([]);
     for (const name of report.seen) seen.add(name);

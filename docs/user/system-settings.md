@@ -65,7 +65,11 @@ when adjustment finishes.
 
 On macOS or Windows 10/11 (x64), open **PLVS Remote** on an iPhone or iPad.
 On the computer, exit Dock mode and open **Settings** in the Workbench you want to share.
-Choose **Connection** before turning on **Remote Display**.
+Find **Remote Display**, **Web Display** and **Hardware Display** together after
+**Agent Control** and before **Saved Items**. Choose the gear beside **Remote Display**
+to open **Remote Display Settings**. You can set **Connection** before enabling sharing.
+**Enable** and the switch in Settings control the same Workbench. Changes take effect
+immediately. Closing the dialog leaves sharing as you set it.
 
 - **Auto** (default) allows USB and Wi-Fi. A cable takes priority when available.
 - **USB Only** keeps the cable connection and disables wireless access, discovery and
@@ -93,20 +97,17 @@ from a Snapshot to Live. Clear resets the Workbench measurement. Only the deskto
 can switch between Live and File, select a history position or manage files.
 Use Web Display for a read-only guest.
 
-In **Auto**, **Ready** means you can pair your first device by QR code.
-Choose the USB icon to open **USB Connection** for cable instructions or
-Windows setup. You can also plug in directly. The guide closes when PLVS
-asks you to approve a device or a USB connection starts. The USB icon stays
-dimmed while a device is connected by cable. Choose the QR icon to create a
-wireless pairing code. If wireless sharing is unavailable, the icon explains
-the network requirement. Neither icon switches an active connection.
+In **Auto**, a spinner beside **Enable** means PLVS is checking the local network.
+Choose the QR icon there to pair over Wi-Fi. If wireless pairing is unavailable,
+the icon explains the network requirement. You can also plug in a USB data cable
+directly. Warnings below the dialog title explain which connections are available.
 
 - **Wi-Fi (Windows and Mac)**. Connect the phone or tablet to Wi-Fi on the
   same trusted IPv4 network as the computer. The computer can use Ethernet.
   Choose **Pair Using QR Code** on the computer. The popover shows only the
   code. In PLVS Remote, tap **Scan QR Code** and scan it within two minutes.
   Allow camera and local network access. Keep the code private. Closing the
-  popover or losing access to saved pairings cancels a pending invitation.
+  code or its settings dialog, or losing access to saved pairings, cancels the invitation.
   If pairing is interrupted after a scan, PLVS closes the scanned code
   when it detects the disconnect or confirmation times out. Scan a fresh
   code to try again. If you already opened a new code, it stays open.
@@ -124,7 +125,9 @@ the network requirement. Neither icon switches an active connection.
 **Windows USB setup** is optional. If USB already works, plug in directly.
 While Remote Display is on, PLVS checks for Apple support locally. If your
 device needs setup, **USB Connection** opens automatically after a few seconds,
-even with Settings closed. You can also open it from the USB icon.
+even with Settings closed. Choose **Set Up USB** in the warning to reopen the guide
+while setup is needed. The guide closes when PLVS asks you to approve a device or a
+USB connection starts.
 
 - If **Install** appears, review the component and download size. Choose
   **Install** only if you have permission to install software on this PC.
@@ -147,8 +150,7 @@ even with Settings closed. You can also open it from the USB icon.
   service running and the driver still missing, **Open Windows
   Update** takes you to Windows Settings. Check for Apple driver updates and
   reconnect the device. PLVS does not start an update. If you connect a
-  second device, the guide pauses until only one remains. You can still
-  open USB help while both are connected. If you closed the guide for the
+  second device, the guide pauses until only one remains. If you closed the guide for the
   first device, it stays closed when you unplug the second. Detection continues.
 
 PLVS keeps checking for USB support. You can close the Apple Devices
@@ -156,12 +158,13 @@ window once its background service is running. The photo access prompt
 alone does not establish trust. USB setup and device pairing are separate.
 
 Pair each device once per desktop app. Paired devices appear
-below **Remote Display** even when disconnected. Once connected, each device
+in **Remote Display Settings** even when disconnected. Once connected, each device
 shows **USB** or **Wi-Fi** on its own row. Screen readers announce the number
 of connected devices. Pairing checks the device in the current
-Workbench. All Workbenches in that app share this list. Check a device
+Workbench. All Workbenches in that app share this list. Hover over a checkbox or focus it
+with Tab to see how changing the assignment will affect this Workbench. Check a device
 marked **Other Workbench** to move it here, or uncheck it to keep it paired
-and **Unassigned**. Use **Rename Device** for a local label. Clear the label
+and **Unassigned**. Use **Rename Device** to change the label across Workbenches. Clear the label
 to restore the device name. If two Workbenches edit the same label, the first
 save wins. Check the new name before trying again. The **Forget Device**
 dialog follows the current name of the selected device.
@@ -180,10 +183,8 @@ Windows uses Wi-Fi pairing without Apple Devices, iTunes or a separate Bonjour
 installation. If Windows Firewall prompts you, allow the PLVS app only on a trusted
 private network. PLVS picks one active physical Ethernet or Wi-Fi adapter.
 A VPN or virtual adapter alone will not enable wireless sharing. **Offline**
-means neither connection is currently available. You can still forget a
-paired device. **USB Only** means the USB service is available without a
-wireless listener. With both paths available, the app
-prefers USB and can resume over Wi-Fi when unplugged.
+on a device row means the assigned device is disconnected. You can still forget
+it. In **Auto**, the app prefers USB and can resume over Wi-Fi when unplugged.
 
 After a network change or wake, PLVS checks the connection and keeps your
 pairing and selected view. A paired Remote may briefly wait while the network

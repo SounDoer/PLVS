@@ -154,16 +154,19 @@ the UI disagree, the UI on `main` wins and this file is corrected.
 | Rename Desktop              | Changes a computer’s local name in PLVS Remote                                                               | 重命名电脑         |                             |
 | Last Used                   | Most recently connected computer in PLVS Remote                                                              | 上次使用           |                             |
 | Pair Using QR Code          | Opens a single-use invitation for PLVS Remote                                                                | 扫码配对           |                             |
+| Remote Display Settings     | Opens connection, pairing and device controls for this Workbench                                             | 远程显示屏设置     |                             |
+| Enable                      | Starts or stops Remote Display for this Workbench                                                            | 启用               |                             |
+| Set Up USB                  | Opens the Windows USB setup or repair guide                                                                  | 设置 USB           |                             |
 | Connection                  | Remote Display transport preference for this Workbench                                                       | 连接               |                             |
 | Auto                        | Allow USB and Wi-Fi for Remote Display                                                                       | 自动               |                             |
 | USB Only                    | Allow Remote Display over a cable only                                                                       | 仅 USB             |                             |
-| USB Connection              | Guides cable pairing and optional Windows setup for Remote Display                                           | USB 连接           |                             |
+| USB Connection              | Guides cable pairing and driver setup on Windows for Remote Display                                          | USB 连接           |                             |
 | Open Windows Update         | Opens Windows Settings to check for driver updates                                                           | 打开 Windows 更新  |                             |
 | Download Size               | Estimated amount to download for Windows USB setup                                                           | 下载大小           |                             |
 | Set Up USB Connection       | Native confirmation for installing Apple Mobile Device Support on Windows                                    | 设置 USB 连接      |                             |
 | Ready                       | Remote Display can offer a QR code and has no paired devices yet                                             | 已就绪             |                             |
 | Connecting                  | Remote Display is checking for a local network                                                               | 正在连接           |                             |
-| Offline                     | Remote Display has no available connection on Windows                                                        | 离线               |                             |
+| Offline                     | An assigned Remote Display is disconnected                                                                   | 离线               |                             |
 | Other Workbench             | A paired device assigned to another Workbench on this computer                                               | 其他工作台         |                             |
 | Unassigned                  | A paired device waiting for a Workbench assignment                                                           | 未分配             |                             |
 | Rename Device               | Sets a local label for a paired Remote                                                                       | 重命名设备         |                             |

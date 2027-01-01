@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState } from "react";
-import { Usb } from "lucide-react";
+import { useEffect, useState } from "react";
 import { setUsbGuideOpen, usbSetupAction, useUsbGuide, useUsbSetup } from "../ipc/remoteDisplay.js";
 import { useUiSurface } from "../uiNavigation/UiNavigationContext.jsx";
 import { Button } from "./ui/button.jsx";
@@ -13,7 +12,6 @@ import {
   DialogNotice,
   DialogTitle,
 } from "./ui/dialog.jsx";
-import { IconAction } from "./ui/icon-action.jsx";
 import { LAYER_CONFIRMATION } from "./ui/layers.js";
 import { LinkButton } from "./ui/link-button.jsx";
 import { ProgressBar } from "./ui/progress-bar.jsx";
@@ -56,7 +54,7 @@ function SetupDetails() {
   );
 }
 
-function UsbConnectionDialog({ session, ready, phase, onClose, trigger = null, stage = null }) {
+function UsbConnectionDialog({ session, ready, phase, onClose, stage = null }) {
   const installing = phase === "installing";
   const [check, setCheck] = useState("checking");
   const [returnFocus] = useState(() => document.activeElement);
@@ -125,7 +123,7 @@ function UsbConnectionDialog({ session, ready, phase, onClose, trigger = null, s
         layer={LAYER_CONFIRMATION}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          (trigger?.current ?? returnFocus)?.focus?.();
+          if (returnFocus instanceof HTMLElement) returnFocus.focus();
         }}
       >
         <DialogHeader>
@@ -219,43 +217,19 @@ export function WindowsUsbGuide({ status }) {
   );
 }
 
-export function UsbConnection({ status, connected }) {
-  const trigger = useRef(null);
+export function UsbSetupLink({ status }) {
   const phase = useUsbSetup(status.session);
-  const windowsOpen = useUsbGuide();
-  const [open, setOpen] = useState(false);
-  const dismiss = connected || !!status.approval;
-  const disabled = dismiss || phase === "installing";
-  useEffect(() => {
-    if (dismiss) setOpen(false);
-  }, [dismiss]);
-
   return (
-    <>
-      <IconAction
-        ref={trigger}
-        aria-label="usb connection help: check status and connect a device"
-        aria-haspopup="dialog"
-        tip={disabled || open || windowsOpen ? undefined : "USB Connection"}
-        className="disabled:pointer-events-none"
-        disabled={disabled}
-        onClick={(event) => {
-          if (!status.windows) return setOpen(true);
-          event.currentTarget.focus();
-          setUsbGuideOpen(status.session, true);
-        }}
-      >
-        <Usb aria-hidden />
-      </IconAction>
-      {!status.windows && open && !dismiss && (
-        <UsbConnectionDialog
-          session={status.session}
-          ready
-          phase={phase}
-          onClose={() => setOpen(false)}
-          trigger={trigger}
-        />
-      )}
-    </>
+    <LinkButton
+      aria-haspopup="dialog"
+      className="text-inherit underline"
+      disabled={phase === "installing"}
+      onClick={(event) => {
+        event.currentTarget.focus();
+        setUsbGuideOpen(status.session, true);
+      }}
+    >
+      Set Up USB
+    </LinkButton>
   );
 }

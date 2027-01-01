@@ -183,12 +183,16 @@ async function invitation(ctx) {
   });
   if (method.endsWith("Qr")) {
     const key = remote ? "remoteQr" : "webQr";
-    visibleControl(ctx, "settings", key);
+    const surface =
+      remote && ctx.live().uiNavigation?.activeControl?.(key)?.inDialog
+        ? "remoteDisplay"
+        : "settings";
+    visibleControl(ctx, surface, key);
     const status = await (
       remote ? remoteDisplayControl("status") : webDisplaySharing("readSession", params.session)
     ).catch(() => null);
     assertExpectedRevision(ctx, "Workbench", { required: true });
-    const control = visibleControl(ctx, "settings", key);
+    const control = visibleControl(ctx, surface, key);
     if (status?.session !== params.session || (remote && control.session !== params.session))
       return unavailable();
     const open = method.startsWith("display.show");

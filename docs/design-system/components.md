@@ -218,6 +218,10 @@ Use the following spacing inside the [surface insets](layout.md#surface-selectio
   8px on either side. A group checkbox selects or clears the group and shows a minus
   for partial selection. Its adjacent disclosure only changes visibility. Preserve
   selection across collapse, native picker cancellation and failed writes.
+- Place a dialog-wide status warning 4px below the title, above the controls. Use
+  the feedback warning color, a warning icon and a short message without a frame.
+  Remove the space when the warning clears. Put a local failure immediately below
+  the affected control or device row so the user can correct it in place.
 - Place a brief DialogNotice 8px below the body for a decision-critical exception.
   Pair a warning icon with explicit wording. Keep long lists of adaptations in the
   body. A short confirmation can use a plain consequence instead of an icon.

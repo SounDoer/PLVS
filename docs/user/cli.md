@@ -222,6 +222,12 @@ Use `display inspect` for the Web viewer count, Remote invitation lifetime in se
 the opaque hardware connection handle. Each action requires `--expected-revision <n> --json`.
 Invitation actions use the risky MCP tool. Open Settings in the main window before showing
 or closing a code. Include `--expected-ui-generation <n>` from `ui inspect` for these four actions.
+Showing a Remote code opens the Remote Display dialog if needed. Inspect again for the new
+UI generation before closing the code. Closing the code leaves the dialog open.
+
+To open the dialog without creating an invitation, use the Settings surface ID and its
+`remote-display` choice with `ui decide` when offered. Close the nested `remoteDisplay`
+surface with `ui close` to return to Settings before using Web QR actions.
 
 | Command                                                                  | Effect                                                                                                                   |
 | ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
