@@ -62,6 +62,7 @@ it("keeps the single-use code out of status and retires it when Settings closes"
   expect(screen.getByRole("button", { name: /usb connection help/ })).toBeTruthy();
   fireEvent.click(pair);
   await screen.findByAltText("PLVS Remote pairing code");
+  expect(screen.getByRole("dialog", { name: "pair remote display" }).textContent).toBe("");
   expect(qr.toDataURL).toHaveBeenCalledWith(JSON.stringify(invitation), expect.anything());
   expect(screen.getByTestId("public-status").textContent).toBe(JSON.stringify(running));
   ui.unmount();
@@ -71,6 +72,18 @@ it("keeps the single-use code out of status and retires it when Settings closes"
       token: "fixture",
     })
   );
+});
+
+it("reports a pairing code failure instead of leaving an empty popover", async () => {
+  vi.mocked(invoke)
+    .mockResolvedValueOnce({ session: "first", wireless: true })
+    .mockRejectedValueOnce(new Error("Connection unavailable"));
+  await remoteAction("status");
+  const ui = render(<RemoteDisplaySharing />);
+  fireEvent.click(screen.getByRole("button", { name: "pair remote display" }));
+  expect((await screen.findByRole("alert")).textContent).toMatch(/try again/i);
+  expect(screen.queryByAltText("PLVS Remote pairing code")).toBeNull();
+  ui.unmount();
 });
 
 it("keeps both USB decisions out of generic navigation without changing local Escape", async () => {
@@ -129,11 +142,10 @@ it("retires a visible code on a network change and still offers direct pairing w
   const pair = () => fireEvent.click(screen.getByRole("button", { name: "pair remote display" }));
   pair();
   await screen.findByAltText("PLVS Remote pairing code");
-  expect(screen.getByText(/Windows Firewall/)).toBeTruthy();
+  expect(screen.getByRole("dialog", { name: "pair remote display" }).textContent).toBe("");
   await refresh();
   expect(screen.queryByAltText("PLVS Remote pairing code")).toBeNull();
   expect(screen.queryByRole("alert")).toBeNull();
-  expect(screen.queryByText(/Local discovery/)).toBeNull();
   await waitFor(() =>
     expect(invoke).toHaveBeenLastCalledWith("remote_display", {
       action: "dismiss",
@@ -142,7 +154,7 @@ it("retires a visible code on a network change and still offers direct pairing w
   );
   pair();
   await screen.findByAltText("PLVS Remote pairing code");
-  expect(screen.getByText(/Local discovery/).textContent).toContain("still pair");
+  expect(screen.getByRole("dialog", { name: "pair remote display" }).textContent).toBe("");
   expect(qr.toDataURL).toHaveBeenLastCalledWith(
     JSON.stringify({ invite: "fresh" }),
     expect.anything()

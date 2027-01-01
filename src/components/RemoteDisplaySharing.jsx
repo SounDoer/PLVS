@@ -78,7 +78,7 @@ function ConnectionHelp({ label, tip, icon, children }) {
   );
 }
 
-function PairCode({ session, windows, discoveryFailed }) {
+function PairCode({ session }) {
   const [open, setOpen] = useState(false);
   useUiNavigationTarget("remoteQr", {
     session,
@@ -123,34 +123,26 @@ function PairCode({ session, windows, discoveryFailed }) {
   return (
     <Popover open={!!open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <IconAction aria-label="pair remote display" tip="Pair Using QR Code">
+        <IconAction aria-label="pair remote display" tip={open ? undefined : "Pair Using QR Code"}>
           <QrCode aria-hidden />
         </IconAction>
       </PopoverTrigger>
       <PopoverContent
         side="top"
         aria-label="pair remote display"
-        className="w-60 max-w-[calc(100vw-1rem)]"
+        className="w-60 max-w-[min(calc(100vw-1rem),var(--radix-popover-content-available-height))]"
       >
-        {code ? (
-          <img className="w-full rounded-xs" src={code} alt="PLVS Remote pairing code" />
-        ) : null}
-        <p className="text-[length:var(--ui-font-m)]">
-          {code === ""
-            ? "Could not create a code. Close and try again."
-            : "Scan within two minutes. Pairing allows Live control, including Clear, and shows source names and file summaries. Keep this code private."}
-        </p>
-        {discoveryFailed && code ? (
-          <p className="mt-2 text-[length:var(--ui-font-m)] text-muted-foreground">
-            Local discovery is unavailable. You can still pair using this code.
+        {code === "" ? (
+          <p role="alert" className="text-[length:var(--ui-font-m)]">
+            Could not create a code. Close and try again.
           </p>
-        ) : null}
-        {windows && code ? (
-          <p className="mt-2 text-[length:var(--ui-font-m)] text-muted-foreground">
-            If scanning does not connect, check that both devices share a network and Windows
-            Firewall allows this PLVS app on your trusted private network.
-          </p>
-        ) : null}
+        ) : (
+          <div className="aspect-square w-full">
+            {code ? (
+              <img className="size-full rounded-xs" src={code} alt="PLVS Remote pairing code" />
+            ) : null}
+          </div>
+        )}
       </PopoverContent>
     </Popover>
   );
@@ -314,8 +306,6 @@ export function RemoteDisplaySharing() {
                 <PairCode
                   key={`${status.networkRevision}-${status.completedCodes}`}
                   session={status.session}
-                  windows={status.windows}
-                  discoveryFailed={status.discoveryFailed}
                 />
               ) : (
                 <ConnectionHelp
