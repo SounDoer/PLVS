@@ -46,7 +46,7 @@ export function spatialBandWidth(code) {
 
 /**
  * The Frequency Bands row the panel shows: the newest, or the one nearest a Snapshot's time; null
- * when there is none for these channels (No frequency data at this time).
+ * when there is none for these channels.
  * @param {any} visualWaveformHist
  * @param {number | null | undefined} selectedMediaTimestampMs
  * @param {number} channelCount

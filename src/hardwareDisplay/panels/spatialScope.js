@@ -11,7 +11,6 @@
 import { DEFAULT_PANEL_CONTROLS, normalizePanelControls } from "../../lib/panelControls.js";
 import { getPeakMeterChannelLabels } from "../../math/peakMeterChannelLabels.js";
 import {
-  spatialBandNotice,
   SPATIAL_SCOPE_NO_READINGS,
   SPATIAL_SCOPE_NO_DIRECTIONS,
 } from "../../lib/panelEmptyMessages.js";
@@ -35,7 +34,6 @@ const SCENE_REPEAT_MS = 1000;
 
 export const SPATIAL_SCOPE_TOO_MANY = "More speakers than this display shows";
 export {
-  SPATIAL_SCOPE_NO_BANDS,
   SPATIAL_SCOPE_NO_READINGS,
   SPATIAL_SCOPE_NO_DIRECTIONS,
 } from "../../lib/panelEmptyMessages.js";
@@ -162,7 +160,6 @@ function panelScene({ panelControls, rmsDb, peakLabelContext, showAxes }) {
  *   peakLabelContext: any,
  *   showAxes?: boolean,
  *   display?: import("../protocol/capabilities.js").DeviceDisplay,
- *   liveElapsedMs?: number | null,
  *   visualWaveformHist?: any,
  *   selectedMediaTimestampMs?: number | null,
  * }} input `rmsDb` what this Workbench displays, a Snapshot's readings in a Snapshot;
@@ -171,7 +168,7 @@ function panelScene({ panelControls, rmsDb, peakLabelContext, showAxes }) {
  *   type: string,
  *   generation: number,
  *   panel: number,
- *   data: { message?: string, note?: string },
+ *   data: { message?: string },
  *   curves?: Record<string, number[]>,
  * }}
  */
@@ -183,7 +180,6 @@ export function buildDeviceSpatialScope({
   peakLabelContext,
   showAxes = true,
   display = DEFAULT_DISPLAY,
-  liveElapsedMs = null,
   visualWaveformHist = null,
   selectedMediaTimestampMs = null,
 }) {
@@ -198,10 +194,9 @@ export function buildDeviceSpatialScope({
   const row = controls.spatialScopeFrequencyBands
     ? spatialScopeBandRow(visualWaveformHist, selectedMediaTimestampMs, rmsDb?.length ?? 0)
     : null;
-  const note = spatialBandNotice(controls.spatialScopeFrequencyBands, row, liveElapsedMs);
   return {
     ...base,
-    data: note ? { note } : {},
+    data: {},
     curves: {
       tips: pointBytes(scene.channels.map((ch) => ch.tip)),
       active: scene.channels.map((ch) => (ch.active ? 1 : 0)),

@@ -104,13 +104,19 @@ it("uses a complete manual standard layout only when all automatic directions ar
   }
 });
 
-it("keeps Spatial Scope in place while Live starts and reports unavailable bands in review", () => {
+it("keeps the 7.1.4 plot clear when Live, File or Snapshot has no frequency bands", () => {
+  const roles = rolesForLayout("7.1.4");
+  const { peakLabelContext } = deriveChannelLabelRuntime({
+    channelCount: roles.length,
+    channelLabelOverrides: {},
+    autoChannelRoles: roles,
+  });
   const tree = (elapsed, history = {}) => (
-    <div data-ui-panel="spatial-scope" data-testid="panel">
+    <div data-ui-panel="spatial-scope">
       <FrameDataProvider
         value={{
-          displayAudio: { rmsDb: [-18, -30], frameElapsedMs: elapsed },
-          peakLabelContext: { formatId: "stereo" },
+          displayAudio: { rmsDb: roles.map((_, i) => -18 - i), frameElapsedMs: elapsed },
+          peakLabelContext,
         }}
       >
         <HistoryDataProvider
@@ -122,7 +128,11 @@ it("keeps Spatial Scope in place while Live starts and reports unavailable bands
             ...history,
           }}
         >
-          <PanelInstanceProvider value={{ panelControls: { spatialScopeFrequencyBands: true } }}>
+          <PanelInstanceProvider
+            value={{
+              panelControls: { spatialScopeFrequencyBands: true, spatialScopeEnergyCenters: true },
+            }}
+          >
             <SpatialScopePanel />
           </PanelInstanceProvider>
         </HistoryDataProvider>
@@ -131,24 +141,29 @@ it("keeps Spatial Scope in place while Live starts and reports unavailable bands
   );
   const view = render(tree(40));
   const plot = view.getByRole("img");
-  expect(view.queryByText("No frequency data at this time")).toBeNull();
+  const spatialBands = new Uint8Array(roles.length * 30);
+  spatialBands[5] = 219;
+  expect(view.queryByRole("status")).toBeNull();
+  const withBands = { visualWaveformHist: [{ timestampMs: 1200, spatialBands }] };
+  view.rerender(tree(1200, withBands));
+  expect(plot.querySelector("path[transform]")).toBeTruthy();
   for (const [ms, state] of [
+    [1200, { running: false, visualWaveformHist: null }],
     [40, { selectedOffset: 0 }],
     [40, { sourceMode: "file" }],
     [1200, {}],
   ]) {
     view.rerender(tree(ms, state));
-    const notice = view.getByRole("status");
-    expect(notice.textContent).toBe("No frequency data at this time");
-    expect(notice.parentElement.parentElement).toBe(view.getByTestId("panel"));
+    expect(view.queryByRole("status")).toBeNull();
     expect(view.getByRole("img")).toBe(plot);
+    expect(plot.querySelector("path[transform]")).toBeNull();
+    expect(view.container.querySelectorAll("svg[aria-hidden] circle")).toHaveLength(2);
   }
   view.rerender(tree(1200, { panelNotice: "History Is Off" }));
   expect(view.getByRole("status").textContent).toBe("History Is Off");
-  view.rerender(
-    tree(1200, { visualWaveformHist: [{ timestampMs: 1200, spatialBands: new Uint8Array(60) }] })
-  );
+  view.rerender(tree(1200, withBands));
   expect(view.queryByRole("status")).toBeNull();
+  expect(plot.querySelector("path[transform]")).toBeTruthy();
 });
 
 it("separates the overlays, planar rotation and Snapshot gestures", () => {

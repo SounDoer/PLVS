@@ -980,10 +980,6 @@ export function HardwareDisplayBridge({
         send(
           buildDeviceSpatialScope({
             ...input,
-            liveElapsedMs:
-              now.sourceMode === "live" && now.running && !now.snapshotActive
-                ? now.displayAudio?.frameElapsedMs
-                : null,
             visualWaveformHist: now.visualWaveformHist,
             selectedMediaTimestampMs: now.visualTimestampMs,
           })

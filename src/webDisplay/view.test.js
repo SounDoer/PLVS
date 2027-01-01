@@ -702,10 +702,15 @@ it("sends only the selected spatial bands and preserves silence in large analysi
     { timestampMs: 100, spatialBands: Array(60).fill(4) },
     { timestampMs: 200, spatialBands: Array(60).fill(8) },
   ];
-  const view = createViewReceiver()(publish(f).wire);
-  expect(view.historyData.visualWaveformHist).toEqual([
+  const receive = createViewReceiver();
+  const first = publish(f);
+  expect(receive(first.wire).historyData.visualWaveformHist).toEqual([
     { timestampMs: 100, spatialBands: Array(60).fill(4) },
   ]);
+  f.data.historyData.visualWaveformHist = [];
+  const ready = receive(publish(f, first.next).wire);
+  expect(ready.historyData.visualWaveformHist).toBeNull();
+  expect(ready.frameData.displayAudio.rmsDb).toEqual([-20, -30]);
   const values = new Float32Array(2100).fill(-12.25);
   values[5] = -Infinity;
   values[2050] = 3.75;

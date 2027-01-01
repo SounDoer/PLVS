@@ -1,6 +1,5 @@
 import { usePanelSnapshotHistory } from "../../hooks/usePanelSnapshotHistory.js";
 import {
-  spatialBandNotice,
   SPATIAL_SCOPE_NO_READINGS,
   SPATIAL_SCOPE_NO_DIRECTIONS,
 } from "../../lib/panelEmptyMessages.js";
@@ -335,8 +334,6 @@ export function SpatialScopePanel() {
   const { panelControls, onPanelControlsChange, panelVisible } = usePanelInstanceData();
   const {
     panelNotice,
-    running,
-    sourceMode,
     visualWaveformHist,
     selectedMediaTimestampMs,
     visualTimestampMs,
@@ -384,13 +381,9 @@ export function SpatialScopePanel() {
         rms.length
       )
     : null;
-  const liveElapsedMs =
-    sourceMode === "live" && running && selectedOffset < 0 ? displayAudio?.frameElapsedMs : null;
   return (
     <div className="relative flex h-full min-h-0 flex-1 flex-col">
-      <PanelNotice unavailable={spatialBandNotice(frequency, bands, liveElapsedMs)}>
-        {panelNotice}
-      </PanelNotice>
+      <PanelNotice>{panelNotice}</PanelNotice>
       <div className="flex min-h-0 flex-1 items-center justify-center [container-type:size]">
         <SpatialPlot
           layered={layered}

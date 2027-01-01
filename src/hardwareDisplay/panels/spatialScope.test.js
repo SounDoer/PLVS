@@ -7,7 +7,6 @@ import {
 import { SPATIAL_BAND_COUNT } from "../../lib/WaveformVisualHistorySlab.js";
 import { DEFAULT_DISPLAY } from "../protocol/capabilities.js";
 import {
-  SPATIAL_SCOPE_NO_BANDS,
   SPATIAL_SCOPE_NO_DIRECTIONS,
   SPATIAL_SCOPE_NO_READINGS,
   SPATIAL_SCOPE_TOO_MANY,
@@ -218,7 +217,7 @@ describe("Spatial Scope on the hardware display", () => {
         selectedMediaTimestampMs,
       });
     expect(input({}).curves.bands).toBeUndefined();
-    const on = { spatialScopeFrequencyBands: true };
+    const on = { spatialScopeFrequencyBands: true, spatialScopeEnergyCenters: true };
     const scene = spatialScopeScene({
       directions: ROLES_51,
       rmsDb,
@@ -236,12 +235,13 @@ describe("Spatial Scope on the hardware display", () => {
         })
       );
     const live = input(on);
-    expect(live.data.note).toBeUndefined();
-    expect(live.curves.bands).toEqual(expected(1));
+    expect(live.data).toEqual({});
+    const { bands, ...geometry } = live.curves;
+    expect(bands).toEqual(expected(1));
     // A Snapshot reads the row nearest its time.
     expect(input(on, 0).curves.bands).toEqual(expected(0));
     // A band too faint to round to a byte still has width.
-    expect(live.curves.bands).toContain(1);
+    expect(bands).toContain(1);
 
     const missing = {
       generation: 1,
@@ -251,12 +251,10 @@ describe("Spatial Scope on the hardware display", () => {
       peakLabelContext: context(ROLES_51),
       visualWaveformHist: [],
     };
-    const warming = buildDeviceSpatialScope({ ...missing, liveElapsedMs: 40 });
-    expect(warming.data.note).toBeUndefined();
-    expect(warming.curves.tips.length).toBeGreaterThan(0);
     const none = buildDeviceSpatialScope(missing);
-    expect(none.data.note).toBe(SPATIAL_SCOPE_NO_BANDS);
-    expect(none.curves.bands).toBeUndefined();
+    expect(none.data).toEqual({});
+    expect(none.curves).toStrictEqual(geometry);
+    expect(none.curves.centres).toBeDefined();
   });
 });
 

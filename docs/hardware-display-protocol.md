@@ -763,15 +763,15 @@ identical scenes do not trigger another layout.
 
 Each frame:
 
-| Name      | Type  | Meaning                                                                                                                                           |
-| --------- | ----- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `tips`    | bytes | Each speaker's level along its spoke, in the scene's order (by azimuth)                                                                           |
-| `active`  | bytes | One per speaker: `1` when its level is above the display floor                                                                                    |
-| `hull`    | bytes | The main bed's convex outline through the active tips; absent with no bed                                                                         |
-| `hullB`   | bytes | The upper bed's outline; absent without upper speakers                                                                                            |
-| `centres` | bytes | The two beds' energy centres, either absent; the key absent with Energy Centers off                                                               |
-| `bands`   | bytes | Frequency Bands: 30 per speaker in the scene's order, each band's half-width over 0..254 of the widest, `0` none; absent with Frequency Bands off |
-| `note`    | text  | Shown below the plot: "No frequency data at this time" when Frequency Bands has no row                                                            |
+| Name      | Type  | Meaning                                                                                                                                 |
+| --------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `tips`    | bytes | Each speaker's level along its spoke, in the scene's order (by azimuth)                                                                 |
+| `active`  | bytes | One per speaker: `1` when its level is above the display floor                                                                          |
+| `hull`    | bytes | The main bed's convex outline through the active tips; absent with no bed                                                               |
+| `hullB`   | bytes | The upper bed's outline; absent without upper speakers                                                                                  |
+| `centres` | bytes | The two beds' energy centres, either absent; the key absent with Energy Centers off                                                     |
+| `bands`   | bytes | 30 half-widths per speaker in scene order, from 0 (none) to 254 (widest). Absent when Frequency Bands is off or the row is unavailable. |
+| `note`    | text  | Optional overlay from older hosts. Current hosts omit it when frequency data is missing.                                                |
 
 The fixed parts travel in PanelData of their own, as Stereo Map's Max Hold does: when they change
 (speakers, view or camera), checked at most 10 times a second, and repeated every second.

@@ -358,7 +358,8 @@ Both keep the selected Loudness Profile's status color.
 
 Loudness, Waveform and 2D Spectrogram choose time labels to fit the screen.
 The interval can differ from Desktop when the plots have different sizes.
-Spatial Scope centers its missing frequency data notice over the plot.
+Spatial Scope keeps the plot clear when frequency data is missing. Only the
+Frequency Bands shading disappears.
 
 An independent screen keeps compatible Hold peaks when you reconnect USB or
 turn Hardware Display off and on during the same measurement. At Stop, the screen
