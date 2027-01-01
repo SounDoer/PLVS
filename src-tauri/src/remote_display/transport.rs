@@ -393,9 +393,12 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
   let generation = match authorize(&host, &mut stream, device.as_ref(), &hello).await {
     Ok(generation) => generation,
     Err(reason) => {
+      // Only a saved client can retry without a new pairing action.
+      // A first scan has no saved peer and its claimed code cannot be reused.
+      let can_retry = hello["probe"] == true || hello["enroll"] == false;
       let reply: &[u8] = match reason {
-        PairingError::Busy => br#"{"error":"Display Busy"}"#,
-        PairingError::Declined => br#"{"error":"Pairing Declined"}"#,
+        PairingError::Busy if can_retry => br#"{"error":"Display Busy"}"#,
+        PairingError::Busy | PairingError::Declined => br#"{"error":"Pairing Declined"}"#,
       };
       write(stream.get_mut(), reply).await?;
       return None;

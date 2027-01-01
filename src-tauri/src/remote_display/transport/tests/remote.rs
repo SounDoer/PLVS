@@ -49,7 +49,8 @@ impl Remote {
         .unwrap();
       let cert = &stream.get_ref().1.peer_certificates().unwrap()[0];
       assert_eq!(STANDARD.encode(Sha256::digest(cert.as_ref())), self.pin);
-      let hello = json!({"protocol":1, "secret":self.secret, "layouts":true, "device":"iPad", "invite":invite, "probe":probe});
+      let hello = json!({"protocol":1, "secret":self.secret, "layouts":true, "device":"iPad",
+        "invite":invite, "probe":probe, "enroll":!invite.is_empty()});
       stream
         .write_all(format!("{hello}\n").as_bytes())
         .await
@@ -283,6 +284,40 @@ async fn occupied_saved_port_preserves_pairing_and_uses_the_new_listener() {
   let mut awake = remote.attach(&host, latest, "").await;
   awake.frame(&host, 0).await;
   awake.frame(&host, 1).await;
+  drop(tx);
+  server.await.unwrap();
+}
+
+#[tokio::test]
+async fn failed_first_pairing_requires_a_fresh_code_instead_of_waiting_for_a_saved_peer() {
+  let dir = tempfile::tempdir().unwrap();
+  let (host, tx, server) = workbench(dir.path(), "studio").await;
+  let code = host.status("invite", None).unwrap().invitation.unwrap();
+  let remote = Remote::new(&host, &code);
+  let addr = address(&code);
+  let token = code["invite"].as_str().unwrap();
+
+  // Block atomic replacement of this fixture's identity without affecting the catalogue.
+  let path = dir.path().join("remote-display").join(if cfg!(windows) {
+    "identity.dpapi"
+  } else {
+    "identity.json"
+  });
+  let backup = path.with_extension("backup");
+  std::fs::rename(&path, &backup).unwrap();
+  std::fs::create_dir(&path).unwrap();
+  let reply = remote.connect(addr, token).await.1;
+  std::fs::remove_dir(&path).unwrap();
+  std::fs::rename(backup, path).unwrap();
+
+  assert_eq!(reply["error"], "Pairing Declined");
+  assert!(overview(&host).devices.is_empty());
+  assert_eq!(
+    remote.connect(addr, token).await.1["error"],
+    "Pairing Declined"
+  );
+  let mut client = remote.attach(&host, addr, &invite(&host)).await;
+  client.frame(&host, 0).await;
   drop(tx);
   server.await.unwrap();
 }
