@@ -250,7 +250,7 @@ async fn interrupted_approval_does_not_deny_the_next_cable_request() {
         }
       }
     );
-    assert!(result.is_none());
+    assert!(matches!(result, Err(PairingError::Declined)));
     assert!(overview(&host).approval.is_none());
     let mut state = host.state.lock().unwrap();
     assert_eq!(

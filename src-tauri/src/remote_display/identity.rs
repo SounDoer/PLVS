@@ -70,7 +70,8 @@ impl Pairing {
     hash.update(self.label().as_bytes());
     hash.update([0]);
     hash.update(display_name.as_bytes());
-    URL_SAFE_NO_PAD.encode(hash.finalize())
+    // Keep opaque values distinct from CLI options even when the encoding starts with "--".
+    format!("device_{}", URL_SAFE_NO_PAD.encode(hash.finalize()))
   }
 
   pub fn label(&self) -> &str {
@@ -404,6 +405,7 @@ fn a_changed_reported_name_invalidates_cli_edits_without_retiring_the_reader() {
   let status = idle.control("status", None).unwrap().unwrap();
   let session = status.session;
   let selector = &status.devices[0].selector;
+  assert!(selector.starts_with("device_"));
   let guard = host.refresh().unwrap();
   host
     .update(&guard, |pairs| pairs[0].name = "iPhone".to_owned())

@@ -288,6 +288,33 @@ async fn occupied_saved_port_preserves_pairing_and_uses_the_new_listener() {
 }
 
 #[tokio::test]
+async fn pairing_store_outage_allows_saved_devices_to_probe_and_reconnect_after_recovery() {
+  let dir = tempfile::tempdir().unwrap();
+  let (host, tx, server) = workbench(dir.path(), "studio").await;
+  let (remote, client) = pair(&host).await;
+  drop(client);
+  let addr = endpoint(&host);
+  let path = dir.path().join("remote-display/catalog");
+  let stamp = std::fs::read(&path).unwrap();
+  std::fs::write(&path, [1]).unwrap();
+  for probe in [true, false] {
+    assert_eq!(
+      remote.handshake(addr, "", probe).await.1,
+      json!({"error":"Display Busy"})
+    );
+  }
+  std::fs::write(&path, stamp).unwrap();
+  assert_eq!(
+    remote.handshake(addr, "", true).await.1,
+    json!({"available":true})
+  );
+  let mut resumed = remote.attach(&host, addr, "").await;
+  resumed.frame(&host, 0).await;
+  drop(tx);
+  server.await.unwrap();
+}
+
+#[tokio::test]
 async fn waking_listener_distinguishes_a_saved_pairing_from_invalid_credentials() {
   let dir = tempfile::tempdir().unwrap();
   let (host, tx, server) = workbench(dir.path(), "studio").await;

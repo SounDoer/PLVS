@@ -73,7 +73,8 @@ Choose **Connection** before turning on **Remote Display**.
 
 Sharing starts off. Each Workbench remembers both settings on restart.
 If PLVS cannot open saved pairings, the switch still shows your saved choice.
-Turn it off to prevent sharing from starting automatically when access returns.
+Paired devices can retry while access is unavailable. Turn sharing off to
+prevent it from starting automatically when access returns.
 
 Stable, preview and dev apps have independent settings and pairings. Pair each app separately.
 The computer appears under its system name with **· Preview** or **· Dev** where applicable.
@@ -112,7 +113,8 @@ the network requirement. Neither icon switches an active connection.
   If Remote already knows another computer, tap **Pair Using USB** in Remote.
   Click **Allow** in PLVS only for a device you recognize. If you close Remote
   before approving, reopen it to request pairing again.
-  After **Deny**, unplug the cable and reconnect to try again.
+  After **Deny**, unplug the cable, tap **Pair Using USB** in Remote, then
+  reconnect the cable to request approval again.
 
 **Windows USB setup** is optional. If USB already works, plug in directly.
 While Remote Display is on, PLVS checks for Apple support locally. If your

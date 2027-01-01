@@ -104,17 +104,25 @@ async fn write(stream: &mut (impl AsyncWrite + Unpin), data: &[u8]) -> Option<()
   .ok()?
 }
 
+// A saved client pauses retries on explicit refusal. Storage errors must
+// block access without telling the client its pairing has been rejected.
+enum PairingError {
+  Busy,
+  Declined,
+}
+
 async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   host: &Shared,
   stream: &mut BufReader<S>,
   device: Option<&Device>,
   hello: &Value,
-) -> Option<String> {
+) -> Result<String, PairingError> {
+  use PairingError::{Busy, Declined};
   let secret: [u8; 32] = STANDARD
-    .decode(hello.get("secret")?.as_str()?)
-    .ok()?
+    .decode(hello["secret"].as_str().ok_or(Declined)?)
+    .map_err(|_| Declined)?
     .try_into()
-    .ok()?;
+    .map_err(|_| Declined)?;
   let digest: [u8; 32] = Sha256::digest(secret).into();
   let name = hello["device"]
     .as_str()
@@ -131,18 +139,19 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   };
   let mut prompt = None;
   {
-    let mut state = host.state.lock().ok()?;
+    let mut state = host.state.lock().map_err(|_| Busy)?;
     if state.closed {
-      return None;
+      return Err(Declined);
     }
-    let guard = state.sync().ok()?;
+    let guard = state.sync().map_err(|_| Busy)?;
     if device.is_none() && !state.wireless_ready() {
       // The old listener may still accept connections just after wake.
       // Authenticate saved peers without enrolling, editing or consuming a QR.
       return state
         .identity
         .find(&digest)
-        .map(|pair| pair.generation.clone());
+        .map(|pair| pair.generation.clone())
+        .ok_or(Declined);
     }
     if let Some(known) = state.identity.find(&digest) {
       let generation = known.generation.clone();
@@ -156,7 +165,7 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
               .unwrap();
             pair.name = name.to_owned();
           })
-          .ok()?;
+          .map_err(|_| Busy)?;
       }
       // A scan by an existing peer refreshes its endpoint. Do not leave
       // the scanned invitation usable by a second device.
@@ -171,13 +180,13 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
         state.invitation = None;
         state.completed_codes += 1;
       }
-      return Some(generation);
+      return Ok(generation);
     }
     if hello["probe"] == true
       || hello["enroll"] == false
       || (device.is_some() && (!unique || state.approval.is_some()))
     {
-      return None;
+      return Err(Declined);
     }
     if let Some(device) = device {
       let (send, recv) = oneshot::channel();
@@ -189,13 +198,13 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
       });
       prompt = Some((id, recv));
     } else {
-      let token = hello.get("invite")?.as_str()?;
-      let code = state.invitation.as_mut()?;
+      let token = hello["invite"].as_str().ok_or(Declined)?;
+      let code = state.invitation.as_mut().ok_or(Declined)?;
       if code.claimed
         || Instant::now() >= code.expires
         || !bool::from(token.as_bytes().ct_eq(code.token.as_bytes()))
       {
-        return None;
+        return Err(Declined);
       }
       // Consume the code immediately, but keep dismissal and expiry
       // effective until the peer completes the confirmation exchange.
@@ -219,7 +228,7 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
     })
     .await;
     {
-      let mut state = host.state.lock().ok()?;
+      let mut state = host.state.lock().map_err(|_| Busy)?;
       if state.approval.as_ref().is_some_and(|a| a.id == id) {
         state.approval = None;
         // Leave an unanswered prompt quiet after its deadline. A temporary
@@ -229,35 +238,40 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
         }
       }
       if !matches!(accepted, Ok(true)) {
-        return None;
+        return Err(Declined);
       }
     }
   }
-  write(stream.get_mut(), br#"{"confirm":true}"#).await?;
-  if message(stream).await?.get("confirm")?.as_bool() != Some(true) {
-    return None;
+  write(stream.get_mut(), br#"{"confirm":true}"#)
+    .await
+    .ok_or(Declined)?;
+  if message(stream).await.ok_or(Declined)?["confirm"] != true {
+    return Err(Declined);
   }
   if let Some(device) = device {
-    if !timeout(IO, cable::is_only_attachment(device)).await.ok()? {
-      return None;
+    if !timeout(IO, cable::is_only_attachment(device))
+      .await
+      .map_err(|_| Declined)?
+    {
+      return Err(Declined);
     }
   }
-  let mut state = host.state.lock().ok()?;
-  let guard = state.sync().ok()?;
+  let mut state = host.state.lock().map_err(|_| Busy)?;
+  let guard = state.sync().map_err(|_| Busy)?;
   if state.closed || state.identity.find(&digest).is_some() {
-    return None;
+    return Err(Declined);
   }
   if device.is_none() {
     if !state.wireless_ready() {
-      return None;
+      return Err(Declined);
     }
-    let code = state.invitation.as_ref()?;
-    let token = hello.get("invite")?.as_str()?;
+    let code = state.invitation.as_ref().ok_or(Declined)?;
+    let token = hello["invite"].as_str().ok_or(Declined)?;
     if !code.claimed
       || Instant::now() >= code.expires
       || !bool::from(token.as_bytes().ct_eq(code.token.as_bytes()))
     {
-      return None;
+      return Err(Declined);
     }
   }
   let item = Pairing::new(digest, &state.identity.workspace, name.unwrap_or("Remote"));
@@ -265,12 +279,12 @@ async fn authorize<S: AsyncRead + AsyncWrite + Unpin>(
   state
     .identity
     .update(&guard, |pairs| pairs.push(item))
-    .ok()?;
+    .map_err(|_| Busy)?;
   if device.is_none() {
     state.invitation = None;
     state.completed_codes += 1;
   }
-  Some(generation)
+  Ok(generation)
 }
 
 struct Attachment {
@@ -376,9 +390,16 @@ pub(super) async fn serve<S: AsyncRead + AsyncWrite + Unpin>(
     write(stream.get_mut(), reply.to_string().as_bytes()).await?;
     return None;
   }
-  let Some(generation) = authorize(&host, &mut stream, device.as_ref(), &hello).await else {
-    write(stream.get_mut(), br#"{"error":"Pairing Declined"}"#).await?;
-    return None;
+  let generation = match authorize(&host, &mut stream, device.as_ref(), &hello).await {
+    Ok(generation) => generation,
+    Err(reason) => {
+      let reply: &[u8] = match reason {
+        PairingError::Busy => br#"{"error":"Display Busy"}"#,
+        PairingError::Declined => br#"{"error":"Pairing Declined"}"#,
+      };
+      write(stream.get_mut(), reply).await?;
+      return None;
+    }
   };
   let assigned = {
     let mut state = host.state.lock().ok()?;
