@@ -158,8 +158,9 @@ window once its background service is running. The photo access prompt
 alone does not establish trust. USB setup and device pairing are separate.
 
 Pair each device once per desktop app. Paired devices appear
-in **Remote Display Settings** even when disconnected. Once connected, each device
-shows **USB** or **Wi-Fi** on its own row. Screen readers announce the number
+in **Remote Display Settings** even when disconnected. Hover over a shortened
+device name to see the full name. Once connected, each device shows **USB**
+or **Wi-Fi** on its own row. Screen readers announce the number
 of connected devices. Pairing checks the device in the current
 Workbench. All Workbenches in that app share this list. Hover over a checkbox or focus it
 with Tab to see how changing the assignment will affect this Workbench. Check a device

@@ -495,6 +495,7 @@ export function RemoteDisplaySharing({ registerOpen = undefined }) {
         }}
       >
         <DialogContent
+          size="sm"
           aria-describedby={undefined}
           onCloseAutoFocus={(event) => {
             event.preventDefault();

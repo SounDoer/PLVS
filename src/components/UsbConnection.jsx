@@ -119,7 +119,7 @@ function UsbConnectionDialog({ session, ready, phase, onClose, stage = null }) {
       }}
     >
       <DialogContent
-        size="md"
+        size="sm"
         layer={LAYER_CONFIRMATION}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

@@ -109,6 +109,7 @@ Use preferred outer widths within the available space. See
 | Status popover                                 | M                   | Same placement rule as compact popovers         |
 | Settings drawer                                | S                   | Full height, fixed title and close action       |
 | Short confirmation                             | S                   | Dialog cap                                      |
+| Remote Display and USB Connection              | S                   | Dialog cap, scroll the device list or guide     |
 | Feedback                                       | S                   | Check anchored placement in a short window      |
 | Review, standard dialog and item picker        | M                   | Dialog cap, scroll the body                     |
 | Theme, Loudness Profile and Source Mix editors | M                   | Editor cap                                      |
